@@ -4,15 +4,18 @@
  * the species, the years included and the Migration and Spread tabs.
  */
 import { useStore } from '@nanostores/vue';
-import { watch } from 'vue';
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import ResponsivePanel from '~/components/molecules/ResponsivePanel.vue';
+import { useAnalysePlayback } from '~/composables/useAnalysePlayback';
 import { useMigrationMonths } from '~/composables/useMigrationMonths';
 import { useSpreadBaselines } from '~/composables/useSpreadBaselines';
 import { useSpreadCells } from '~/composables/useSpreadCells';
 import { recordingGroup } from '~/lib/analyse/effort';
+import { NO_RAIL_QUERY } from '~/lib/breakpoints';
 import { getSpecies } from '~/lib/gbif';
 import { $analyseGroup, $analyseTaxon, $analyseView, ANALYSE_VIEWS } from '~/stores/analyse';
 import { $analysePanelOpen } from '~/stores/mode';
+import AnalyseFloatingPlayer from './AnalyseFloatingPlayer.vue';
 import AnalyseMigration from './AnalyseMigration.vue';
 import AnalyseSettings from './AnalyseSettings.vue';
 import AnalyseSpread from './AnalyseSpread.vue';
@@ -44,6 +47,20 @@ watch(
 const spreadLoad = useSpreadCells();
 const migrationLoad = useMigrationMonths();
 useSpreadBaselines();
+
+// Here, not in the tabs, so it keeps playing as the panel closes and the floating player takes over.
+const playback = useAnalysePlayback();
+
+/** Below the rail breakpoint the player joins the legend dock, above the legend, rather than floating on its own. */
+const isDocked = ref(false);
+let railQuery: MediaQueryList | undefined;
+const updateDocked = () => (isDocked.value = !!railQuery?.matches);
+onMounted(() => {
+  railQuery = window.matchMedia(NO_RAIL_QUERY);
+  updateDocked();
+  railQuery.addEventListener('change', updateDocked);
+});
+onBeforeUnmount(() => railQuery?.removeEventListener('change', updateDocked));
 
 const openPanel = () => $analysePanelOpen.set(true);
 const closePanel = () => $analysePanelOpen.set(false);
@@ -85,10 +102,37 @@ const closePanel = () => $analysePanelOpen.set(false);
             v-if="view === 'migration'"
             :loading="migrationLoad.loading.value"
             :error="migrationLoad.error.value"
+            :playback="playback"
           />
-          <AnalyseSpread v-else :loading="spreadLoad.loading.value" :error="spreadLoad.error.value" />
+          <AnalyseSpread
+            v-else
+            :loading="spreadLoad.loading.value"
+            :error="spreadLoad.error.value"
+            :playback="playback"
+          />
         </div>
       </div>
     </ResponsivePanel>
+    <!-- Deferred: the dock comes after this panel in ExplorerOverlay. -->
+    <Teleport defer to=".bottom-dock" :disabled="!isDocked">
+      <Transition name="player-fade">
+        <AnalyseFloatingPlayer v-if="!isOpen && taxon !== null" :playback="playback" :docked="isDocked" />
+      </Transition>
+    </Teleport>
   </div>
 </template>
+
+<style scoped>
+/* The player fades in as the panel goes, rising a little, and out as it returns. */
+.player-fade-enter-active,
+.player-fade-leave-active {
+  transition:
+    opacity var(--dur-slow) var(--ease),
+    translate var(--dur-slow) var(--ease);
+}
+.player-fade-enter-from,
+.player-fade-leave-to {
+  opacity: 0;
+  translate: 0 0.5rem;
+}
+</style>
