@@ -478,3 +478,213 @@ describe('mappedRecordsByYear', () => {
     expect((await mappedRecordsByYear({ taxonKey: 5 }, new AbortController().signal)).size).toBe(0);
   });
 });
+
+describe('loadCountsByYear', () => {
+  it("totals each cell's records in each year of the range", async () => {
+    const { loadCountsByYear } = await import('~/lib/analyse/spread');
+    const counts = await loadCountsByYear({ taxonKey: 212 }, [2000, 2001], new AbortController().signal);
+    expect([...counts.keys()]).toEqual([2000, 2001]);
+    expect(Object.fromEntries(counts.get(2000)!)).toEqual({ a: 1, c: 1 });
+  });
+});
+
+describe("the heat map's baseline", () => {
+  const cells = {
+    hexes: new Map([['a', hex('a', 2)]]),
+    firstYears: new Map([['a', 2005]]),
+    countsBefore: new Map(),
+    countsByYear: new Map([[2005, new Map([['a', 2]])]]),
+  };
+
+  async function storesAt(search: string) {
+    vi.resetModules();
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false }) as unknown as typeof window.matchMedia;
+    history.replaceState(null, '', `/${search}`);
+    return { ...(await import('~/stores/spread')), ...(await import('~/stores/analyse')) };
+  }
+
+  it("shares with the species' own records, drawing its bars as plain records", async () => {
+    const stores = await storesAt('?analyse=1&av=spread&ayr=2005-2005&ash=1&ame=species');
+    expect(stores.$spreadHeatBaseline.get()).toBeUndefined();
+    stores.$spreadCells.set(cells);
+    expect(stores.$spreadHeatBaseline.get()?.property).toBe('speciesShare');
+    expect(stores.$spreadBars.get()?.measure).toBe('records');
+  });
+
+  it("shares with the group's records per cell, once they load", async () => {
+    const stores = await storesAt('?analyse=1&av=spread&ayr=2005-2005&ash=1&ame=group');
+    stores.$spreadCells.set(cells);
+    expect(stores.$spreadMap.get()?.features).toEqual([]);
+    expect(stores.$spreadBars.get()).toBeNull();
+    stores.$spreadGroupCounts.set(new Map([[2005, new Map([['a', 8]])]]));
+    const baseline = stores.$spreadHeatBaseline.get()!;
+    expect([baseline.at(2005, 'a'), baseline.at(2006, 'a'), baseline.totalAt(2005), baseline.totalAt(2006)]).toEqual([
+      8, 0, 8, 0,
+    ]);
+    expect(stores.$spreadBars.get()?.measure).toBe('share');
+  });
+
+  it("gives records per million of every species' that year, once they load", async () => {
+    const stores = await storesAt('?analyse=1&av=spread&ayr=2005-2005&ash=1&ame=world');
+    stores.$spreadCells.set(cells);
+    expect(stores.$spreadHeatBaseline.get()).toBeUndefined();
+    stores.$spreadWorldTotals.set(new Map([[2005, 4_000_000]]));
+    const baseline = stores.$spreadHeatBaseline.get()!;
+    expect([baseline.totalAt(2005), baseline.totalAt(2006)]).toEqual([4_000_000, 0]);
+    expect(stores.$spreadBars.get()?.measure).toBe('rate');
+  });
+});
+
+describe('useSpreadBaselines', () => {
+  const flush = () => new Promise((resolve) => setTimeout(resolve));
+
+  async function scopeAt(search: string) {
+    vi.resetModules();
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false }) as unknown as typeof window.matchMedia;
+    history.replaceState(null, '', `/${search}`);
+    const { effectScope } = await import('vue');
+    const { useSpreadBaselines } = await import('~/composables/useSpreadBaselines');
+    const scope = effectScope();
+    scope.run(() => useSpreadBaselines());
+    return { scope, ...(await import('~/stores/spread')), ...(await import('~/stores/analyse')) };
+  }
+
+  it("loads every species' records each year only for the per-million heat map", async () => {
+    gbif.yearFacets = [{ name: '2000', count: 90 }];
+    const stores = await scopeAt('?analyse=1&ak=5&av=spread&ayr=2000-2001&ash=1&ame=world');
+    await flush();
+    expect(Object.fromEntries(stores.$spreadWorldTotals.get()!)).toEqual({ 2000: 90 });
+    expect(stores.$spreadGroupCounts.get()).toBeNull();
+    stores.$spreadHeat.set(false);
+    await flush();
+    expect(stores.$spreadWorldTotals.get()).toBeNull();
+    stores.$spreadHeat.set(true);
+    stores.$analyseView.set('migration');
+    await flush();
+    expect(stores.$spreadWorldTotals.get()).toBeNull();
+    stores.scope.stop();
+    gbif.yearFacets = null;
+  });
+
+  it("loads the group's records per cell once the group is known", async () => {
+    const stores = await scopeAt('?analyse=1&ak=5&av=spread&ayr=2000-2001&ash=1&ame=group');
+    await flush();
+    expect(stores.$spreadGroupCounts.get()).toBeNull();
+    stores.$analyseGroup.set({ key: 212, name: 'bird' });
+    await flush();
+    await flush();
+    expect([...stores.$spreadGroupCounts.get()!.keys()]).toEqual([2000, 2001]);
+    stores.scope.stop();
+    expect(stores.$spreadGroupCounts.get()).toBeNull();
+  });
+});
+
+describe('useSpreadMeasure', () => {
+  it("says the picked year's bar in the words of the map's settings", async () => {
+    vi.resetModules();
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false }) as unknown as typeof window.matchMedia;
+    history.replaceState(null, '', '/?analyse=1&av=spread&ayr=2005-2005');
+    const { effectScope } = await import('vue');
+    const { useSpreadMeasure } = await import('~/composables/useSpreadMeasure');
+    const stores = { ...(await import('~/stores/spread')), ...(await import('~/stores/analyse')) };
+    const scope = effectScope();
+    const spread = scope.run(() => useSpreadMeasure())!;
+    expect(spread.measure.value).toBe('cells');
+    expect(spread.currentText.value).toBe('');
+
+    stores.$spreadCells.set({
+      hexes: new Map([['a', hex('a', 2)]]),
+      firstYears: new Map([['a', 2005]]),
+      countsBefore: new Map(),
+      countsByYear: new Map([[2005, new Map([['a', 1]])]]),
+    });
+    expect(spread.currentText.value).toBe('+1 new cells');
+    expect([spread.valueText(1), spread.valueText(3)]).toEqual(['1 cell', '3 cells']);
+
+    stores.$spreadHeat.set(true);
+    expect(spread.currentText.value).toBe('1 record');
+    expect(spread.valueText(2)).toBe('2 records');
+    expect(spread.heatKey.value).toBe('Records');
+
+    stores.$analyseMeasure.set('group');
+    stores.$spreadGroupCounts.set(new Map([[2005, new Map([['a', 4]])]]));
+    expect(spread.currentText.value).toBe('25% of group records');
+    stores.$analyseGroup.set({ key: 212, name: 'bird' });
+    expect(spread.heatKey.value).toBe('Share of bird records');
+
+    stores.$analyseMeasure.set('world');
+    stores.$spreadWorldTotals.set(new Map([[2005, 2_000_000]]));
+    expect(spread.currentText.value).toBe('0.5 per million records');
+    expect(spread.heatKey.value).toBe('Per million records');
+    scope.stop();
+  });
+});
+
+describe('Spread with gaps in its counts', () => {
+  const cells = {
+    hexes: new Map([
+      ['a', hex('a', 2)],
+      ['z', hex('z', 1)],
+    ]),
+    firstYears: new Map([['a', 2005]]),
+    countsBefore: new Map(),
+    countsByYear: new Map([
+      [
+        2005,
+        new Map([
+          ['a', 2],
+          ['z', 1],
+          ['empty', 0],
+        ]),
+      ],
+    ]),
+  };
+
+  it('skips years with no counts, cells never dated and cells not yet first recorded', async () => {
+    const { yearlyPresence } = await import('~/lib/analyse/spread');
+    expect(yearlyPresence(cells, 2004, 2005)).toEqual([
+      { year: 2004, value: 0, fresh: 0 },
+      { year: 2005, value: 1, fresh: 1 },
+    ]);
+    const later = { ...cells, firstYears: new Map([['a', 2006]]) };
+    expect(yearlyPresence(later, 2005, 2005)).toEqual([{ year: 2005, value: 0, fresh: 0 }]);
+  });
+
+  it('draws a year with no counts as nothing, and leaves out a cell its baseline never recorded', async () => {
+    const { heatCollection, speciesBaseline } = await import('~/lib/analyse/spread');
+    expect(heatCollection(cells, 2006, true).features).toEqual([]);
+    const sparse = {
+      property: 'share' as const,
+      at: (_year: number, id: string) => (id === 'a' ? 4 : 0),
+      totalAt: () => 4,
+    };
+    expect(heatCollection(cells, 2005, true, sparse).features.map((feature) => feature.properties)).toEqual([
+      { id: 'a', share: 0.5 },
+    ]);
+    expect(speciesBaseline(cells).totalAt(1990)).toBe(0);
+  });
+
+  it('draws the first-records bars for each year alone when asked', async () => {
+    vi.resetModules();
+    history.replaceState(null, '', '/?analyse=1&av=spread&ayr=2005-2005&asy=1');
+    const { $spreadBars, $spreadCells } = await import('~/stores/spread');
+    $spreadCells.set(cells);
+    expect($spreadBars.get()).toEqual({ measure: 'cells', bars: [{ year: 2005, value: 1, fresh: 1 }] });
+  });
+
+  it('drops a baseline load that a newer one replaced', async () => {
+    vi.resetModules();
+    history.replaceState(null, '', '/?analyse=1&ak=5&av=spread&ayr=2000-2001&ash=1&ame=world');
+    const { effectScope } = await import('vue');
+    const { useSpreadBaselines } = await import('~/composables/useSpreadBaselines');
+    const { $spreadWorldTotals } = await import('~/stores/spread');
+    const { $analyseTaxon } = await import('~/stores/analyse');
+    const scope = effectScope();
+    scope.run(() => useSpreadBaselines());
+    $analyseTaxon.set(6);
+    await new Promise((resolve) => setTimeout(resolve));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect($spreadWorldTotals.get()).not.toBeNull();
+    scope.stop();
+  });
+});

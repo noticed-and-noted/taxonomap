@@ -18,7 +18,7 @@ test(
     await expect(page.getByRole('tab', { name: 'Spread' })).toHaveAttribute('aria-selected', 'true');
 
     // The years sit in Settings, closed until opened; a range keeps itself in the URL.
-    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('button', { name: 'Settings Change' }).click();
     await page.getByRole('slider', { name: 'First year included' }).fill('2017');
     await expect(page).toHaveURL(/ayr=\d{4}-\d{4}/);
 
@@ -54,7 +54,7 @@ test('migration shows records by month and steps through the year', { tag: '@mob
 
 test('spread shows cells first recorded by year and steps through the years', { tag: '@mobile' }, async ({ page }) => {
   await page.goto('/?analyse=1&ak=2490719&av=spread&ayr=2015-2020');
-  const years = page.getByRole('group', { name: 'Cells first recorded, by year' }).getByRole('button');
+  const years = page.getByRole('group', { name: 'Cells recorded, by year' }).getByRole('button');
   await expect(years).toHaveCount(6);
   await expect(years.last()).toHaveAttribute('aria-pressed', 'true');
 
@@ -65,7 +65,7 @@ test('spread shows cells first recorded by year and steps through the years', { 
   await expect(page).toHaveURL(/ay=2017/);
 
   // Dragging along the bars moves through the years.
-  const box = (await page.getByRole('group', { name: 'Cells first recorded, by year' }).boundingBox())!;
+  const box = (await page.getByRole('group', { name: 'Cells recorded, by year' }).boundingBox())!;
   await page.mouse.move(box.x + box.width * 0.1, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * 0.95, box.y + box.height / 2, { steps: 5 });
@@ -108,7 +108,7 @@ test(
 
 test('the years reach back to 1900', async ({ page }) => {
   await page.goto('/?analyse=1&ak=2490719');
-  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Settings Change' }).click();
   // The slider starts in 1900; the default range starts in 2000.
   const firstYear = page.getByRole('slider', { name: 'First year included' });
   await expect(firstYear).toHaveAttribute('min', '1900');
@@ -124,8 +124,8 @@ test('the years reach back to 1900', async ({ page }) => {
 test('both views can adjust for recording effort', { tag: '@mobile' }, async ({ page }) => {
   await page.goto('/?analyse=1&ak=2490719');
   // Migration: the blackbird as a share of all birds' records, on the bars and the map's legend.
-  await page.getByRole('button', { name: 'Settings' }).click();
-  await page.getByLabel('Measure').selectOption('group');
+  await page.getByRole('button', { name: 'Settings Change' }).click();
+  await page.getByLabel('Measure', { exact: true }).selectOption('group');
   await expect(page).toHaveURL(/ame=group/);
   await expect(page.getByRole('group', { name: 'Share of records by month' })).toBeVisible();
   await expect(page.getByText(/% of bird records/).first()).toBeVisible();
@@ -133,7 +133,7 @@ test('both views can adjust for recording effort', { tag: '@mobile' }, async ({ 
   // Spread: the heat map, and its bars, per million records of everything that year.
   await page.getByRole('tab', { name: 'Spread' }).click();
   await page.getByText('Heat map', { exact: true }).click();
-  await page.getByLabel('Measure').selectOption('world');
+  await page.getByLabel('Measure', { exact: true }).selectOption('world');
   await expect(page).toHaveURL(/ame=world/);
   await expect(page.getByRole('group', { name: 'Per million records, by year' })).toBeVisible();
 });

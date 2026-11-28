@@ -174,6 +174,10 @@ describe('fillColor', () => {
     expect(steps(2)).toEqual(thresholdsAt(2));
     expect(fillColor(6).slice(0, 2)).toEqual(['step', ['get', 'total']]);
   });
+
+  it("scales each cell's records first when asked", () => {
+    expect(fillColor(6, 2)[1]).toEqual(['*', ['get', 'total'], 2]);
+  });
 });
 
 describe('map GeoJSON', () => {

@@ -31,3 +31,11 @@ describe("Migration's months", () => {
     expect(baselineFilter('species', filter, 212)).toBeNull();
   });
 });
+
+describe("Migration's months with gaps", () => {
+  it('reads a missing month of the baseline, or of the totals, as none', () => {
+    expect(monthValues('group', [4, 2], [8])).toEqual([0.5, 0]);
+    expect(monthValues('world', [4, 2], [2_000_000])).toEqual([2, 0]);
+    expect(monthScale([4], 2)).toBe(1);
+  });
+});
