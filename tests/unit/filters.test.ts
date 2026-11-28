@@ -45,6 +45,12 @@ describe('refinements', () => {
     expect(refinementParams({ publishers: [PUBLISHER] }).publishingOrg).toEqual([PUBLISHER]);
   });
 
+  it('sends datasets as a repeated datasetKey, which only the adhoc tiles apply', () => {
+    expect(filterToParams({ datasets: ['a', 'b'] }).datasetKey).toEqual(['a', 'b']);
+    expect(filterToParams({ datasetKey: 'one', datasets: ['a'] }).datasetKey).toBe('one');
+    expect(needsAdhoc({ datasets: ['a'] })).toBe(true);
+  });
+
   it('sends several taxa as a repeated taxonKey', () => {
     expect(filterToParams({ taxonKeys: [212, 359], taxonKey: 1 }).taxonKey).toEqual([212, 359]);
     expect(filterToParams({ taxonKey: 1 }).taxonKey).toBe(1);

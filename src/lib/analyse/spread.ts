@@ -7,15 +7,42 @@
 import pLimit from 'p-limit';
 import { $gbifStale, countRequest, countryYearCounts, worldTileUrl, type OccurrenceFilter } from '~/lib/gbif';
 import { MIN_YEAR } from '~/lib/dates';
+import { perMillion, shareOf } from './effort';
 import { decodeOffThread } from '~/lib/map/hexDecoder';
-import { mergeHexes, type Hex } from '~/lib/map/occGrid';
+import { HEX_PER_TILE, mergeHexes, type Hex } from '~/lib/map/occGrid';
 
 /** A cell or country counts from the year it has this many records, so one stray record doesn't mark an arrival. */
 export const MIN_RECORDS = 2;
-/** Hex cells across the world tile: about 200 km wide at the equator. */
-const WORLD_HEX_PER_TILE = 200;
+/**
+ * Hex cells across the world tile: about 100 km wide at the equator. Finer cells cost only a bigger tile (about
+ * 150 KB a year), not more requests. GBIF's adhoc tiles (citizen science alone, say) stop at about 100 across, so
+ * there the cells stay coarser.
+ */
+const WORLD_HEX_PER_TILE = 400;
+/** The map grid level whose cells match the world tile's in size, for the heat map's colour bins. */
+export const SPREAD_GRID_LEVEL = Math.log2(WORLD_HEX_PER_TILE / HEX_PER_TILE);
 /** Requests in flight at once. */
 const CONCURRENCY = 6;
+
+/** What an adjusted heat map divides each cell's records by, year by year. */
+export interface HeatBaseline {
+  /**
+   * The property a cell's value goes in, which picks its bins: its `share` of the group's records, its `rate` per
+   * million records of everything, or its `speciesShare` of the species' own records (far smaller shares).
+   */
+  property: 'share' | 'rate' | 'speciesShare';
+  /** The baseline for a cell in a year. */
+  at: (year: number, id: string) => number;
+  /** The baseline for every cell together in a year, for the bars. */
+  totalAt: (year: number) => number;
+}
+
+/** One year's bar: its `value`, of which `fresh` is cells first recorded that year (0 on the heat map). */
+export interface SpreadBar {
+  year: number;
+  value: number;
+  fresh: number;
+}
 
 /** Counts per place (a cell id or a country code). */
 export type PlaceCounts = ReadonlyMap<string, number>;
@@ -25,6 +52,10 @@ export interface SpreadCells {
   hexes: ReadonlyMap<string, Hex>;
   /** A cell's first year; the year before the range for a cell recorded before it. */
   firstYears: ReadonlyMap<string, number>;
+  /** Records per cell from every year before the range, for the heat map. */
+  countsBefore: PlaceCounts;
+  /** Records per cell in each year of the range, for the heat map. */
+  countsByYear: ReadonlyMap<number, PlaceCounts>;
 }
 
 /**
@@ -65,16 +96,129 @@ export function yearlyArrivals(found: ReadonlyMap<string, number>, first: number
   });
 }
 
-/** The cells to draw for a year: those first recorded in it ("new") and those recorded before it. */
-export function spreadCollection(cells: SpreadCells, year: number): GeoJSON.FeatureCollection {
+/**
+ * The bars for the first-records map showing each year alone: the cells with records that year, of which `fresh`
+ * were first recorded in it.
+ */
+export function yearlyPresence(cells: SpreadCells, first: number, last: number): SpreadBar[] {
+  return yearsFrom(first, last).map((year) => {
+    let value = 0;
+    let fresh = 0;
+    for (const [id, count] of cells.countsByYear.get(year) ?? []) {
+      const firstYear = cells.firstYears.get(id);
+      if (!count || firstYear === undefined || firstYear > year) continue;
+      value++;
+      if (firstYear === year) fresh++;
+    }
+    return { year, value, fresh };
+  });
+}
+
+/**
+ * The bars for the heat map: every cell's records added up, each year alone or up to it, or against a baseline as
+ * the map is (its share or rate of the baseline's total), so the bars read as the map does.
+ */
+export function yearlyHeat(
+  cells: SpreadCells,
+  [first, last]: readonly [number, number],
+  isYearOnly: boolean,
+  baseline: HeatBaseline | null,
+): SpreadBar[] {
+  // Up to a year, the counts run on from the range's start (and, unadjusted, the years before it), as the map's do.
+  let count = isYearOnly || baseline ? 0 : sumOf(cells.countsBefore);
+  let base = 0;
+  const bars: SpreadBar[] = [];
+  for (const year of [...cells.countsByYear.keys()].sort((left, right) => left - right)) {
+    const yearCount = sumOf(cells.countsByYear.get(year)!);
+    const yearBase = baseline?.totalAt(year) ?? 0;
+    count = isYearOnly ? yearCount : count + yearCount;
+    base = isYearOnly ? yearBase : base + yearBase;
+    if (year >= first && year <= last) bars.push({ year, value: barValue(count, base, baseline), fresh: 0 });
+  }
+  return bars;
+}
+
+/** A bar's records, or their share or rate of the baseline. */
+function barValue(count: number, base: number, baseline: HeatBaseline | null): number {
+  if (!baseline) return count;
+  return baseline.property === 'rate' ? perMillion(count, base) : shareOf(count, base);
+}
+
+/** Every year from `first` to `last`. */
+function yearsFrom(first: number, last: number): number[] {
+  return Array.from({ length: last - first + 1 }, (_unused, index) => first + index);
+}
+
+/**
+ * The cells to draw for a year: those first recorded in it ("new") and those recorded before it.
+ * @param isYearOnly Draw only the cells with records in the year itself.
+ */
+export function spreadCollection(cells: SpreadCells, year: number, isYearOnly = false): GeoJSON.FeatureCollection {
+  const recordedInYear = cells.countsByYear.get(year);
   const features: GeoJSON.Feature[] = [];
   for (const [id, firstYear] of cells.firstYears) {
     const isNew = firstYear === year;
-    if (firstYear > year) continue;
+    if (firstYear > year || (isYearOnly && !recordedInYear?.get(id))) continue;
     const hex = cells.hexes.get(id)!;
     features.push({ ...hex, properties: { id, firstYear, state: isNew ? 'new' : 'before' } });
   }
   return { type: 'FeatureCollection', features };
+}
+
+/**
+ * The cells as a heat map: each with its records up to and including the year (`total`), or, against a baseline,
+ * its `share` or `rate`. Records from before the range have no baseline, so an adjusted map starts at the range.
+ * @param isYearOnly Count only the year's own records.
+ */
+export function heatCollection(
+  cells: SpreadCells,
+  year: number,
+  isYearOnly = false,
+  baseline: HeatBaseline | null = null,
+): GeoJSON.FeatureCollection {
+  const years = isYearOnly ? [year] : [...cells.countsByYear.keys()].filter((counted) => counted <= year);
+  const start = isYearOnly || baseline ? new Map<string, number>() : cells.countsBefore;
+  const features: GeoJSON.Feature[] = [];
+  for (const [id, total] of sumCounts(
+    start,
+    years.map((counted) => cells.countsByYear.get(counted)),
+  )) {
+    const hex = cells.hexes.get(id);
+    const value = baseline ? adjustedValue(baseline, years, id, total) : { total };
+    if (hex && total > 0 && value) features.push({ ...hex, properties: { id, ...value } });
+  }
+  return { type: 'FeatureCollection', features };
+}
+
+/** Counts per place added up, from `start`. */
+function sumCounts(start: PlaceCounts, counts: (PlaceCounts | undefined)[]): Map<string, number> {
+  const totals = new Map(start);
+  for (const yearCounts of counts) {
+    for (const [id, count] of yearCounts ?? []) totals.set(id, (totals.get(id) ?? 0) + count);
+  }
+  return totals;
+}
+
+/** A cell's records against its baseline over the years; null with no baseline to compare with. */
+function adjustedValue(baseline: HeatBaseline, years: number[], id: string, count: number) {
+  const base = years.reduce((sum, year) => sum + baseline.at(year, id), 0);
+  if (base <= 0) return null;
+  const value = baseline.property === 'rate' ? perMillion(count, base) : shareOf(count, base);
+  return { [baseline.property]: value };
+}
+
+/** The species' own records each year, every cell together, as a baseline for each cell's share of them. */
+export function speciesBaseline(cells: SpreadCells): HeatBaseline {
+  const totals = new Map([...cells.countsByYear].map(([year, counts]) => [year, sumOf(counts)]));
+  const totalAt = (year: number) => totals.get(year) ?? 0;
+  return { property: 'speciesShare', at: totalAt, totalAt };
+}
+
+/** Every count in a place's counts added up. */
+function sumOf(counts: PlaceCounts): number {
+  let total = 0;
+  for (const count of counts.values()) total += count;
+  return total;
 }
 
 /** Records per cell in the world tile for `filter`. */
@@ -105,12 +249,28 @@ async function cellsByYear(filter: OccurrenceFilter, [first, last]: readonly [nu
   return { before: before!, byYear: new Map(years.map((year, index) => [year, perYear[index]!])) };
 }
 
+/** Records per cell in each year of the range, for a filter without years: a group's, for the heat map's baseline. */
+export async function loadCountsByYear(
+  filter: OccurrenceFilter,
+  [first, last]: readonly [number, number],
+  signal: AbortSignal,
+): Promise<Map<number, PlaceCounts>> {
+  const limit = pLimit(CONCURRENCY);
+  const years = Array.from({ length: last - first + 1 }, (_unused, index) => first + index);
+  const counts = await Promise.all(
+    years.map((year) => limit(async () => cellTotals(await cellCounts({ ...filter, year: [year, year] }, signal)))),
+  );
+  return new Map(years.map((year, index) => [year, counts[index]!]));
+}
+
 /** Each cell's first year in the range, for a filter without years. */
 export async function loadSpreadCells(filter: OccurrenceFilter, range: readonly [number, number], signal: AbortSignal) {
   const { before, byYear } = await cellsByYear(filter, range, signal);
   const hexes = mergeHexes([before, ...byYear.values()]);
-  const yearTotals = new Map([...byYear].map(([year, cells]) => [year, cellTotals(cells)]));
-  return { hexes, firstYears: firstYears(cellTotals(before), yearTotals, range[0]) } satisfies SpreadCells;
+  const countsBefore = cellTotals(before);
+  const countsByYear = new Map([...byYear].map(([year, cells]) => [year, cellTotals(cells)]));
+  const found = firstYears(countsBefore, countsByYear, range[0]);
+  return { hexes, firstYears: found, countsBefore, countsByYear } satisfies SpreadCells;
 }
 
 /** A country's records of the species: how many, and the year of the first (null when none has a year). */

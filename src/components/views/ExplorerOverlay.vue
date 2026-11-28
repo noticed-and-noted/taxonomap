@@ -34,7 +34,7 @@ import { occurrenceCount } from '~/lib/gbif';
 import { MODE_OPTIONS } from '~/lib/map-modes';
 import { clearHexSelection, $panel, $selectedHex } from '~/stores/explorer';
 import { $occurrenceFilter, clearFilters } from '~/stores/filters';
-import { $spreadMap } from '~/stores/spread';
+import { $spreadHeatShowing, $spreadMap } from '~/stores/spread';
 import { $mapUnsupported, $railOpen, $viewCheck } from '~/stores/map-messages';
 import { $analysePanelOpen, $mode, ANALYSE_FILTER_GROUPS, setMapMode } from '~/stores/mode';
 import { $nearMode, $nearPanelOpen, $nearTotal } from '~/stores/near';
@@ -115,6 +115,7 @@ const nearTotal = useStore($nearTotal);
 const analysePanelOpen = useStore($analysePanelOpen);
 const filter = useStore($occurrenceFilter);
 const spreadMap = useStore($spreadMap);
+const isSpreadHeat = useStore($spreadHeatShowing);
 const currentMode = computed(() => MODE_OPTIONS.find((option) => option.value === mode.value)!);
 
 /** Records matching the filters, for the phone's Explore button; fetched only while that button shows. */
@@ -321,8 +322,8 @@ onBeforeUnmount(() => {
         </svg>
       </button>
       <TryThis />
-      <!-- Spread colours its cells by first year, keyed in its own panel. -->
-      <MapLegend v-if="!spreadMap" class="w-full max-w-60" data-tour="legend" />
+      <!-- Spread by first record is keyed in its own panel; as a heat map it uses this legend. -->
+      <MapLegend v-if="!spreadMap || isSpreadHeat" class="w-full max-w-60" data-tour="legend" />
     </div>
 
     <div

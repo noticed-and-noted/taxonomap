@@ -57,7 +57,7 @@ onBeforeUnmount(close);
       v-show="isOpen"
       :id="tipId"
       role="tooltip"
-      class="absolute top-full -left-2 z-10 mt-1 w-64 max-w-[calc(100vw-2rem)] rounded-md border border-border bg-surface-2 px-3 py-2 text-xs font-normal text-muted shadow-panel"
+      class="absolute top-full -left-2 z-10 mt-1 w-64 max-w-[calc(100vw-2rem)] rounded-md border border-border bg-surface-2 px-3 py-2 text-xs font-normal whitespace-normal text-muted shadow-panel"
     >
       <slot />
     </span>

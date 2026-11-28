@@ -1,75 +1,41 @@
 <script setup lang="ts">
 /**
  * Migration: the species' records in each month (all of Analyse's years added together) as bars, one month picked
- * and drawn on the map, with play, back and on to step through the year. Adjusted for how many people record, the
- * bars and the map show the species' share of its group's records instead (all birds, say).
+ * and drawn on the map, with play, back and on to step through the year. Under a measure that adjusts for recording
+ * effort (see AnalyseSettings), the bars show its share or rate, and the map evens out how much each month is
+ * recorded.
  */
 import { useStore } from '@nanostores/vue';
-import { computed, ref, watch } from 'vue';
+import { computed } from 'vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import InfoTip from '~/components/molecules/InfoTip.vue';
-import { useLatestLoad } from '~/composables/useLatestLoad';
 import { usePlayback } from '~/composables/usePlayback';
-import { formatShare, shareOf } from '~/lib/analyse/effort';
-import { wrapStep } from '~/lib/analyse/timeline';
+import { formatFineShare, formatRate, formatShare } from '~/lib/analyse/effort';
+import { monthValues } from '~/lib/analyse/months';
+import { PLAYBACK_SPEEDS, wrapStep } from '~/lib/analyse/timeline';
 import { full, MONTH_NAMES } from '~/lib/format';
-import { monthCounts, MONTHS_IN_YEAR, occurrenceFacets, type OccurrenceFilter } from '~/lib/gbif';
-import { $analyseGroup, $analyseMonth, $migrationEffort } from '~/stores/analyse';
-import { $analyseFilter } from '~/stores/map-filter';
+import { MONTHS_IN_YEAR, type UiErrorKind } from '~/lib/gbif';
+import { $analyseGroup, $analyseMonth, $analysePlayback } from '~/stores/analyse';
 import { $mapLoad } from '~/stores/map-messages';
-import AnalyseEffortSetting from './AnalyseEffortSetting.vue';
+import { $migrationMonths } from '~/stores/migration';
 
 /** The tallest bar's height in px; every bar keeps a sliver so a month with no records still shows. */
 const BAR_MAX_PX = 88;
 const BAR_MIN_PX = 3;
 
-const filter = useStore($analyseFilter);
+/** The months' load, which the panel runs (see useMigrationMonths). */
+defineProps<{ loading: boolean; error: UiErrorKind | null }>();
+
 const month = useStore($analyseMonth);
 const group = useStore($analyseGroup);
-const effortStore = useStore($migrationEffort);
-const isAdjusted = computed({
-  get: () => effortStore.value && group.value !== null,
-  set: (value: boolean) => $migrationEffort.set(value),
-});
+const months = useStore($migrationMonths);
+const measure = computed(() => months.value?.measure ?? 'none');
 
-const counts = ref<number[]>([]);
-/** The group's records each month, for the adjusted bars; empty until asked for. */
-const groupCounts = ref<number[]>([]);
-const { loading, error, run } = useLatestLoad();
-
-/** Records per month for a filter, January first. */
-async function countByMonth(monthFilter: OccurrenceFilter, signal: AbortSignal) {
-  const result = await occurrenceFacets(monthFilter, ['month'], { facetLimit: MONTHS_IN_YEAR, signal });
-  return monthCounts(result.facets['month'] ?? []);
-}
-
-watch(
-  () => JSON.stringify([filter.value, isAdjusted.value && group.value?.key]),
-  () => {
-    const current = filter.value;
-    if (!current) return;
-    const groupKey = isAdjusted.value ? group.value?.key : undefined;
-    void run(async (signal) => {
-      const [species, everything] = await Promise.all([
-        countByMonth(current, signal),
-        groupKey === undefined ? [] : countByMonth({ ...current, taxonKey: groupKey }, signal),
-      ]);
-      if (signal.aborted) return;
-      counts.value = species;
-      groupCounts.value = everything;
-    });
-  },
-  { immediate: true },
-);
-
-/** What each bar stands for: records, or the share of the group's records when adjusted. */
+/** What each bar stands for under the measure: records, a share or a rate. */
 const values = computed(() =>
-  isAdjusted.value && groupCounts.value.length
-    ? counts.value.map((count, index) => shareOf(count, groupCounts.value[index] ?? 0))
-    : counts.value,
+  months.value ? monthValues(months.value.measure, months.value.species, months.value.baseline) : [],
 );
-const isShowingShares = computed(() => isAdjusted.value && groupCounts.value.length > 0);
 const peak = computed(() => Math.max(Number.MIN_VALUE, ...values.value));
 const bars = computed(() =>
   values.value.map((value, index) => ({
@@ -80,17 +46,23 @@ const bars = computed(() =>
 );
 const monthValue = computed(() => values.value[month.value - 1]);
 
-/** A bar's value in words: its records, or its share of the group's. */
+/** A bar's value in the words of its measure ("12% of bird records"). */
 function valueText(value: number): string {
-  if (isShowingShares.value) return `${formatShare(value)} of ${group.value!.name} records`;
+  if (measure.value === 'group') return `${formatShare(value)} of ${group.value?.name ?? 'group'} records`;
+  if (measure.value === 'world') return `${formatRate(value)} per million records`;
+  if (measure.value === 'species') return `${formatFineShare(value)} of its records`;
   return `${full(value)} record${value === 1 ? '' : 's'}`;
 }
+
+/** The chart's name for screen readers, by its measure. */
+const chartLabel = computed(() => (measure.value === 'none' ? 'Records by month' : 'Share of records by month'));
 
 const setMonth = (value: number) => $analyseMonth.set(value);
 const stepMonth = (delta: number) => setMonth(wrapStep(month.value, delta, 1, MONTHS_IN_YEAR));
 const { isPlaying, toggle } = usePlayback(
   () => stepMonth(1),
   () => !$mapLoad.get().loading,
+  () => PLAYBACK_SPEEDS[$analysePlayback.get()].intervalMs,
 );
 </script>
 
@@ -104,25 +76,16 @@ const { isPlaying, toggle } = usePlayback(
         </InfoTip>
       </span>
       <span v-if="monthValue !== undefined" class="text-muted tabular-nums" aria-live="polite">
-        <template v-if="isShowingShares">
-          <strong class="font-medium text-text">{{ formatShare(monthValue) }}</strong> of {{ group!.name }} records
-        </template>
-        <template v-else>
-          <strong class="font-medium text-text">{{ full(monthValue) }}</strong> record{{ monthValue === 1 ? '' : 's' }}
-        </template>
+        <strong class="font-medium text-text">{{ valueText(monthValue) }}</strong>
       </span>
     </div>
 
-    <p v-if="error && !counts.length" class="grid h-28 place-items-center text-xs text-muted">
+    <p v-if="error && !months" class="grid h-28 place-items-center text-xs text-muted">
       Month counts are unavailable right now.
     </p>
-    <SkeletonBlock v-else-if="loading && !counts.length" height="7rem" label="Loading records by month" />
+    <SkeletonBlock v-else-if="!months" height="7rem" label="Loading records by month" />
     <div v-else :class="{ 'opacity-60': loading }">
-      <div
-        role="group"
-        :aria-label="isShowingShares ? 'Share of records by month' : 'Records by month'"
-        class="grid h-24 grid-cols-12 items-end gap-1"
-      >
+      <div role="group" :aria-label="chartLabel" class="grid h-24 grid-cols-12 items-end gap-1">
         <button
           v-for="bar in bars"
           :key="bar.month"
@@ -171,13 +134,7 @@ const { isPlaying, toggle } = usePlayback(
       >
         <UiIcon name="chevron-right" />
       </button>
-      <span class="ml-auto text-xs text-subtle">Plays a month a second, on a loop</span>
     </div>
-
-    <AnalyseEffortSetting v-model="isAdjusted" label="Adjust for how many people record" :disabled="!group">
-      More records can mean more people looking, not more of the species. This shows it as a share of all
-      {{ group?.name ?? 'its group’s' }} records each month, on the bars and the map.
-    </AnalyseEffortSetting>
   </div>
 </template>
 

@@ -47,10 +47,11 @@ describe('Analyse state', () => {
     expect(stores.$analyseYears.get()).toEqual([2010, 2020]);
   });
 
-  it('ignores a malformed year range, and keeps a range inside the years GBIF holds', async () => {
+  it('ignores a malformed year range, and keeps a range inside the years and longest span Analyse offers', async () => {
     expect((await loadAnalyseStores('?ayr=soon')).$analyseYears.get()).toBeNull();
     expect((await loadAnalyseStores('?ayr=1990-2015')).$analyseYears.get()).toEqual([1990, 2015]);
-    expect((await loadAnalyseStores('?ayr=1400-2015')).$analyseYears.get()).toEqual([1500, 2015]);
+    expect((await loadAnalyseStores('?ayr=1400-1920')).$analyseYears.get()).toEqual([1900, 1920]);
+    expect((await loadAnalyseStores('?ayr=1950-2015')).$analyseYears.get()).toEqual([1986, 2015]);
     const stores = await loadAnalyseStores('?ayr=2020-2010');
     expect(stores.$analyseYears.get()).toEqual([2020, 2020]);
   });
@@ -116,6 +117,14 @@ describe('what the map draws', () => {
     expect(stores.$mapFilter.get()).toEqual({ taxonKey: 5, year: [2010, 2020], months: [4] });
     stores.$analyseView.set('spread');
     expect(stores.$mapFilter.get()).toEqual({ taxonKey: 5, year: [2010, 2020] });
+  });
+
+  it('keeps to the citizen science datasets when asked, until Analyse is left', async () => {
+    const { CITIZEN_SCIENCE_KEYS } = await import('~/lib/analyse/citizen-science');
+    const stores = await loadAnalyseStores('?analyse=1&ak=5&acs=1');
+    expect(stores.$analyseFilter.get()?.datasets).toEqual(CITIZEN_SCIENCE_KEYS);
+    stores.resetAnalyse();
+    expect(stores.$analyseCitizenScience.get()).toBe(false);
   });
 });
 
@@ -222,6 +231,30 @@ describe('usePlayback', () => {
     playback.toggle();
     scope.stop();
     expect(playback.isPlaying.value).toBe(false);
+  });
+
+  it('steps at the interval it is given, read afresh each step', async () => {
+    const { usePlayback } = await import('~/composables/usePlayback');
+    let intervalMs = 2000;
+    const step = vi.fn();
+    const scope = effectScope();
+    const playback = scope.run(() =>
+      usePlayback(
+        step,
+        () => true,
+        () => intervalMs,
+      ),
+    )!;
+
+    playback.toggle();
+    vi.advanceTimersByTime(1900);
+    expect(step).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(100);
+    expect(step).toHaveBeenCalledTimes(1);
+    intervalMs = 500;
+    vi.advanceTimersByTime(500);
+    expect(step).toHaveBeenCalledTimes(2);
+    scope.stop();
   });
 });
 

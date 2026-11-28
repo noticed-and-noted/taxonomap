@@ -25,12 +25,20 @@ function placeHighlight() {
   highlight.value = { left: label.offsetLeft, width: label.offsetWidth };
 }
 
-// Fonts loading or a bigger reading size change the options' widths after the first placement.
-let resizeObserver: ResizeObserver | undefined;
-onMounted(() => {
+/**
+ * Puts the highlight in place at once, with no slide: the control showing (from inside a closed panel, say), fonts
+ * loading or a bigger reading size aren't a new pick.
+ */
+function jumpHighlight() {
+  canSlide.value = false;
   placeHighlight();
   requestAnimationFrame(() => (canSlide.value = true));
-  resizeObserver = new ResizeObserver(placeHighlight);
+}
+
+let resizeObserver: ResizeObserver | undefined;
+onMounted(() => {
+  jumpHighlight();
+  resizeObserver = new ResizeObserver(jumpHighlight);
   if (root.value) resizeObserver.observe(root.value);
 });
 onBeforeUnmount(() => resizeObserver?.disconnect());

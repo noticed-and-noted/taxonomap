@@ -1,27 +1,24 @@
 <script setup lang="ts">
 /**
  * Spread: where the species was recorded for the first time, cell by cell, year by year across Analyse's range.
- * Bars count the cells first recorded each year above those recorded before; the map draws the year picked, which
- * a click or a drag along the bars chooses. Adjusted for how much is recorded, the bars show new cells per million
- * records of every species that year, so a year when recording boomed doesn't look like a leap in range.
+ * The bars and the map follow the same settings (see AnalyseSettings): cells first recorded each year above
+ * those recorded before, or the heat map's records each year, adjusted as the map is. The map draws the year picked,
+ * which a click or a drag along the bars chooses.
  */
 import { useStore } from '@nanostores/vue';
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import InfoTip from '~/components/molecules/InfoTip.vue';
-import { useLatestLoad } from '~/composables/useLatestLoad';
 import { usePlayback } from '~/composables/usePlayback';
-import { formatRate, perMillion } from '~/lib/analyse/effort';
+import { formatRate, formatShare } from '~/lib/analyse/effort';
 import type { UiErrorKind } from '~/lib/gbif';
-import { MIN_RECORDS, yearlyArrivals } from '~/lib/analyse/spread';
-import { wrapStep } from '~/lib/analyse/timeline';
-import { allRecordsByYear } from '~/lib/analyse/years';
+import { MIN_RECORDS } from '~/lib/analyse/spread';
+import { PLAYBACK_SPEEDS, wrapStep } from '~/lib/analyse/timeline';
 import { full } from '~/lib/format';
-import { $analyseTaxon, $analyseYear, $spreadEffort } from '~/stores/analyse';
+import { $analyseGroup, $analysePlayback, $analyseTaxon, $analyseYear, $spreadYearOnly } from '~/stores/analyse';
 import { $analyseFilter } from '~/stores/map-filter';
-import { $spreadCells, $spreadRange, $spreadYear } from '~/stores/spread';
-import AnalyseEffortSetting from './AnalyseEffortSetting.vue';
+import { $spreadBars, $spreadCells, $spreadRange, $spreadYear } from '~/stores/spread';
 import AnalyseSpreadCountries from './AnalyseSpreadCountries.vue';
 
 /** The tallest bar's height in px. */
@@ -46,55 +43,43 @@ const filter = computed(() => {
   return rest;
 });
 
-const effortStore = useStore($spreadEffort);
-const isAdjusted = computed({ get: () => effortStore.value, set: (value: boolean) => $spreadEffort.set(value) });
-/** Records of every species each year, for the adjusted bars; empty until asked for. */
-const allRecords = ref(new Map<number, number>());
-const totalsLoad = useLatestLoad();
-watch(
-  () => JSON.stringify([isAdjusted.value && filter.value, range.value]),
-  () => {
-    allRecords.value = new Map();
-    if (!isAdjusted.value) return;
-    void totalsLoad.run(async (signal) => {
-      const found = await allRecordsByYear(filter.value, range.value, signal);
-      if (!signal.aborted) allRecords.value = found;
-    });
-  },
-  { immediate: true },
-);
-const isShowingRates = computed(() => isAdjusted.value && allRecords.value.size > 0);
+const group = useStore($analyseGroup);
+const isYearOnly = useStore($spreadYearOnly);
+/** The bars and what they measure, matching the map's settings; null while they load. */
+const spreadBars = useStore($spreadBars);
+const measure = computed(() => spreadBars.value?.measure ?? 'cells');
+const current = computed(() => spreadBars.value?.bars[year.value - range.value[0]]);
+const groupRecords = computed(() => `${group.value?.name ?? 'group'} records`);
 
-const arrivals = computed(() =>
-  (cells.value ? yearlyArrivals(cells.value.firstYears, ...range.value) : []).map((entry) => ({
-    ...entry,
-    rate: perMillion(entry.added, allRecords.value.get(entry.year) ?? 0),
-  })),
-);
-const current = computed(() => arrivals.value[year.value - range.value[0]]);
-const bars = computed(() => (isShowingRates.value ? rateBars() : cellBars()));
-
-/** New cells stacked on those recorded before, to scale with the most cells in any year. */
-function cellBars() {
-  const peak = Math.max(1, ...arrivals.value.map((entry) => entry.before + entry.added));
-  return arrivals.value.map((entry) => ({
-    year: entry.year,
-    newHeight: Math.max(entry.added ? 2 : 0, Math.round((entry.added / peak) * BAR_MAX_PX)),
-    oldHeight: Math.round((entry.before / peak) * BAR_MAX_PX),
-    label: `${entry.year}, ${full(entry.added)} new cell${entry.added === 1 ? '' : 's'}`,
-  }));
+/** What a bar's value says, in the words of its measure ("12% of bird records"). */
+function valueText(value: number): string {
+  if (measure.value === 'share') return `${formatShare(value)} of ${groupRecords.value}`;
+  if (measure.value === 'rate') return `${formatRate(value)} per million records`;
+  if (measure.value === 'records') return `${full(value)} record${value === 1 ? '' : 's'}`;
+  return `${full(value)} cell${value === 1 ? '' : 's'}`;
 }
 
-/** New cells per million records that year, to scale with the highest rate. */
-function rateBars() {
-  const peak = Math.max(Number.MIN_VALUE, ...arrivals.value.map((entry) => entry.rate));
-  return arrivals.value.map((entry) => ({
-    year: entry.year,
-    newHeight: Math.max(entry.rate ? 2 : 0, Math.round((entry.rate / peak) * BAR_MAX_PX)),
-    oldHeight: 0,
-    label: `${entry.year}, ${formatRate(entry.rate)} new cells per million records`,
-  }));
-}
+/** The key under the chart for the heat map's single colour, named for its measure. */
+const heatKey = computed(() => {
+  if (measure.value === 'share') return `Share of ${groupRecords.value}`;
+  return measure.value === 'rate' ? 'Per million records' : 'Records';
+});
+
+/** Each bar's parts in px, to scale with the tallest: the year's new cells (`fresh`) on the rest. */
+const bars = computed(() => {
+  const entries = spreadBars.value?.bars ?? [];
+  const peak = Math.max(Number.MIN_VALUE, ...entries.map((entry) => entry.value));
+  /** A part's height, at least 2px when it has anything, so a small year still shows. */
+  const heightOf = (value: number) => Math.max(value ? 2 : 0, Math.round((value / peak) * BAR_MAX_PX));
+  return entries.map((entry) => {
+    return {
+      year: entry.year,
+      freshHeight: heightOf(entry.fresh),
+      restHeight: heightOf(entry.value - entry.fresh),
+      label: `${entry.year}, ${valueText(entry.value)}${entry.fresh ? `, ${full(entry.fresh)} new` : ''}`,
+    };
+  });
+});
 /**
  * The gap between bars: 2px for a few decades, 1px for more, none past a century, so a long range (back to the
  * 1800s) keeps its bars instead of spending the chart's width on gaps.
@@ -141,6 +126,7 @@ const stepYear = (delta: number) => setYear(wrapStep(year.value, delta, ...range
 const { isPlaying, toggle } = usePlayback(
   () => stepYear(1),
   () => $spreadCells.get() !== null,
+  () => PLAYBACK_SPEEDS[$analysePlayback.get()].intervalMs,
 );
 </script>
 
@@ -154,22 +140,25 @@ const { isPlaying, toggle } = usePlayback(
           {{ MIN_RECORDS }} records. Drag along the bars to move through the years.
         </InfoTip>
       </span>
-      <span v-if="current" class="text-muted tabular-nums" aria-live="polite">
-        <strong class="font-medium text-text">+{{ full(current.added) }}</strong> new cells ·
-        <template v-if="isShowingRates">{{ formatRate(current.rate) }} per million records</template>
-        <template v-else>{{ full(current.before + current.added) }} in all</template>
+      <span v-if="current && measure === 'cells'" class="text-muted tabular-nums" aria-live="polite">
+        <strong class="font-medium text-text">+{{ full(current.fresh) }}</strong> new cells · {{ full(current.value) }}
+        {{ isYearOnly ? `recorded in ${year}` : 'in all' }}
+      </span>
+      <span v-else-if="current" class="text-muted tabular-nums" aria-live="polite">
+        <strong class="font-medium text-text">{{ valueText(current.value) }}</strong>
+        {{ isYearOnly ? '' : 'so far' }}
       </span>
     </div>
 
     <p v-if="error && !cells" class="grid h-28 place-items-center text-xs text-muted">
       The spread is unavailable right now.
     </p>
-    <SkeletonBlock v-else-if="loading || !cells" height="7rem" label="Loading the spread" />
+    <SkeletonBlock v-else-if="loading || !spreadBars" height="7rem" label="Loading the spread" />
     <div v-else>
       <div
         ref="barGroup"
         role="group"
-        aria-label="Cells first recorded, by year"
+        :aria-label="measure === 'cells' ? 'Cells recorded, by year' : `${heatKey}, by year`"
         class="bar-group grid h-24 cursor-ew-resize items-end"
         :style="{ gridTemplateColumns: `repeat(${bars.length}, minmax(0, 1fr))`, columnGap: `${barGap}px` }"
         @pointerdown="startDrag"
@@ -192,15 +181,22 @@ const { isPlaying, toggle } = usePlayback(
             class="flex flex-col overflow-hidden rounded-t-[2px]"
             :class="{ 'outline-2 outline-offset-1 outline-accent': bar.year === year }"
           >
-            <span class="block bg-[var(--ramp-7)]" :style="{ height: `${bar.newHeight}px` }" />
-            <span class="block bg-[var(--ramp-2)]" :style="{ height: `${bar.oldHeight}px` }" />
+            <span class="block bg-[var(--ramp-7)]" :style="{ height: `${bar.freshHeight}px` }" />
+            <span
+              class="block"
+              :class="measure === 'cells' ? 'bg-[var(--ramp-2)]' : 'bg-[var(--ramp-4)]'"
+              :style="{ height: `${bar.restHeight}px` }"
+            />
           </span>
         </button>
       </div>
       <div class="mt-1 flex justify-between text-[0.6875rem] text-subtle tabular-nums" aria-hidden="true">
         <span v-for="label in axis" :key="label">{{ label }}</span>
       </div>
-      <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+      <div v-if="measure !== 'cells'" class="mt-2 flex items-center gap-1.5 text-xs text-muted">
+        <span class="hex-dot bg-[var(--ramp-4)]" aria-hidden="true" />{{ heatKey }}
+      </div>
+      <div v-else class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
         <span class="flex items-center gap-1.5">
           <span class="hex-dot bg-[var(--ramp-7)]" aria-hidden="true" />New records
         </span>
@@ -236,11 +232,6 @@ const { isPlaying, toggle } = usePlayback(
         <UiIcon name="chevron-right" />
       </button>
     </div>
-
-    <AnalyseEffortSetting v-model="isAdjusted" label="Adjust for how much is recorded">
-      Far more is recorded now than decades ago, so new cells can mean more people looking. This shows the bars as new
-      cells per million records of every species that year. The map is unchanged.
-    </AnalyseEffortSetting>
 
     <AnalyseSpreadCountries v-if="speciesKey !== null" :filter="filter" :species-key="speciesKey" />
   </div>

@@ -42,6 +42,8 @@ describe('shares and rates', () => {
     expect(formatShare(0.00001)).toBe('<0.01%');
     expect(formatShare(0.004213)).toBe('0.42%');
     expect(formatShare(0.1234)).toBe('12%');
+    const { formatFineShare } = await import('~/lib/analyse/effort');
+    expect(formatFineShare(0.0000038)).toBe('0.00038%');
     expect(formatRate(0.4213)).toBe('0.42');
     expect(formatRate(1234.6)).toBe('1,235');
   });
@@ -73,7 +75,7 @@ describe('the map baseline', () => {
     return { ...(await import('~/stores/map-filter')), ...(await import('~/stores/analyse')) };
   }
 
-  it("is the species' group in the same month, only in Migration with the setting on and the group known", async () => {
+  it("is the species' group in the same month, only in Migration with the group share picked and known", async () => {
     const stores = await loadStores('?analyse=1&ak=9515886&ame=1&am=6&ayr=2010-2020');
     expect(stores.$mapBaseline.get()).toBeNull();
     stores.$analyseGroup.set({ key: 212, name: 'birds' });
@@ -81,17 +83,22 @@ describe('the map baseline', () => {
     stores.$analyseView.set('spread');
     expect(stores.$mapBaseline.get()).toBeNull();
     stores.$analyseView.set('migration');
-    stores.$migrationEffort.set(false);
+    stores.$analyseMeasure.set('world');
     expect(stores.$mapBaseline.get()).toBeNull();
   });
 
-  it('turns both settings off when Analyse is left', async () => {
-    const stores = await loadStores('?analyse=1&ame=1&ase=1');
-    expect(stores.$spreadEffort.get()).toBe(true);
+  it('reads the old Migration setting (ame=1) as the group share', async () => {
+    expect((await loadStores('?analyse=1&ame=1')).$analyseMeasure.get()).toBe('group');
+    expect((await loadStores('?analyse=1&ame=species')).$analyseMeasure.get()).toBe('species');
+    expect((await loadStores('?analyse=1&ame=nonsense')).$analyseMeasure.get()).toBe('none');
+  });
+
+  it('drops the measure when Analyse is left', async () => {
+    const stores = await loadStores('?analyse=1&ame=world');
+    expect(stores.$analyseMeasure.get()).toBe('world');
     stores.$analyseGroup.set({ key: 212, name: 'birds' });
     stores.resetAnalyse();
-    expect(stores.$migrationEffort.get()).toBe(false);
-    expect(stores.$spreadEffort.get()).toBe(false);
+    expect(stores.$analyseMeasure.get()).toBe('none');
     expect(stores.$analyseGroup.get()).toBeNull();
   });
 });

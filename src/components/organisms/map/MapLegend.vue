@@ -8,32 +8,65 @@ import { $activeFilterCount, FILTER_GROUPS } from '~/lib/filter-groups';
 import { zoomDrop } from '~/lib/map/occGrid';
 import { nearestRecords, type NearestRecords } from '~/lib/map/taxonView';
 import { binLabels, rampColors } from '~/lib/ramp';
-import { formatShare, SHARE_THRESHOLDS } from '~/lib/analyse/effort';
-import { $analyseGroup } from '~/stores/analyse';
+import {
+  formatFineShare,
+  formatRate,
+  formatShare,
+  RATE_THRESHOLDS,
+  SHARE_THRESHOLDS,
+  SPECIES_SHARE_THRESHOLDS,
+} from '~/lib/analyse/effort';
+import { SPREAD_GRID_LEVEL } from '~/lib/analyse/spread';
+import { $analyseGroup, $analyseMeasure } from '~/stores/analyse';
 import { $mapBaseline } from '~/stores/map-filter';
 import { DEFAULT_VIEW, $mapView, $panel } from '~/stores/explorer';
 import { $groupCounts, $occurrenceFilter } from '~/stores/filters';
 import { $flyTo, $gridLevel, $mapLoad, $railOpen, $viewCheck } from '~/stores/map-messages';
 import { $nearMode } from '~/stores/near';
 import { $ramp } from '~/stores/ramp';
+import { $migrationRecordScale } from '~/stores/migration';
+import { $spreadHeatShowing } from '~/stores/spread';
 
 /** Below this the grid is too coarse (cells ~400 km) to say more than "nearby". */
 const NEARBY_KM = 100;
 
 const level = useStore($gridLevel);
 const viewCheck = useStore($viewCheck);
-const isEmpty = computed(() => viewCheck.value.isEmpty);
+const isSpreadHeat = useStore($spreadHeatShowing);
+// Spread's heat map hides the occurrence hexes the view check counts, so its emptiness says nothing there.
+const isEmpty = computed(() => viewCheck.value.isEmpty && !isSpreadHeat.value);
 const view = useStore($mapView);
 const filter = useStore($occurrenceFilter);
 const isNearMode = useStore($nearMode);
 const colors = ref<string[]>(rampColors());
 const baseline = useStore($mapBaseline);
 const group = useStore($analyseGroup);
+const measure = useStore($analyseMeasure);
+const recordScale = useStore($migrationRecordScale);
+/** Migration's cells scaled to an average month (per million, or by share of its own records). */
+const isMonthScaled = computed(() => recordScale.value !== null);
 /** Cells coloured by their share of the group's records (Migration adjusted for recording effort). */
-const isShare = computed(() => baseline.value !== null && group.value !== null);
-// Bins follow the hex grid level (cells cover more ground when zoomed out); shares have fixed bins.
-const labels = computed(() => (isShare.value ? ['0%', ...SHARE_THRESHOLDS.map(formatShare)] : binLabels(level.value)));
-const title = computed(() => (isShare.value ? `Share of ${group.value!.name} records` : 'Records per cell'));
+const isMigrationShare = computed(() => baseline.value !== null && group.value !== null);
+const shareLabels = ['0%', ...SHARE_THRESHOLDS.map(formatShare)];
+
+/** The legend's title and bin labels for what the cells are coloured by. */
+const scale = computed(() => {
+  const groupRecords = `Share of ${group.value?.name ?? 'group'} records`;
+  if (isMigrationShare.value) return { title: groupRecords, labels: shareLabels };
+  if (isMonthScaled.value) return { title: 'Records per cell, in an average month', labels: binLabels(level.value) };
+  // Spread's world cells are one size whatever the zoom; the map's bins follow its grid level.
+  if (!isSpreadHeat.value) return { title: 'Records per cell', labels: binLabels(level.value) };
+  if (measure.value === 'group') return { title: groupRecords, labels: shareLabels };
+  if (measure.value === 'species')
+    return { title: 'Share of its records', labels: ['0%', ...SPECIES_SHARE_THRESHOLDS.map(formatFineShare)] };
+  if (measure.value === 'world')
+    return { title: 'Per million records', labels: ['0', ...RATE_THRESHOLDS.map(formatRate)] };
+  return { title: 'Records per cell', labels: binLabels(SPREAD_GRID_LEVEL) };
+});
+const labels = computed(() => scale.value.labels);
+const title = computed(() => scale.value.title);
+/** Bins that stay put as the map zooms. */
+const isFixedScale = computed(() => isMigrationShare.value || isSpreadHeat.value);
 
 /** The nearest records once looked up; null when nothing matches anywhere. */
 const nearest = ref<NearestRecords | null>();
@@ -94,7 +127,7 @@ const nearestDistance = computed(() => {
 const ariaLabel = computed(() => {
   if (isEmpty.value) return 'No records per hexagon in this view';
   const range = `on a logarithmic scale from ${labels.value[0]} to over ${labels.value[labels.value.length - 1]}`;
-  return isShare.value ? `${title.value} per hexagon, ${range}` : `Records per hexagon, ${range} at this zoom`;
+  return isFixedScale.value ? `${title.value} per hexagon, ${range}` : `Records per hexagon, ${range} at this zoom`;
 });
 
 /** Turn the globe to the nearest records, zoomed out to the whole globe so they're seen in context. */

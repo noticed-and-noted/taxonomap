@@ -118,6 +118,17 @@ describe('spreadCollection', () => {
       ['new', 2005],
       ['later', 2009],
     ]),
+    countsBefore: new Map([['old', 3]]),
+    countsByYear: new Map([
+      [
+        2005,
+        new Map([
+          ['new', 2],
+          ['old', 1],
+        ]),
+      ],
+      [2009, new Map([['later', 2]])],
+    ]),
   };
 
   it('draws the cells first recorded in the year as new and earlier ones as before', async () => {
@@ -127,6 +138,134 @@ describe('spreadCollection', () => {
       { id: 'old', firstYear: 2001, state: 'before' },
       { id: 'new', firstYear: 2005, state: 'new' },
     ]);
+  });
+
+  it('draws only the cells with records in the year itself when asked, first recorded then or before', async () => {
+    const { spreadCollection } = await import('~/lib/analyse/spread');
+    const states = (year: number) => spreadCollection(cells, year, true).features.map((feature) => feature.properties);
+    expect(states(2005)).toEqual([
+      { id: 'old', firstYear: 2001, state: 'before' },
+      { id: 'new', firstYear: 2005, state: 'new' },
+    ]);
+    expect(states(2009)).toEqual([{ id: 'later', firstYear: 2009, state: 'new' }]);
+  });
+
+  it('draws a heat map of records up to the year, or in the year alone', async () => {
+    const { heatCollection } = await import('~/lib/analyse/spread');
+    const totals = (isYearOnly: boolean) =>
+      heatCollection(cells, 2005, isYearOnly).features.map((feature) => feature.properties);
+    expect(totals(false)).toEqual([
+      { id: 'old', total: 4 },
+      { id: 'new', total: 2 },
+    ]);
+    expect(totals(true)).toEqual([
+      { id: 'new', total: 2 },
+      { id: 'old', total: 1 },
+    ]);
+  });
+});
+
+describe('the adjusted heat map', () => {
+  const cells = {
+    hexes: new Map([
+      ['a', hex('a', 4)],
+      ['b', hex('b', 2)],
+    ]),
+    firstYears: new Map([
+      ['a', 1999],
+      ['b', 2001],
+    ]),
+    countsBefore: new Map([['a', 50]]),
+    countsByYear: new Map([
+      [2000, new Map([['a', 1]])],
+      [
+        2001,
+        new Map([
+          ['a', 3],
+          ['b', 1],
+        ]),
+      ],
+    ]),
+  };
+
+  it("shares each cell's records with its baseline over the range, leaving out years before it", async () => {
+    const { heatCollection } = await import('~/lib/analyse/spread');
+    const group = {
+      property: 'share' as const,
+      at: (_year: number, id: string) => (id === 'a' ? 10 : 4),
+      totalAt: () => 14,
+    };
+    const shares = heatCollection(cells, 2001, false, group).features.map((feature) => feature.properties);
+    expect(shares).toEqual([
+      { id: 'a', share: 0.2 },
+      { id: 'b', share: 0.125 },
+    ]);
+  });
+
+  it('gives records per million of a yearly total', async () => {
+    const { heatCollection } = await import('~/lib/analyse/spread');
+    const world = { property: 'rate' as const, at: () => 2_000_000, totalAt: () => 2_000_000 };
+    const rates = heatCollection(cells, 2001, true, world).features.map((feature) => feature.properties);
+    expect(rates).toEqual([
+      { id: 'a', rate: 1.5 },
+      { id: 'b', rate: 0.5 },
+    ]);
+  });
+
+  it("shares each cell's records with the species' own that year", async () => {
+    const { heatCollection, speciesBaseline } = await import('~/lib/analyse/spread');
+    const shares = heatCollection(cells, 2001, true, speciesBaseline(cells)).features.map(
+      (feature) => feature.properties,
+    );
+    expect(shares).toEqual([
+      { id: 'a', speciesShare: 0.75 },
+      { id: 'b', speciesShare: 0.25 },
+    ]);
+  });
+});
+
+describe("Spread's bars", () => {
+  const cells = {
+    hexes: new Map([
+      ['a', hex('a', 4)],
+      ['b', hex('b', 2)],
+    ]),
+    firstYears: new Map([
+      ['a', 1999],
+      ['b', 2001],
+    ]),
+    countsBefore: new Map([['a', 6]]),
+    countsByYear: new Map([
+      [2000, new Map([['a', 2]])],
+      [
+        2001,
+        new Map([
+          ['a', 1],
+          ['b', 3],
+        ]),
+      ],
+    ]),
+  };
+
+  it('counts the cells recorded each year, and those of them first recorded then', async () => {
+    const { yearlyPresence } = await import('~/lib/analyse/spread');
+    expect(yearlyPresence(cells, 2000, 2001)).toEqual([
+      { year: 2000, value: 1, fresh: 0 },
+      { year: 2001, value: 2, fresh: 1 },
+    ]);
+  });
+
+  it("adds up the heat map's records, up to each year or each year alone, as the map does", async () => {
+    const { yearlyHeat } = await import('~/lib/analyse/spread');
+    const values = (isYearOnly: boolean) => yearlyHeat(cells, [2000, 2001], isYearOnly, null).map((bar) => bar.value);
+    expect(values(false)).toEqual([8, 12]);
+    expect(values(true)).toEqual([2, 4]);
+  });
+
+  it('shares the records with the baseline from the range on', async () => {
+    const { yearlyHeat } = await import('~/lib/analyse/spread');
+    const group = { property: 'share' as const, at: () => 0, totalAt: (year: number) => (year === 2000 ? 10 : 30) };
+    expect(yearlyHeat(cells, [2001, 2001], false, group)).toEqual([{ year: 2001, value: 0.15, fresh: 0 }]);
   });
 });
 
@@ -200,7 +339,12 @@ describe('Spread on the map', () => {
     return { ...(await import('~/stores/spread')), ...(await import('~/stores/analyse')) };
   }
 
-  const cells = { hexes: new Map([['a', hex('a', 2)]]), firstYears: new Map([['a', 2005]]) };
+  const cells = {
+    hexes: new Map([['a', hex('a', 2)]]),
+    firstYears: new Map([['a', 2005]]),
+    countsBefore: new Map(),
+    countsByYear: new Map([[2005, new Map([['a', 2]])]]),
+  };
 
   it('keeps the year inside the years included, and uses the last when none is picked', async () => {
     expect((await loadSpreadStores('?analyse=1&ayr=2001-2010')).$spreadYear.get()).toBe(2010);
@@ -219,6 +363,19 @@ describe('Spread on the map', () => {
     expect(stores.$spreadMap.get()?.features[0]?.properties).toMatchObject({ state: 'before' });
     stores.$analyseView.set('migration');
     expect(stores.$spreadMap.get()).toBeNull();
+  });
+
+  it('draws a heat map in place of the first records when asked', async () => {
+    const stores = await loadSpreadStores('?analyse=1&av=spread&ayr=2001-2010&ash=1');
+    stores.$spreadCells.set(cells);
+    expect(stores.$spreadMap.get()?.features[0]?.properties).toEqual({ id: 'a', total: 2 });
+    expect(stores.$spreadHeatShowing.get()).toBe(true);
+  });
+
+  it('draws the first-records bars whatever measure the heat map keeps', async () => {
+    const stores = await loadSpreadStores('?analyse=1&av=spread&ayr=2001-2010&asa=group');
+    stores.$spreadCells.set(cells);
+    expect(stores.$spreadBars.get()?.measure).toBe('cells');
   });
 
   it('starts at the first year a cell appears, leaving off empty years before it', async () => {
@@ -307,19 +464,17 @@ describe('allRecordsByYear', () => {
   });
 });
 
-describe('earliestRecordYear', () => {
-  it('finds the year mapped records first add up to two, whatever years the filter holds', async () => {
-    const { earliestRecordYear } = await import('~/lib/analyse/years');
+describe('mappedRecordsByYear', () => {
+  it("counts the species' mapped records each year, whatever years the filter holds", async () => {
+    const { mappedRecordsByYear } = await import('~/lib/analyse/years');
     gbif.yearFacets = [
       { name: '2004', count: 90 },
-      { name: '1871', count: 1 },
       { name: '1990', count: 12 },
     ];
-    expect(await earliestRecordYear({ taxonKey: 5, year: [2010, 2020] }, new AbortController().signal)).toBe(1990);
+    const found = await mappedRecordsByYear({ taxonKey: 5, year: [2010, 2020] }, new AbortController().signal);
+    expect(Object.fromEntries(found)).toEqual({ 1990: 12, 2004: 90 });
     expect(gbif.facetFilters.at(-1)).toEqual({ taxonKey: 5, georeferenced: true });
-    gbif.yearFacets = [{ name: '1871', count: 1 }];
-    expect(await earliestRecordYear({ taxonKey: 5 }, new AbortController().signal)).toBeNull();
     gbif.yearFacets = null;
-    expect(await earliestRecordYear({ taxonKey: 5 }, new AbortController().signal)).toBeNull();
+    expect((await mappedRecordsByYear({ taxonKey: 5 }, new AbortController().signal)).size).toBe(0);
   });
 });

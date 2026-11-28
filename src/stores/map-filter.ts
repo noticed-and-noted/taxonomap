@@ -1,16 +1,19 @@
 /**
  * What the map draws. In Analyse with a species picked, that species' records in Analyse's years (and, in Migration,
- * its month), narrowed by the filters Analyse keeps; everywhere else, the filters.
+ * its month), from citizen science datasets alone when asked, narrowed by the filters Analyse keeps; everywhere else,
+ * the filters.
  */
 import { computed } from 'nanostores';
 import type { OccurrenceFilter } from '~/lib/gbif';
+import { CITIZEN_SCIENCE_KEYS } from '~/lib/analyse/citizen-science';
 import {
+  $analyseCitizenScience,
   $analyseGroup,
   $analyseMonth,
   $analyseTaxon,
   $analyseView,
   $analyseYears,
-  $migrationEffort,
+  $analyseMeasure,
   yearsIncluded,
 } from './analyse';
 import { $occurrenceFilter } from './filters';
@@ -18,12 +21,13 @@ import { $mode } from './mode';
 
 /** The species' records in Analyse's years, every month; null outside Analyse or with no species picked. */
 export const $analyseFilter = computed(
-  [$mode, $analyseTaxon, $analyseYears, $occurrenceFilter],
-  (mode, taxonKey, years, filter): OccurrenceFilter | null => {
+  [$mode, $analyseTaxon, $analyseYears, $analyseCitizenScience, $occurrenceFilter],
+  (mode, taxonKey, years, isCitizenScience, filter): OccurrenceFilter | null => {
     if (mode !== 'analyse' || taxonKey === null) return null;
     // Analyse has no What or When: a hand-written link's taxa and dates give way to its own.
     const { taxonKeys: _taxa, eventDate: _dates, ...kept } = filter;
-    return { ...kept, taxonKey, year: yearsIncluded(years) };
+    const datasets = isCitizenScience ? CITIZEN_SCIENCE_KEYS : undefined;
+    return { ...kept, taxonKey, year: yearsIncluded(years), ...(datasets && { datasets }) };
   },
 );
 
@@ -37,13 +41,13 @@ export const $mapFilter = computed(
 );
 
 /**
- * What the map compares its records with when Migration adjusts for how many people record: the same records of the
+ * What the map compares its records with when Migration's measure is the group share: the same records of the
  * species' whole group (all birds, say), cell by cell. Null when the map draws plain record counts.
  */
 export const $mapBaseline = computed(
-  [$mapFilter, $analyseFilter, $analyseView, $migrationEffort, $analyseGroup],
-  (filter, analyse, view, isAdjusted, group): OccurrenceFilter | null => {
-    if (!analyse || view !== 'migration' || !isAdjusted || !group) return null;
+  [$mapFilter, $analyseFilter, $analyseView, $analyseMeasure, $analyseGroup],
+  (filter, analyse, view, measure, group): OccurrenceFilter | null => {
+    if (!analyse || view !== 'migration' || measure !== 'group' || !group) return null;
     return { ...filter, taxonKey: group.key };
   },
 );

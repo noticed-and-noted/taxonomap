@@ -3,12 +3,68 @@
  * occurrence hexes while Spread is open with cells loaded.
  */
 import { atom, computed } from 'nanostores';
-import { spreadCollection, type SpreadCells } from '~/lib/analyse/spread';
-import { $analyseView, $analyseYear, $analyseYears, yearsIncluded } from './analyse';
+import {
+  heatCollection,
+  speciesBaseline,
+  spreadCollection,
+  yearlyArrivals,
+  yearlyHeat,
+  yearlyPresence,
+  type HeatBaseline,
+  type PlaceCounts,
+  type SpreadBar,
+  type SpreadCells,
+} from '~/lib/analyse/spread';
+import {
+  $analyseView,
+  $analyseYear,
+  $analyseYears,
+  $spreadHeat,
+  $analyseMeasure,
+  $spreadYearOnly,
+  yearsIncluded,
+} from './analyse';
 import { $mode } from './mode';
+
+const EMPTY_COLLECTION: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 
 /** The loaded spread for the species being analysed; null until loaded, and once Spread closes. */
 export const $spreadCells = atom<SpreadCells | null>(null);
+
+/** The group's records per cell each year, for the heat map adjusted by group; null until loaded or not needed. */
+export const $spreadGroupCounts = atom<ReadonlyMap<number, PlaceCounts> | null>(null);
+
+/** Records of every species each year, for the adjusted bars and heat map; null until loaded or not needed. */
+export const $spreadWorldTotals = atom<ReadonlyMap<number, number> | null>(null);
+
+/**
+ * What the heat map divides its records by: null for plain records or no heat map, undefined while the baseline it
+ * needs loads.
+ */
+export const $spreadHeatBaseline = computed(
+  [$spreadHeat, $analyseMeasure, $spreadCells, $spreadGroupCounts, $spreadWorldTotals],
+  (isHeat, adjustment, cells, groupCounts, worldTotals): HeatBaseline | null | undefined => {
+    // The first-records map never loads a baseline, so waiting for one would leave its bars loading.
+    if (!isHeat || adjustment === 'none') return null;
+    if (adjustment === 'species') return cells ? speciesBaseline(cells) : undefined;
+    if (adjustment === 'group') return groupCounts ? groupBaseline(groupCounts) : undefined;
+    if (!worldTotals) return undefined;
+    const totalAt = (year: number) => worldTotals.get(year) ?? 0;
+    return { property: 'rate', at: totalAt, totalAt };
+  },
+);
+
+/** The group's records per cell each year as a baseline, with their totals for the bars. */
+function groupBaseline(groupCounts: ReadonlyMap<number, PlaceCounts>): HeatBaseline {
+  const totals = new Map([...groupCounts].map(([year, counts]) => [year, [...counts.values()].reduce(add, 0)]));
+  return {
+    property: 'share',
+    at: (year, id) => groupCounts.get(year)?.get(id) ?? 0,
+    totalAt: (year) => totals.get(year) ?? 0,
+  };
+}
+
+const add = (sum: number, count: number) => sum + count;
 
 /**
  * The years Spread steps through: those included, starting at the first year a cell appears. A species' few early
@@ -27,7 +83,44 @@ export const $spreadYear = computed([$analyseYear, $spreadRange], (year, [first,
 );
 
 /** The spread cells to draw, or null to draw the occurrence hexes. */
-export const $spreadMap = computed([$mode, $analyseView, $spreadCells, $spreadYear], (mode, view, cells, year) => {
-  if (mode !== 'analyse' || view !== 'spread' || !cells) return null;
-  return spreadCollection(cells, year);
-});
+export const $spreadMap = computed(
+  [$mode, $analyseView, $spreadCells, $spreadYear, $spreadHeat, $spreadYearOnly, $spreadHeatBaseline],
+  (mode, view, cells, year, isHeat, isYearOnly, baseline) => {
+    if (mode !== 'analyse' || view !== 'spread' || !cells) return null;
+    if (!isHeat) return spreadCollection(cells, year, isYearOnly);
+    // Nothing rather than unadjusted counts while the baseline loads, so the map never shows the wrong measure.
+    return baseline === undefined ? EMPTY_COLLECTION : heatCollection(cells, year, isYearOnly, baseline);
+  },
+);
+
+/** What Spread's bars measure, as the map does: cells by first record, records, a share of a baseline or a rate. */
+export type SpreadBarMeasure = 'cells' | 'records' | 'share' | 'rate';
+
+/**
+ * Spread's bars, matching the map's settings: cells first recorded each year on those before (or, a year alone,
+ * cells recorded that year), or the heat map's records each year, adjusted as the map is. A share of the species'
+ * own records is 100% every year, so those bars show its records. Null while the cells or a baseline load.
+ */
+export const $spreadBars = computed(
+  [$spreadCells, $spreadRange, $spreadHeat, $spreadYearOnly, $spreadHeatBaseline],
+  (cells, range, isHeat, isYearOnly, baseline): { measure: SpreadBarMeasure; bars: SpreadBar[] } | null => {
+    if (!cells || baseline === undefined) return null;
+    if (!isHeat) return { measure: 'cells', bars: firstRecordBars(cells, range, isYearOnly) };
+    const barBaseline = baseline?.property === 'speciesShare' ? null : baseline;
+    const measure = barBaseline ? (barBaseline.property === 'rate' ? 'rate' : 'share') : 'records';
+    return { measure, bars: yearlyHeat(cells, range, isYearOnly, barBaseline) };
+  },
+);
+
+/** The first-records bars: new cells on those before each year, or the cells recorded in each year alone. */
+function firstRecordBars(cells: SpreadCells, [first, last]: readonly [number, number], isYearOnly: boolean) {
+  if (isYearOnly) return yearlyPresence(cells, first, last);
+  return yearlyArrivals(cells.firstYears, first, last).map(({ year, added, before }) => ({
+    year,
+    value: added + before,
+    fresh: added,
+  }));
+}
+
+/** Whether the map shows Spread as a heat map, which the density legend keys. */
+export const $spreadHeatShowing = computed([$spreadMap, $spreadHeat], (collection, isHeat) => !!collection && isHeat);

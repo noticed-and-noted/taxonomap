@@ -13,7 +13,8 @@ import type {
 import { BASEMAPS, plainStyleUrl, type BasemapId, type RasterDef, type Theme } from '~/lib/basemaps';
 import { polygonToWkt } from '~/lib/gbif';
 import { circleRing } from '~/lib/gbif/params';
-import { SHARE_THRESHOLDS } from '~/lib/analyse/effort';
+import { RATE_THRESHOLDS, SHARE_THRESHOLDS, SPECIES_SHARE_THRESHOLDS } from '~/lib/analyse/effort';
+import { SPREAD_GRID_LEVEL } from '~/lib/analyse/spread';
 import { rampColors, thresholdsAt } from '~/lib/ramp';
 import type { HexGeometry } from '~/stores/map-messages';
 import type { RecordPlace } from './recordPlace';
@@ -62,26 +63,56 @@ export interface OverlayData {
   near: GeoJSON.FeatureCollection;
 }
 
-/** Log bins for cells at this grid level (see lib/ramp.ts); matches the legend. */
-export function fillColor(level: number): ExpressionSpecification {
+/**
+ * Log bins for cells at this grid level (see lib/ramp.ts); matches the legend.
+ * @param scale Multiplies each cell's records first, to even out how much a month is recorded (see lib/analyse/months.ts).
+ */
+export function fillColor(level: number, scale = 1): ExpressionSpecification {
   const colors = rampColors();
-  const step: unknown[] = ['step', ['get', 'total'], colors[0]];
+  const total = scale === 1 ? ['get', 'total'] : ['*', ['get', 'total'], scale];
+  const step: unknown[] = ['step', total, colors[0]];
   thresholdsAt(level).forEach((threshold, index) => step.push(threshold, colors[index + 1]));
   return step as ExpressionSpecification;
 }
 
-/** Bins for cells coloured by their share of a baseline's records (Migration adjusted for recording effort). */
+/** Bins for cells coloured by their share of a baseline's records (Analyse adjusted for recording effort). */
 export function shareFillColor(): ExpressionSpecification {
+  return binnedFillColor('share', SHARE_THRESHOLDS);
+}
+
+/** Log bins over a cell property, from the ramp's first colour below the first threshold. */
+function binnedFillColor(property: string, thresholds: readonly number[]): ExpressionSpecification {
   const colors = rampColors();
-  const step: unknown[] = ['step', ['coalesce', ['get', 'share'], 0], colors[0]];
-  SHARE_THRESHOLDS.forEach((threshold, index) => step.push(threshold, colors[index + 1]));
+  const step: unknown[] = ['step', ['coalesce', ['get', property], 0], colors[0]];
+  thresholds.forEach((threshold, index) => step.push(threshold, colors[index + 1]));
   return step as ExpressionSpecification;
 }
 
-/** Analyse's spread cells: those first recorded in the year light, those recorded before it dark (see lib/ramp.ts). */
+/**
+ * Analyse's spread cells: as a heat map, by records per cell (`total`), share of the group's (`share`) or the
+ * species' own records (`speciesShare`) or records per million (`rate`); otherwise those first recorded in the year light and those recorded before it dark.
+ */
 export function spreadFillColor(): ExpressionSpecification {
   const colors = rampColors();
-  return ['match', ['get', 'state'], 'new', colors[colors.length - 1]!, colors[1]!];
+  const byFirstRecord: ExpressionSpecification = [
+    'match',
+    ['get', 'state'],
+    'new',
+    colors[colors.length - 1]!,
+    colors[1]!,
+  ];
+  return [
+    'case',
+    ['has', 'total'],
+    fillColor(SPREAD_GRID_LEVEL),
+    ['has', 'share'],
+    shareFillColor(),
+    ['has', 'rate'],
+    binnedFillColor('rate', RATE_THRESHOLDS),
+    ['has', 'speciesShare'],
+    binnedFillColor('speciesShare', SPECIES_SHARE_THRESHOLDS),
+    byFirstRecord,
+  ];
 }
 
 /** Our data sources, shared by every basemap. */

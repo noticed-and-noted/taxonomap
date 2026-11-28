@@ -6,16 +6,18 @@
 import { useStore } from '@nanostores/vue';
 import { watch } from 'vue';
 import ResponsivePanel from '~/components/molecules/ResponsivePanel.vue';
+import { useMigrationMonths } from '~/composables/useMigrationMonths';
+import { useSpreadBaselines } from '~/composables/useSpreadBaselines';
 import { useSpreadCells } from '~/composables/useSpreadCells';
 import { recordingGroup } from '~/lib/analyse/effort';
 import { getSpecies } from '~/lib/gbif';
 import { $analyseGroup, $analyseTaxon, $analyseView, ANALYSE_VIEWS } from '~/stores/analyse';
 import { $analysePanelOpen } from '~/stores/mode';
 import AnalyseMigration from './AnalyseMigration.vue';
+import AnalyseSettings from './AnalyseSettings.vue';
 import AnalyseSpread from './AnalyseSpread.vue';
 import AnalyseSpeciesCard from './AnalyseSpeciesCard.vue';
 import AnalyseSpeciesTable from './AnalyseSpeciesTable.vue';
-import AnalyseYears from './AnalyseYears.vue';
 
 const VIEW_LABELS = { migration: 'Migration', spread: 'Spread' } as const;
 
@@ -23,7 +25,7 @@ const isOpen = useStore($analysePanelOpen);
 const taxon = useStore($analyseTaxon);
 const view = useStore($analyseView);
 
-// The group Migration's effort setting compares the species with (its class, as GBIF files it).
+// The group Migration's and Spread's effort settings compare the species with (its class, as GBIF files it).
 watch(
   taxon,
   async (key, _previous, onCleanup) => {
@@ -38,8 +40,10 @@ watch(
   { immediate: true },
 );
 
-// Loaded here, not in the Spread tab, so the map keeps the spread while the phone sheet is closed.
+// Loaded here, not in their tabs, so the map keeps its colours while the phone sheet is closed.
 const spreadLoad = useSpreadCells();
+const migrationLoad = useMigrationMonths();
+useSpreadBaselines();
 
 const openPanel = () => $analysePanelOpen.set(true);
 const closePanel = () => $analysePanelOpen.set(false);
@@ -59,7 +63,7 @@ const closePanel = () => $analysePanelOpen.set(false);
 
       <div v-else class="flex flex-col gap-4">
         <AnalyseSpeciesCard :species-key="taxon" />
-        <AnalyseYears />
+        <AnalyseSettings />
 
         <div role="tablist" aria-label="Analysis" class="flex gap-1 border-b border-border text-sm">
           <button
@@ -77,7 +81,11 @@ const closePanel = () => $analysePanelOpen.set(false);
         </div>
 
         <div role="tabpanel" :aria-label="VIEW_LABELS[view]">
-          <AnalyseMigration v-if="view === 'migration'" />
+          <AnalyseMigration
+            v-if="view === 'migration'"
+            :loading="migrationLoad.loading.value"
+            :error="migrationLoad.error.value"
+          />
           <AnalyseSpread v-else :loading="spreadLoad.loading.value" :error="spreadLoad.error.value" />
         </div>
       </div>

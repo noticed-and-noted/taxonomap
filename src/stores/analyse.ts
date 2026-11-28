@@ -4,8 +4,8 @@
  * Spread's year (`ay`).
  */
 import { atom } from 'nanostores';
-import type { RecordingGroup } from '~/lib/analyse/effort';
-import { MIN_YEAR } from '~/lib/dates';
+import { RECORD_MEASURES, type RecordingGroup } from '~/lib/analyse/effort';
+import { PLAYBACK_SPEED_NAMES } from '~/lib/analyse/timeline';
 import { $fitOnSearch } from './fit-search';
 import { flyToRecords } from './fly-to-taxa';
 import { codecs, urlAtom, type UrlCodec } from './url-sync';
@@ -19,6 +19,12 @@ export type AnalyseView = (typeof ANALYSE_VIEWS)[number];
  */
 export const ANALYSE_FIRST_YEAR = 2000;
 
+/** The earliest year Analyse offers: before it, too few records are mapped to say much. */
+export const ANALYSE_EARLIEST_YEAR = 1900;
+
+/** Most years a range can span: Spread asks GBIF once for each. */
+export const ANALYSE_MAX_YEARS = 30;
+
 /** Years included, first and last; null is the default, `ANALYSE_FIRST_YEAR` to this year. */
 export type YearSpan = readonly [first: number, last: number] | null;
 
@@ -27,11 +33,15 @@ export function analyseLastYear(): number {
   return new Date().getFullYear();
 }
 
-/** Clamps a span to the years GBIF holds up to this one, or null when it is the default. */
+/**
+ * Clamps a span to Analyse's years (1900 to this one) and its longest span, or null when it is the default. Past the
+ * longest span, the range keeps its last year and gives up its first.
+ */
 export function clampYears(first: number, last: number): YearSpan {
   const lastYear = analyseLastYear();
-  const from = Math.min(Math.max(first, MIN_YEAR), lastYear);
-  const to = Math.min(Math.max(last, from), lastYear);
+  const start = Math.min(Math.max(first, ANALYSE_EARLIEST_YEAR), lastYear);
+  const to = Math.min(Math.max(last, start), lastYear);
+  const from = Math.max(start, to - ANALYSE_MAX_YEARS + 1);
   return from === ANALYSE_FIRST_YEAR && to === lastYear ? null : [from, to];
 }
 
@@ -76,10 +86,27 @@ export const $analyseYears = urlAtom(yearsCodec);
 export const $analyseMonth = urlAtom(monthCodec);
 /** Spread's year; null is the last year included. */
 export const $analyseYear = urlAtom(yearCodec);
-/** Migration as a share of the species' group's records, for how many people record (`ame`). */
-export const $migrationEffort = urlAtom(codecs.bool('ame', { scope: 'map', history: 'replace' }));
-/** Spread as new cells per million records of everything each year (`ase`). */
-export const $spreadEffort = urlAtom(codecs.bool('ase', { scope: 'map', history: 'replace' }));
+/** Only records from citizen science datasets (`acs`), in both views (see lib/analyse/citizen-science.ts). */
+export const $analyseCitizenScience = urlAtom(codecs.bool('acs', { scope: 'map', history: 'replace' }));
+/** How fast both views play through their bars (`apl`; see lib/analyse/timeline.ts). */
+export const $analysePlayback = urlAtom(
+  codecs.enumOf('apl', PLAYBACK_SPEED_NAMES, 'normal', { scope: 'map', history: 'replace' }),
+);
+/** Spread's map as a heat map of records per cell, rather than by first record (`ash`). */
+export const $spreadHeat = urlAtom(codecs.bool('ash', { scope: 'map', history: 'replace' }));
+/**
+ * How both views adjust for recording effort, on their bars and maps (`ame`). It was once Migration's group share
+ * alone, so `ame=1` reads as that.
+ */
+export const $analyseMeasure = urlAtom(
+  codecs.enumOf('ame', RECORD_MEASURES, 'none', {
+    scope: 'map',
+    history: 'replace',
+    parse: (raw) => (raw === '1' ? 'group' : RECORD_MEASURES.find((measure) => measure === raw)),
+  }),
+);
+/** Spread's map showing only the year picked, rather than everything up to it (`asy`). */
+export const $spreadYearOnly = urlAtom(codecs.bool('asy', { scope: 'map', history: 'replace' }));
 
 /** The group the species being analysed is compared with; null until looked up, or with none. */
 export const $analyseGroup = atom<RecordingGroup | null>(null);
@@ -103,7 +130,10 @@ export function resetAnalyse(): void {
   $analyseYears.set(null);
   $analyseMonth.set(monthCodec.default);
   $analyseYear.set(null);
-  $migrationEffort.set(false);
-  $spreadEffort.set(false);
+  $spreadHeat.set(false);
+  $spreadYearOnly.set(false);
+  $analyseMeasure.set('none');
+  $analyseCitizenScience.set(false);
+  $analysePlayback.set('normal');
   $analyseGroup.set(null);
 }

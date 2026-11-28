@@ -3,11 +3,10 @@
  * Analyse's species picker. Empty, it suggests the hand-picked starting list; typing narrows that list and, through
  * the shared name search, finds more species in GBIF below it. Each row opens the species in Migration or Spread.
  */
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import SearchInput from '~/components/molecules/SearchInput.vue';
 import { useLeadPhotos } from '~/composables/useLeadPhotos';
 import { useNameSearch } from '~/composables/useNameSearch';
-import { useScrollFade } from '~/composables/useScrollFade';
 import { migrationTags } from '~/lib/analyse/migration';
 import { filterStartingSpecies, STARTING_SPECIES, type AnalyseTag } from '~/lib/analyse/starting-species';
 import AnalyseSpeciesRow from './AnalyseSpeciesRow.vue';
@@ -62,11 +61,6 @@ watch(
 const allRows = computed(() => [...pickedRows.value, ...gbifRows.value]);
 const { images, commonNames, isPending } = useLeadPhotos(() => allRows.value.map((row) => row.key));
 
-const scroller = ref<HTMLElement>();
-const { fadeTop, fadeBottom, update: updateFades } = useScrollFade(scroller);
-onMounted(updateFades);
-watch(allRows, () => nextTick(updateFades));
-
 const countLabel = computed(() => {
   const picked = pickedRows.value.length;
   if (!isTyping.value) return `${picked} picked species`;
@@ -106,13 +100,7 @@ function displayName(row: PickerRow): string {
     <p class="-mt-1 text-xs text-subtle tabular-nums" aria-live="polite">{{ countLabel }}</p>
 
     <div class="species-box flex min-h-0 flex-1 flex-col rounded-md border border-border">
-      <div
-        v-if="allRows.length"
-        ref="scroller"
-        class="fade-list min-h-48 flex-1 overflow-y-auto overscroll-contain"
-        :class="{ 'fade-top': fadeTop, 'fade-bottom': fadeBottom }"
-        @scroll.passive="updateFades"
-      >
+      <div v-if="allRows.length" class="min-h-48 flex-1 overflow-y-auto overscroll-contain">
         <ul v-if="pickedRows.length" aria-label="Species">
           <AnalyseSpeciesRow
             v-for="row in pickedRows"

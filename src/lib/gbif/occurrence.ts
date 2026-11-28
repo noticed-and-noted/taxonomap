@@ -22,6 +22,8 @@ export interface Refinements {
   publishers?: readonly string[] | undefined;
   /** Recorder names exactly as GBIF holds them (recordedBy, case-sensitive), OR'd. */
   recorders?: readonly string[] | undefined;
+  /** Dataset keys (datasetKey), OR'd: Analyse's citizen science datasets, say. */
+  datasets?: readonly string[] | undefined;
 }
 
 /** Query parameters for the refinement filters (media, basis of record, and so on). */
@@ -38,6 +40,7 @@ export function refinementParams(refinements: Refinements): Params {
     eventDate: refinements.eventDate,
     publishingOrg: refinements.publishers,
     recordedBy: refinements.recorders,
+    datasetKey: refinements.datasets,
   };
 }
 
@@ -89,7 +92,8 @@ export function filterToParams(filter: OccurrenceFilter): Params {
     basisOfRecord: filter.basisOfRecord,
     country: filter.country,
     geometry: filter.geometry,
-    datasetKey: filter.datasetKey,
+    // One dataset (a species page's) or the refinement's several; the refinement's spread above would be lost here.
+    datasetKey: filter.datasetKey ?? filter.datasets,
     hasCoordinate: georeferenced ? true : undefined,
     hasGeospatialIssue: georeferenced ? false : undefined,
   };

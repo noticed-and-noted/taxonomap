@@ -45,8 +45,9 @@ import {
   sameView,
   $selectedHex,
 } from '~/stores/explorer';
-import { formatShare } from '~/lib/analyse/effort';
+import { formatFineShare, formatRate, formatShare } from '~/lib/analyse/effort';
 import { $mapBaseline, $mapFilter } from '~/stores/map-filter';
+import { $migrationRecordScale } from '~/stores/migration';
 import { $spreadMap } from '~/stores/spread';
 import { $analyseGroup, $analyseYears, yearsIncluded } from '~/stores/analyse';
 import { $mode } from '~/stores/mode';
@@ -116,7 +117,7 @@ const MIN_ZOOM = 1;
 /** Colour the hexes with the bins for this grid level. */
 function paintHexes(level = $gridLevel.get()) {
   // Compared with a baseline, cells are coloured by their share of its records rather than their own count.
-  const hexColour = $mapBaseline.get() ? shareFillColor() : fillColor(level);
+  const hexColour = $mapBaseline.get() ? shareFillColor() : fillColor(level, $migrationRecordScale.get() ?? 1);
   if (map?.getLayer(HEX_LAYER)) map.setPaintProperty(HEX_LAYER, 'fill-color', hexColour);
   if (map?.getLayer(SPREAD_LAYER)) map.setPaintProperty(SPREAD_LAYER, 'fill-color', spreadFillColor());
 }
@@ -310,19 +311,34 @@ function onMove(event: MapMouseEvent) {
   map!.getCanvas().style.cursor = 'pointer';
 }
 
-/** Spread's tip: the year the cell under the pointer was first recorded. */
+/** Spread's tip: the records in the cell under the pointer on the heat map, else the year it was first recorded. */
 function showSpreadTip(point: { x: number; y: number }) {
   const cell = map!.queryRenderedFeatures([point.x, point.y], { layers: [SPREAD_LAYER] })[0];
-  const firstYear = Number(cell?.properties['firstYear']);
-  if (!cell || !Number.isFinite(firstYear)) {
+  const text = cell && spreadTipText(cell.properties);
+  if (!cell || !text) {
     tooltip.value = null;
     map!.getCanvas().style.cursor = '';
     return;
   }
-  const [firstIncluded] = yearsIncluded($analyseYears.get());
-  const text = firstYear < firstIncluded ? `Recorded before ${firstIncluded}` : `First recorded in ${firstYear}`;
   tooltip.value = { x: point.x, y: point.y, text, wkt: String(cell.properties['id']) };
   map!.getCanvas().style.cursor = 'pointer';
+}
+
+/** What a spread cell's tip says, from its properties; null for a cell without them. */
+function spreadTipText(properties: Record<string, unknown>): string | null {
+  const total = Number(properties['total']);
+  if (Number.isFinite(total)) return records(total, full(total));
+  const share = Number(properties['share']);
+  const group = $analyseGroup.get();
+  if (Number.isFinite(share)) return `${formatShare(share)} of ${group?.name ?? 'its group’s'} records`;
+  const speciesShare = Number(properties['speciesShare']);
+  if (Number.isFinite(speciesShare)) return `${formatFineShare(speciesShare)} of its records`;
+  const rate = Number(properties['rate']);
+  if (Number.isFinite(rate)) return `${formatRate(rate)} per million records`;
+  const firstYear = Number(properties['firstYear']);
+  if (!Number.isFinite(firstYear)) return null;
+  const [firstIncluded] = yearsIncluded($analyseYears.get());
+  return firstYear < firstIncluded ? `Recorded before ${firstIncluded}` : `First recorded in ${firstYear}`;
 }
 
 function onClick(event: MapMouseEvent) {
@@ -471,7 +487,7 @@ function listenToStores() {
     $basemap.listen(() => void rebuildStyle()),
     $mapLoad.listen(onLoadChange),
     // A new density ramp, or comparing with a baseline or not, only repaints the hexes.
-    ...[$ramp, $mapBaseline].map((store) => store.listen(() => paintHexes())),
+    ...[$ramp, $mapBaseline, $migrationRecordScale].map((store) => store.listen(() => paintHexes())),
     $spreadMap.listen((collection) => drawSpread(collection)),
     $mapView.listen((view) => {
       if (!map) return;

@@ -35,6 +35,26 @@ const GROUP_NAMES: Readonly<Record<number, string>> = {
  */
 export const SHARE_THRESHOLDS = [0.001, 0.003, 0.01, 0.03, 0.1, 0.3] as const;
 
+/**
+ * How Analyse adjusts for recording effort, in both views: not at all, by share of the group's records, per million
+ * records of every species, or by share of the species' own records (in each year for Spread, each month for
+ * Migration).
+ */
+export const RECORD_MEASURES = ['none', 'group', 'world', 'species'] as const;
+export type RecordMeasure = (typeof RECORD_MEASURES)[number];
+
+/**
+ * Upper bounds of Spread's heat map bins for a cell's records per million records of everything that year. Set from
+ * the barn swallow on Spread's 100 km cells: half its cells under 0.01, the busiest 1% over about 8.
+ */
+export const RATE_THRESHOLDS = [0.001, 0.01, 0.1, 1, 3, 10] as const;
+
+/**
+ * Upper bounds of Spread's heat map bins for a cell's share of the species' own records: over thousands of 100 km
+ * cells, most hold far under 0.1% (the barn swallow's busiest 1% over about 0.16%).
+ */
+export const SPECIES_SHARE_THRESHOLDS = [0.0000003, 0.000003, 0.00003, 0.0001, 0.0003, 0.001] as const;
+
 /** Records of a million, for Spread's rate. */
 const MILLION = 1_000_000;
 
@@ -60,6 +80,11 @@ export function shareOf(count: number, baseline: number): number {
 export function formatShare(share: number): string {
   if (share === 0) return '0%';
   if (share < 0.0001) return '<0.01%';
+  return `${Number((share * 100).toPrecision(2))}%`;
+}
+
+/** A share as a percentage to two significant figures however small ("0.00038%"), for shares of thousands of cells. */
+export function formatFineShare(share: number): string {
   return `${Number((share * 100).toPrecision(2))}%`;
 }
 
