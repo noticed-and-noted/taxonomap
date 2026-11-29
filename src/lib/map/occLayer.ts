@@ -20,7 +20,7 @@
  * so the old hexes stay up until then.
  */
 import type { EaseToOptions, FlyToOptions, LngLatLike, Map as MlMap, PointLike } from 'maplibre-gl';
-import { $gbifStale, countRequest, needsAdhoc, occurrenceTileTemplate, type TileFilter } from '~/lib/gbif';
+import { $gbifStale, countRequest, isEmptyTile, needsAdhoc, occurrenceTileTemplate, type TileFilter } from '~/lib/gbif';
 import { decodeOffThread } from './hexDecoder';
 import {
   adhocLevel,
@@ -172,15 +172,6 @@ function cellIn(cells: Iterable<Hex>, [lng, lat]: LngLat): Hex | undefined {
 function toLngLat(coord: LngLatLike): LngLat {
   if (Array.isArray(coord)) return [coord[0], coord[1]];
   return 'lng' in coord ? [coord.lng, coord.lat] : [coord.lon, coord.lat];
-}
-
-/** GBIF's ad hoc tiles answer some empty tiles with a 400 saying so, rather than a 404 or 204. */
-const EMPTY_TILE_MESSAGE = 'missing the expected layer';
-
-/** Whether a response is GBIF's 400 for an empty tile, which must count as loaded or the view never draws. */
-async function isEmptyTileError(response: Response): Promise<boolean> {
-  if (response.status !== 400) return false;
-  return (await response.clone().text()).includes(EMPTY_TILE_MESSAGE);
 }
 
 /** One tile to fetch: which records and grid level it belongs to, and its cache key. */
@@ -360,7 +351,7 @@ class OccLayerController {
       this.#options.onFailed();
       return undefined;
     }
-    if (response.status === 404 || (await isEmptyTileError(response))) return [];
+    if (await isEmptyTile(response)) return [];
     if (!response.ok) {
       if (response.status === 429 || response.status >= 500) $gbifStale.set(true);
       return undefined;

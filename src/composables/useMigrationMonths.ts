@@ -16,7 +16,7 @@ export function useMigrationMonths() {
   const view = useStore($analyseView);
   const measure = useStore($analyseMeasure);
   const group = useStore($analyseGroup);
-  const { loading, error, run } = useLatestLoad();
+  const { loading, error, run, cancel } = useLatestLoad();
 
   /** The species' records and the baseline to load; null when Migration isn't showing. */
   const request = computed(() => {
@@ -34,6 +34,8 @@ export function useMigrationMonths() {
       const current = request.value;
       // The last months stay up while new ones load, so the bars don't drop to a placeholder on every change.
       if (!current) {
+        // A load still under way would put the last species' months back once it lands.
+        cancel();
         $migrationMonths.set(null);
         return;
       }

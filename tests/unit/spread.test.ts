@@ -300,6 +300,13 @@ describe('loading the spread', () => {
     expect(cells.firstYears.size).toBe(0);
   });
 
+  it('treats an ad hoc tile’s empty-tile 400 as no records', async () => {
+    vi.stubGlobal('fetch', async () => new Response('Tile is missing the expected layer: occurrence', { status: 400 }));
+    const { loadSpreadCells } = await import('~/lib/analyse/spread');
+    const cells = await loadSpreadCells({ taxonKey: 5 }, [2000, 2001], new AbortController().signal);
+    expect(cells.firstYears.size).toBe(0);
+  });
+
   it('fails on a GBIF error, marking GBIF as struggling when it is overloaded', async () => {
     const { loadSpreadCells } = await import('~/lib/analyse/spread');
     const { $gbifStale } = await import('~/lib/gbif');

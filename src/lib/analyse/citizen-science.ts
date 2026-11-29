@@ -1,5 +1,5 @@
 /**
- * The citizen science datasets Analyse can narrow to. GBIF doesn't mark a record or dataset as citizen science, so
+ * The citizen science datasets Analyse and Explore's How filter can narrow to. GBIF doesn't mark a record or dataset as citizen science, so
  * this is a hand-picked list of the big platforms where the public record what they see; together they hold about
  * 2 billion records (eBird alone 1.7 billion). Keys checked against GBIF's dataset API.
  */
@@ -15,3 +15,8 @@ export const CITIZEN_SCIENCE_DATASETS = [
 
 /** The datasets' GBIF keys, for a filter. */
 export const CITIZEN_SCIENCE_KEYS: readonly string[] = CITIZEN_SCIENCE_DATASETS.map((dataset) => dataset.key);
+
+/** The platforms by name, for hints ("eBird, iNaturalist … and iSpot"). */
+export const CITIZEN_SCIENCE_NAMES = CITIZEN_SCIENCE_DATASETS.map((dataset) => dataset.name)
+  .join(', ')
+  .replace(/, ([^,]*)$/, ' and $1');

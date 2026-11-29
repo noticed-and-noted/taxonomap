@@ -3,11 +3,13 @@
  * every query uses, the pills, the rail's badge counts and "clear all".
  */
 import { computed, type ReadableAtom, type WritableAtom } from 'nanostores';
+import { CITIZEN_SCIENCE_KEYS } from '~/lib/analyse/citizen-science';
 import { rangeFilter, rangeLabel } from '~/lib/dates';
 import { BASIS_LABELS, CONTINENT_LABELS, distance, IUCN_LABELS, MONTHS } from '~/lib/format';
 import type { OccurrenceFilter } from '~/lib/gbif';
 import {
   $basisOfRecord,
+  $citizenScience,
   clearHexSelection,
   $continents,
   $dateRange,
@@ -168,6 +170,7 @@ export const FILTERS: readonly Filter[] = [
   ),
   flag($hasPhoto, 'how', { hasImage: true }, 'Has photo'),
   flag($hasSound, 'how', { hasSound: true }, 'Has sound'),
+  flag($citizenScience, 'how', { datasets: CITIZEN_SCIENCE_KEYS }, 'Citizen science'),
 ];
 
 const filterValues = computed(

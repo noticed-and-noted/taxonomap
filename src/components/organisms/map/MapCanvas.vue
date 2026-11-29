@@ -86,6 +86,11 @@ const isLightboxOpen = useStore($lightboxOpen);
 /** A species is being analysed, so a click on a cell pins its details. */
 const analyseFilter = useStore($analyseFilter);
 
+/** A point on the map canvas, in CSS pixels. */
+type ScreenPoint = { x: number; y: number };
+/** A place on the globe. */
+type LngLatPoint = { lng: number; lat: number };
+
 /** Where a pinned Analyse tip's cell opens in Explore. */
 interface ExploreTarget {
   geometry: HexGeometry;
@@ -223,20 +228,20 @@ function styleFor() {
  * Whether a screen point misses the globe (space around it at low zoom).
  * There, unproject snaps to the horizon, so the point does not round-trip.
  */
-function offGlobe(point: { x: number; y: number }): boolean {
+function offGlobe(point: ScreenPoint): boolean {
   if (!map) return true;
   const back = map.project(map.unproject([point.x, point.y]));
   return Math.hypot(back.x - point.x, back.y - point.y) > 1;
 }
 
 /** The hex cell under a screen point, if any. */
-function hexAt(point: { x: number; y: number }): Hex | undefined {
+function hexAt(point: ScreenPoint): Hex | undefined {
   if (!map || !occurrenceLayer || offGlobe(point)) return undefined;
   const lngLat = map.unproject([point.x, point.y]);
   return occurrenceLayer.cellAt([lngLat.lng, lngLat.lat]);
 }
 
-function selectAt(point: { x: number; y: number }, lngLat: { lng: number; lat: number }) {
+function selectAt(point: ScreenPoint, lngLat: LngLatPoint) {
   const feature = hexAt(point);
   const geometry = feature && geometryOf(feature);
   if (!geometry) {
@@ -339,7 +344,7 @@ function clearHover() {
   setData('hover', EMPTY);
 }
 
-function onMove(event: MapMouseEvent) {
+function onMove(event: { point: ScreenPoint }) {
   // Pin mode: no cell hover, the cursor says a click drops the pin.
   // Dragging: the tooltip stays hidden until the drag ends (dragstart clears it).
   // Pinned: the tip stays on its cell until a click elsewhere.
@@ -366,7 +371,7 @@ function onMove(event: MapMouseEvent) {
 }
 
 /** A hex's tip: its share of the group's records on Migration's share map, else its records; in Migration, its change. */
-function showHexTip(point: { x: number; y: number }, feature: Hex, geometry: HexGeometry) {
+function showHexTip(point: ScreenPoint, feature: Hex, geometry: HexGeometry) {
   const filter = $mapFilter.get();
   const previous = $mapPrevious.get();
   if (previous) changeCounter.hover(filter, previous.filter, geometry.wkt);
@@ -386,7 +391,7 @@ function showHexTip(point: { x: number; y: number }, feature: Hex, geometry: Hex
 }
 
 /** Spread's tip: the records in the cell under the pointer on the heat map, else the year it was first recorded. */
-function showSpreadTip(point: { x: number; y: number }) {
+function showSpreadTip(point: ScreenPoint) {
   const cell = map!.queryRenderedFeatures([point.x, point.y], { layers: [SPREAD_LAYER] })[0];
   const text = cell && spreadTipText(cell.properties);
   if (!cell || !text) {
@@ -418,39 +423,44 @@ function spreadTipText(properties: Record<string, unknown>): string | null {
 
 function onClick(event: MapMouseEvent) {
   if (!map || offGlobe(event.point)) return;
+  pickAt(event.point, event.lngLat);
+}
+
+/** A click or Enter on the map: drops Near me's pin, or acts on the cell there as the mode does. */
+function pickAt(point: ScreenPoint, lngLat: LngLatPoint) {
   if ($mapMode.get() === 'pin') {
-    setNearLocation(event.lngLat.lat, event.lngLat.lng);
+    setNearLocation(lngLat.lat, lngLat.lng);
     return;
   }
   // Analyse has no cell panel: with a species, a click (a tap on phones) pins the cell's details; without, the tip.
   if ($analyseFilter.get()) {
-    pinTip(event);
+    pinTip(point, lngLat);
     return;
   }
   if ($mode.get() === 'analyse') {
-    onMove(event);
+    onMove({ point });
     return;
   }
-  selectAt(event.point, event.lngLat);
+  selectAt(point, lngLat);
 }
 
-/** Pins the clicked cell's tip, with its details and a way into Explore; with a tip pinned, a click only closes it. */
-function pinTip(event: MapMouseEvent) {
+/** Pins the picked cell's tip, with its details and a way into Explore; with a tip pinned, a click only closes it. */
+function pinTip(point: ScreenPoint, lngLat: LngLatPoint) {
   const wasPinned = Boolean(tooltip.value?.pinned);
   clearHover();
   if (wasPinned) return;
-  onMove(event);
-  const target = tooltip.value && exploreTarget(tooltip.value, event);
+  onMove({ point });
+  const target = tooltip.value && exploreTarget(tooltip.value, point, lngLat);
   if (tooltip.value && target) tooltip.value = { ...tooltip.value, pinned: target };
 }
 
-/** The tip's cell as Explore selects it: Spread's cell by its id, else the hex under the click. */
-function exploreTarget(tip: CellTip, event: MapMouseEvent): ExploreTarget | null {
-  const hex = $spreadMap.get() ? $spreadCells.get()?.hexes.get(tip.wkt) : hexAt(event.point);
+/** The tip's cell as Explore selects it: Spread's cell by its id, else the hex at the point. */
+function exploreTarget(tip: CellTip, point: ScreenPoint, lngLat: LngLatPoint): ExploreTarget | null {
+  const hex = $spreadMap.get() ? $spreadCells.get()?.hexes.get(tip.wkt) : hexAt(point);
   const geometry = hex && geometryOf(hex);
   // shortcut: a Spread cell is coarser than any Explore grid level, so a reload re-picks the Explore cell at this
   // point; carry the cell's own geometry in the URL if that matters.
-  return geometry ? { geometry, point: hexPoint(event.lngLat.lng, event.lngLat.lat) } : null;
+  return geometry ? { geometry, point: hexPoint(lngLat.lng, lngLat.lat) } : null;
 }
 
 /** The pinned tip's button: the cell's records in Explore. */
@@ -471,9 +481,7 @@ function onKey(event: KeyboardEvent) {
     event.preventDefault();
     const canvas = map.getCanvas();
     const point = { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 };
-    const lngLat = map.unproject([point.x, point.y]);
-    if ($mapMode.get() === 'pin') setNearLocation(lngLat.lat, lngLat.lng);
-    else selectAt(point, lngLat);
+    pickAt(point, map.unproject([point.x, point.y]));
   } else if (event.key === 'Escape') {
     clearHover();
     clearHexSelection();

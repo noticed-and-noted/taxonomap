@@ -1,12 +1,20 @@
 /**
  * An Analyse map cell's records as the map counts them now, for its pinned tip, and opening those records in Explore:
- * the species, the step's years (and, in Migration, its month), with the cell selected and its panel open. Analyse's
- * How and Where filters are Explore's own, so they stay.
+ * the species, the step's years (and, in Migration, its month) and its sources, with the cell selected and its panel
+ * open. Analyse's How and Where filters are Explore's own, so they stay.
  */
 import { MIN_YEAR, yearsRange, type DateRange } from '~/lib/dates';
 import type { OccurrenceFilter } from '~/lib/gbif';
-import { $analyseMonth, $analyseTaxon, $analyseView, $analyseYears, $spreadYearOnly, yearsIncluded } from './analyse';
-import { $dateRange, $months, $panel, $selectedHex, $taxonKeys, type HexPoint } from './explorer';
+import {
+  $analyseCitizenScience,
+  $analyseMonth,
+  $analyseTaxon,
+  $analyseView,
+  $analyseYears,
+  $spreadYearOnly,
+  yearsIncluded,
+} from './analyse';
+import { $citizenScience, $dateRange, $months, $panel, $selectedHex, $taxonKeys, type HexPoint } from './explorer';
 import { $analyseFilter, $mapFilter } from './map-filter';
 import { $hexGeometry, type HexGeometry } from './map-messages';
 import { setMapMode } from './mode';
@@ -50,10 +58,12 @@ export function exploreAnalyseCell(geometry: HexGeometry, point: HexPoint): void
   // Read before switching: leaving Analyse resets its choices.
   const dateRange = analyseDateRange();
   const months = $analyseView.get() === 'migration' ? [$analyseMonth.get()] : [];
+  const isCitizenScience = $analyseCitizenScience.get();
   setMapMode('explore');
   $taxonKeys.set([taxonKey]);
   $dateRange.set(dateRange);
   $months.set(months);
+  $citizenScience.set(isCitizenScience);
   // Geometry first, so the map doesn't look the cell up again at the point.
   $hexGeometry.set(geometry);
   $selectedHex.set(point);

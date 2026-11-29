@@ -135,4 +135,29 @@ describe('map mode', () => {
     loaded.setMapMode('near');
     expect(loaded.$nearAt.get()).toEqual({ lat: 51.5, lng: -0.1 });
   });
+
+  it('reads Explore’s Citizen science filter from a link, as the platforms’ datasets', async () => {
+    const loaded = await loadModeStores('?cs=1');
+    const { CITIZEN_SCIENCE_KEYS } = await import('~/lib/analyse/citizen-science');
+    expect(loaded.$occurrenceFilter.get()).toEqual({ datasets: CITIZEN_SCIENCE_KEYS });
+  });
+
+  it('opens a pinned Analyse cell in Explore with its species, month and sources', async () => {
+    const loaded = await loadModeStores('?analyse=1&ak=9515886&am=5&acs=1');
+    const { exploreAnalyseCell } = await import('~/stores/analyse-explore');
+    const ring: [number, number][] = [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 0],
+    ];
+    const geometry = { ring, wkt: 'POLYGON((0 0,1 0,1 1,0 0))', tileTotal: 12 };
+    exploreAnalyseCell(geometry, [0.5, 0.5, 3]);
+    expect(loaded.$mode.get()).toBe('explore');
+    expect(loaded.$taxonKeys.get()).toEqual([9515886]);
+    expect(loaded.$months.get()).toEqual([5]);
+    expect(loaded.$citizenScience.get()).toBe(true);
+    expect(loaded.$analyseCitizenScience.get()).toBe(false);
+    expect(loaded.$panel.get()).toBe('hex');
+  });
 });

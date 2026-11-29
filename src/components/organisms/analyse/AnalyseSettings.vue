@@ -12,7 +12,7 @@ import SegmentedControl from '~/components/atoms/SegmentedControl.vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import InfoTip from '~/components/molecules/InfoTip.vue';
 import { RECORD_MEASURES, type RecordMeasure } from '~/lib/analyse/effort';
-import { CITIZEN_SCIENCE_DATASETS } from '~/lib/analyse/citizen-science';
+import { CITIZEN_SCIENCE_NAMES } from '~/lib/analyse/citizen-science';
 import { PLAYBACK_SPEED_NAMES, PLAYBACK_SPEEDS, type PlaybackSpeed } from '~/lib/analyse/timeline';
 import {
   $analyseCitizenScience,
@@ -38,11 +38,6 @@ const SOURCE_OPTIONS = [
   { value: 'all', label: 'All records' },
   { value: 'citizen', label: 'Citizen science' },
 ] as const;
-
-/** The citizen science platforms by name, for the Sources tip ("eBird, iNaturalist … and iSpot"). */
-const CITIZEN_SCIENCE_NAMES = CITIZEN_SCIENCE_DATASETS.map((dataset) => dataset.name)
-  .join(', ')
-  .replace(/, ([^,]*)$/, ' and $1');
 
 const MAP_OPTIONS = [
   { value: 'first', label: 'First records' },

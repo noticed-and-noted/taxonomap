@@ -5,7 +5,14 @@
  * request.
  */
 import pLimit from 'p-limit';
-import { $gbifStale, countRequest, countryYearCounts, worldTileUrl, type OccurrenceFilter } from '~/lib/gbif';
+import {
+  $gbifStale,
+  countRequest,
+  countryYearCounts,
+  isEmptyTile,
+  worldTileUrl,
+  type OccurrenceFilter,
+} from '~/lib/gbif';
 import { MIN_YEAR } from '~/lib/dates';
 import { perMillion, shareOf } from './effort';
 import { decodeOffThread } from '~/lib/map/hexDecoder';
@@ -263,7 +270,7 @@ function sumOf(counts: PlaceCounts): number {
 async function cellCounts(filter: OccurrenceFilter, signal: AbortSignal) {
   countRequest('tile');
   const response = await fetch(worldTileUrl(filter, WORLD_HEX_PER_TILE), { signal });
-  if (response.status === 404) return [];
+  if (await isEmptyTile(response)) return [];
   if (!response.ok) {
     if (response.status === 429 || response.status >= 500) $gbifStale.set(true);
     throw new Error(`Spread tile failed (${response.status})`);
