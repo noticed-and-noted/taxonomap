@@ -23,7 +23,7 @@ const view = useStore($analyseView);
     >
       <span class="flex items-baseline justify-between gap-2 text-sm text-text">
         {{ choice.label }}
-        <span v-if="view === choice.view" class="text-[0.6875rem] text-accent">Selected</span>
+        <span v-if="view === choice.view" class="selected-label text-[0.6875rem]">Selected</span>
       </span>
       <span class="text-xs text-subtle">{{ choice.detail }}</span>
     </button>
@@ -48,5 +48,9 @@ const view = useStore($analyseView);
 .choice[aria-pressed='true'] {
   border-color: var(--accent);
   background: var(--accent-soft);
+}
+/* Accent text on the accent tint falls short of 4.5:1 on paper (4.3:1); a touch of the text colour lifts it to 5.3:1. */
+.selected-label {
+  color: color-mix(in srgb, var(--accent) 85%, var(--text));
 }
 </style>

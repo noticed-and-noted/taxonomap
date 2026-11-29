@@ -11,6 +11,8 @@ for (const theme of ['dark', 'light']) {
     '/?analyse=1&ak=2490719&av=spread',
   ]) {
     test(`${path} has no axe violations in the ${theme} theme`, async ({ page }) => {
+      // Colours fade in over the motion tokens; axe would sometimes measure them mid-fade.
+      await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.addInitScript((value) => localStorage.setItem('theme', value), theme);
       await page.goto(path);
       await page.evaluate((value) => (document.documentElement.dataset['theme'] = value), theme);

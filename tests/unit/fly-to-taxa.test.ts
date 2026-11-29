@@ -91,3 +91,16 @@ describe('flyToLinkedTaxa', () => {
     expect(recordsView).not.toHaveBeenCalled();
   });
 });
+
+describe('flyToNearest', () => {
+  it('turns the globe to the nearest records, zoomed out no further than the default view', async () => {
+    const { flyToNearest, $flyTo, $mapView } = await stores('?view=0,0,5');
+    flyToNearest({ extent: [10, -10, 30, 10], distanceKm: 3000, direction: 'east' });
+    expect($flyTo.get()).toMatchObject({ kind: 'point', lng: 20, lat: 0 });
+    const zoomedIn = ($flyTo.get() as { zoom: number }).zoom;
+
+    $mapView.set({ lng: 0, lat: 0, zoom: 0.5 });
+    flyToNearest({ extent: [10, -10, 30, 10], distanceKm: 3000, direction: 'east' });
+    expect(($flyTo.get() as { zoom: number }).zoom).toBeLessThan(zoomedIn);
+  });
+});

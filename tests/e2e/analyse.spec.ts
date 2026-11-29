@@ -17,7 +17,7 @@ test(
     const panel = page.getByRole('list', { name: 'Species' });
     await page.getByRole('searchbox', { name: 'Search species' }).fill('beetle');
     await expect(panel.getByRole('listitem')).toHaveCount(1);
-    await page.getByRole('button', { name: 'Show spread for Harlequin ladybird' }).click();
+    await page.getByRole('button', { name: /^Show spread for Harlequin ladybird/ }).click();
     await expect(page).toHaveURL(/ak=4989904/);
     await expect(page).toHaveURL(/av=spread/);
     await expect(page.getByRole('tab', { name: 'Spread' })).toHaveAttribute('aria-selected', 'true');

@@ -32,9 +32,10 @@ const view = useStore($analyseView);
     <button
       type="button"
       class="flex w-full items-center gap-2.5 py-2 pr-2 pl-3 text-left hover:bg-surface-2"
-      :aria-label="`Show ${view} for ${name}`"
       @click="analyseSpecies(speciesKey, view)"
     >
+      <!-- Context for screen readers, ahead of the visible names so voice control can say what it reads. -->
+      <span class="sr-only">Show {{ view }} for</span>
       <SpeciesThumb :image="image" :pending="isPhotoPending" :name="name" class="size-11" />
       <span class="min-w-0 flex-1">
         <span class="block truncate text-sm">{{ name }}</span>

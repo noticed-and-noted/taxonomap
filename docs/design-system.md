@@ -145,7 +145,7 @@ The logo is a **fiddlehead fern** (a frond unfurling: life still being discovere
 - **Long scrolling lists** get edge fades: the `.fade-list` class plus `useScrollFade`. In markup that never hydrates (the pre-rendered species page), add `.fade-scroll` instead of the composable; it drives the same fades from CSS.
 - **Names still loading**: a result whose iNaturalist name is on its way holds the name's place with `NameSkeleton.vue`, so a name never shows and then changes. Its scientific name shows throughout.
 - **Toggles** (`SegmentedControl`; the basemap switch uses it too): one accent highlight sits behind the selected option's text, inside the control, and slides to the next option picked (`--dur`, `--ease`), so it moves with the control and never covers a label.
-- **Selected state**: an accent border with an `--accent-soft` fill and a small "Selected" label in accent. Don't add checkmark icons.
+- **Selected state**: an accent border with an `--accent-soft` fill and a small "Selected" label in accent. Don't add checkmark icons. A label sitting on that fill mixes in 15% of `--text` (`color-mix(in srgb, var(--accent) 85%, var(--text))`), as plain Rust on the tint is only 4.3:1 on paper.
 - **Visually hidden radios or checkboxes** inside a label: give the label `position: relative`, so focusing the input doesn't scroll the page.
 - **Icons**: 24×24 stroke icons, `stroke-width` 1.7, `currentColor`, round caps and joins. Mark them `aria-hidden`; the control carries the label.
 

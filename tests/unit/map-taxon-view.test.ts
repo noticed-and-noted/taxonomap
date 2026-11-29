@@ -1,6 +1,6 @@
 /** Centring a picked taxon's extent on the middle of its records. */
 import type { Hex } from '~/lib/map/occGrid';
-import { distanceAndDirection, middleOf, nearestRecords, recordsView } from '~/lib/map/taxonView';
+import { distanceAndDirection, middleOf, nearestDistanceText, nearestRecords, recordsView } from '~/lib/map/taxonView';
 
 const decodedHexes = vi.hoisted(() => ({ current: [] as Hex[] }));
 vi.mock('~/lib/map/occGrid', async (importOriginal) => ({
@@ -162,5 +162,12 @@ describe('distanceAndDirection', () => {
       distanceKm: expect.closeTo(222, -1),
       direction: 'east',
     });
+  });
+});
+
+describe('nearestDistanceText', () => {
+  it('says "under 100 km" close by, and rounds to the nearest 100 km further out', () => {
+    expect(nearestDistanceText(40)).toBe('under 100 km');
+    expect(nearestDistanceText(5_678)).toBe('about 5,700 km');
   });
 });
