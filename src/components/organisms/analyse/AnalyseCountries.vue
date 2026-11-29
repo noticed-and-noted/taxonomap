@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /**
- * Spread's country table: every country with records of the species, over all years whatever
- * Analyse's range, with its first year and its records, sortable by each, under a count of the countries GBIF's
- * checklists list it as introduced or invasive in. Picking a country moves the map to its records there.
+ * Analyse's country table, under Migration and Spread alike: every country with records of the species, over all
+ * years whatever Analyse's range, with its first year and its records, sortable by each. Picking a country moves the map to its
+ * records there.
  */
+import { useStore } from '@nanostores/vue';
 import { computed, nextTick, ref, watch } from 'vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
@@ -12,12 +13,9 @@ import { useScrollFade } from '~/composables/useScrollFade';
 import { loadCountryRecords, type CountryRecords } from '~/lib/analyse/spread';
 import { SIDE_PANEL_QUERY } from '~/lib/breakpoints';
 import { compact, countryName, full } from '~/lib/format';
-import { getDistributions, type OccurrenceFilter } from '~/lib/gbif';
-import { summariseDistributions, type DistributionSummary } from '~/lib/species/distribution';
 import { flyToRecords } from '~/stores/fly-to-taxa';
+import { $analyseFilter } from '~/stores/map-filter';
 import { $analysePanelOpen } from '~/stores/mode';
-
-const props = defineProps<{ filter: OccurrenceFilter; speciesKey: number }>();
 
 type SortKey = 'name' | 'firstYear' | 'count';
 
@@ -30,10 +28,15 @@ const COLUMNS: { key: SortKey; label: string; align: 'left' | 'right' }[] = [
   { key: 'count', label: 'Records', align: 'right' },
 ];
 
-const DOT_COLOURS = { invasive: 'var(--range-invasive)', introduced: 'var(--range-introduced)' } as const;
+const analyseFilter = useStore($analyseFilter);
+/** The species' records under the kept filters, in every year: the table ignores Analyse's range. */
+const allYears = computed(() => {
+  if (!analyseFilter.value) return null;
+  const { year: _years, ...rest } = analyseFilter.value;
+  return rest;
+});
 
 const records = ref<CountryRecords[]>([]);
-const summary = ref<DistributionSummary | null>(null);
 const isShowingAll = ref(false);
 const scroller = ref<HTMLElement>();
 // Only the bottom fades: the header stays put at the top, and a fade there would cover it.
@@ -44,27 +47,14 @@ const { loading, error, run } = useLatestLoad();
 
 watch(
   // Every year counts here, so Analyse's range doesn't reload the list.
-  () => {
-    const { year: _years, ...rest } = props.filter;
-    return JSON.stringify(rest);
-  },
+  () => JSON.stringify(allYears.value),
   () =>
     void run(async (signal) => {
       records.value = [];
-      const found = await loadCountryRecords(props.filter, signal);
+      if (!allYears.value) return;
+      const found = await loadCountryRecords(allYears.value, signal);
       if (!signal.aborted) records.value = found;
     }),
-  { immediate: true },
-);
-
-watch(
-  () => props.speciesKey,
-  async (key) => {
-    summary.value = null;
-    // Without the checklists the list still works, just without introduced and invasive marks.
-    const page = await getDistributions(key).catch(() => undefined);
-    if (page && key === props.speciesKey) summary.value = summariseDistributions(page.results);
-  },
   { immediate: true },
 );
 
@@ -98,27 +88,14 @@ const sortIcon = (key: SortKey) => (sortKey.value === key ? (isDescending.value 
 
 /** Moves the map to the species' records in a country; on phones the sheet goes so the map shows. */
 function showCountry(code: string) {
-  const { year: _years, ...allYears } = props.filter;
-  void flyToRecords({ ...allYears, country: code });
+  if (allYears.value) void flyToRecords({ ...allYears.value, country: code });
   if (!window.matchMedia(SIDE_PANEL_QUERY).matches) $analysePanelOpen.set(false);
 }
 </script>
 
 <template>
-  <section class="flex flex-col gap-2">
-    <div v-if="summary" class="flex flex-wrap gap-1.5 text-xs">
-      <span
-        v-if="summary.introduced.length"
-        class="flex items-center gap-1.5 rounded-sm border border-border px-2 py-1"
-      >
-        <span class="size-2 rounded-full" :style="{ background: DOT_COLOURS.introduced }" aria-hidden="true" />
-        Introduced in {{ summary.introduced.length }} {{ summary.introduced.length === 1 ? 'country' : 'countries' }}
-      </span>
-      <span v-if="summary.invasive.length" class="flex items-center gap-1.5 rounded-sm border border-border px-2 py-1">
-        <span class="size-2 rounded-full" :style="{ background: DOT_COLOURS.invasive }" aria-hidden="true" />
-        Invasive in {{ summary.invasive.length }} {{ summary.invasive.length === 1 ? 'country' : 'countries' }}
-      </span>
-    </div>
+  <!-- Takes the panel's spare height, but never less than a few rows, so open settings can't squash it. -->
+  <section class="flex min-h-60 grow basis-0 flex-col gap-2">
     <p v-if="error && !countries.length" class="text-xs text-muted">Countries are unavailable right now.</p>
     <SkeletonBlock v-else-if="loading && !countries.length" height="6rem" label="Loading countries" />
     <p v-else-if="!countries.length" class="text-xs text-muted">No records in any country.</p>
@@ -126,7 +103,7 @@ function showCountry(code: string) {
       <!-- Scrolls on its own, under a header that stays put, so a long list doesn't push the panel on. -->
       <div
         ref="scroller"
-        class="fade-list max-h-80 overflow-y-auto overscroll-contain"
+        class="fade-list min-h-0 grow basis-0 overflow-y-auto overscroll-contain"
         :class="{ 'fade-bottom': fadeBottom }"
         @scroll.passive="updateFades"
       >
@@ -204,8 +181,8 @@ function showCountry(code: string) {
   text-decoration: underline;
   text-decoration-color: var(--accent);
 }
+/* Only the button grows for touch: the rows stay compact, as the species tables' do. */
 @media (pointer: coarse) {
-  .country,
   .load-all {
     min-height: 2.75rem;
   }

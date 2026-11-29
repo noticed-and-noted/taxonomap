@@ -6,7 +6,6 @@
  * which a click or a drag along the bars chooses.
  */
 import { useStore } from '@nanostores/vue';
-import { computed } from 'vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import InfoTip from '~/components/molecules/InfoTip.vue';
 import type { AnalysePlayback } from '~/composables/useAnalysePlayback';
@@ -14,12 +13,10 @@ import { useSpreadMeasure } from '~/composables/useSpreadMeasure';
 import type { UiErrorKind } from '~/lib/gbif';
 import { MIN_RECORDS } from '~/lib/analyse/spread';
 import { full } from '~/lib/format';
-import { $analyseTaxon, $spreadYearOnly } from '~/stores/analyse';
-import { $analyseFilter } from '~/stores/map-filter';
+import { $spreadYearOnly } from '~/stores/analyse';
 import { $spreadCells, $spreadYear } from '~/stores/spread';
 import AnalysePlaybackControls from './AnalysePlaybackControls.vue';
 import AnalyseSpreadBars from './AnalyseSpreadBars.vue';
-import AnalyseSpreadCountries from './AnalyseSpreadCountries.vue';
 
 /** The tallest bar's height in px. */
 const BAR_MAX_PX = 88;
@@ -27,18 +24,10 @@ const BAR_MAX_PX = 88;
 /** The cells' load, which the panel runs (see useSpreadCells). */
 defineProps<{ loading: boolean; error: UiErrorKind | null; playback: AnalysePlayback }>();
 
-const analyseFilter = useStore($analyseFilter);
-const speciesKey = useStore($analyseTaxon);
 const year = useStore($spreadYear);
 const cells = useStore($spreadCells);
 const isYearOnly = useStore($spreadYearOnly);
-const { spreadBars, measure, current, valueText, heatKey } = useSpreadMeasure();
-
-/** The records to look through: Spread asks year by year itself. */
-const filter = computed(() => {
-  const { year: _years, ...rest } = analyseFilter.value ?? {};
-  return rest;
-});
+const { spreadBars, measure, current, valueText } = useSpreadMeasure();
 </script>
 
 <template>
@@ -65,32 +54,9 @@ const filter = computed(() => {
       The spread is unavailable right now.
     </p>
     <SkeletonBlock v-else-if="loading || !spreadBars" height="7rem" label="Loading the spread" />
-    <div v-else>
-      <AnalyseSpreadBars :bar-max-px="BAR_MAX_PX" />
-      <div v-if="measure !== 'cells'" class="mt-2 flex items-center gap-1.5 text-xs text-muted">
-        <span class="hex-dot bg-[var(--ramp-4)]" aria-hidden="true" />{{ heatKey }}
-      </div>
-      <div v-else class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
-        <span class="flex items-center gap-1.5">
-          <span class="hex-dot bg-[var(--ramp-7)]" aria-hidden="true" />New records
-        </span>
-        <span class="flex items-center gap-1.5">
-          <span class="hex-dot bg-[var(--ramp-2)]" aria-hidden="true" />Existing records
-        </span>
-      </div>
-    </div>
+    <!-- The same height as Migration's chart, so switching views doesn't move what's below. -->
+    <AnalyseSpreadBars v-else class="h-28" :bar-max-px="BAR_MAX_PX" />
 
     <AnalysePlaybackControls :playback="playback" />
-
-    <AnalyseSpreadCountries v-if="speciesKey !== null" :filter="filter" :species-key="speciesKey" />
   </div>
 </template>
-
-<style scoped>
-.hex-dot {
-  display: inline-block;
-  width: 0.75rem;
-  height: 0.875rem;
-  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
-}
-</style>

@@ -15,6 +15,7 @@ import { NO_RAIL_QUERY } from '~/lib/breakpoints';
 import { getSpecies } from '~/lib/gbif';
 import { $analyseGroup, $analyseTaxon, $analyseView, ANALYSE_VIEWS } from '~/stores/analyse';
 import { $analysePanelOpen } from '~/stores/mode';
+import AnalyseCountries from './AnalyseCountries.vue';
 import AnalyseFloatingPlayer from './AnalyseFloatingPlayer.vue';
 import AnalyseMigration from './AnalyseMigration.vue';
 import AnalyseSettings from './AnalyseSettings.vue';
@@ -78,7 +79,8 @@ const closePanel = () => $analysePanelOpen.set(false);
     >
       <AnalyseSpeciesTable v-if="taxon === null" />
 
-      <div v-else class="flex flex-col gap-4">
+      <!-- Fills the panel, so the country table takes the height the rest leaves. -->
+      <div v-else class="flex min-h-full flex-col gap-4">
         <AnalyseSpeciesCard :species-key="taxon" />
         <AnalyseSettings />
 
@@ -111,6 +113,9 @@ const closePanel = () => $analysePanelOpen.set(false);
             :playback="playback"
           />
         </div>
+
+        <!-- Shared by both views, so switching keeps the table as it is rather than loading it again. -->
+        <AnalyseCountries />
       </div>
     </ResponsivePanel>
     <!-- Deferred: the dock comes after this panel in ExplorerOverlay. -->

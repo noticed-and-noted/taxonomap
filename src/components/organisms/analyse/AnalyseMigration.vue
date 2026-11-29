@@ -44,7 +44,7 @@ const { months, currentText } = useMigrationMeasure();
       Month counts are unavailable right now.
     </p>
     <SkeletonBlock v-else-if="!months" height="7rem" label="Loading records by month" />
-    <AnalyseMigrationBars v-else :class="{ 'opacity-60': loading }" :bar-max-px="BAR_MAX_PX" />
+    <AnalyseMigrationBars v-else class="h-28" :class="{ 'opacity-60': loading }" :bar-max-px="BAR_MAX_PX" />
 
     <AnalysePlaybackControls :playback="playback" />
   </div>

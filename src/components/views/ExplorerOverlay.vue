@@ -20,6 +20,7 @@ import FilterSheetSettings from '~/components/organisms/filters/FilterSheetSetti
 import FilterSheetTabs from '~/components/organisms/filters/FilterSheetTabs.vue';
 import TaxonChip from '~/components/organisms/filters/TaxonChip.vue';
 import MapLegend from '~/components/organisms/map/MapLegend.vue';
+import SpreadLegend from '~/components/organisms/map/SpreadLegend.vue';
 import MapProgress from '~/components/organisms/map/MapProgress.vue';
 import NearExplorer from '~/components/organisms/near/NearExplorer.vue';
 import ChecklistHint from '~/components/organisms/onboarding/ChecklistHint.vue';
@@ -322,8 +323,9 @@ onBeforeUnmount(() => {
         </svg>
       </button>
       <TryThis />
-      <!-- Spread by first record is keyed in its own panel; as a heat map it uses this legend. -->
+      <!-- Spread by first record colours cells new or existing, not by density. -->
       <MapLegend v-if="!spreadMap || isSpreadHeat" class="w-full max-w-60" data-tour="legend" />
+      <SpreadLegend v-else class="w-full max-w-60" />
     </div>
 
     <div
