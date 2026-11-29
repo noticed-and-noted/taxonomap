@@ -70,11 +70,7 @@ const hasBars = computed(() => (isMigration.value ? !!migration.months.value : !
       </div>
 
       <template v-if="hasBars">
-        <AnalyseMigrationBars
-          v-if="isMigration"
-          :bar-max-px="BAR_MAX_PX"
-          class="bar-strip w-60 min-w-0 shrink"
-        />
+        <AnalyseMigrationBars v-if="isMigration" :bar-max-px="BAR_MAX_PX" class="bar-strip w-60 min-w-0 shrink" />
         <AnalyseSpreadBars v-else :bar-max-px="BAR_MAX_PX" class="bar-strip w-60 min-w-0 shrink" />
       </template>
     </div>

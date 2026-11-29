@@ -98,7 +98,7 @@ function displayName(row: PickerRow): string {
     </p>
 
     <h3 class="step"><span class="text-accent">1</span> Choose a view</h3>
-    <AnalyseViewChoice class="-mt-1" />
+    <AnalyseViewChoice class="-mt-1" data-tour="analyse-views" />
 
     <h3 class="step mt-1"><span class="text-accent">2</span> Pick a species</h3>
 
@@ -112,7 +112,7 @@ function displayName(row: PickerRow): string {
 
     <p class="-mt-1 text-xs text-subtle tabular-nums" aria-live="polite">{{ countLabel }}</p>
 
-    <div class="species-box flex min-h-0 flex-1 flex-col rounded-md border border-border">
+    <div data-tour="analyse-species" class="species-box flex min-h-0 flex-1 flex-col rounded-md border border-border">
       <div v-if="allRows.length" class="min-h-48 flex-1 overflow-y-auto overscroll-contain">
         <ul v-if="pickedRows.length" aria-label="Species">
           <AnalyseSpeciesRow

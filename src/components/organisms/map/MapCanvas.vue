@@ -234,11 +234,13 @@ function offGlobe(point: ScreenPoint): boolean {
   return Math.hypot(back.x - point.x, back.y - point.y) > 1;
 }
 
-/** The hex cell under a screen point, if any. */
+/** The drawn hex cell under a screen point, if any: Migration's hidden cells (see `filterHexes`) don't count. */
 function hexAt(point: ScreenPoint): Hex | undefined {
   if (!map || !occurrenceLayer || offGlobe(point)) return undefined;
   const lngLat = map.unproject([point.x, point.y]);
-  return occurrenceLayer.cellAt([lngLat.lng, lngLat.lat]);
+  const hex = occurrenceLayer.cellAt([lngLat.lng, lngLat.lat]);
+  const minRecords = $migrationMinRecords.get();
+  return hex && minRecords !== null && hex.properties.total < minRecords ? undefined : hex;
 }
 
 function selectAt(point: ScreenPoint, lngLat: LngLatPoint) {

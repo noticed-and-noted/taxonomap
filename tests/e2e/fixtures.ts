@@ -35,7 +35,11 @@ export const test = base.extend<{ external: string[]; showTour: boolean; seenTou
   showTour: [false, { option: true }],
   seenTour: [
     async ({ context, showTour }, use) => {
-      if (!showTour) await context.addInitScript(() => localStorage.setItem('tour-seen', '1'));
+      if (showTour) return use();
+      await context.addInitScript(() => {
+        localStorage.setItem('tour-seen', '1');
+        localStorage.setItem('analyse-tour-seen', '1');
+      });
       await use();
     },
     { auto: true },

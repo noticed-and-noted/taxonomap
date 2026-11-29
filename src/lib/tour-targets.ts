@@ -32,6 +32,18 @@ export function speciesListBox(): ScreenBox | null {
   return panel && list && clipBox(list, panel);
 }
 
+/**
+ * A part of the open panel, scrolled into view (a phone sheet scrolls its body) and cut to the part the panel shows.
+ * @param selector The part's CSS selector.
+ * @returns Its visible box, or null when the panel or part isn't shown.
+ */
+export function panelPartBox(selector: string): ScreenBox | null {
+  document.querySelector(selector)?.scrollIntoView({ block: 'nearest' });
+  const panel = boxOf(PANEL_SELECTOR);
+  const part = boxOf(selector);
+  return panel && part && clipBox(part, panel);
+}
+
 /** A rail button on wide screens; phones reach the same group through the Filters button. */
 const railOrFilters = (id: string) => boxOf(`[data-tour="rail-${id}"], .filters-btn`);
 
@@ -67,7 +79,7 @@ export const HINTS: Record<ChecklistId, Hint> = {
   },
   near: {
     body: 'Near me shows what has been found around your location, or around a place you pick.',
-    targets: () => [boxOf('[data-tour="near"]')],
+    targets: () => [boxOf('[data-tour="modes"]')],
   },
   tree: {
     body: 'Open Tree of Life, then click a group to go down a rank.',

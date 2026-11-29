@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * First-visit guided tour of the map page: a welcome card, then five steps
+ * First-visit guided tour of the map page: a welcome card, then six steps
  * that spotlight one or two parts of it (see Spotlight.vue). It picks the
  * busiest hex itself so the cell panel step has something to show, and clears
  * that selection when it ends. Finishing or skipping hands over to the "Try
@@ -9,6 +9,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue';
 import Spotlight from '~/components/atoms/Spotlight.vue';
 import ReadingSettings from '~/components/organisms/settings/ReadingSettings.vue';
+import { SHEET_QUERY } from '~/lib/breakpoints';
 import type { ScreenBox } from '~/lib/tour';
 import { boxOf, PANEL_SELECTOR, speciesListBox } from '~/lib/tour-targets';
 import { clearHexSelection, $panel, $selectedHex } from '~/stores/explorer';
@@ -51,6 +52,16 @@ function pickHex() {
   });
 }
 
+/** Show the selected hex's panel again, if the tour picked one. */
+function showHexPanel() {
+  if ($selectedHex.get()) $panel.set('hex');
+}
+
+/** On phones the cell sheet covers the bottom row (Filters), so tuck it away; side panels can stay. */
+function tuckSheet() {
+  if (window.matchMedia(SHEET_QUERY).matches && $panel.get() === 'hex') $panel.set('none');
+}
+
 const STEPS: TourStep[] = [
   {
     title: 'Every hex contains records',
@@ -61,7 +72,7 @@ const STEPS: TourStep[] = [
   {
     title: 'Inside a hex',
     body: 'Clicking a hex opens this panel: its record count, the species found there and a list of the records found inside. Click on a record for more information about it.',
-    enter: () => $selectedHex.get() && $panel.set('hex'),
+    enter: showHexPanel,
     targets: () => [$selectedHex.get() ? boxOf(PANEL_SELECTOR) : null, $busiestHexBox.get()],
   },
   {
@@ -71,11 +82,18 @@ const STEPS: TourStep[] = [
   },
   {
     title: 'Filters',
-    body: 'Narrow the map by what was found, when and where, and how it was recorded.',
+    body: 'Narrow the map by what was found, when and where, how it was recorded and which source it came from.',
+    enter: tuckSheet,
     targets: () => [boxOf('[data-tour="filters"]')],
   },
   {
+    title: 'Three ways to look',
+    body: 'Explore is the map you are on. Near me shows what has been found around you or a place you pick. Analyse follows one species through the months of the year or across the decades.',
+    targets: () => [boxOf('[data-tour="modes"]')],
+  },
+  {
     title: 'Beyond the map',
+    enter: showHexPanel,
     body: 'Clicking on a species will take you to a profile page with more information about it. There is also a representation of the Tree of Life that allows you to explore every group by its records.',
     targets: () => [boxOf('[data-tour="nav"]'), speciesListBox()],
   },

@@ -9,7 +9,14 @@ test('the tour walks the map once, then hands over to the checklist', { tag: '@m
   await expect(tour).toContainText('Each hex you see on the globe contains records');
   await page.getByRole('button', { name: 'Start tour' }).click();
 
-  for (const title of ['Every hex contains records', 'Inside a hex', 'Search', 'Filters', 'Beyond the map']) {
+  for (const title of [
+    'Every hex contains records',
+    'Inside a hex',
+    'Search',
+    'Filters',
+    'Three ways to look',
+    'Beyond the map',
+  ]) {
     await expect(page.getByRole('dialog', { name: title })).toBeVisible();
     // The hex steps outline the hex, plus the legend or the cell panel.
     if (title === 'Every hex contains records' || title === 'Inside a hex') {
@@ -161,4 +168,27 @@ test('the tour keeps Tab inside its card, goes back a step, and waits for slow c
   await page.getByRole('dialog').getByRole('button', { name: 'Back' }).click();
   await expect(step).toBeVisible();
   await expect(page.locator('.spotlight-ring')).toHaveCount(2);
+});
+
+test('Analyse has its own tour, which opens a species to show around and puts the picker back', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('tour-seen', '1'));
+  await page.goto('/');
+  await chooseMode(page, 'Analyse');
+
+  const titles = ['Two views', 'Pick a species', 'Play it through', 'Switch views', 'Settings', 'Country by country'];
+  for (const title of titles) {
+    const step = page.getByRole('dialog', { name: title });
+    await expect(step).toBeVisible();
+    if (title === 'Play it through') await expect(page).toHaveURL(/ak=\d+/);
+    await step.getByRole('button', { name: title === 'Country by country' ? 'Done' : 'Next' }).click();
+  }
+
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page).not.toHaveURL(/ak=/);
+  await expect(page.getByRole('searchbox', { name: 'Search species' })).toBeVisible();
+
+  // Seen once: coming back to Analyse shows no tour.
+  await page.reload();
+  await expect(page.getByRole('searchbox', { name: 'Search species' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });

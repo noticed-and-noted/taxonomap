@@ -49,7 +49,7 @@ onBeforeUnmount(() => {
       :aria-expanded="isOpen"
       aria-controls="mode-menu-list"
       :aria-label="`Mode: ${current.label}. Change mode`"
-      data-tour="near"
+      data-tour="modes"
       @click="isOpen = !isOpen"
     >
       <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">

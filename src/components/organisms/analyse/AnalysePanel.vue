@@ -82,9 +82,14 @@ const closePanel = () => $analysePanelOpen.set(false);
       <!-- Fills the panel, so the country table takes the height the rest leaves. -->
       <div v-else class="flex min-h-full flex-col gap-4">
         <AnalyseSpeciesCard :species-key="taxon" />
-        <AnalyseSettings />
+        <AnalyseSettings data-tour="analyse-settings" />
 
-        <div role="tablist" aria-label="Analysis" class="flex gap-1 border-b border-border text-sm">
+        <div
+          role="tablist"
+          aria-label="Analysis"
+          data-tour="analyse-tabs"
+          class="flex gap-1 border-b border-border text-sm"
+        >
           <button
             v-for="viewName in ANALYSE_VIEWS"
             :key="viewName"
@@ -99,7 +104,7 @@ const closePanel = () => $analysePanelOpen.set(false);
           </button>
         </div>
 
-        <div role="tabpanel" :aria-label="VIEW_LABELS[view]">
+        <div role="tabpanel" :aria-label="VIEW_LABELS[view]" data-tour="analyse-timeline">
           <AnalyseMigration
             v-if="view === 'migration'"
             :loading="migrationLoad.loading.value"
@@ -115,7 +120,7 @@ const closePanel = () => $analysePanelOpen.set(false);
         </div>
 
         <!-- Shared by both views, so switching keeps the table as it is rather than loading it again. -->
-        <AnalyseCountries />
+        <AnalyseCountries data-tour="analyse-countries" />
       </div>
     </ResponsivePanel>
     <!-- Deferred: the dock comes after this panel in ExplorerOverlay. -->

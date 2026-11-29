@@ -50,7 +50,7 @@ describe('HINTS', () => {
     const box = new DOMRect(1, 1, 10, 10);
     const expected = { left: 1, top: 1, width: 10, height: 10 };
     addBox('<input data-tour="search">', box);
-    addBox('<a data-tour="near"></a>', box);
+    addBox('<a data-tour="modes"></a>', box);
     const nav = addBox('<nav data-tour="nav"></nav>', box);
     addBox('<a href="/tree/"></a>', box, nav);
     addBox('<button data-theme-toggle></button>', box);

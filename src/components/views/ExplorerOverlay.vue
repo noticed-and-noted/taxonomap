@@ -23,6 +23,7 @@ import MapLegend from '~/components/organisms/map/MapLegend.vue';
 import SpreadLegend from '~/components/organisms/map/SpreadLegend.vue';
 import MapProgress from '~/components/organisms/map/MapProgress.vue';
 import NearExplorer from '~/components/organisms/near/NearExplorer.vue';
+import AnalyseTour from '~/components/organisms/onboarding/AnalyseTour.vue';
 import ChecklistHint from '~/components/organisms/onboarding/ChecklistHint.vue';
 import OnboardingTour from '~/components/organisms/onboarding/OnboardingTour.vue';
 import TryThis from '~/components/organisms/onboarding/TryThis.vue';
@@ -39,10 +40,11 @@ import { $spreadHeatShowing, $spreadMap } from '~/stores/spread';
 import { $mapUnsupported, $railOpen, $viewCheck } from '~/stores/map-messages';
 import { $analysePanelOpen, $mode, ANALYSE_FILTER_GROUPS, setMapMode } from '~/stores/mode';
 import { $nearMode, $nearPanelOpen, $nearTotal } from '~/stores/near';
-import { $checklistHint, $tourSeen } from '~/stores/onboarding';
+import { $analyseTourSeen, $checklistHint, $tourSeen } from '~/stores/onboarding';
 
 const panel = useStore($panel);
 const tourSeen = useStore($tourSeen);
+const analyseTourSeen = useStore($analyseTourSeen);
 const hintId = useStore($checklistHint);
 const hex = useStore($selectedHex);
 const activeFilters = useStore($activeFilterCount);
@@ -225,6 +227,7 @@ onBeforeUnmount(() => {
     <NearExplorer v-if="near" />
     <AnalysePanel v-if="isAnalyse" />
     <OnboardingTour v-if="!tourSeen && isExplore && !mapUnsupported" />
+    <AnalyseTour v-if="!analyseTourSeen && isAnalyse && !mapUnsupported" />
     <ChecklistHint v-if="hintId && isExplore" :id="hintId" :key="hintId" />
     <div
       class="top-bar pointer-events-none absolute left-3 right-3 top-3 flex items-start justify-between gap-2 *:pointer-events-auto"
@@ -240,7 +243,7 @@ onBeforeUnmount(() => {
           legend="Map mode"
           :options="MODE_OPTIONS"
           class="mode-switch"
-          data-tour="near"
+          data-tour="modes"
         />
       </div>
       <!-- Phone: the mode menu (the rail is hidden); Filters sits in the bottom row. -->
