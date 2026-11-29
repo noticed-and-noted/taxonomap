@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * The timeline shown while Analyse's panel is closed: back, play and on, the month or year showing with its value.
- * From the rail breakpoint it floats over the map with the view's bars, which pick a step as they do in the panel;
- * below it, `docked`, it sits inside the legend dock, above the legend.
+ * From the rail breakpoint it floats over the map, adding the view's bars (which pick a step as they do in the panel)
+ * once there's room for them; below it, `docked`, it sits inside the legend dock, above the legend.
  */
 import { computed } from 'vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
@@ -73,22 +73,43 @@ const hasBars = computed(() => (isMigration.value ? !!migration.months.value : !
         <AnalyseMigrationBars
           v-if="isMigration"
           :bar-max-px="BAR_MAX_PX"
-          class="hidden w-60 min-w-0 shrink rail:block"
+          class="bar-strip w-60 min-w-0 shrink"
         />
-        <AnalyseSpreadBars v-else :bar-max-px="BAR_MAX_PX" class="hidden w-60 min-w-0 shrink rail:block" />
+        <AnalyseSpreadBars v-else :bar-max-px="BAR_MAX_PX" class="bar-strip w-60 min-w-0 shrink" />
       </template>
     </div>
   </div>
 </template>
 
 <style scoped>
-/* From the rail breakpoint: centred on the page, inset the legend dock's width (16.5rem) on both sides to clear it. */
-@media (min-width: 1000px) {
+/* From the rail breakpoint: clear of the legend dock (16.5rem) and its slide-away tab on the left, and of the zoom
+   buttons on the right. Once the bars show there's room to mirror the left inset, centring the player on the page.
+   With the dock slid away only its tab is left at the edge, so the player centres on the page, moving with the dock. */
+@media (min-width: 768px) {
   .floating {
-    left: 18rem;
-    right: 18rem;
+    left: 19.5rem;
+    right: 4.5rem;
     bottom: 0.75rem;
     justify-content: center;
+    transition:
+      left var(--dur-fast) var(--ease),
+      right var(--dur-fast) var(--ease);
+  }
+  :global(.explorer-overlay:has(.bottom-dock.stashed) .player-region.floating) {
+    left: 4.5rem;
+    right: 4.5rem;
+  }
+}
+/* The bars need about 7rem beside the buttons and label; narrower, they'd squash and their labels spill out. */
+.bar-strip {
+  display: none;
+}
+@media (min-width: 1100px) {
+  .floating {
+    right: 19.5rem;
+  }
+  .floating .bar-strip {
+    display: block;
   }
 }
 @media (pointer: coarse) {

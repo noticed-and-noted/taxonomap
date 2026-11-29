@@ -938,9 +938,9 @@ onBeforeUnmount(() => {
   z-index: 20;
 }
 
-/* Phones and tablets: the zoom and info buttons sit above the bottom row of buttons (ExplorerOverlay), info on top so
+/* Phones: the zoom and info buttons sit above the bottom row of buttons (ExplorerOverlay), info on top so
    the zoom stays nearest the thumb. */
-@media (max-width: 999.98px) {
+@media (max-width: 767.98px) {
   .app-shell:has(.phone-bottom-row) .map-canvas .maplibregl-ctrl-bottom-right {
     bottom: 3.5rem;
     display: flex;

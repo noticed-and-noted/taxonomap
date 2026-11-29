@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Desktop/tablet filters: a vertical icon rail on the map's left edge. Each
+ * Desktop filters: a vertical icon rail on the map's left edge. Each
  * icon opens its group in a flyout beside the rail, which stays open while
  * you use the map (and alongside the cell panel on the right). Escape, the
  * close button or the same icon hides it. Phones use the Filters sheet.

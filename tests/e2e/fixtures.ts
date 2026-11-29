@@ -82,11 +82,11 @@ export const test = base.extend<{ external: string[]; showTour: boolean; seenTou
 
 export { expect };
 
-const RAIL_BREAKPOINT_PX = 1000;
+const RAIL_BREAKPOINT_PX = 768;
 
 /** Picks a map mode: from the mode menu on phones, the segmented switch on wider screens. */
 export async function chooseMode(page: Page, mode: 'Explore' | 'Near me' | 'Analyse'): Promise<void> {
-  // Below the rail breakpoint (1000px) the switch gives way to the mode menu.
+  // Below the rail breakpoint (768px) the switch gives way to the mode menu.
   const isPhoneLayout = (page.viewportSize()?.width ?? 0) < RAIL_BREAKPOINT_PX;
   if (isPhoneLayout) {
     await page.getByRole('button', { name: /Change mode/ }).click();

@@ -247,15 +247,14 @@ onBeforeUnmount(() => {
       <div class="bar-end phone-row ml-auto flex shrink-0 rail:hidden">
         <ModeMenu class="phone-btn" />
       </div>
-      <!-- From tablet width up, in every mode, so changing mode never redraws it. -->
+      <!-- From 640px up, in every mode, so changing mode never redraws it. -->
       <div class="bar-end hidden shrink-0 max-rail:ml-2 sm:block"><BasemapSwitcher /></div>
     </div>
 
-    <!-- Phones and tablets: the mode's own list and Filters along the bottom, within a thumb's reach. The first button
-         opens Explore's results, Near me's list or Analyse's panel, with a record count where the mode has one; from
-         tablet width the side panel's own tab does that, so the row keeps just Filters. -->
+    <!-- Phones: the mode's own list and Filters along the bottom, within a thumb's reach. The first button opens
+         Explore's results, Near me's list or Analyse's panel, with a record count where the mode has one. -->
     <div class="phone-bottom-row pointer-events-auto absolute bottom-3 left-3 right-3 flex gap-2 rail:hidden">
-      <button type="button" class="bottom-btn list-btn explore-btn" :aria-expanded="modeListOpen" @click="openModeList">
+      <button type="button" class="bottom-btn list-btn" :aria-expanded="modeListOpen" @click="openModeList">
         <svg
           viewBox="0 0 24 24"
           class="size-[1.125rem]"
@@ -411,7 +410,7 @@ onBeforeUnmount(() => {
   }
 }
 
-/* Phones and tablets: the mode's list button and Filters, 44px tall for thumbs, squared like the design's buttons. */
+/* Phones: the mode's list button and Filters, 44px tall for thumbs, squared like the design's buttons. */
 .bottom-btn {
   display: inline-flex;
   align-items: center;
@@ -510,22 +509,15 @@ onBeforeUnmount(() => {
   }
 }
 
-/* Where the results panel is a side panel, its own Explore tab opens it. */
-@media (min-width: 768px) {
-  .explore-btn {
-    display: none;
-  }
-}
-
 /* Phone-only controls (scoped display would otherwise beat a rail:hidden utility). */
-@media (min-width: 1000px) {
+@media (min-width: 768px) {
   .phone-btn {
     display: none;
   }
 }
 
 /* The legend dock sits above the List and Filters row (0.75rem margin + 2.75rem row + 0.5rem gap). */
-@media (max-width: 999.98px) {
+@media (max-width: 767.98px) {
   .explorer-overlay:has(.phone-bottom-row) .bottom-dock {
     bottom: 4rem;
   }
