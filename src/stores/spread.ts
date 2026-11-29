@@ -10,6 +10,7 @@ import {
   yearlyArrivals,
   yearlyHeat,
   yearlyPresence,
+  withMinRecords,
   type HeatBaseline,
   type PlaceCounts,
   type SpreadBar,
@@ -21,6 +22,7 @@ import {
   $analyseYears,
   $spreadHeat,
   $analyseMeasure,
+  $analyseMinRecords,
   $spreadYearOnly,
   yearsIncluded,
 } from './analyse';
@@ -29,7 +31,12 @@ import { $mode } from './mode';
 const EMPTY_COLLECTION: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 
 /** The loaded spread for the species being analysed; null until loaded, and once Spread closes. */
-export const $spreadCells = atom<SpreadCells | null>(null);
+export const $loadedSpreadCells = atom<SpreadCells | null>(null);
+
+/** The loaded spread, each cell counted from the year it reaches Analyse's minimum of records. */
+export const $spreadCells = computed([$loadedSpreadCells, $analyseMinRecords], (cells, minRecords) =>
+  cells ? withMinRecords(cells, minRecords) : null,
+);
 
 /** The group's records per cell each year, for the heat map adjusted by group; null until loaded or not needed. */
 export const $spreadGroupCounts = atom<ReadonlyMap<number, PlaceCounts> | null>(null);
@@ -84,12 +91,21 @@ export const $spreadYear = computed([$analyseYear, $spreadRange], (year, [first,
 
 /** The spread cells to draw, or null to draw the occurrence hexes. */
 export const $spreadMap = computed(
-  [$mode, $analyseView, $spreadCells, $spreadYear, $spreadHeat, $spreadYearOnly, $spreadHeatBaseline],
-  (mode, view, cells, year, isHeat, isYearOnly, baseline) => {
+  [
+    $mode,
+    $analyseView,
+    $spreadCells,
+    $spreadYear,
+    $spreadHeat,
+    $spreadYearOnly,
+    $spreadHeatBaseline,
+    $analyseMinRecords,
+  ],
+  (mode, view, cells, year, isHeat, isYearOnly, baseline, minRecords) => {
     if (mode !== 'analyse' || view !== 'spread' || !cells) return null;
     if (!isHeat) return spreadCollection(cells, year, isYearOnly);
     // Nothing rather than unadjusted counts while the baseline loads, so the map never shows the wrong measure.
-    return baseline === undefined ? EMPTY_COLLECTION : heatCollection(cells, year, isYearOnly, baseline);
+    return baseline === undefined ? EMPTY_COLLECTION : heatCollection(cells, year, isYearOnly, baseline, minRecords);
   },
 );
 

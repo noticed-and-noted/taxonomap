@@ -483,10 +483,14 @@ onBeforeUnmount(() => {
 .bottom-dock :deep(.player-region) {
   order: -1;
 }
-.bottom-dock:has(.map-legend, .try-this) :deep(.player-region) {
+.bottom-dock:has(.map-legend, .spread-legend, .try-this) :deep(.player-region) {
   margin-bottom: 0.75rem;
   padding-bottom: 0.75rem;
   border-bottom: 1px solid var(--border);
+}
+/* The docked player sets the dock's width; the legend under it spans the same, not just its own 15rem. */
+.bottom-dock:has(.player-region) :deep(:is(.map-legend, .spread-legend)) {
+  max-width: none;
 }
 .bottom-dock.stashed {
   transform: translateX(calc(-100% - 0.75rem));

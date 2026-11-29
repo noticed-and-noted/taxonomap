@@ -170,7 +170,7 @@ describe('useAnalysePlayback', () => {
     player.toggle();
     vi.advanceTimersByTime(1100);
     expect(stores.$analyseYear.get()).toBe(2003);
-    stores.$spreadCells.set({
+    stores.$loadedSpreadCells.set({
       hexes: new Map(),
       firstYears: new Map(),
       countsBefore: new Map(),

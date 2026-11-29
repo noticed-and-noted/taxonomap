@@ -64,6 +64,19 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('firstYears', () => {
+  it('counts from another minimum of records when asked', async () => {
+    const { firstYears, withMinRecords } = await import('~/lib/analyse/spread');
+    const countsByYear = new Map([
+      [2001, new Map([['slow', 2]])],
+      [2002, new Map([['slow', 3]])],
+    ]);
+    expect(Object.fromEntries(firstYears(new Map(), countsByYear, 2001, 5))).toEqual({ slow: 2002 });
+    const cells = { hexes: new Map(), firstYears: new Map([['slow', 2001]]), countsBefore: new Map(), countsByYear };
+    expect(withMinRecords(cells, 2)).toBe(cells);
+    expect(Object.fromEntries(withMinRecords(cells, 1).firstYears)).toEqual({ slow: 2001 });
+    expect(withMinRecords(cells, 10).firstYears.size).toBe(0);
+  });
+
   it('dates each place from the year its running total reaches two', async () => {
     const { firstYears } = await import('~/lib/analyse/spread');
     const found = firstYears(
@@ -162,6 +175,8 @@ describe('spreadCollection', () => {
       { id: 'new', total: 2 },
       { id: 'old', total: 1 },
     ]);
+    const atLeastThree = heatCollection(cells, 2005, false, null, 3).features.map((feature) => feature.properties);
+    expect(atLeastThree).toEqual([{ id: 'old', total: 4 }]);
   });
 });
 
@@ -356,7 +371,7 @@ describe('Spread on the map', () => {
   it('draws the cells only in Analyse, in Spread, once loaded', async () => {
     const stores = await loadSpreadStores('?analyse=1&av=spread&ay=2005');
     expect(stores.$spreadMap.get()).toBeNull();
-    stores.$spreadCells.set(cells);
+    stores.$loadedSpreadCells.set(cells);
     expect(stores.$spreadMap.get()?.features).toHaveLength(1);
     // In a later year the cell is still drawn, as recorded before it.
     stores.$analyseYear.set(2006);
@@ -367,28 +382,28 @@ describe('Spread on the map', () => {
 
   it('draws a heat map in place of the first records when asked', async () => {
     const stores = await loadSpreadStores('?analyse=1&av=spread&ayr=2001-2010&ash=1');
-    stores.$spreadCells.set(cells);
+    stores.$loadedSpreadCells.set(cells);
     expect(stores.$spreadMap.get()?.features[0]?.properties).toEqual({ id: 'a', total: 2 });
     expect(stores.$spreadHeatShowing.get()).toBe(true);
   });
 
   it('draws the first-records bars whatever measure the heat map keeps', async () => {
     const stores = await loadSpreadStores('?analyse=1&av=spread&ayr=2001-2010&asa=group');
-    stores.$spreadCells.set(cells);
+    stores.$loadedSpreadCells.set(cells);
     expect(stores.$spreadBars.get()?.measure).toBe('cells');
   });
 
   it('starts at the first year a cell appears, leaving off empty years before it', async () => {
     const stores = await loadSpreadStores('?analyse=1&av=spread&ayr=1990-2010&ay=1995');
     expect(stores.$spreadRange.get()).toEqual([1990, 2010]);
-    stores.$spreadCells.set(cells);
+    stores.$loadedSpreadCells.set(cells);
     expect(stores.$spreadRange.get()).toEqual([2005, 2010]);
     expect(stores.$spreadYear.get()).toBe(2005);
     // A cell recorded before the range means Spread starts with the range.
-    stores.$spreadCells.set({ ...cells, firstYears: new Map([['a', 1989]]) });
+    stores.$loadedSpreadCells.set({ ...cells, firstYears: new Map([['a', 1989]]) });
     expect(stores.$spreadRange.get()).toEqual([1990, 2010]);
     // A cell later than the range still leaves the last year to show.
-    stores.$spreadCells.set({ ...cells, firstYears: new Map([['a', 2020]]) });
+    stores.$loadedSpreadCells.set({ ...cells, firstYears: new Map([['a', 2020]]) });
     expect(stores.$spreadRange.get()).toEqual([2010, 2010]);
   });
 
@@ -506,14 +521,14 @@ describe("the heat map's baseline", () => {
   it("shares with the species' own records, drawing its bars as plain records", async () => {
     const stores = await storesAt('?analyse=1&av=spread&ayr=2005-2005&ash=1&ame=species');
     expect(stores.$spreadHeatBaseline.get()).toBeUndefined();
-    stores.$spreadCells.set(cells);
+    stores.$loadedSpreadCells.set(cells);
     expect(stores.$spreadHeatBaseline.get()?.property).toBe('speciesShare');
     expect(stores.$spreadBars.get()?.measure).toBe('records');
   });
 
   it("shares with the group's records per cell, once they load", async () => {
     const stores = await storesAt('?analyse=1&av=spread&ayr=2005-2005&ash=1&ame=group');
-    stores.$spreadCells.set(cells);
+    stores.$loadedSpreadCells.set(cells);
     expect(stores.$spreadMap.get()?.features).toEqual([]);
     expect(stores.$spreadBars.get()).toBeNull();
     stores.$spreadGroupCounts.set(new Map([[2005, new Map([['a', 8]])]]));
@@ -526,7 +541,7 @@ describe("the heat map's baseline", () => {
 
   it("gives records per million of every species' that year, once they load", async () => {
     const stores = await storesAt('?analyse=1&av=spread&ayr=2005-2005&ash=1&ame=world');
-    stores.$spreadCells.set(cells);
+    stores.$loadedSpreadCells.set(cells);
     expect(stores.$spreadHeatBaseline.get()).toBeUndefined();
     stores.$spreadWorldTotals.set(new Map([[2005, 4_000_000]]));
     const baseline = stores.$spreadHeatBaseline.get()!;
@@ -592,7 +607,7 @@ describe('useSpreadMeasure', () => {
     expect(spread.measure.value).toBe('cells');
     expect(spread.currentText.value).toBe('');
 
-    stores.$spreadCells.set({
+    stores.$loadedSpreadCells.set({
       hexes: new Map([['a', hex('a', 2)]]),
       firstYears: new Map([['a', 2005]]),
       countsBefore: new Map(),
@@ -667,8 +682,8 @@ describe('Spread with gaps in its counts', () => {
   it('draws the first-records bars for each year alone when asked', async () => {
     vi.resetModules();
     history.replaceState(null, '', '/?analyse=1&av=spread&ayr=2005-2005&asy=1');
-    const { $spreadBars, $spreadCells } = await import('~/stores/spread');
-    $spreadCells.set(cells);
+    const { $spreadBars, $loadedSpreadCells } = await import('~/stores/spread');
+    $loadedSpreadCells.set(cells);
     expect($spreadBars.get()).toEqual({ measure: 'cells', bars: [{ year: 2005, value: 1, fresh: 1 }] });
   });
 

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * Analyse's settings, for both views: a closed row that opens to one card, a row per setting. The years included,
- * the sources (every record, or citizen science alone) and the measure (records, or adjusted for recording effort)
- * apply to Migration and Spread, as does how fast Play steps through the bars; on Spread, the map draws
+ * the sources (every record, or citizen science alone), the measure (records, or adjusted for recording effort) and
+ * the fewest records a hexagon needs to be drawn apply to Migration and Spread, as does how fast Play steps through the bars; on Spread, the map draws
  * first records or a heat map, and counts every year up to the one picked or each year alone. The bars follow the
  * same settings as the map.
  */
@@ -18,6 +18,7 @@ import {
   $analyseCitizenScience,
   $analyseGroup,
   $analyseMeasure,
+  $analyseMinRecords,
   $analysePlayback,
   $analyseView,
   $spreadHeat,
@@ -88,9 +89,23 @@ const measureLabels = computed((): Record<RecordMeasure, string> => ({
 /** Sets the measure from the list. */
 const setMeasure = (event: Event) => $analyseMeasure.set((event.target as HTMLSelectElement).value as RecordMeasure);
 
+const minRecords = useStore($analyseMinRecords);
+
+/** Stores what's typed once it is a whole number from 1; a blank or half-typed field waits. */
+function setMinRecords(event: Event) {
+  const count = Number((event.target as HTMLInputElement).value);
+  if (Number.isInteger(count) && count >= 1) $analyseMinRecords.set(count);
+}
+
+/** Leaving the field shows the stored value again, so a blank field never sits there looking set. */
+function showMinRecords(event: Event) {
+  (event.target as HTMLInputElement).value = String(minRecords.value);
+}
+
 const isOpen = ref(false);
 const bodyId = useId();
 const measureId = useId();
+const minRecordsId = useId();
 </script>
 
 <template>
@@ -156,6 +171,27 @@ const measureId = useId();
           </select>
           <UiIcon name="chevron-down" class="measure-chevron" />
         </div>
+      </div>
+
+      <div class="setting-row">
+        <span class="setting-label">
+          <label :for="minRecordsId">Fewest records</label>
+          <InfoTip label="About the fewest records">
+            Hexagons with fewer records than this aren't drawn, so a stray record or two doesn't paint the map. On
+            Spread's first-records map, a cell counts from the year its records reach this number.
+          </InfoTip>
+        </span>
+        <input
+          :id="minRecordsId"
+          type="number"
+          inputmode="numeric"
+          min="1"
+          step="1"
+          :value="minRecords"
+          class="min-records-input"
+          @input="setMinRecords"
+          @blur="showMinRecords"
+        />
       </div>
 
       <div v-if="view === 'spread'" class="setting-row">
@@ -230,9 +266,23 @@ const measureId = useId();
   /* The native arrow ignores padding in Safari, so it is drawn by .measure-chevron instead. */
   appearance: none;
 }
+.min-records-input {
+  width: 5rem;
+  height: 2rem;
+  padding: 0 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.min-records-input:hover,
 .measure-select:enabled:hover {
   border-color: var(--border-strong);
 }
+.min-records-input:focus-visible,
 .measure-select:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
@@ -246,7 +296,8 @@ const measureId = useId();
   pointer-events: none;
 }
 @media (pointer: coarse) {
-  .measure-select {
+  .measure-select,
+  .min-records-input {
     height: 2.75rem;
   }
   .setting-toggle :deep(label) {

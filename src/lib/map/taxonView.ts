@@ -150,6 +150,14 @@ export function distanceAndDirection(
 export async function nearestRecords(filter: TileFilter, point: LngLat): Promise<NearestRecords | null> {
   const hexes = await worldHexes(filter);
   if (!hexes) throw new Error('World grid unavailable');
+  return nearestHex(hexes, point);
+}
+
+/**
+ * The cell nearest a point among those given.
+ * @returns How far and which way it lies, with a box to fly to; null when there are no cells.
+ */
+export function nearestHex(hexes: Iterable<Hex>, point: LngLat): NearestRecords | null {
   let nearest: (Pick<NearestRecords, 'distanceKm' | 'direction'> & { hex: Hex }) | undefined;
   for (const hex of hexes) {
     const candidate = distanceAndDirection(point, hexCentre(hex));
@@ -157,4 +165,13 @@ export async function nearestRecords(filter: TileFilter, point: LngLat): Promise
   }
   if (!nearest) return null;
   return { extent: extentOf([nearest.hex]), distanceKm: nearest.distanceKm, direction: nearest.direction };
+}
+
+/** Below this the grid is too coarse (cells ~400 km) to say more than "nearby". */
+const NEARBY_KM = 100;
+
+/** "under 100 km" or "about 5,700 km": the world grid is too coarse for more. */
+export function nearestDistanceText(distanceKm: number): string {
+  if (distanceKm < NEARBY_KM) return `under ${NEARBY_KM} km`;
+  return `about ${(Math.round(distanceKm / 100) * 100).toLocaleString('en')} km`;
 }

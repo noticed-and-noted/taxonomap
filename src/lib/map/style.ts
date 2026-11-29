@@ -88,17 +88,21 @@ function binnedFillColor(property: string, thresholds: readonly number[]): Expre
   return step as ExpressionSpecification;
 }
 
+/** The ramp stop (`--ramp-N`) for Spread's new cells, as `--spread-new` in tokens.css: the lightest fades into paper. */
+const NEW_CELL_STOP = { dark: 7, light: 5 } as const;
+
 /**
  * Analyse's spread cells: as a heat map, by records per cell (`total`), share of the group's (`share`) or the
  * species' own records (`speciesShare`) or records per million (`rate`); otherwise those first recorded in the year light and those recorded before it dark.
+ * @param theme The page theme, which sets the new cells' stop; the map repaints with it once a style loads.
  */
-export function spreadFillColor(): ExpressionSpecification {
+export function spreadFillColor(theme: Theme = 'dark'): ExpressionSpecification {
   const colors = rampColors();
   const byFirstRecord: ExpressionSpecification = [
     'match',
     ['get', 'state'],
     'new',
-    colors[colors.length - 1]!,
+    colors[NEW_CELL_STOP[theme] - 1]!,
     colors[1]!,
   ];
   return [

@@ -35,6 +35,7 @@ import {
   spreadFillColor,
   type MapColors,
 } from '~/lib/map/style';
+import { currentTheme } from '~/lib/theme';
 import type { ScreenBox } from '~/lib/tour';
 import {
   $basemap,
@@ -46,8 +47,8 @@ import {
   $selectedHex,
 } from '~/stores/explorer';
 import { formatFineShare, formatRate, formatShare } from '~/lib/analyse/effort';
-import { $mapBaseline, $mapFilter } from '~/stores/map-filter';
-import { $migrationRecordScale } from '~/stores/migration';
+import { $mapBaseline, $mapFilter, $mapUpcoming } from '~/stores/map-filter';
+import { $migrationMinRecords, $migrationRecordScale } from '~/stores/migration';
 import { $spreadMap } from '~/stores/spread';
 import { $analyseGroup, $analyseYears, yearsIncluded } from '~/stores/analyse';
 import { $mode } from '~/stores/mode';
@@ -114,12 +115,20 @@ const HEX_LAYER = 'occ-fill';
 /** Below this the grid drops to level 0, whose single tile wraps onto itself and GBIF's cells overlap at the antimeridian. */
 const MIN_ZOOM = 1;
 
-/** Colour the hexes with the bins for this grid level. */
+/** Colour the hexes with the bins for this grid level, hiding those below Migration's minimum. */
 function paintHexes(level = $gridLevel.get()) {
   // Compared with a baseline, cells are coloured by their share of its records rather than their own count.
   const hexColour = $mapBaseline.get() ? shareFillColor() : fillColor(level, $migrationRecordScale.get() ?? 1);
   if (map?.getLayer(HEX_LAYER)) map.setPaintProperty(HEX_LAYER, 'fill-color', hexColour);
-  if (map?.getLayer(SPREAD_LAYER)) map.setPaintProperty(SPREAD_LAYER, 'fill-color', spreadFillColor());
+  if (map?.getLayer(SPREAD_LAYER)) map.setPaintProperty(SPREAD_LAYER, 'fill-color', spreadFillColor(currentTheme()));
+  filterHexes();
+}
+
+/** On Migration's map, hide the hexes with fewer records than Analyse's settings ask for. */
+function filterHexes() {
+  const minRecords = $migrationMinRecords.get();
+  if (!map?.getLayer(HEX_LAYER)) return;
+  map.setFilter(HEX_LAYER, minRecords === null ? null : ['>=', ['get', 'total'], minRecords]);
 }
 
 /** Analyse's spread cells. */
@@ -402,6 +411,7 @@ function occLayerOptions(): OccLayerOptions {
   return {
     filter: () => $mapFilter.get(),
     baseline: () => $mapBaseline.get(),
+    upcoming: () => $mapUpcoming.get(),
     listenFilter: (onChange) => {
       const stops = [$mapFilter.listen(onChange), $mapBaseline.listen(onChange)];
       return () => stops.forEach((stop) => stop());
@@ -423,11 +433,12 @@ function publishBounds() {
   if (map) $mapBounds.set(viewBounds(map));
 }
 
-/** Once the map has settled and every hex tile is in: whether any cell is drawn in view. */
+/** Once the map has settled and every hex tile is in: whether any cell is drawn in view, Spread's in its place. */
 function publishEmpty() {
   if (!map || $mapLoad.get().loading) return;
-  const hasLayer = Boolean(map.getLayer(HEX_LAYER));
-  $viewCheck.set({ isEmpty: !$tilesFailed.get() && hasLayer && !hasCellInView(map, HEX_LAYER) });
+  const layer = $spreadMap.get() ? SPREAD_LAYER : HEX_LAYER;
+  const hasLayer = Boolean(map.getLayer(layer));
+  $viewCheck.set({ isEmpty: !$tilesFailed.get() && hasLayer && !hasCellInView(map, layer) });
 }
 
 /** After a move: publish the new extent and view, unless the view is already the stored one. */
@@ -479,6 +490,9 @@ function onLoadChange(load: { loading: boolean }) {
   if (!load.loading) map?.triggerRepaint();
 }
 
+/** A new density ramp, comparing with a baseline or not, or Migration's minimum only repaints the hexes. */
+const HEX_PAINT_STORES = [$ramp, $mapBaseline, $migrationRecordScale, $migrationMinRecords];
+
 /** Store → map: view, basemap, ramp, selection, mode, "near me" and fly requests. */
 function listenToStores() {
   // A flight planned before the first style loads is measured on the flat map and breaks when the globe switches on.
@@ -486,8 +500,7 @@ function listenToStores() {
   cleanups.push(
     $basemap.listen(() => void rebuildStyle()),
     $mapLoad.listen(onLoadChange),
-    // A new density ramp, or comparing with a baseline or not, only repaints the hexes.
-    ...[$ramp, $mapBaseline, $migrationRecordScale].map((store) => store.listen(() => paintHexes())),
+    ...HEX_PAINT_STORES.map((store) => store.listen(() => paintHexes())),
     $spreadMap.listen((collection) => drawSpread(collection)),
     $mapView.listen((view) => {
       if (!map) return;

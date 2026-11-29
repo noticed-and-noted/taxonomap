@@ -112,7 +112,7 @@ const endDrag = () => (isDragging.value = false);
           class="flex flex-col overflow-hidden rounded-t-[2px]"
           :class="{ 'outline-2 outline-offset-1 outline-accent': bar.year === year }"
         >
-          <span class="block bg-[var(--ramp-7)]" :style="{ height: `${bar.freshHeight}px` }" />
+          <span class="block bg-[var(--spread-new)]" :style="{ height: `${bar.freshHeight}px` }" />
           <span
             class="block"
             :class="measure === 'cells' ? 'bg-[var(--ramp-2)]' : 'bg-[var(--ramp-4)]'"

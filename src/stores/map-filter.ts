@@ -4,8 +4,9 @@
  * the filters.
  */
 import { computed } from 'nanostores';
-import type { OccurrenceFilter } from '~/lib/gbif';
+import { MONTHS_IN_YEAR, type OccurrenceFilter } from '~/lib/gbif';
 import { CITIZEN_SCIENCE_KEYS } from '~/lib/analyse/citizen-science';
+import { wrapStep } from '~/lib/analyse/timeline';
 import {
   $analyseCitizenScience,
   $analyseGroup,
@@ -49,5 +50,20 @@ export const $mapBaseline = computed(
   (filter, analyse, view, measure, group): OccurrenceFilter | null => {
     if (!analyse || view !== 'migration' || measure !== 'group' || !group) return null;
     return { ...filter, taxonKey: group.key };
+  },
+);
+
+/** How many of Migration's next months the map loads ahead, so playing finds each one's tiles waiting. */
+const MONTHS_AHEAD = 2;
+
+/** Migration's next months as the map would draw them (records and baseline), to load ahead; empty elsewhere. */
+export const $mapUpcoming = computed(
+  [$mapFilter, $mapBaseline, $analyseFilter, $analyseView, $analyseMonth],
+  (filter, baseline, analyse, view, month) => {
+    if (!analyse || view !== 'migration') return [];
+    return Array.from({ length: MONTHS_AHEAD }, (_unused, index) => {
+      const months = [wrapStep(month, index + 1, 1, MONTHS_IN_YEAR)];
+      return { filter: { ...filter, months }, baseline: baseline && { ...baseline, months } };
+    });
   },
 );

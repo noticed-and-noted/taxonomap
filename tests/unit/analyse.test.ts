@@ -139,6 +139,17 @@ describe('the starting species', () => {
     expect(filterStartingSpecies('balsàm').map((species) => species.commonName)).toEqual(['Himalayan balsam']);
     expect(filterStartingSpecies('platypus')).toEqual([]);
   });
+
+  it("lead with the species that suit the view, keeping each part's order", async () => {
+    const { leadWithView, STARTING_SPECIES } = await import('~/lib/analyse/starting-species');
+    const migrates = (tags: readonly string[]) => tags.includes('Migrates') || tags.includes('Partly migrates');
+    const invasive = (tags: readonly string[]) => tags.includes('Invasive');
+    const forMigration = leadWithView(STARTING_SPECIES, 'migration').map((species) => migrates(species.tags));
+    const forSpread = leadWithView(STARTING_SPECIES, 'spread').map((species) => invasive(species.tags));
+    expect(forMigration).toEqual([...forMigration].sort((first, second) => Number(second) - Number(first)));
+    expect(forSpread).toEqual([...forSpread].sort((first, second) => Number(second) - Number(first)));
+    expect(leadWithView(STARTING_SPECIES, 'spread')).toHaveLength(STARTING_SPECIES.length);
+  });
 });
 
 describe('useLeadPhotos', () => {

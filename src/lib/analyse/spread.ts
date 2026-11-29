@@ -11,7 +11,10 @@ import { perMillion, shareOf } from './effort';
 import { decodeOffThread } from '~/lib/map/hexDecoder';
 import { HEX_PER_TILE, mergeHexes, type Hex } from '~/lib/map/occGrid';
 
-/** A cell or country counts from the year it has this many records, so one stray record doesn't mark an arrival. */
+/**
+ * A cell counts from the year it has this many records, so one stray record doesn't mark an arrival, until the viewer
+ * picks another minimum in Analyse's settings.
+ */
 export const MIN_RECORDS = 2;
 /**
  * Hex cells across the world tile: about 100 km wide at the equator. Finer cells cost only a bigger tile (about
@@ -59,23 +62,38 @@ export interface SpreadCells {
 }
 
 /**
- * The year each place's running total first reaches `MIN_RECORDS`.
+ * The year each place's running total first reaches `minRecords`.
  * @param before Counts from every year before `first`; places they already cover get the year `first - 1`.
  * @param byYear Counts for each year from `first`.
  */
-export function firstYears(before: PlaceCounts, byYear: ReadonlyMap<number, PlaceCounts>, first: number) {
+export function firstYears(
+  before: PlaceCounts,
+  byYear: ReadonlyMap<number, PlaceCounts>,
+  first: number,
+  minRecords = MIN_RECORDS,
+) {
   const totals = new Map(before);
   const found = new Map<string, number>();
-  for (const [place, total] of totals) if (total >= MIN_RECORDS) found.set(place, first - 1);
+  for (const [place, total] of totals) if (total >= minRecords) found.set(place, first - 1);
   const years = [...byYear.keys()].sort((left, right) => left - right);
   for (const year of years) {
     for (const [place, count] of byYear.get(year)!) {
       const total = (totals.get(place) ?? 0) + count;
       totals.set(place, total);
-      if (total >= MIN_RECORDS && !found.has(place)) found.set(place, year);
+      if (total >= minRecords && !found.has(place)) found.set(place, year);
     }
   }
   return found;
+}
+
+/**
+ * The cells with each one's first year recounted from another minimum of records.
+ * @returns The cells as they are for `MIN_RECORDS`, which they were loaded with.
+ */
+export function withMinRecords(cells: SpreadCells, minRecords: number): SpreadCells {
+  if (minRecords === MIN_RECORDS || !cells.countsByYear.size) return cells;
+  const first = Math.min(...cells.countsByYear.keys());
+  return { ...cells, firstYears: firstYears(cells.countsBefore, cells.countsByYear, first, minRecords) };
 }
 
 /**
@@ -169,12 +187,14 @@ export function spreadCollection(cells: SpreadCells, year: number, isYearOnly = 
  * The cells as a heat map: each with its records up to and including the year (`total`), or, against a baseline,
  * its `share` or `rate`. Records from before the range have no baseline, so an adjusted map starts at the range.
  * @param isYearOnly Count only the year's own records.
+ * @param minRecords Cells with fewer records than this aren't drawn.
  */
 export function heatCollection(
   cells: SpreadCells,
   year: number,
   isYearOnly = false,
   baseline: HeatBaseline | null = null,
+  minRecords = 1,
 ): GeoJSON.FeatureCollection {
   const years = isYearOnly ? [year] : [...cells.countsByYear.keys()].filter((counted) => counted <= year);
   const start = isYearOnly || baseline ? new Map<string, number>() : cells.countsBefore;
@@ -185,7 +205,7 @@ export function heatCollection(
   )) {
     const hex = cells.hexes.get(id);
     const value = baseline ? adjustedValue(baseline, years, id, total) : { total };
-    if (hex && total > 0 && value) features.push({ ...hex, properties: { id, ...value } });
+    if (hex && total > 0 && total >= minRecords && value) features.push({ ...hex, properties: { id, ...value } });
   }
   return { type: 'FeatureCollection', features };
 }

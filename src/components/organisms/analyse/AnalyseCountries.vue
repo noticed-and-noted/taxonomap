@@ -19,6 +19,9 @@ import { $analysePanelOpen } from '~/stores/mode';
 
 type SortKey = 'name' | 'firstYear' | 'count';
 
+/** GBIF's code for records with no known country: there's nowhere on the map to take it. */
+const UNKNOWN_COUNTRY = 'ZZ';
+
 /** Countries listed before "Load all". */
 const SHORT_LIST = 12;
 
@@ -136,7 +139,11 @@ function showCountry(code: string) {
           <tbody>
             <tr v-for="country in shown" :key="country.code" class="border-b border-border">
               <td class="py-1.5">
+                <span v-if="country.code.toUpperCase() === UNKNOWN_COUNTRY" class="block truncate">{{
+                  country.name
+                }}</span>
                 <button
+                  v-else
                   type="button"
                   class="country flex w-full min-w-0 items-center text-left"
                   :aria-label="`Show ${country.name} on the map`"
@@ -161,6 +168,8 @@ function showCountry(code: string) {
           Load all {{ countries.length }}
         </button>
       </div>
+      <!-- Outside the scroller, so it shows however far the list is scrolled. "Pick" reads for a tap or a click. -->
+      <p class="text-xs text-subtle">Pick a country to see its records on the map.</p>
     </template>
   </section>
 </template>
@@ -177,9 +186,8 @@ function showCountry(code: string) {
 .sort.on {
   color: var(--text);
 }
-.country:hover span {
-  text-decoration: underline;
-  text-decoration-color: var(--accent);
+.country:hover {
+  color: var(--accent);
 }
 /* Only the button grows for touch: the rows stay compact, as the species tables' do. */
 @media (pointer: coarse) {

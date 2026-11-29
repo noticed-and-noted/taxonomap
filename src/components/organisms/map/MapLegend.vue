@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { useStore } from '@nanostores/vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import LegendAction from '~/components/atoms/LegendAction.vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import { useLatestLoad } from '~/composables/useLatestLoad';
 import { NO_RAIL_QUERY } from '~/lib/breakpoints';
 import { $activeFilterCount, FILTER_GROUPS } from '~/lib/filter-groups';
-import { zoomDrop } from '~/lib/map/occGrid';
-import { nearestRecords, type NearestRecords } from '~/lib/map/taxonView';
+import { nearestDistanceText, nearestRecords, type NearestRecords } from '~/lib/map/taxonView';
 import { binLabels, rampColors } from '~/lib/ramp';
 import {
   formatFineShare,
@@ -19,16 +19,14 @@ import {
 import { SPREAD_GRID_LEVEL } from '~/lib/analyse/spread';
 import { $analyseGroup, $analyseMeasure } from '~/stores/analyse';
 import { $mapBaseline } from '~/stores/map-filter';
-import { DEFAULT_VIEW, $mapView, $panel } from '~/stores/explorer';
+import { $mapView, $panel } from '~/stores/explorer';
 import { $groupCounts, $occurrenceFilter } from '~/stores/filters';
-import { $flyTo, $gridLevel, $mapLoad, $railOpen, $viewCheck } from '~/stores/map-messages';
+import { flyToNearest } from '~/stores/fly-to-taxa';
+import { $gridLevel, $mapLoad, $railOpen, $viewCheck } from '~/stores/map-messages';
 import { $nearMode } from '~/stores/near';
 import { $ramp } from '~/stores/ramp';
 import { $migrationRecordScale } from '~/stores/migration';
 import { $spreadHeatShowing } from '~/stores/spread';
-
-/** Below this the grid is too coarse (cells ~400 km) to say more than "nearby". */
-const NEARBY_KM = 100;
 
 const level = useStore($gridLevel);
 const viewCheck = useStore($viewCheck);
@@ -117,31 +115,13 @@ const action = computed(() => {
   return isEmptyAnywhere.value ? 'edit' : null;
 });
 
-/** "under 100 km" or "about 5,700 km": the world grid is too coarse for more. */
-const nearestDistance = computed(() => {
-  const distanceKm = nearest.value?.distanceKm ?? 0;
-  if (distanceKm < NEARBY_KM) return `under ${NEARBY_KM} km`;
-  return `about ${(Math.round(distanceKm / 100) * 100).toLocaleString('en')} km`;
-});
+const nearestDistance = computed(() => nearestDistanceText(nearest.value?.distanceKm ?? 0));
 
 const ariaLabel = computed(() => {
   if (isEmpty.value) return 'No records per hexagon in this view';
   const range = `on a logarithmic scale from ${labels.value[0]} to over ${labels.value[labels.value.length - 1]}`;
   return isFixedScale.value ? `${title.value} per hexagon, ${range}` : `Records per hexagon, ${range} at this zoom`;
 });
-
-/** Turn the globe to the nearest records, zoomed out to the whole globe so they're seen in context. */
-function flyToNearest() {
-  if (!nearest.value) return;
-  const [west, south, east, north] = nearest.value.extent;
-  const lat = (south + north) / 2;
-  // Compare globe sizes, not zooms: MapLibre lowers the zoom away from the equator to keep the globe's size.
-  const globeSize = Math.min(
-    view.value.zoom + zoomDrop(view.value.lat),
-    DEFAULT_VIEW.zoom + zoomDrop(DEFAULT_VIEW.lat),
-  );
-  $flyTo.set({ kind: 'point', lng: (west + east) / 2, lat, zoom: globeSize - zoomDrop(lat) });
-}
 
 /** Open the filters where this screen keeps them, at the first group with something set. */
 function editFilters() {
@@ -222,10 +202,8 @@ onBeforeUnmount(() => {
     <Transition name="fold">
       <div v-if="action" class="fold">
         <div>
-          <button v-if="action === 'fly'" type="button" class="legend-action" @click="flyToNearest">
-            Fly to nearest
-          </button>
-          <button v-else type="button" class="legend-action" @click="editFilters">Edit filters</button>
+          <LegendAction v-if="action === 'fly' && nearest" @click="flyToNearest(nearest)">Fly to nearest</LegendAction>
+          <LegendAction v-else @click="editFilters">Edit filters</LegendAction>
         </div>
       </div>
     </Transition>
@@ -260,23 +238,5 @@ onBeforeUnmount(() => {
 .fold-leave-to {
   grid-template-rows: 0fr;
   opacity: 0;
-}
-.legend-action {
-  margin-top: 0.625rem;
-  width: 100%;
-  padding: 0.375rem 0.625rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface-2);
-  font-size: 0.75rem;
-  color: var(--text);
-}
-.legend-action:hover {
-  border-color: var(--border-strong);
-}
-@media (max-width: 639px) {
-  .legend-action {
-    min-height: 2.75rem;
-  }
 }
 </style>

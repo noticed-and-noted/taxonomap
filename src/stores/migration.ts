@@ -5,7 +5,7 @@
 import { atom, computed } from 'nanostores';
 import type { RecordMeasure } from '~/lib/analyse/effort';
 import { monthScale } from '~/lib/analyse/months';
-import { $analyseMonth, $analyseView } from './analyse';
+import { $analyseMinRecords, $analyseMonth, $analyseTaxon, $analyseView } from './analyse';
 import { $mode } from './mode';
 
 /** The species' records each month, and the baseline's for the measure they were loaded for. */
@@ -32,4 +32,10 @@ export const $migrationRecordScale = computed(
     if (months.measure === 'world' && months.baseline) return monthScale(months.baseline, month);
     return null;
   },
+);
+
+/** The fewest records a hexagon on Migration's map needs to be drawn (Analyse's settings); null draws them all. */
+export const $migrationMinRecords = computed(
+  [$mode, $analyseView, $analyseTaxon, $analyseMinRecords],
+  (mode, view, taxon, minRecords) => (mode === 'analyse' && view === 'migration' && taxon !== null ? minRecords : null),
 );

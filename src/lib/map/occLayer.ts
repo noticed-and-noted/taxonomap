@@ -10,6 +10,8 @@
  *   once you let go;
  * - an inertia glide or a flight (easeTo/flyTo) starts loading where it will
  *   end as soon as it starts.
+ * - filters the map will show next (Migration's coming months) load the view's
+ *   tiles last, so playing finds each month waiting.
  * Tiles are decoded off the main thread (hexDecoder.ts). The ring's cells are
  * drawn too, a frame after a new set, so a pan reveals cells already on the map,
  * and drawn tiles linger a little past the ring, so panning back resends nothing.
@@ -82,6 +84,12 @@ export interface OccLayer {
   destroy(): void;
 }
 
+/** The records a tile shows: the filter, and the baseline each cell is compared with (null for plain counts). */
+export interface TileSource {
+  filter: TileFilter;
+  baseline: TileFilter | null;
+}
+
 /** What the layer reads from the app and how it reports back. */
 export interface OccLayerOptions {
   filter: () => TileFilter;
@@ -104,6 +112,11 @@ export interface OccLayerOptions {
    * baseline's records in the same cell. Null for plain counts.
    */
   baseline?: () => TileFilter | null;
+  /**
+   * What the map is likely to show next, such as Migration's coming months: their view tiles load after everything
+   * else, without counting towards `onProgress`.
+   */
+  upcoming?: () => TileSource[];
 }
 
 /** Latitude in Mercator y (clamped short of the poles, where it diverges). */
@@ -170,21 +183,16 @@ async function isEmptyTileError(response: Response): Promise<boolean> {
   return (await response.clone().text()).includes(EMPTY_TILE_MESSAGE);
 }
 
-/** One tile to fetch: which filter and grid level it belongs to, and its cache key. */
+/** One tile to fetch: which records and grid level it belongs to, and its cache key. */
 interface Job {
   key: string;
   tile: TileId;
   level: number;
+  source: TileSource;
 }
 
 /** Cache key of a tile for a filter and grid level. */
 const tileKey = (filterId: string, level: number, tile: TileId) => `${filterId}|${level}|${tile.x}/${tile.y}`;
-
-const jobFor = (filterId: string, level: number, tile: TileId): Job => ({
-  key: tileKey(filterId, level, tile),
-  tile,
-  level,
-});
 
 /** The pixel offset of an easeTo/flyTo `offset` option, which MapLibre accepts as a point or a pair. */
 function offsetPixels(offset: PointLike): [number, number] {
@@ -201,14 +209,21 @@ export function withShares(hexes: Hex[], baselineHexes: Hex[]): Hex[] {
   });
 }
 
+/** A tile fetch under way. */
+interface InflightFetch {
+  level: number;
+  filterId: string;
+  controller: AbortController;
+}
+
 /** Loads GBIF hex tiles for a map and keeps the drawn cells in step with the view; see the file comment. */
 class OccLayerController {
   readonly #map: MlMap;
   readonly #options: OccLayerOptions;
   #level: number;
   readonly #cache = new Map<string, Hex[]>();
-  /** Fetches under way, by cache key, each with its level and a way to cancel it. */
-  readonly #inflight = new Map<string, { level: number; controller: AbortController }>();
+  /** Fetches under way, by cache key, each with its level, filter key and a way to cancel it. */
+  readonly #inflight = new Map<string, InflightFetch>();
   #filterShown = '';
   /** What the view wants: its tiles, the ring around them, at a filter and level. */
   #want: { filter: string; level: number; view: TileId[]; ring: TileId[] };
@@ -266,12 +281,22 @@ class OccLayerController {
     return needsAdhoc(this.#options.filter()) ? adhocLevel(hexLevel) : hexLevel;
   }
 
+  /** The records the map shows now. */
+  #currentSource(): TileSource {
+    return { filter: this.#options.filter(), baseline: this.#options.baseline?.() ?? null };
+  }
+
   /** Which hexes: the filters, and the baseline they're compared with (the tile paths and queries, whichever host). */
-  #filterKey() {
-    const keyOf = (filter: TileFilter) =>
-      occurrenceTileTemplate(filter, { hexPerTile: HEX_PER_TILE }, 'mvt').split('/v2/map/')[1]!;
-    const baseline = this.#options.baseline?.();
-    return baseline ? `${keyOf(this.#options.filter())}|${keyOf(baseline)}` : keyOf(this.#options.filter());
+  #filterKey({ filter, baseline }: TileSource = this.#currentSource()) {
+    const keyOf = (tileFilter: TileFilter) =>
+      occurrenceTileTemplate(tileFilter, { hexPerTile: HEX_PER_TILE }, 'mvt').split('/v2/map/')[1]!;
+    return baseline ? `${keyOf(filter)}|${keyOf(baseline)}` : keyOf(filter);
+  }
+
+  /** Fetch jobs for these tiles at a level, of the records shown now unless told otherwise. */
+  #jobs(tiles: TileId[], level: number, source = this.#currentSource()): Job[] {
+    const filterId = this.#filterKey(source);
+    return tiles.map((tile) => ({ key: tileKey(filterId, level, tile), tile, level, source }));
   }
 
   /** Points across the view, centre first, skipping any off the globe. */
@@ -309,10 +334,10 @@ class OccLayerController {
   }
 
   /** A tile's cells, each with its share of the baseline's records when there is a baseline. */
-  async #fetchTile(tile: TileId, level: number, signal: AbortSignal): Promise<Hex[] | undefined> {
-    const baseline = this.#options.baseline?.();
+  async #fetchTile({ tile, level, source }: Job, signal: AbortSignal): Promise<Hex[] | undefined> {
+    const { baseline } = source;
     const [hexes, baselineHexes] = await Promise.all([
-      this.#fetchHexes(this.#options.filter(), tile, level, signal),
+      this.#fetchHexes(source.filter, tile, level, signal),
       baseline ? this.#fetchHexes(baseline, tile, level, signal) : undefined,
     ]);
     if (!hexes || !baseline) return hexes;
@@ -449,9 +474,9 @@ class OccLayerController {
   #startJob(job: Job) {
     this.#running++;
     const controller = new AbortController();
-    this.#inflight.set(job.key, { level: job.level, controller });
+    this.#inflight.set(job.key, { level: job.level, filterId: this.#filterKey(job.source), controller });
     const { signal } = controller;
-    void this.#fetchTile(job.tile, job.level, signal).then((hexes) => {
+    void this.#fetchTile(job, signal).then((hexes) => {
       this.#running--;
       if (this.#inflight.get(job.key)?.controller === controller) this.#inflight.delete(job.key);
       if (hexes && !signal.aborted) this.#remember(job.key, hexes);
@@ -465,10 +490,10 @@ class OccLayerController {
   }
 
   /** Cancels the fetches under way that `isUnwanted` picks; they no longer count as in flight, so they can be asked again. */
-  #cancel(isUnwanted: (level: number) => boolean) {
-    for (const [key, { level, controller }] of this.#inflight) {
-      if (!isUnwanted(level)) continue;
-      controller.abort();
+  #cancel(isUnwanted: (inflight: InflightFetch) => boolean) {
+    for (const [key, inflight] of this.#inflight) {
+      if (!isUnwanted(inflight)) continue;
+      inflight.controller.abort();
       this.#inflight.delete(key);
     }
   }
@@ -481,25 +506,28 @@ class OccLayerController {
 
   /**
    * Plan loading for these view tiles (and where a glide or flight will end):
-   * they go first, then the ring around the view. Queued jobs not started yet
-   * are replaced, so a fast drag does not wait behind tiles it has left.
+   * they go first, then the ring around the view, then the view for what the
+   * map shows next. Queued jobs not started yet are replaced, so a fast drag
+   * does not wait behind tiles it has left.
    */
   #plan(view: TileId[]) {
     const filterId = this.#filterKey();
+    const upcoming = this.#options.upcoming?.() ?? [];
     if (filterId !== this.#filterShown) {
-      // New filters: nothing in flight is wanted any more.
-      this.#cancel(() => true);
+      // New filters: only what the map shows now or next is still wanted (Migration's next month, loaded ahead).
+      const wanted = new Set([filterId, ...upcoming.map((source) => this.#filterKey(source))]);
+      this.#cancel((inflight) => !wanted.has(inflight.filterId));
       this.#filterShown = filterId;
     }
     const level = this.#level;
     const ring = ringAround(view, level);
     this.#want = { filter: filterId, level, view, ring };
-    const jobs = (tiles: TileId[]) => tiles.map((tile) => jobFor(filterId, level, tile));
     const missing = (queue: Job[]) => queue.filter((job) => !this.#cache.has(job.key) && !this.#inflight.has(job.key));
-    const first = [...jobs(view), ...this.#ahead];
-    const second = [...jobs(ring), ...this.#later];
+    const first = [...this.#jobs(view, level), ...this.#ahead];
+    const second = [...this.#jobs(ring, level), ...this.#later];
+    const loadAhead = upcoming.flatMap((source) => this.#jobs(view, level, source));
     this.#high = missing(first);
-    this.#low = missing(second);
+    this.#low = missing([...second, ...loadAhead]);
     // Every tile this plan fetches (or is still fetching), so the count matches what is loading.
     const keys = new Set([...first, ...second].filter((job) => !this.#cache.has(job.key)).map((job) => job.key));
     this.#progress = { done: 0, total: keys.size, keys };
@@ -532,7 +560,7 @@ class OccLayerController {
     const next = this.levelAt(map.getZoom(), map.getCenter().lat);
     if (next !== this.#level) {
       // Old-level tiles would hold the fetch slots the new view needs; a flight's look-ahead is at the new level, so it stays.
-      this.#cancel((level) => level !== next);
+      this.#cancel((inflight) => inflight.level !== next);
       this.#level = next;
       this.#options.onLevel(next);
     }
@@ -560,15 +588,13 @@ class OccLayerController {
     const map = this.#map;
     const target = this.#destinationOf(moveOptions);
     const level = this.levelAt(moveOptions.zoom ?? map.getZoom(), target[1]);
-    const filterId = this.#filterKey();
     if (level === this.#level) {
       const from = tileAt([map.getCenter().lng, map.getCenter().lat], level);
       const to = tileAt(target, level);
-      const moved = shiftTiles(this.#want.view, to.x - from.x, to.y - from.y, level);
-      this.#ahead = moved.map((tile) => jobFor(filterId, level, tile));
+      this.#ahead = this.#jobs(shiftTiles(this.#want.view, to.x - from.x, to.y - from.y, level), level);
     } else {
       const around = [tileAt(target, level)];
-      this.#later = [...around, ...ringAround(around, level)].map((tile) => jobFor(filterId, level, tile));
+      this.#later = this.#jobs([...around, ...ringAround(around, level)], level);
     }
     this.#plan(this.#want.view);
   }
@@ -582,21 +608,19 @@ class OccLayerController {
   }
 
   async findCell(point: LngLat, level: number): Promise<Hex | undefined> {
-    const filterId = this.#filterKey();
     const centre = tileAt(point, level);
     // Its neighbours too, so a cell split across a tile edge is merged whole.
-    const tiles = [centre, ...ringAround([centre], level)];
-    const loaded = await Promise.all(tiles.map((tile) => this.#loadTile(filterId, level, tile)));
+    const jobs = this.#jobs([centre, ...ringAround([centre], level)], level);
+    const loaded = await Promise.all(jobs.map((job) => this.#loadTile(job)));
     return cellIn(mergeHexes(loaded).values(), point);
   }
 
   /** A tile's hexes from the cache, or fetched outside the view's queue (none if it fails). */
-  async #loadTile(filterId: string, level: number, tile: TileId): Promise<Hex[]> {
-    const key = tileKey(filterId, level, tile);
-    const cached = this.#cache.get(key);
+  async #loadTile(job: Job): Promise<Hex[]> {
+    const cached = this.#cache.get(job.key);
     if (cached) return cached;
-    const hexes = await this.#fetchTile(tile, level, new AbortController().signal);
-    if (hexes) this.#remember(key, hexes);
+    const hexes = await this.#fetchTile(job, new AbortController().signal);
+    if (hexes) this.#remember(job.key, hexes);
     return hexes ?? [];
   }
 

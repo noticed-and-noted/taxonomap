@@ -9,6 +9,11 @@ test(
     await chooseMode(page, 'Analyse');
     await expect(page).toHaveURL(/analyse=1/);
 
+    // The view is chosen first; the species picked next opens in it.
+    const spreadChoice = page.getByRole('button', { name: /^Spread/ });
+    await spreadChoice.click();
+    await expect(spreadChoice).toHaveAttribute('aria-pressed', 'true');
+
     const panel = page.getByRole('list', { name: 'Species' });
     await page.getByRole('searchbox', { name: 'Search species' }).fill('beetle');
     await expect(panel.getByRole('listitem')).toHaveCount(1);

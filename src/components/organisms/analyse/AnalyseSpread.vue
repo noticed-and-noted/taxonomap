@@ -11,9 +11,8 @@ import InfoTip from '~/components/molecules/InfoTip.vue';
 import type { AnalysePlayback } from '~/composables/useAnalysePlayback';
 import { useSpreadMeasure } from '~/composables/useSpreadMeasure';
 import type { UiErrorKind } from '~/lib/gbif';
-import { MIN_RECORDS } from '~/lib/analyse/spread';
 import { full } from '~/lib/format';
-import { $spreadYearOnly } from '~/stores/analyse';
+import { $analyseMinRecords, $spreadYearOnly } from '~/stores/analyse';
 import { $spreadCells, $spreadYear } from '~/stores/spread';
 import AnalysePlaybackControls from './AnalysePlaybackControls.vue';
 import AnalyseSpreadBars from './AnalyseSpreadBars.vue';
@@ -27,6 +26,7 @@ defineProps<{ loading: boolean; error: UiErrorKind | null; playback: AnalysePlay
 const year = useStore($spreadYear);
 const cells = useStore($spreadCells);
 const isYearOnly = useStore($spreadYearOnly);
+const minRecords = useStore($analyseMinRecords);
 const { spreadBars, measure, current, valueText } = useSpreadMeasure();
 </script>
 
@@ -37,7 +37,7 @@ const { spreadBars, measure, current, valueText } = useSpreadMeasure();
         <span class="font-display text-2xl font-semibold tabular-nums" aria-live="polite">{{ year }}</span>
         <InfoTip label="About Spread">
           Where it was recorded for the first time, cell by cell, as the years go by. A cell counts once it has
-          {{ MIN_RECORDS }} records. Drag along the bars to move through the years.
+          {{ minRecords }} records. Drag along the bars to move through the years.
         </InfoTip>
       </span>
       <span v-if="current && measure === 'cells'" class="text-muted tabular-nums" aria-live="polite">

@@ -1,15 +1,19 @@
 <script setup lang="ts">
 /**
- * Analyse's species picker. Empty, it suggests the hand-picked starting list; typing narrows that list and, through
- * the shared name search, finds more species in GBIF below it. Each row opens the species in Migration or Spread.
+ * Analyse's picker, in two steps: Migration or Spread, then a species. Empty, the search suggests the hand-picked
+ * starting list; typing narrows that list and, through the shared name search, finds more species in GBIF below it.
+ * With nothing typed, the species that suit the chosen view lead the list. Each row opens its species in that view.
  */
+import { useStore } from '@nanostores/vue';
 import { computed, ref, watch } from 'vue';
 import SearchInput from '~/components/molecules/SearchInput.vue';
 import { useLeadPhotos } from '~/composables/useLeadPhotos';
 import { useNameSearch } from '~/composables/useNameSearch';
 import { migrationTags } from '~/lib/analyse/migration';
-import { filterStartingSpecies, STARTING_SPECIES, type AnalyseTag } from '~/lib/analyse/starting-species';
+import { filterStartingSpecies, leadWithView, STARTING_SPECIES, type AnalyseTag } from '~/lib/analyse/starting-species';
+import { $analyseView } from '~/stores/analyse';
 import AnalyseSpeciesRow from './AnalyseSpeciesRow.vue';
+import AnalyseViewChoice from './AnalyseViewChoice.vue';
 
 /** A row: a starting species, or a GBIF search hit. */
 interface PickerRow {
@@ -27,8 +31,12 @@ const query = ref('');
 const { hits, loading, failed, answered, search, settle } = useNameSearch({ max: MAX_SEARCH_HITS });
 watch(query, (text) => search(text));
 
-const pickedRows = computed<readonly PickerRow[]>(() => filterStartingSpecies(query.value));
+const view = useStore($analyseView);
 const isTyping = computed(() => query.value.trim() !== '');
+/** With nothing typed, the species that suit the chosen view lead the list; typed, the matches keep their order. */
+const pickedRows = computed<readonly PickerRow[]>(() =>
+  isTyping.value ? filterStartingSpecies(query.value) : leadWithView(STARTING_SPECIES, view.value),
+);
 
 /** Migration tags for search hits, from the EOL table (the starting list's tags are picked by hand). */
 const searchTags = ref(new Map<number, AnalyseTag>());
@@ -85,9 +93,14 @@ function displayName(row: PickerRow): string {
   <!-- The panel's height on wider screens, so the list scrolls inside it; most of the screen in the phone sheet. -->
   <div class="flex flex-col gap-3 sm:h-full">
     <p class="text-sm text-muted">
-      Pick a species, then show how its records move through the year (Migration) or how it has spread across years
-      (Spread).
+      Watch a species through the seasons, or across the decades. The numbers are records sent to GBIF, shaped by where
+      and when people look, not counts of the species itself.
     </p>
+
+    <h3 class="step"><span class="text-accent">1</span> Choose a view</h3>
+    <AnalyseViewChoice class="-mt-1" />
+
+    <h3 class="step mt-1"><span class="text-accent">2</span> Pick a species</h3>
 
     <SearchInput
       v-model="query"
@@ -154,6 +167,11 @@ function displayName(row: PickerRow): string {
 </template>
 
 <style scoped>
+.step {
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
 /* About the full-height sheet's body, less the search, as Near me's lists. */
 @media (max-width: 639px) {
   .species-box {

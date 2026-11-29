@@ -4,6 +4,7 @@
  * as introduced somewhere (the white stork) and EOL's trait data misses insect migrants (the monarch).
  */
 import { normalise } from '~/lib/data/name-index';
+import type { AnalyseView } from '~/stores/analyse';
 
 /** Why a species is on the list. */
 export type AnalyseTag = 'Migrates' | 'Partly migrates' | 'Introduced' | 'Invasive';
@@ -172,4 +173,19 @@ export function filterStartingSpecies(query: string): readonly AnalyseSpecies[] 
       normalise(text).includes(needle),
     ),
   );
+}
+
+/** The tags that suit each view, so its species lead the list: migrants for Migration, invaders for Spread. */
+const LEADING_TAGS: Record<AnalyseView, readonly AnalyseTag[]> = {
+  migration: ['Migrates', 'Partly migrates'],
+  spread: ['Invasive'],
+};
+
+/**
+ * The species with the view's tags first, each part keeping its own order.
+ * @returns A new list; the one given is left as it is.
+ */
+export function leadWithView(speciesList: readonly AnalyseSpecies[], view: AnalyseView): AnalyseSpecies[] {
+  const suitsView = (species: AnalyseSpecies) => species.tags.some((tag) => LEADING_TAGS[view].includes(tag));
+  return [...speciesList.filter(suitsView), ...speciesList.filter((species) => !suitsView(species))];
 }

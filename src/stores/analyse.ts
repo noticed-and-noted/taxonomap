@@ -5,6 +5,7 @@
  */
 import { atom } from 'nanostores';
 import { RECORD_MEASURES, type RecordingGroup } from '~/lib/analyse/effort';
+import { MIN_RECORDS } from '~/lib/analyse/spread';
 import { PLAYBACK_SPEED_NAMES } from '~/lib/analyse/timeline';
 import { $fitOnSearch } from './fit-search';
 import { flyToRecords } from './fly-to-taxa';
@@ -68,6 +69,15 @@ const monthCodec: UrlCodec<number> = {
   serialize: (month) => String(month),
 };
 
+const minRecordsCodec: UrlCodec<number> = {
+  key: 'amr',
+  default: MIN_RECORDS,
+  scope: 'map',
+  history: 'replace',
+  parse: (raw) => (/^[1-9]\d*$/.test(raw) ? Number(raw) : undefined),
+  serialize: (count) => String(count),
+};
+
 const yearCodec: UrlCodec<number | null> = {
   key: 'ay',
   default: null,
@@ -105,6 +115,8 @@ export const $analyseMeasure = urlAtom(
     parse: (raw) => (raw === '1' ? 'group' : RECORD_MEASURES.find((measure) => measure === raw)),
   }),
 );
+/** The fewest records a hexagon needs before either view draws it (`amr`); Spread's cells count from it too. */
+export const $analyseMinRecords = urlAtom(minRecordsCodec);
 /** Spread's map showing only the year picked, rather than everything up to it (`asy`). */
 export const $spreadYearOnly = urlAtom(codecs.bool('asy', { scope: 'map', history: 'replace' }));
 
@@ -135,5 +147,6 @@ export function resetAnalyse(): void {
   $analyseMeasure.set('none');
   $analyseCitizenScience.set(false);
   $analysePlayback.set('normal');
+  $analyseMinRecords.set(MIN_RECORDS);
   $analyseGroup.set(null);
 }

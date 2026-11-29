@@ -3,8 +3,9 @@
  * names taxa but no view (the species and tree pages' "View on map").
  */
 import type { TileFilter } from '~/lib/gbif';
-import { recordsView } from '~/lib/map/taxonView';
-import { $taxonKeys } from './explorer';
+import { zoomDrop } from '~/lib/map/occGrid';
+import { recordsView, type NearestRecords } from '~/lib/map/taxonView';
+import { $mapView, $taxonKeys, DEFAULT_VIEW } from './explorer';
 import { $occurrenceFilter } from './filters';
 import { $flyTo } from './map-messages';
 import { $fitOnSearch } from './fit-search';
@@ -41,4 +42,13 @@ export function flyToLinkedTaxa() {
   const link = linkParams();
   if (!link.has('taxon') || link.has('view') || !$taxonKeys.get().length || !shouldFitTaxa()) return;
   void flyToRecords();
+}
+
+/** Turn the globe to the nearest records, zoomed out to the whole globe so they're seen in context. */
+export function flyToNearest({ extent: [west, south, east, north] }: NearestRecords) {
+  const view = $mapView.get();
+  const lat = (south + north) / 2;
+  // Compare globe sizes, not zooms: MapLibre lowers the zoom away from the equator to keep the globe's size.
+  const globeSize = Math.min(view.zoom + zoomDrop(view.lat), DEFAULT_VIEW.zoom + zoomDrop(DEFAULT_VIEW.lat));
+  $flyTo.set({ kind: 'point', lng: (west + east) / 2, lat, zoom: globeSize - zoomDrop(lat) });
 }

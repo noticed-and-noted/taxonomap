@@ -10,7 +10,7 @@ import {
   selectedGeoJson,
   spreadFillColor,
 } from '~/lib/map/style';
-import { thresholdsAt } from '~/lib/ramp';
+import { rampColors, thresholdsAt } from '~/lib/ramp';
 import { json, stubNetwork } from './helpers/network';
 
 const COLORS = { accent: '#a', accentContrast: '#c', bg: '#b', land: '#l', text: '#t' };
@@ -269,5 +269,15 @@ describe('spreadFillColor', () => {
   it('colours new cells with the lightest ramp stop and earlier ones with a dark one', () => {
     const [, , , newColour, beforeColour] = spreadFillColor() as unknown[];
     expect(newColour).not.toBe(beforeColour);
+  });
+
+  it('uses a darker stop for new cells on paper, where the lightest fades into the page', () => {
+    /** The first-records colour for new cells: the `match` that ends the expression. */
+    const newCellColour = (theme: 'dark' | 'light') => {
+      const byFirstRecord = (spreadFillColor(theme) as unknown[]).at(-1) as unknown[];
+      return byFirstRecord[3];
+    };
+    expect(newCellColour('dark')).toBe(rampColors().at(-1));
+    expect(newCellColour('light')).toBe(rampColors()[4]);
   });
 });

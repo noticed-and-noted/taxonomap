@@ -655,6 +655,35 @@ describe('occurrence layer', () => {
     expect(unloaded.collection().features).toHaveLength(0);
   });
 
+  it('loads the view for what the map shows next last, uncounted, and keeps it loading when it becomes current', async () => {
+    const held = gate();
+    const monthOf = (url: string) => new URL(url).searchParams.get('month');
+    const asked: { month: string | null; signal: AbortSignal }[] = [];
+    let isHolding = true;
+    vi.stubGlobal('fetch', async (url: string, requestInit: RequestInit) => {
+      asked.push({ month: monthOf(url), signal: requestInit.signal! });
+      if (isHolding && monthOf(url) === '2')
+        return new Response(await held.hold({ signal: requestInit.signal! } as Asked));
+      return new Response(mvt([{ ring: hexAt(2048, 2048), total: 2 }]));
+    });
+    const callbackSet = callbacks({ taxonKey: 5, months: [1] });
+    const next = { filter: { taxonKey: 5, months: [2] }, baseline: null };
+    createOccLayer(fakeMap().map, { ...callbackSet.o, upcoming: () => [next] });
+    await settle();
+    const current = asked.filter((request) => request.month === '1');
+    const ahead = asked.filter((request) => request.month === '2');
+    expect(ahead.length).toBeGreaterThan(0);
+    expect(asked.findIndex((request) => request.month === '2')).toBeGreaterThanOrEqual(current.length);
+    expect(callbackSet.o.onProgress).toHaveBeenLastCalledWith(current.length, current.length);
+
+    callbackSet.setFilter(next.filter);
+    await settle();
+    expect(ahead.every((request) => !request.signal.aborted)).toBe(true);
+    isHolding = false;
+    held.release();
+    await settle();
+  });
+
   it('lets go of the map when destroyed', async () => {
     const asked = network(() => new ArrayBuffer(0));
     const map = fakeMap();

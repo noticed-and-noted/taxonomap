@@ -39,6 +39,7 @@
 
 :root[data-theme='light'] {
   color-scheme: light;
+  --spread-new: var(--ramp-5);
   --bg: #f5efe3;
   --surface: #fdfaf3;
   --surface-2: #efe7d7;
@@ -96,6 +97,9 @@
   /* Species-page range dots; the row label carries the meaning. */
   --range-introduced: var(--iucn-en);
   --range-invasive: var(--iucn-cr);
+  /* Spread's newly recorded cells: the ramp's lightest stop on forest, a mid stop on paper, where the lightest fades
+     into the page. Keep in step with NEW_CELL_STOP in src/lib/map/style.ts. */
+  --spread-new: var(--ramp-7);
 
   --radius-sm: 6px;
   --radius: 10px;
