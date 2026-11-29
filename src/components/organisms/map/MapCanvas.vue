@@ -10,9 +10,10 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useStore } from '@nanostores/vue';
 import type { GeoJSONSource, Map as MlMap, MapMouseEvent } from 'maplibre-gl';
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { createChangeCounter, knownChange, spreadCellChange, type CellChange } from '~/lib/analyse/cellChange';
 import { PHONE_QUERY } from '~/lib/breakpoints';
-import { compact, full } from '~/lib/format';
+import { compact, full, MONTHS } from '~/lib/format';
 import { createHoverCounter, hasKnownEmpty, knownCount } from '~/lib/map/cellCounts';
 import { busiestInView, coveredEdges, ringBox } from '~/lib/map/chrome';
 import { keepGlobeTilesOnWrapJumps } from '~/lib/map/globeWrap';
@@ -47,10 +48,11 @@ import {
   $selectedHex,
 } from '~/stores/explorer';
 import { formatFineShare, formatRate, formatShare } from '~/lib/analyse/effort';
-import { $mapBaseline, $mapFilter, $mapUpcoming } from '~/stores/map-filter';
+import { $analyseFilter, $mapBaseline, $mapFilter, $mapPrevious, $mapUpcoming } from '~/stores/map-filter';
 import { $migrationMinRecords, $migrationRecordScale } from '~/stores/migration';
-import { $spreadMap } from '~/stores/spread';
-import { $analyseGroup, $analyseYears, yearsIncluded } from '~/stores/analyse';
+import { $spreadCells, $spreadMap, $spreadYear } from '~/stores/spread';
+import { $analyseGroup, $analyseYears, $spreadYearOnly, yearsIncluded } from '~/stores/analyse';
+import { exploreAnalyseCell } from '~/stores/analyse-explore';
 import { $mode } from '~/stores/mode';
 import {
   $busiestHexBox,
@@ -58,6 +60,7 @@ import {
   $flyTo,
   $gridLevel,
   $hexGeometry,
+  type HexGeometry,
   $mapBounds,
   $mapLoad,
   $mapMode,
@@ -71,13 +74,51 @@ import { $nearAt, $nearRadius, setNearLocation } from '~/stores/near';
 import { $lightboxOpen } from '~/stores/lightbox';
 import { $ramp } from '~/stores/ramp';
 import { $reading, mapPixelRatio, prefersReducedMotion } from '~/stores/reading';
+import UiIcon from '~/components/atoms/UiIcon.vue';
+import RecordChange from '~/components/molecules/RecordChange.vue';
+import AnalyseCellTip from './AnalyseCellTip.vue';
 import WebglNotice from './WebglNotice.vue';
 
 const container = ref<HTMLDivElement>();
 const unsupported = useStore($mapUnsupported);
 /** Hidden, the canvas drops out of the page's drawing, so zooming a photo doesn't redraw it too. */
 const isLightboxOpen = useStore($lightboxOpen);
-const tooltip = ref<{ x: number; y: number; text: string; wkt: string } | null>(null);
+/** A species is being analysed, so a click on a cell pins its details. */
+const analyseFilter = useStore($analyseFilter);
+
+/** Where a pinned Analyse tip's cell opens in Explore. */
+interface ExploreTarget {
+  geometry: HexGeometry;
+  point: HexPoint;
+}
+
+/** The tip for the cell under the pointer. */
+interface CellTip {
+  x: number;
+  y: number;
+  text: string;
+  /** The cell's WKT; a Spread cell's id. */
+  wkt: string;
+  /** Analyse: how the cell's records changed since the step before; null where there is no step before. */
+  change?: CellChange | null;
+  /** Analyse: set once a click pins the tip, which then offers the cell in Explore. */
+  pinned?: ExploreTarget;
+}
+
+const tooltip = ref<CellTip | null>(null);
+
+/** Room kept from the map's sides for a pinned tip's centre: half its width and a margin. */
+const PINNED_EDGE_PX = 136;
+
+/** A pinned tip opens below its cell in the map's top half, so its full height fits. */
+const isPinnedBelow = computed(() => !!tooltip.value && tooltip.value.y < (container.value?.clientHeight ?? 0) / 2);
+
+/** A pinned tip's centre, kept clear of the map's sides. */
+const pinnedLeft = computed(() => {
+  const width = container.value?.clientWidth ?? 0;
+  const pointerX = tooltip.value?.x ?? 0;
+  return Math.min(Math.max(pointerX, PINNED_EDGE_PX), Math.max(width - PINNED_EDGE_PX, PINNED_EDGE_PX));
+});
 
 let map: MlMap | undefined;
 let occurrenceLayer: OccLayer | undefined;
@@ -271,8 +312,29 @@ function knownEmpty(hex: Hex): boolean {
   return !!geometry && knownCount(filter, geometry.wkt) === 0;
 }
 
+/** Migration's change for the hovered cell, loading until both months' exact counts arrive. */
+const changeCounter = createChangeCounter((wkt) => {
+  if (tooltip.value?.wkt === wkt) tooltip.value = { ...tooltip.value, change: migrationChange(wkt) };
+});
+
+/** Migration's change for a cell since the month before, its delta null until both months' counts are known. */
+function migrationChange(wkt: string): CellChange | null {
+  const previous = $mapPrevious.get();
+  if (!previous) return null;
+  return { delta: knownChange($mapFilter.get(), previous.filter, wkt), since: MONTHS[previous.month - 1]! };
+}
+
+/** Spread's change for a cell (by id) since the year before, from the cells loaded; null when that year isn't. */
+function spreadChange(id: string): CellChange | null {
+  const cells = $spreadCells.get();
+  const year = $spreadYear.get();
+  const delta = cells ? spreadCellChange(cells, id, year, $spreadYearOnly.get()) : null;
+  return delta === null ? null : { delta, since: String(year - 1) };
+}
+
 function clearHover() {
   hoverCounter.cancel();
+  changeCounter.cancel();
   tooltip.value = null;
   setData('hover', EMPTY);
 }
@@ -280,7 +342,8 @@ function clearHover() {
 function onMove(event: MapMouseEvent) {
   // Pin mode: no cell hover, the cursor says a click drops the pin.
   // Dragging: the tooltip stays hidden until the drag ends (dragstart clears it).
-  if ($mapMode.get() === 'pin' || map!.dragPan.isActive()) return;
+  // Pinned: the tip stays on its cell until a click elsewhere.
+  if ($mapMode.get() === 'pin' || map!.dragPan.isActive() || tooltip.value?.pinned) return;
   if ($spreadMap.get()) {
     showSpreadTip(event.point);
     return;
@@ -298,26 +361,28 @@ function onMove(event: MapMouseEvent) {
       type: 'FeatureCollection',
       features: [{ type: 'Feature', properties: {}, geometry: feature.geometry }],
     });
+  showHexTip(event.point, feature, geometry);
+  map!.getCanvas().style.cursor = 'pointer';
+}
+
+/** A hex's tip: its share of the group's records on Migration's share map, else its records; in Migration, its change. */
+function showHexTip(point: { x: number; y: number }, feature: Hex, geometry: HexGeometry) {
+  const filter = $mapFilter.get();
+  const previous = $mapPrevious.get();
+  if (previous) changeCounter.hover(filter, previous.filter, geometry.wkt);
+  const tip = { x: point.x, y: point.y, wkt: geometry.wkt, change: migrationChange(geometry.wkt) };
   const share = feature.properties.share;
   const group = $analyseGroup.get();
   if (share !== undefined && group) {
-    tooltip.value = {
-      x: event.point.x,
-      y: event.point.y,
-      text: `${formatShare(share)} of ${group.name} records`,
-      wkt: geometry.wkt,
-    };
-    map!.getCanvas().style.cursor = 'pointer';
+    tooltip.value = { ...tip, text: `${formatShare(share)} of ${group.name} records` };
     return;
   }
   // The tile's count is an estimate (~) until the exact one is known.
-  const filter = $mapFilter.get();
   const exact = knownCount(filter, geometry.wkt);
   const text =
     exact === undefined ? records(geometry.tileTotal, `~${compact(geometry.tileTotal)}`) : records(exact, full(exact));
-  tooltip.value = { x: event.point.x, y: event.point.y, text, wkt: geometry.wkt };
+  tooltip.value = { ...tip, text };
   hoverCounter.hover(filter, geometry.wkt);
-  map!.getCanvas().style.cursor = 'pointer';
 }
 
 /** Spread's tip: the records in the cell under the pointer on the heat map, else the year it was first recorded. */
@@ -329,7 +394,8 @@ function showSpreadTip(point: { x: number; y: number }) {
     map!.getCanvas().style.cursor = '';
     return;
   }
-  tooltip.value = { x: point.x, y: point.y, text, wkt: String(cell.properties['id']) };
+  const id = String(cell.properties['id']);
+  tooltip.value = { x: point.x, y: point.y, text, wkt: id, change: spreadChange(id) };
   map!.getCanvas().style.cursor = 'pointer';
 }
 
@@ -356,12 +422,47 @@ function onClick(event: MapMouseEvent) {
     setNearLocation(event.lngLat.lat, event.lngLat.lng);
     return;
   }
-  // Analyse has no cell panel: a click (a tap on phones) shows the cell's count, as hovering does.
+  // Analyse has no cell panel: with a species, a click (a tap on phones) pins the cell's details; without, the tip.
+  if ($analyseFilter.get()) {
+    pinTip(event);
+    return;
+  }
   if ($mode.get() === 'analyse') {
     onMove(event);
     return;
   }
   selectAt(event.point, event.lngLat);
+}
+
+/** Pins the clicked cell's tip, with its details and a way into Explore; with a tip pinned, a click only closes it. */
+function pinTip(event: MapMouseEvent) {
+  const wasPinned = Boolean(tooltip.value?.pinned);
+  clearHover();
+  if (wasPinned) return;
+  onMove(event);
+  const target = tooltip.value && exploreTarget(tooltip.value, event);
+  if (tooltip.value && target) tooltip.value = { ...tooltip.value, pinned: target };
+}
+
+/** The tip's cell as Explore selects it: Spread's cell by its id, else the hex under the click. */
+function exploreTarget(tip: CellTip, event: MapMouseEvent): ExploreTarget | null {
+  const hex = $spreadMap.get() ? $spreadCells.get()?.hexes.get(tip.wkt) : hexAt(event.point);
+  const geometry = hex && geometryOf(hex);
+  // shortcut: a Spread cell is coarser than any Explore grid level, so a reload re-picks the Explore cell at this
+  // point; carry the cell's own geometry in the URL if that matters.
+  return geometry ? { geometry, point: hexPoint(event.lngLat.lng, event.lngLat.lat) } : null;
+}
+
+/** The pinned tip's button: the cell's records in Explore. */
+function viewInExplore() {
+  const target = tooltip.value?.pinned;
+  clearHover();
+  if (target) exploreAnalyseCell(target.geometry, target.point);
+}
+
+/** The pointer left the map: drop the hover, unless the tip is pinned (the pointer may be on its way to it). */
+function onMouseOut() {
+  if (!tooltip.value?.pinned) clearHover();
 }
 
 function onKey(event: KeyboardEvent) {
@@ -374,6 +475,7 @@ function onKey(event: KeyboardEvent) {
     if ($mapMode.get() === 'pin') setNearLocation(lngLat.lat, lngLat.lng);
     else selectAt(point, lngLat);
   } else if (event.key === 'Escape') {
+    clearHover();
     clearHexSelection();
   }
 }
@@ -476,8 +578,12 @@ function listenToMap() {
   map.on('move', followBusiestHex);
   map.on('resize', followBusiestHex);
   map.on('mousemove', onMove);
-  map.on('mouseout', clearHover);
+  map.on('mouseout', onMouseOut);
   map.on('dragstart', clearHover);
+  // A pinned tip stays where it was put, so it goes as the map zooms out from under it.
+  map.on('zoomstart', clearHover);
+  // A new month or filter changes every cell's count, so a tip still up would be stale.
+  cleanups.push($mapFilter.listen(clearHover));
   map.on('click', onClick);
   map.on('style.load', syncOverlays);
   map.getCanvas().addEventListener('keydown', onKey);
@@ -657,6 +763,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   hoverCounter.cancel();
+  changeCounter.cancel();
   cleanups.forEach((cleanup) => cleanup());
   map?.remove();
   map = undefined;
@@ -674,11 +781,35 @@ onBeforeUnmount(() => {
     ></div>
     <div class="crosshair" aria-hidden="true"></div>
     <div
-      v-if="tooltip"
-      class="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-[130%] rounded-sm bg-surface px-2 py-1 text-xs text-text shadow-panel"
+      v-if="tooltip?.pinned"
+      class="pointer-events-auto absolute z-10 -translate-x-1/2 rounded-lg border border-border bg-surface px-3 py-2.5 text-text shadow-panel"
+      :class="isPinnedBelow ? 'translate-y-2' : '-translate-y-[calc(100%+0.5rem)]'"
+      :style="{ left: `${pinnedLeft}px`, top: `${tooltip.y}px` }"
+      @keydown.esc="clearHover"
+    >
+      <AnalyseCellTip
+        :key="tooltip.wkt"
+        :wkt="tooltip.pinned.geometry.wkt"
+        :cell-id="tooltip.wkt"
+        :text="tooltip.text"
+        :change="tooltip.change ?? null"
+        @explore="viewInExplore"
+        @close="clearHover"
+      />
+    </div>
+    <div
+      v-else-if="tooltip"
+      class="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-[calc(100%+0.5rem)] rounded-md bg-surface px-2.5 py-2 text-xs leading-none text-text shadow-panel"
       :style="{ left: `${tooltip.x}px`, top: `${tooltip.y}px` }"
     >
-      {{ tooltip.text }}
+      <p class="flex h-[1.5em] items-center gap-2 whitespace-nowrap">
+        <span class="font-medium tabular-nums">{{ tooltip.text }}</span>
+        <RecordChange v-if="tooltip.change" v-bind="tooltip.change" />
+      </p>
+      <p v-if="analyseFilter" class="mt-1.5 flex items-center gap-1 text-subtle">
+        <UiIcon name="mouse" aria-hidden="true" />
+        More info
+      </p>
     </div>
     <WebglNotice v-if="unsupported" />
   </div>

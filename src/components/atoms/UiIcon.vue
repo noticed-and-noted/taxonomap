@@ -8,6 +8,7 @@ const PATHS = {
   'arrow-right': 'M5 12h14m-6-6 6 6-6 6',
   'arrow-left': 'M19 12H5m6-6-6 6 6 6',
   'arrow-up': 'M12 19V5m-6 6 6-6 6 6',
+  'arrow-down': 'M12 5v14m-6-6 6 6 6-6',
   // Double-headed, for swipe hints.
   'arrows-horizontal': 'M4 12h16M8 8l-4 4 4 4m8-8 4 4-4 4',
   'arrows-vertical': 'M12 4v16M8 8l4-4 4 4m-8 8 4 4 4-4',
@@ -17,6 +18,7 @@ const PATHS = {
   'chevron-down': 'm6 9 6 6 6-6',
   calendar: 'M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM16 3v4M8 3v4M4 11h16',
   close: 'M6 6l12 12M18 6 6 18',
+  'map-pin': 'M9 11a3 3 0 1 0 6 0 3 3 0 0 0-6 0M17.66 16.66l-4.25 4.24a2 2 0 0 1-2.82 0l-4.25-4.24a8 8 0 1 1 11.32 0z',
   reset: 'M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4',
   filter: 'M4 7h16M7 12h10M10 17h4',
   // Two slider tracks with their knobs, for a settings summary.

@@ -3,7 +3,7 @@
  * Spread), the years included (`ayr`, its own range, apart from the When filter), Migration's month (`am`) and
  * Spread's year (`ay`).
  */
-import { atom } from 'nanostores';
+import { atom, type WritableAtom } from 'nanostores';
 import { RECORD_MEASURES, type RecordingGroup } from '~/lib/analyse/effort';
 import { MIN_RECORDS } from '~/lib/analyse/spread';
 import { PLAYBACK_SPEED_NAMES } from '~/lib/analyse/timeline';
@@ -135,18 +135,51 @@ export function analyseSpecies(key: number, view: AnalyseView): void {
   if ($fitOnSearch.get()) void flyToRecords({ taxonKey: key, year: yearsIncluded($analyseYears.get()) });
 }
 
+/** One of Analyse's URL choices, with its value type erased, so they can be kept, put back and reset together. */
+interface AnalyseChoice {
+  get: () => unknown;
+  set: (value: unknown) => void;
+  reset: () => void;
+}
+
+function choice<T>(store: WritableAtom<T>, cleared: T): AnalyseChoice {
+  return {
+    get: () => store.get(),
+    set: (value) => store.set(value as T),
+    reset: () => store.set(cleared),
+  };
+}
+
+/** Every Analyse choice in the URL, with the value that leaves it out. */
+const ANALYSE_CHOICES: readonly AnalyseChoice[] = [
+  choice($analyseTaxon, null),
+  choice($analyseView, 'migration'),
+  choice($analyseYears, null),
+  choice($analyseMonth, monthCodec.default),
+  choice($analyseYear, null),
+  choice($spreadHeat, false),
+  choice($spreadYearOnly, false),
+  choice($analyseMeasure, 'none'),
+  choice($analyseCitizenScience, false),
+  choice($analysePlayback, 'normal'),
+  choice($analyseMinRecords, MIN_RECORDS),
+];
+
+/** Analyse's choices at one moment, to put back later with `restoreAnalyse`. */
+export type AnalyseChoices = readonly unknown[];
+
+/** Analyse's choices as they are now. */
+export function keepAnalyse(): AnalyseChoices {
+  return ANALYSE_CHOICES.map((analyseChoice) => analyseChoice.get());
+}
+
+/** Puts back choices `keepAnalyse` kept. */
+export function restoreAnalyse(choices: AnalyseChoices): void {
+  ANALYSE_CHOICES.forEach((analyseChoice, index) => analyseChoice.set(choices[index]));
+}
+
 /** Drops Analyse's choices, so leaving it leaves nothing of it in the URL. */
 export function resetAnalyse(): void {
-  $analyseTaxon.set(null);
-  $analyseView.set('migration');
-  $analyseYears.set(null);
-  $analyseMonth.set(monthCodec.default);
-  $analyseYear.set(null);
-  $spreadHeat.set(false);
-  $spreadYearOnly.set(false);
-  $analyseMeasure.set('none');
-  $analyseCitizenScience.set(false);
-  $analysePlayback.set('normal');
-  $analyseMinRecords.set(MIN_RECORDS);
+  for (const analyseChoice of ANALYSE_CHOICES) analyseChoice.reset();
   $analyseGroup.set(null);
 }

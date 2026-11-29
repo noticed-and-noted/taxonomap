@@ -67,3 +67,13 @@ export const $mapUpcoming = computed(
     });
   },
 );
+
+/** Migration's month before the map's, and its records as the map would draw them, for a cell's change; else null. */
+export const $mapPrevious = computed(
+  [$mapFilter, $analyseFilter, $analyseView, $analyseMonth],
+  (filter, analyse, view, month): { month: number; filter: OccurrenceFilter } | null => {
+    if (!analyse || view !== 'migration') return null;
+    const previousMonth = wrapStep(month, -1, 1, MONTHS_IN_YEAR);
+    return { month: previousMonth, filter: { ...filter, months: [previousMonth] } };
+  },
+);

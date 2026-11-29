@@ -54,6 +54,8 @@ export interface Filter {
   isSet: (value: unknown) => boolean;
   apply: (value: unknown) => OccurrenceFilter;
   pills?: ((value: unknown) => FilterPill[]) | undefined;
+  /** Puts back a value read from `store`. */
+  set: (value: unknown) => void;
   clear: () => void;
 }
 
@@ -64,6 +66,7 @@ function filter<T>(definition: FilterDef<T>): Filter {
     isSet: (value) => definition.isSet(value as T),
     apply: (value) => definition.apply(value as T),
     pills: definition.pills && ((value) => definition.pills!(value as T)),
+    set: (value) => definition.store.set(value as T),
     clear: () => definition.store.set(definition.cleared),
   };
 }

@@ -10,6 +10,7 @@ async function loadModeStores(search = '') {
     ...(await import('~/stores/mode')),
     ...(await import('~/stores/filters')),
     ...(await import('~/stores/map-messages')),
+    ...(await import('~/stores/analyse')),
     ...(await import('~/lib/filter-groups')),
   };
 }
@@ -98,6 +99,35 @@ describe('map mode', () => {
     const { MAP_MODES } = await loadModeStores();
     const { MODE_OPTIONS } = await import('~/lib/map-modes');
     expect(MODE_OPTIONS.map((option) => option.value)).toEqual(MAP_MODES);
+  });
+
+  it('comes back to Analyse as it was left: its choices, kept filters, map view and panel', async () => {
+    const loaded = await loadModeStores(
+      '?analyse=1&ak=9515886&av=spread&ay=2012&acs=1&uncert=100&view=-1.50,52.50,4.0',
+    );
+    loaded.$analysePanelOpen.set(false);
+    loaded.setMapMode('explore');
+    expect(loaded.$analyseTaxon.get()).toBeNull();
+    loaded.$taxonKeys.set([212]);
+    loaded.$maxUncertainty.set(1000);
+    loaded.$mapView.set({ lng: 20, lat: 10, zoom: 3 });
+
+    loaded.setMapMode('analyse');
+    expect(loaded.$analyseTaxon.get()).toBe(9515886);
+    expect(loaded.$analyseView.get()).toBe('spread');
+    expect(loaded.$analyseYear.get()).toBe(2012);
+    expect(loaded.$analyseCitizenScience.get()).toBe(true);
+    expect(loaded.$taxonKeys.get()).toEqual([]);
+    expect(loaded.$maxUncertainty.get()).toBe(100);
+    expect(loaded.$mapView.get()).toEqual({ lng: -1.5, lat: 52.5, zoom: 4 });
+    expect(loaded.$analysePanelOpen.get()).toBe(false);
+  });
+
+  it('starts Analyse afresh when it has not been left this visit', async () => {
+    const loaded = await loadModeStores('');
+    loaded.setMapMode('analyse');
+    expect(loaded.$analyseTaxon.get()).toBeNull();
+    expect(loaded.$analysePanelOpen.get()).toBe(true);
   });
 
   it('does nothing when asked for the mode it is already in', async () => {

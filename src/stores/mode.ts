@@ -4,9 +4,9 @@
  */
 import { atom, computed } from 'nanostores';
 import { SIDE_PANEL_QUERY } from '~/lib/breakpoints';
-import { resetAnalyse } from './analyse';
-import { $panel, clearHexSelection } from './explorer';
-import { clearFilters, type FilterGroupId } from './filters';
+import { keepAnalyse, resetAnalyse, restoreAnalyse, type AnalyseChoices } from './analyse';
+import { $mapView, $panel, clearHexSelection, type MapView } from './explorer';
+import { clearFilters, FILTERS, type FilterGroupId } from './filters';
 import { $railOpen } from './map-messages';
 import { $nearMode, exitNearMode } from './near';
 import { codecs, urlAtom } from './url-sync';
@@ -32,13 +32,47 @@ export const ANALYSE_FILTER_GROUPS: readonly FilterGroupId[] = ['where', 'how'];
 /** Whether Analyse's panel is showing; the phone's bottom button opens it again once it's slid away. */
 export const $analysePanelOpen = atom(true);
 
+/** Analyse as it was left: its choices, the filters it keeps, the map's view and whether its panel showed. */
+interface LeftAnalyse {
+  choices: AnalyseChoices;
+  filters: unknown[];
+  view: MapView;
+  isPanelOpen: boolean;
+}
+
+/** Analyse as it was last left this visit, put back on coming back to it; null until it has been left. */
+let leftAnalyse: LeftAnalyse | null = null;
+
+/** The filters Analyse keeps (How, and Where's accuracy). */
+const keptFilters = () => FILTERS.filter((filterDef) => ANALYSE_FILTER_GROUPS.includes(filterDef.group));
+
+/** Analyse as it is now, to come back to. */
+function leaveAnalyse(): LeftAnalyse {
+  return {
+    choices: keepAnalyse(),
+    filters: keptFilters().map((filterDef) => filterDef.store.get()),
+    view: $mapView.get(),
+    isPanelOpen: $analysePanelOpen.get(),
+  };
+}
+
+/** Puts Analyse back as it was left. */
+function returnToAnalyse(left: LeftAnalyse) {
+  restoreAnalyse(left.choices);
+  keptFilters().forEach((filterDef, index) => filterDef.set(left.filters[index]));
+  $mapView.set(left.view);
+  $analysePanelOpen.set(left.isPanelOpen);
+}
+
 /**
  * Switches mode in one history step. Leaving Explore drops the selected cell and closes its panels,
  * as entering Near me always has; coming back opens Explore's results beside the map, where side panels are, as
- * Near me and Analyse open theirs. (A page that opens in Explore keeps its results closed.)
+ * Near me and Analyse open theirs. (A page that opens in Explore keeps its results closed.) Analyse comes back as it
+ * was last left this visit.
  */
 export function setMapMode(mode: MapMode): void {
   if (mode === $mode.get()) return;
+  if ($mode.get() === 'analyse') leftAnalyse = leaveAnalyse();
   if ($nearMode.get()) exitNearMode();
   if (mode !== 'explore') {
     clearHexSelection();
@@ -50,6 +84,7 @@ export function setMapMode(mode: MapMode): void {
   $analysePanelOpen.set(true);
   $analyseMode.set(mode === 'analyse');
   if (mode === 'near') $nearMode.set(true);
+  if (mode === 'analyse' && leftAnalyse) returnToAnalyse(leftAnalyse);
 }
 
 /** Analyse starts from no filters, and closes a filter flyout it doesn't offer. */

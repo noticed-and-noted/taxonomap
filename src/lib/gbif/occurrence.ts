@@ -111,7 +111,8 @@ export type FacetField =
   | 'orderKey'
   | 'familyKey'
   | 'genusKey'
-  | 'basisOfRecord';
+  | 'basisOfRecord'
+  | 'recordedBy';
 
 /** Aggregates via limit=0 + facets. One request regardless of facet count. */
 export async function occurrenceFacets(

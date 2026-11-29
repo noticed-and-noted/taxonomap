@@ -162,6 +162,24 @@ function barValue(count: number, base: number, baseline: HeatBaseline | null): n
   return baseline.property === 'rate' ? perMillion(count, base) : shareOf(count, base);
 }
 
+/**
+ * One cell's records each year of the range, as the map counts them: up to and including each year (from the years
+ * before the range too), or each year alone.
+ */
+export function cellSeries(
+  cells: SpreadCells,
+  id: string,
+  [first, last]: readonly [number, number],
+  isYearOnly: boolean,
+): number[] {
+  let running = isYearOnly ? 0 : (cells.countsBefore.get(id) ?? 0);
+  return yearsFrom(first, last).map((year) => {
+    const inYear = cells.countsByYear.get(year)?.get(id) ?? 0;
+    running = isYearOnly ? inYear : running + inYear;
+    return running;
+  });
+}
+
 /** Every year from `first` to `last`. */
 function yearsFrom(first: number, last: number): number[] {
   return Array.from({ length: last - first + 1 }, (_unused, index) => first + index);
