@@ -108,6 +108,12 @@ describe('nearestRecords', () => {
     expect(nearest?.extent).toEqual([2.5, 3.5, 3.5, 4.5]);
     expect(nearest?.direction).toBe('north-east');
     expect(nearest?.distanceKm).toBeCloseTo(556, -1);
+    expect(nearest?.isOnlyPlace).toBe(false);
+  });
+
+  it('says when every cell lies close to the nearest, as one place', async () => {
+    decodedHexes.current = [cell([3, 4], 1), cell([4, 4], 2)];
+    expect((await nearestRecords(freshFilter(), [0, 0]))?.isOnlyPlace).toBe(true);
   });
 
   it('keeps the closest cell when farther ones come after it', async () => {

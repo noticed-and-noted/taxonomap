@@ -121,6 +121,8 @@ export interface NearestRecords {
   distanceKm: number;
   /** Which way the cell lies from the point. */
   direction: (typeof COMPASS)[number];
+  /** Every cell with records lies close to it, so there is nothing further off to show around it. */
+  isOnlyPlace?: boolean;
 }
 
 /** Great-circle distance and initial compass direction from one point to another. */
@@ -153,18 +155,25 @@ export async function nearestRecords(filter: TileFilter, point: LngLat): Promise
   return nearestHex(hexes, point);
 }
 
+/** Cells within this of the nearest count as one place: a world grid cell or two, or a few of Spread's. */
+const ONE_PLACE_KM = 500;
+
 /**
  * The cell nearest a point among those given.
  * @returns How far and which way it lies, with a box to fly to; null when there are no cells.
  */
 export function nearestHex(hexes: Iterable<Hex>, point: LngLat): NearestRecords | null {
+  const cells = [...hexes];
   let nearest: (Pick<NearestRecords, 'distanceKm' | 'direction'> & { hex: Hex }) | undefined;
-  for (const hex of hexes) {
+  for (const hex of cells) {
     const candidate = distanceAndDirection(point, hexCentre(hex));
     if (!nearest || candidate.distanceKm < nearest.distanceKm) nearest = { ...candidate, hex };
   }
   if (!nearest) return null;
-  return { extent: extentOf([nearest.hex]), distanceKm: nearest.distanceKm, direction: nearest.direction };
+  const { hex, distanceKm, direction } = nearest;
+  const centre = hexCentre(hex);
+  const isOnlyPlace = cells.every((cell) => distanceAndDirection(centre, hexCentre(cell)).distanceKm <= ONE_PLACE_KM);
+  return { extent: extentOf([hex]), distanceKm, direction, isOnlyPlace };
 }
 
 /** Below this the grid is too coarse (cells ~400 km) to say more than "nearby". */

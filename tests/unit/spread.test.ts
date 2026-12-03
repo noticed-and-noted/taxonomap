@@ -507,6 +507,22 @@ describe('Spread on the map', () => {
     expect(stores.$spreadHeatShowing.get()).toBe(true);
   });
 
+  it("points the heat map's legend to the nearest cell, or says Fewest records hides them all", async () => {
+    const stores = await loadSpreadStores('?analyse=1&av=spread&ayr=2001-2010&ash=1');
+    const { $spreadHeatNearest } = await import('~/stores/spread-nearest');
+    const { $viewCheck } = await import('~/stores/map-messages');
+    stores.$loadedSpreadCells.set(cells);
+    stores.$spreadSummary.set({ cells, recordTiles: [] });
+    expect($spreadHeatNearest.get()).toBeNull();
+    $viewCheck.set({ isEmpty: true });
+    expect($spreadHeatNearest.get()).toMatchObject({
+      nearest: { direction: expect.any(String) },
+      isHiddenByMinimum: false,
+    });
+    stores.$analyseMinRecords.set(3);
+    expect($spreadHeatNearest.get()).toEqual({ nearest: null, isHiddenByMinimum: true });
+  });
+
   it('draws the first-records bars whatever measure the heat map keeps', async () => {
     const stores = await loadSpreadStores('?analyse=1&av=spread&ayr=2001-2010&asa=group');
     stores.$spreadSummary.set({ cells, recordTiles: [] });

@@ -103,4 +103,19 @@ describe('flyToNearest', () => {
     flyToNearest({ extent: [10, -10, 30, 10], distanceKm: 3000, direction: 'east' });
     expect(($flyTo.get() as { zoom: number }).zoom).toBeLessThan(zoomedIn);
   });
+
+  it('zooms in on the only records, never out', async () => {
+    const { flyToNearest, $flyTo, $mapView } = await stores('?view=0,0,1.5');
+    const only = {
+      extent: [10, -10, 30, 10] as const,
+      distanceKm: 3000,
+      direction: 'east' as const,
+      isOnlyPlace: true,
+    };
+    flyToNearest(only);
+    expect($flyTo.get()).toEqual({ kind: 'point', lng: 20, lat: 0, zoom: 6 });
+    $mapView.set({ lng: 0, lat: 0, zoom: 8 });
+    flyToNearest(only);
+    expect($flyTo.get()).toMatchObject({ zoom: 8 });
+  });
 });

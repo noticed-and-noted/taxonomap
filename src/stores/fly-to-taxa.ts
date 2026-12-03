@@ -44,10 +44,17 @@ export function flyToLinkedTaxa() {
   void flyToRecords();
 }
 
-/** Turn the globe to the nearest records, zoomed out to the whole globe so they're seen in context. */
-export function flyToNearest({ extent: [west, south, east, north] }: NearestRecords) {
+/**
+ * Turn the globe to the nearest records, zoomed out to the whole globe so they're seen in context; when they are the
+ * only ones (all in one place), there is no context to see, so zoom in on them as a search pick does.
+ */
+export function flyToNearest({ extent: [west, south, east, north], isOnlyPlace }: NearestRecords) {
   const view = $mapView.get();
   const lat = (south + north) / 2;
+  if (isOnlyPlace) {
+    $flyTo.set({ kind: 'point', lng: (west + east) / 2, lat, zoom: Math.max(view.zoom, TAXON_MAX_ZOOM) });
+    return;
+  }
   // Compare globe sizes, not zooms: MapLibre lowers the zoom away from the equator to keep the globe's size.
   const globeSize = Math.min(view.zoom + zoomDrop(view.lat), DEFAULT_VIEW.zoom + zoomDrop(DEFAULT_VIEW.lat));
   $flyTo.set({ kind: 'point', lng: (west + east) / 2, lat, zoom: globeSize - zoomDrop(lat) });
