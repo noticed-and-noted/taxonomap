@@ -183,6 +183,24 @@ describe('occurrence layer', () => {
     expect(o.onLevel).toHaveBeenLastCalledWith(4);
   });
 
+  it('loads only the view when still, and reuses tiles another layer shares with it', async () => {
+    const asked = network();
+    const tileCache = new Map();
+    const { o } = callbacks();
+    createOccLayer(fakeMap().map, o);
+    await settle();
+    const withRing = asked.length;
+    asked.length = 0;
+    createOccLayer(fakeMap().map, { ...o, isStill: true, tileCache });
+    await settle();
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.length).toBeLessThan(withRing);
+    asked.length = 0;
+    createOccLayer(fakeMap().map, { ...o, isStill: true, tileCache });
+    await settle();
+    expect(asked).toEqual([]);
+  });
+
   it('keeps one grid level at every latitude when given one to follow', async () => {
     network();
     const { o } = callbacks();

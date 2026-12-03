@@ -6,7 +6,7 @@
  *
  * Strategies:
  *  - GBIF JSON:  CacheFirst, 24 h max age, 300 entries (REST, and GraphQL answers without errors)
- *  - Map tiles:  CacheFirst, 7 days, 2000 entries (empty 204 tiles too)
+ *  - Map tiles:  CacheFirst, 7 days, 2000 entries (empty 204 and 404 tiles too)
  *  - Images:     CacheFirst, 30 days, 300 entries (opaque responses allowed)
  *  - Basemaps:   CacheFirst, 30 days, 1500 entries (OpenFreeMap, EOX)
  *  - Pages:      NetworkOnly; the offline page whenever the network fails
@@ -105,7 +105,8 @@ function gbifRules(apiBase: string, tileBase: string, graphqlBase: string): Runt
       options: {
         cacheName: 'gbif-tiles',
         expiration: { maxEntries: 2000, maxAgeSeconds: 7 * SECONDS_PER_DAY, purgeOnQuotaError: true },
-        cacheableResponse: { statuses: [200, 204] },
+        // A 404 is an empty tile (no records there), asked for again on every visit unless kept.
+        cacheableResponse: { statuses: [200, 204, 404] },
       },
     },
     {

@@ -53,6 +53,8 @@ vi.mock('~/lib/gbif', async (importOriginal) => ({
 }));
 
 beforeEach(() => {
+  // Spread keeps the tiles it loads: each test starts with none.
+  vi.resetModules();
   gbif.tileStatus = 200;
   gbif.tileYears = [];
   vi.stubGlobal('fetch', async (url: string) => {
@@ -291,6 +293,17 @@ describe('loading the spread', () => {
     expect(gbif.tileYears.sort()).toEqual(['1500,1999', '2000', '2001']);
     expect(Object.fromEntries(cells.firstYears)).toEqual({ b: 1999, a: 2001 });
     expect([...cells.hexes.keys()].sort()).toEqual(['a', 'b', 'c']);
+  });
+
+  it('asks GBIF for each tile once, empty ones included', async () => {
+    const { loadSpreadCells } = await import('~/lib/analyse/spread');
+    await loadSpreadCells({ taxonKey: 5 }, [2000, 2001], new AbortController().signal);
+    gbif.tileStatus = 404;
+    await loadSpreadCells({ taxonKey: 6 }, [2000, 2000], new AbortController().signal);
+    gbif.tileYears = [];
+    await loadSpreadCells({ taxonKey: 5 }, [2000, 2001], new AbortController().signal);
+    await loadSpreadCells({ taxonKey: 6 }, [2000, 2000], new AbortController().signal);
+    expect(gbif.tileYears).toEqual([]);
   });
 
   it('treats a missing tile as no records', async () => {

@@ -121,6 +121,10 @@ export interface OccLayerOptions {
    * else, without counting towards `onProgress`.
    */
   upcoming?: () => TileSource[];
+  /** Decoded tiles shared with other layers showing the same records, so none of them fetches a tile twice. */
+  tileCache?: Map<string, Hex[]>;
+  /** The map never moves (the share image's hidden map): no ring of tiles is loaded around the view. */
+  isStill?: boolean;
 }
 
 /** Latitude in Mercator y (clamped short of the poles, where it diverges). */
@@ -216,7 +220,7 @@ class OccLayerController {
   readonly #map: MlMap;
   readonly #options: OccLayerOptions;
   #level: number;
-  readonly #cache = new Map<string, Hex[]>();
+  readonly #cache: Map<string, Hex[]>;
   /** Fetches under way, by cache key, each with its level, filter key and a way to cancel it. */
   readonly #inflight = new Map<string, InflightFetch>();
   #filterShown = '';
@@ -243,6 +247,7 @@ class OccLayerController {
   constructor(map: MlMap, options: OccLayerOptions) {
     this.#map = map;
     this.#options = options;
+    this.#cache = options.tileCache ?? new Map();
     this.#level = this.#levelFor(map.getZoom(), map.getCenter().lat);
     this.#want = { filter: '', level: this.#level, view: [], ring: [] };
     // Asked before onLevel, whose repaint makes a loaded map say it isn't; 'load' never fires again.
@@ -522,7 +527,7 @@ class OccLayerController {
       this.#filterShown = filterId;
     }
     const level = this.#level;
-    const ring = ringAround(view, level);
+    const ring = this.#options.isStill ? [] : ringAround(view, level);
     this.#want = { filter: filterId, level, view, ring };
     const missing = (queue: Job[]) => queue.filter((job) => !this.#cache.has(job.key) && !this.#inflight.has(job.key));
     const first = [...this.#jobs(view, level), ...this.#ahead];

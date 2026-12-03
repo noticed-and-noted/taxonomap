@@ -54,7 +54,7 @@ import { formatFineShare, formatRate, formatShare } from '~/lib/analyse/effort';
 import { $analyseFilter, $mapBaseline, $mapFilter, $mapPrevious, $mapUpcoming } from '~/stores/map-filter';
 import { $migrationMinRecords, $migrationRecordScale } from '~/stores/migration';
 import { $spreadCells, $spreadMap, $spreadYear } from '~/stores/spread';
-import { $analyseGroup, $analyseYears, $spreadYearOnly, yearsIncluded } from '~/stores/analyse';
+import { $analyseGroup, $analysePlaying, $analyseYears, $spreadYearOnly, yearsIncluded } from '~/stores/analyse';
 import { exploreAnalyseCell } from '~/stores/analyse-explore';
 import { $mode } from '~/stores/mode';
 import {
@@ -516,7 +516,8 @@ function occLayerOptions(): OccLayerOptions {
     baseline: () => $mapBaseline.get(),
     upcoming: () => $mapUpcoming.get(),
     listenFilter: (onChange) => {
-      const stops = [$mapFilter.listen(onChange), $mapBaseline.listen(onChange)];
+      // Playing starts loading Migration's next months ahead.
+      const stops = [$mapFilter.listen(onChange), $mapBaseline.listen(onChange), $analysePlaying.listen(onChange)];
       return () => stops.forEach((stop) => stop());
     },
     isEmpty: knownEmpty,

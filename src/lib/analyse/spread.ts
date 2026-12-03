@@ -14,6 +14,7 @@ import {
   type OccurrenceFilter,
 } from '~/lib/gbif';
 import { MIN_YEAR } from '~/lib/dates';
+import { LruCache } from '~/lib/gbif/lru';
 import { perMillion, shareOf } from './effort';
 import { decodeOffThread } from '~/lib/map/hexDecoder';
 import { HEX_PER_TILE, mergeHexes, type Hex } from '~/lib/map/occGrid';
@@ -33,6 +34,16 @@ const WORLD_HEX_PER_TILE = 400;
 export const SPREAD_GRID_LEVEL = Math.log2(WORLD_HEX_PER_TILE / HEX_PER_TILE);
 /** Requests in flight at once. */
 const CONCURRENCY = 6;
+/** World tiles kept: a species' 30 years and the years before, plus its group's for the heat map. */
+const TILE_CACHE_SIZE = 64;
+/** How long a world tile is kept: GBIF's own counts change daily at most. */
+const TILE_TTL_MS = 60 * 60 * 1000;
+
+/**
+ * World tiles' cells by URL, empty ones included. GBIF sends its tiles `no-store`, and Spread asks for the same years
+ * again as its view, range or measure changes, so without this every change asks GBIF again.
+ */
+const tileCells = new LruCache<Hex[]>(TILE_CACHE_SIZE);
 
 /** What an adjusted heat map divides each cell's records by, year by year. */
 export interface HeatBaseline {
@@ -267,15 +278,19 @@ function sumOf(counts: PlaceCounts): number {
 }
 
 /** Records per cell in the world tile for `filter`. */
-async function cellCounts(filter: OccurrenceFilter, signal: AbortSignal) {
+async function cellCounts(filter: OccurrenceFilter, signal: AbortSignal): Promise<Hex[]> {
+  const url = worldTileUrl(filter, WORLD_HEX_PER_TILE);
+  const cached = tileCells.get(url);
+  if (cached) return cached;
   countRequest('tile');
-  const response = await fetch(worldTileUrl(filter, WORLD_HEX_PER_TILE), { signal });
-  if (await isEmptyTile(response)) return [];
-  if (!response.ok) {
+  const response = await fetch(url, { signal });
+  if (!response.ok && !(await isEmptyTile(response))) {
     if (response.status === 429 || response.status >= 500) $gbifStale.set(true);
     throw new Error(`Spread tile failed (${response.status})`);
   }
-  return decodeOffThread(await response.arrayBuffer(), { x: 0, y: 0 }, 0);
+  const cells = response.ok ? await decodeOffThread(await response.arrayBuffer(), { x: 0, y: 0 }, 0) : [];
+  tileCells.set(url, cells, TILE_TTL_MS);
+  return cells;
 }
 
 /** Records per cell id from a world tile's cells, each cell counted once. */

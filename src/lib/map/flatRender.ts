@@ -116,7 +116,7 @@ export function createFlatRenderer(MapClass: MapConstructor, framing: FramingMap
     }
     const map = hidden;
     if (!frameLayers) {
-      frameLayers = createFrameLayers(map);
+      frameLayers = createFrameLayers(map, { isStill: true });
       frameLayers.hold(heldLevel);
     }
     frameLayers.show(frame);

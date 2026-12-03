@@ -183,3 +183,6 @@ export function resetAnalyse(): void {
   for (const analyseChoice of ANALYSE_CHOICES) analyseChoice.reset();
   $analyseGroup.set(null);
 }
+
+/** Whether Analyse's timeline is playing: only then does the map load Migration's next months ahead. */
+export const $analysePlaying = atom(false);

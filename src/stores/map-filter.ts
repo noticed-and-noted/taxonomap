@@ -11,6 +11,7 @@ import {
   $analyseCitizenScience,
   $analyseGroup,
   $analyseMonth,
+  $analysePlaying,
   $analyseTaxon,
   $analyseView,
   $analyseYears,
@@ -56,11 +57,14 @@ export const $mapBaseline = computed(
 /** How many of Migration's next months the map loads ahead, so playing finds each one's tiles waiting. */
 const MONTHS_AHEAD = 2;
 
-/** Migration's next months as the map would draw them (records and baseline), to load ahead; empty elsewhere. */
+/**
+ * Migration's next months as the map would draw them (records and baseline), to load ahead while it plays; empty
+ * otherwise, as a viewer only looking at one month would cost GBIF two more months of ad hoc tiles.
+ */
 export const $mapUpcoming = computed(
-  [$mapFilter, $mapBaseline, $analyseFilter, $analyseView, $analyseMonth],
-  (filter, baseline, analyse, view, month) => {
-    if (!analyse || view !== 'migration') return [];
+  [$mapFilter, $mapBaseline, $analyseFilter, $analyseView, $analyseMonth, $analysePlaying],
+  (filter, baseline, analyse, view, month, isPlaying) => {
+    if (!analyse || view !== 'migration' || !isPlaying) return [];
     return Array.from({ length: MONTHS_AHEAD }, (_unused, index) => {
       const months = [wrapStep(month, index + 1, 1, MONTHS_IN_YEAR)];
       return { filter: { ...filter, months }, baseline: baseline && { ...baseline, months } };

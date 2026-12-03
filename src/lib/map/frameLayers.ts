@@ -4,7 +4,7 @@
  */
 import type { GeoJSONSource, Map as MlMap } from 'maplibre-gl';
 import { createOccLayer, type OccLayer, type OccLayerOptions, type TileSource } from './occLayer';
-import { SWITCH_ZOOM_PRECISION, zoomPastLevel } from './occGrid';
+import { SWITCH_ZOOM_PRECISION, zoomPastLevel, type Hex } from './occGrid';
 import { paintHexLayer } from './style';
 
 /** Migration's month: the records to load, and how they are coloured. */
@@ -66,9 +66,17 @@ function paint(state: FrameState) {
   paintHexLayer(state.map, { level: state.level, isShare: tiles.baseline !== null, recordScale, minRecords });
 }
 
+/**
+ * Tiles shared by the share card's preview and every hidden map that renders its image, so remaking the image after a
+ * pan or a new setting fetches only the tiles none of them has loaded.
+ */
+const shareTiles = new Map<string, Hex[]>();
+
 /** How the hidden map's occurrence layer reads the month shown and draws and reports what it loads. */
-function occurrenceOptions(state: FrameState): OccLayerOptions {
+function occurrenceOptions(state: FrameState, isStill: boolean): OccLayerOptions {
   return {
+    tileCache: shareTiles,
+    isStill,
     filter: () => state.hexFrame!.tiles.filter,
     baseline: () => state.hexFrame!.tiles.baseline,
     listenFilter: (onChange) => {
@@ -109,8 +117,9 @@ function zoomForLevel(map: MlMap, layer: OccLayer, level: number): number {
 /**
  * Frame layers for a map whose style has the occurrence and spread sources (a copy of the page map's).
  * @param map The hidden map; its occurrence layer starts with the first month shown.
+ * @param options.isStill The map never moves, so needs no tiles beyond its view.
  */
-export function createFrameLayers(map: MlMap): FrameLayers {
+export function createFrameLayers(map: MlMap, { isStill = false } = {}): FrameLayers {
   const state: FrameState = {
     map,
     hexFrame: null,
@@ -131,7 +140,7 @@ export function createFrameLayers(map: MlMap): FrameLayers {
       state.hexFrame = frame;
       state.isDrawn = false;
       if (occurrenceLayer) state.onFilterChange!();
-      else occurrenceLayer = createOccLayer(map, occurrenceOptions(state));
+      else occurrenceLayer = createOccLayer(map, occurrenceOptions(state, isStill));
       paint(state);
     },
     isLoading: () => state.isLoading || !state.isDrawn,

@@ -3,12 +3,19 @@
  * closed, so playing carries on as the panel opens or closes. It steps Migration's month or Spread's year, by view.
  */
 import { useStore } from '@nanostores/vue';
-import { computed, watch } from 'vue';
+import { computed, onScopeDispose, watch } from 'vue';
 import { usePlayback } from '~/composables/usePlayback';
 import { PLAYBACK_SPEEDS, wrapStep } from '~/lib/analyse/timeline';
 import { MONTH_NAMES } from '~/lib/format';
 import { MONTHS_IN_YEAR } from '~/lib/gbif';
-import { $analyseMonth, $analysePlayback, $analyseTaxon, $analyseView, $analyseYear } from '~/stores/analyse';
+import {
+  $analyseMonth,
+  $analysePlayback,
+  $analysePlaying,
+  $analyseTaxon,
+  $analyseView,
+  $analyseYear,
+} from '~/stores/analyse';
 import { $mapLoad } from '~/stores/map-messages';
 import { $spreadCells, $spreadRange, $spreadYear } from '~/stores/spread';
 
@@ -47,6 +54,8 @@ export function useAnalysePlayback() {
   );
 
   watch([view, useStore($analyseTaxon)], pause);
+  watch(isPlaying, (playing) => $analysePlaying.set(playing), { immediate: true });
+  onScopeDispose(() => $analysePlaying.set(false));
 
   return { isPlaying, toggle, step, unit, stepLabel };
 }
