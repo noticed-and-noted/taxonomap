@@ -251,18 +251,15 @@ describe('drawShareImage', () => {
     expect(texts.map((drawnText) => drawnText.text)).toContain('Migration · 2000–2025');
   });
 
-  it("writes a GIF frame's month on a pill under the title card", () => {
+  it("writes a GIF frame's month in the serif on a pill at the top right", () => {
     const { context, texts, drawn } = fakeContext();
     drawShareImage(drawn, MAP, { ...CAPTION, stepLabel: 'April' }, THEME, LANDSCAPE);
     // The title card, the pill, then the legend's card.
     expect(context.roundRect).toHaveBeenCalledTimes(3);
-    expect(texts.find((drawnText) => drawnText.text === 'April')).toMatchObject({
-      text: 'April',
-      font: '500 48px Sans',
-    });
+    expect(texts.find((drawnText) => drawnText.text === 'April')!.font).toMatch(/^600 .*px Serif$/);
   });
 
-  it("draws Analyse's species in the panel, under a card with the logo alone and no title to edit", () => {
+  it("draws Analyse's species down the side in landscape, its bars under the years, under a card with the logo alone", () => {
     const { texts, drawn } = fakeContext();
     const featured = {
       name: 'Barn swallow',
@@ -271,10 +268,24 @@ describe('drawShareImage', () => {
       photo: null,
       details: [{ label: 'Years', value: '2001–2010' }],
     };
-    const box = drawCaption(drawn, { ...CAPTION, subtitle: '', featured, stepLabel: 'April' }, THEME, LANDSCAPE);
+    const timeline = {
+      bars: [
+        { value: 10, fresh: 0, label: 'J' },
+        { value: 40, fresh: 0, label: 'F' },
+      ],
+      current: 1,
+      isStacked: false,
+      isYearOnly: false,
+    };
+    const caption = { ...CAPTION, subtitle: '', featured, timeline, stepLabel: 'April' };
+    const box = drawCaption(drawn, caption, THEME, LANDSCAPE);
     expect(box).toBeNull();
     const written = texts.map((drawnText) => drawnText.text);
-    expect(written).toEqual(expect.arrayContaining(['Barn swallow', 'Hirundo rustica', 'Years', '2001–2010', 'April']));
+    expect(written).toEqual(
+      expect.arrayContaining(['Barn swallow', 'Hirundo rustica', '2001–2010', 'April', 'J', 'F']),
+    );
+    // With the bars beside them, the years go without their label, as in the tray.
+    expect(written).not.toContain('Years');
     // The name is drawn once, in the panel: the card holds no title.
     expect(written.filter((text) => text === 'Barn swallow')).toHaveLength(1);
   });

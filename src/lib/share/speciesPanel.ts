@@ -141,8 +141,9 @@ function drawSkeletonLine({ context, theme, unit }: Drawing, size: number, at: O
 /**
  * The top species or the record: its photo across the panel with the credit inset, then its name and a line under it.
  * @param species Null while it loads, drawn as a skeleton.
+ * @returns The baseline of its last line, in px.
  */
-function drawLead(drawing: Drawing, species: PanelSubject | null, subline: Subline | null, box: Box) {
+function drawLead(drawing: Drawing, species: PanelSubject | null, subline: Subline | null, box: Box): number {
   const panel = drawing.layout.panel;
   const { unit } = drawing;
   const { textHeight, name, records, credit } = panel.lead;
@@ -154,11 +155,13 @@ function drawLead(drawing: Drawing, species: PanelSubject | null, subline: Subli
     const { left, width } = box;
     drawSkeletonLine(drawing, name, { left, top: nameBaseline, width: width * SKELETON_WIDTHS.name });
     drawSkeletonLine(drawing, records, { left, top: recordsBaseline, width: width * SKELETON_WIDTHS.records });
-    return;
+    return recordsBaseline;
   }
   drawInsetCredit(drawing, species, credit, photoBox);
   drawName(drawing, species, name, { left: box.left, top: nameBaseline, width: box.width });
-  if (subline) drawSubline(drawing, subline, records, { left: box.left, top: recordsBaseline, width: box.width });
+  if (!subline) return nameBaseline;
+  drawSubline(drawing, subline, records, { left: box.left, top: recordsBaseline, width: box.width });
+  return recordsBaseline;
 }
 
 /** The line under a name, a scientific name in italic serif, from `left` with its baseline at `top`. */
@@ -233,14 +236,11 @@ const DETAIL_SLOTS = 5;
 const DETAIL_LABEL_AT = 0.42;
 const DETAIL_VALUE_AT = 0.85;
 
-/**
- * A record's details, each a small label over its value.
- * @param slots How many equal shares of the box's height the details are spaced by.
- */
-function drawDetails(drawing: Drawing, details: readonly RecordDetail[], box: Box, slots = DETAIL_SLOTS) {
+/** A record's details, each a small label over its value. */
+function drawDetails(drawing: Drawing, details: readonly RecordDetail[], box: Box) {
   const { context, theme, unit, layout } = drawing;
   const { records, credit } = layout.panel.row;
-  const slot = box.height / slots;
+  const slot = box.height / DETAIL_SLOTS;
   details.forEach((detail, index) => {
     const top = box.top + index * slot;
     context.fillStyle = theme.subtle;
@@ -252,16 +252,43 @@ function drawDetails(drawing: Drawing, details: readonly RecordDetail[], box: Bo
   });
 }
 
-/** The record's panel, `height` px tall, its top left at the origin: its photo and names, then its details. */
-export function drawRecordPanel(drawing: Drawing, record: ShareRecord, height: number) {
-  const width = drawing.layout.panel.width * drawing.unit;
+/** The space from the names' last line to the details' when they leave room for the timeline, as in the tray. */
+const DETAILS_LINE_HEIGHT = 1.6;
+
+/**
+ * The record's panel, `height` px tall, its top left at the origin: its photo and names, then its details.
+ * @param hasAside Whether to keep the space under the details for the timeline, as Analyse's species does.
+ * @returns That space, or null without one.
+ */
+export function drawRecordPanel(drawing: Drawing, record: ShareRecord, height: number, hasAside = false): Box | null {
+  const { unit, layout } = drawing;
+  const width = layout.panel.width * unit;
   drawSurface(drawing, width, height);
   const boxes = panelBoxes(drawing, width, height);
   const subline = record.scientificName ? { text: record.scientificName, isScientific: true } : null;
-  drawLead(drawing, record, subline, boxes.lead);
-  drawDivider(drawing, boxes.divider);
-  drawDetails(drawing, record.details, boxes.rows);
+  const namesBaseline = drawLead(drawing, record, subline, boxes.lead);
+  if (!hasAside) {
+    drawDivider(drawing, boxes.divider);
+    drawDetails(drawing, record.details, boxes.rows);
+    return null;
+  }
+  // The details' values alone on one line under the names, as in the tray, so the timeline has the room.
+  const textSize = layout.panel.row.records * unit;
+  const baseline = namesBaseline + layout.panel.lead.records * DETAILS_LINE_HEIGHT * unit;
+  drawing.context.fillStyle = drawing.theme.text;
+  drawing.context.font = font(drawing.theme.sans, textSize);
+  drawFitted(drawing.context, detailValues(record), { ...boxes.rows, top: baseline });
+  // A hairline between the names and the timeline, as the tray has beside them.
+  const dividerTop = baseline + layout.panel.gap * 2 * unit;
+  drawDivider(drawing, { ...boxes.rows, top: dividerTop, height: Math.max(1, HAIRLINE * unit) });
+  const asideTop = dividerTop + layout.panel.gap * 2 * unit;
+  // The timeline's labels sit on its foot, so it stops a pad short of the rows' to keep them off the panel's edge.
+  const asideBottom = boxes.rows.top + boxes.rows.height - layout.panel.pad * unit;
+  return { ...boxes.rows, top: asideTop, height: asideBottom - asideTop };
 }
+
+/** The details' values on one line, without their labels. */
+const detailValues = ({ details }: ShareRecord) => details.map((detail) => detail.value).join(' · ');
 
 /** The tray's photo, as wide for its height as most photos are. */
 const TRAY_PHOTO_ASPECT = 4 / 3;
@@ -287,7 +314,7 @@ function drawTrayNames(drawing: Drawing, subject: ShareRecord, at: Omit<Box, 'to
     const subline = { text: subject.scientificName, isScientific: true };
     widths.push(drawSubline(drawing, subline, records, { ...at, top: nameBaseline + sciBelow * unit }));
   }
-  const details = subject.details.map((detail) => detail.value).join(' · ');
+  const details = detailValues(subject);
   context.fillStyle = theme.text;
   context.font = font(theme.sans, records * unit);
   widths.push(drawFitted(context, details, { ...at, top: nameBaseline + detailsBelow * unit }));

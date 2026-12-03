@@ -317,15 +317,17 @@ export function coveredByCaption(shape: ShareShape, uiScale: ShareUiScale, hasSp
   };
 }
 
-/** The space between the legend's card and the credits, and between the title card and a GIF's step. */
+/** The space between the legend's card and the credits. */
 const GAP = 1.5;
 const DIVIDER_PAD = 1.2;
 /** The outline round words written straight on the map. */
 const HALO = 0.4;
 const CREDIT_LINE_HEIGHT = 1.3;
-const STEP_SIZE = 4;
 const STEP_PAD = 1.6;
-const STEP_LINE_HEIGHT = 1.5;
+/** A capital with a flat top and foot, to measure the face's capital height by. */
+const CAPITAL = 'H';
+/** The month or year's size, as a share of the title's. */
+const STEP_TEXT_SCALE = 0.75;
 const SITE_CREDIT = 'GBIF.org';
 
 /** The logo's bounds, in its own units. */
@@ -338,16 +340,18 @@ const [LOGO_MIN_X, LOGO_MIN_Y, LOGO_VIEW_WIDTH, LOGO_VIEW_HEIGHT] = LOCKUP.viewB
 /** How far above the middle of its bounds the mark and capitals centre, in the logo's own units (see `LOCKUP`). */
 const LOGO_CENTRE_RISE = 5;
 
-/** The month or year, large in the sans face on a surface pill, its top left at the origin. */
-function drawStepLabel(drawing: Drawing, label: string) {
-  const { context, theme, unit } = drawing;
-  context.font = font(theme.sans, STEP_SIZE * unit, '500');
-  const height = STEP_SIZE * STEP_LINE_HEIGHT * unit;
-  drawSurface(drawing, context.measureText(label).width + STEP_PAD * 2 * unit, height);
+/** The month or year in the title's serif, a little smaller, on a surface pill `height` px tall, its top right at the origin. */
+function drawStepLabel(drawing: Drawing, label: string, height: number) {
+  const { context, theme, unit, layout } = drawing;
+  context.font = font(theme.serif, layout.card.title.size * STEP_TEXT_SCALE * unit, '600');
+  const width = context.measureText(label).width + STEP_PAD * 2 * unit;
+  context.translate(-width, 0);
+  drawSurface(drawing, width, height);
+  // Centred on the capitals, which every month and year starts with, so the words hold still from frame to frame
+  // (centring each on its own ink would lift July's for its descender); the font's 'middle' sits low for capitals.
+  const capHeight = context.measureText(CAPITAL).actualBoundingBoxAscent ?? 0;
   context.fillStyle = theme.text;
-  context.textBaseline = 'middle';
-  context.fillText(label, STEP_PAD * unit, height / 2);
-  context.textBaseline = 'alphabetic';
+  context.fillText(label, STEP_PAD * unit, (height + capHeight) / 2);
 }
 
 /** The logo, its mark and capitals centred on `middle` px from the top. */
@@ -611,17 +615,22 @@ function drawBarLabels({ context, theme }: Drawing, bars: readonly TimelineBar[]
   context.textAlign = 'left';
 }
 
-/** Analyse's tray, `height` px tall, its top left at the origin, with the timeline's bars filling the space beside the names. */
-function drawTray(drawing: Drawing, featured: ShareRecord, height: number) {
+/**
+ * Analyse's species, `height` px tall, its top left at the origin: a tray along the bottom with the timeline's bars
+ * beside the names, or down the side with them under the years.
+ */
+function drawFeatured(drawing: Drawing, featured: ShareRecord, height: number) {
   const timeline = drawing.caption.timeline?.bars.length ? drawing.caption.timeline : undefined;
-  const aside = drawSpeciesTray(drawing, featured, height, Boolean(timeline));
+  const aside = drawing.layout.panel.isAlongBottom
+    ? drawSpeciesTray(drawing, featured, height, Boolean(timeline))
+    : drawRecordPanel(drawing, featured, height, Boolean(timeline));
   if (timeline && aside) drawTimeline(drawing, timeline, aside);
 }
 
 /** Draws the panel, `height` px tall, its top left at the origin. */
 function drawPanel(drawing: Drawing, height: number) {
-  const { caption, layout } = drawing;
-  if (caption.featured && layout.panel.isAlongBottom) drawTray(drawing, caption.featured, height);
+  const { caption } = drawing;
+  if (caption.featured) drawFeatured(drawing, caption.featured, height);
   else if (panelSubject(caption)) drawRecordPanel(drawing, panelSubject(caption)!, height);
   else drawSpeciesPanel(drawing, caption.species!, height);
 }
@@ -674,8 +683,9 @@ export function drawCaption(
   context.translate(inset, inset);
   const card = caption.featured ? drawLogoCard(drawing) : drawTitleCard(drawing);
   if (caption.stepLabel) {
-    context.translate(0, card.height + GAP * unit);
-    drawStepLabel(drawing, caption.stepLabel);
+    // Level with the logo, at the right of the space the species panel leaves.
+    context.translate(layout.contentWidth * unit, 0);
+    drawStepLabel(drawing, caption.stepLabel, card.height);
   }
   context.restore();
 
