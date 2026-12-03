@@ -7,10 +7,11 @@
  * same settings as the map.
  */
 import { useStore } from '@nanostores/vue';
-import { computed, ref, useId } from 'vue';
+import { computed, useId } from 'vue';
 import SegmentedControl from '~/components/atoms/SegmentedControl.vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import InfoTip from '~/components/molecules/InfoTip.vue';
+import SettingsCard from '~/components/molecules/SettingsCard.vue';
 import { RECORD_MEASURES, type RecordMeasure } from '~/lib/analyse/effort';
 import { CITIZEN_SCIENCE_NAMES } from '~/lib/analyse/citizen-science';
 import { PLAYBACK_SPEED_NAMES, PLAYBACK_SPEEDS, type PlaybackSpeed } from '~/lib/analyse/timeline';
@@ -97,153 +98,107 @@ function showMinRecords(event: Event) {
   (event.target as HTMLInputElement).value = String(minRecords.value);
 }
 
-const isOpen = ref(false);
-const bodyId = useId();
 const measureId = useId();
 const minRecordsId = useId();
 </script>
 
 <template>
-  <div class="rounded-md border border-border text-[0.8125rem]">
-    <button
-      type="button"
-      class="flex h-10 w-full items-center gap-2 px-3"
-      :aria-expanded="isOpen"
-      :aria-controls="bodyId"
-      @click="isOpen = !isOpen"
-    >
-      <UiIcon name="sliders" class="text-muted" />
-      <span class="font-medium">Settings</span>
-      <span class="ml-auto text-muted">{{ isOpen ? 'Done' : 'Change' }}</span>
-      <UiIcon name="chevron-down" class="chevron text-muted" :class="{ 'is-open': isOpen }" />
-    </button>
+  <SettingsCard>
+    <AnalyseYearsRange class="px-3 pt-2.5 pb-3" />
 
-    <div v-show="isOpen" :id="bodyId" class="divide-y divide-border border-t border-border">
-      <AnalyseYearsRange class="px-3 pt-2.5 pb-3" />
+    <div class="setting-row">
+      <span class="setting-label">
+        Sources
+        <InfoTip label="About the sources">
+          Citizen science keeps only records the public shared through {{ CITIZEN_SCIENCE_NAMES }}, leaving out museum
+          collections, surveys and other projects. GBIF doesn't mark records as citizen science, so these are the
+          biggest such platforms it holds.
+        </InfoTip>
+      </span>
+      <SegmentedControl v-model="sources" legend="Sources" :options="SOURCE_OPTIONS" class="setting-toggle" />
+    </div>
 
-      <div class="setting-row">
-        <span class="setting-label">
-          Sources
-          <InfoTip label="About the sources">
-            Citizen science keeps only records the public shared through {{ CITIZEN_SCIENCE_NAMES }}, leaving out museum
-            collections, surveys and other projects. GBIF doesn't mark records as citizen science, so these are the
-            biggest such platforms it holds.
-          </InfoTip>
-        </span>
-        <SegmentedControl v-model="sources" legend="Sources" :options="SOURCE_OPTIONS" class="setting-toggle" />
-      </div>
+    <div v-if="view === 'spread'" class="setting-row">
+      <span class="setting-label">
+        Map
+        <InfoTip label="About the map">
+          First records shades each cell by whether it was first recorded in the year or before. The heat map shades
+          each cell by its records.
+        </InfoTip>
+      </span>
+      <SegmentedControl v-model="mapShows" legend="Map shows" :options="MAP_OPTIONS" class="setting-toggle" />
+    </div>
 
-      <div v-if="view === 'spread'" class="setting-row">
-        <span class="setting-label">
-          Map
-          <InfoTip label="About the map">
-            First records shades each cell by whether it was first recorded in the year or before. The heat map shades
-            each cell by its records.
-          </InfoTip>
-        </span>
-        <SegmentedControl v-model="mapShows" legend="Map shows" :options="MAP_OPTIONS" class="setting-toggle" />
-      </div>
-
-      <div class="setting-row" :class="{ 'is-off': isMeasureOff }">
-        <span class="setting-label">
-          <label :for="measureId">Measure</label>
-          <InfoTip label="About the measure">
-            What the map and the bars show. More records can mean more people looking rather than more of the species,
-            so the shares and the rate set its records against a baseline: its group's records, every species' records,
-            or its own records, in each year on Spread and each month on Migration.
-          </InfoTip>
-        </span>
-        <div class="relative min-w-0 flex-1 basis-40">
-          <select :id="measureId" class="measure-select" :value="measure" :disabled="isMeasureOff" @change="setMeasure">
-            <option
-              v-for="value in RECORD_MEASURES"
-              :key="value"
-              :value="value"
-              :disabled="value === 'group' && !group"
-            >
-              {{ measureLabels[value] }}
-            </option>
-          </select>
-          <UiIcon name="chevron-down" class="measure-chevron" />
-        </div>
-      </div>
-
-      <div class="setting-row">
-        <span class="setting-label">
-          <label :for="minRecordsId">Fewest records</label>
-          <InfoTip label="About the fewest records">
-            Hexagons with fewer records than this aren't drawn, so a stray record or two doesn't paint the map. On
-            Spread's first-records map, a cell counts from the year its records reach this number.
-          </InfoTip>
-        </span>
-        <input
-          :id="minRecordsId"
-          type="number"
-          inputmode="numeric"
-          min="1"
-          step="1"
-          :value="minRecords"
-          class="min-records-input"
-          @input="setMinRecords"
-          @blur="showMinRecords"
-        />
-      </div>
-
-      <div v-if="view === 'spread'" class="setting-row">
-        <span class="setting-label">
-          Count
-          <InfoTip label="About the count">
-            Cumulative adds up every year to the one picked, so the map and bars build as you move through the years.
-            Year by year shows only the records from the year picked.
-          </InfoTip>
-        </span>
-        <SegmentedControl v-model="yearsShown" legend="Count" :options="YEAR_OPTIONS" class="setting-toggle" />
-      </div>
-
-      <div class="setting-row">
-        <span class="setting-label">
-          Playback
-          <InfoTip label="About playback">
-            How fast Play moves to the next bar: every 2 seconds, every second or every half second. It still waits for
-            the map to draw each step, so a slow connection can hold it back.
-          </InfoTip>
-        </span>
-        <SegmentedControl
-          v-model="playbackModel"
-          legend="Playback speed"
-          :options="PLAYBACK_OPTIONS"
-          class="setting-toggle"
-        />
+    <div class="setting-row" :class="{ 'is-off': isMeasureOff }">
+      <span class="setting-label">
+        <label :for="measureId">Measure</label>
+        <InfoTip label="About the measure">
+          What the map and the bars show. More records can mean more people looking rather than more of the species, so
+          the shares and the rate set its records against a baseline: its group's records, every species' records, or
+          its own records, in each year on Spread and each month on Migration.
+        </InfoTip>
+      </span>
+      <div class="relative min-w-0 flex-1 basis-40">
+        <select :id="measureId" class="measure-select" :value="measure" :disabled="isMeasureOff" @change="setMeasure">
+          <option v-for="value in RECORD_MEASURES" :key="value" :value="value" :disabled="value === 'group' && !group">
+            {{ measureLabels[value] }}
+          </option>
+        </select>
+        <UiIcon name="chevron-down" class="measure-chevron" />
       </div>
     </div>
-  </div>
+
+    <div class="setting-row">
+      <span class="setting-label">
+        <label :for="minRecordsId">Fewest records</label>
+        <InfoTip label="About the fewest records">
+          Hexagons with fewer records than this aren't drawn, so a stray record or two doesn't paint the map. On
+          Spread's first-records map, a cell counts from the year its records reach this number.
+        </InfoTip>
+      </span>
+      <input
+        :id="minRecordsId"
+        type="number"
+        inputmode="numeric"
+        min="1"
+        step="1"
+        :value="minRecords"
+        class="min-records-input"
+        @input="setMinRecords"
+        @blur="showMinRecords"
+      />
+    </div>
+
+    <div v-if="view === 'spread'" class="setting-row">
+      <span class="setting-label">
+        Count
+        <InfoTip label="About the count">
+          Cumulative adds up every year to the one picked, so the map and bars build as you move through the years. Year
+          by year shows only the records from the year picked.
+        </InfoTip>
+      </span>
+      <SegmentedControl v-model="yearsShown" legend="Count" :options="YEAR_OPTIONS" class="setting-toggle" />
+    </div>
+
+    <div class="setting-row">
+      <span class="setting-label">
+        Playback
+        <InfoTip label="About playback">
+          How fast Play moves to the next bar: every 2 seconds, every second or every half second. It still waits for
+          the map to draw each step, so a slow connection can hold it back.
+        </InfoTip>
+      </span>
+      <SegmentedControl
+        v-model="playbackModel"
+        legend="Playback speed"
+        :options="PLAYBACK_OPTIONS"
+        class="setting-toggle"
+      />
+    </div>
+  </SettingsCard>
 </template>
 
 <style scoped>
-.chevron {
-  transition: transform var(--dur) var(--ease);
-}
-.chevron.is-open {
-  transform: rotate(180deg);
-}
-.setting-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.375rem 0.75rem;
-  padding: 0.5rem 0.75rem;
-}
-.setting-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.125rem;
-  font-weight: 500;
-  white-space: nowrap;
-}
-.setting-toggle {
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
-}
 /* Stays in place when off, so the card doesn't jump as the map switches. */
 .is-off .measure-select,
 .is-off .measure-chevron {
@@ -294,9 +249,6 @@ const minRecordsId = useId();
   .measure-select,
   .min-records-input {
     height: 2.75rem;
-  }
-  .setting-toggle :deep(label) {
-    padding-block: 0.625rem;
   }
 }
 </style>
