@@ -47,7 +47,16 @@ import {
   type TileId,
 } from './occGrid';
 import { isOnScreen, placeAt } from './screen';
+import {
+  mayHoldRecords,
+  recordedCells,
+  WORLD_CELLS_ACROSS,
+  WORLD_CHECK_MIN_LEVEL,
+  type RecordedCells,
+} from './worldCells';
 
+/** The zoom-0 tile covering the whole world. */
+const WORLD_TILE: TileId = { x: 0, y: 0 };
 /** Decoded tiles kept for panning back (the cells of a few screens). */
 const CACHE_TILES = 512;
 /** Tile requests in flight at once. */
@@ -235,6 +244,12 @@ class OccLayerController {
   readonly #options: OccLayerOptions;
   #level: number;
   readonly #cache: Map<string, Hex[]>;
+  /** Where each filter's records are, from its world tile, by the world tile's cache key. */
+  readonly #worldCells = new Map<string, RecordedCells>();
+  /** World tiles asked for, loaded or not, so each is asked for once. */
+  readonly #worldAsked = new Set<string>();
+  /** Stops the world tiles' loads when the layer is destroyed. */
+  readonly #worldLoads = new AbortController();
   /** Fetches under way, by cache key, each with its level, filter key and a way to cancel it. */
   readonly #inflight = new Map<string, InflightFetch>();
   #filterShown = '';
@@ -367,8 +382,14 @@ class OccLayerController {
     return withShares(hexes, baselineHexes);
   }
 
-  async #fetchHexes(filter: TileFilter, tile: TileId, level: number, signal: AbortSignal): Promise<Hex[] | undefined> {
-    const url = hexTileUrl(filter, HEX_PER_TILE, level, tile);
+  async #fetchHexes(
+    filter: TileFilter,
+    tile: TileId,
+    level: number,
+    signal: AbortSignal,
+    hexPerTile = HEX_PER_TILE,
+  ): Promise<Hex[] | undefined> {
+    const url = hexTileUrl(filter, hexPerTile, level, tile);
     countRequest('tile');
     let response: Response;
     try {
@@ -526,14 +547,49 @@ class OccLayerController {
   }
 
   /**
-   * Notes as empty, without asking GBIF, each tile inside a coarser tile of the same records that came back empty: a
-   * tile and its padding lie within any coarser tile's and its padding, so it can hold no records either.
+   * Notes as empty, without asking GBIF, each tile that can hold no records: one inside a coarser tile of the same
+   * records that came back empty (a tile and its padding lie within any coarser tile's and its padding), or one the
+   * records' world tile shows none near.
    */
   #noteKnownEmpty(jobs: Job[]) {
     for (const job of jobs) {
-      if (this.#cache.has(job.key) || !this.#isInsideEmptyTile(job)) continue;
-      this.#remember(job.key, []);
+      if (this.#cache.has(job.key)) continue;
+      if (this.#isInsideEmptyTile(job) || this.#isFarFromRecords(job)) this.#remember(job.key, []);
     }
+  }
+
+  /** Whether the records' world tile, once in, shows none near the job's tile; asks for the world tile if not yet. */
+  #isFarFromRecords({ level, tile, source }: Job): boolean {
+    if (level < WORLD_CHECK_MIN_LEVEL) return false;
+    const cells = this.#recordedCells(source.filter);
+    return cells !== undefined && !mayHoldRecords(cells, level, tile);
+  }
+
+  /** The world cells holding the records; undefined while their world tile loads, or if it failed. */
+  #recordedCells(filter: TileFilter): RecordedCells | undefined {
+    const worldKey = `${this.#filterKey({ filter, baseline: null })}|world`;
+    const known = this.#worldCells.get(worldKey);
+    if (known) return known;
+    // Another layer sharing the tile cache (the share card's) may have loaded it.
+    const worldHexes = this.#cache.get(worldKey);
+    if (worldHexes) {
+      const cells = recordedCells(worldHexes);
+      this.#worldCells.set(worldKey, cells);
+      return cells;
+    }
+    if (!this.#worldAsked.has(worldKey)) void this.#loadWorldTile(worldKey, filter);
+    this.#worldAsked.add(worldKey);
+    return undefined;
+  }
+
+  /** Loads the records' world tile, then plans the view again without the tiles it shows are empty. */
+  async #loadWorldTile(worldKey: string, filter: TileFilter) {
+    const signal = this.#worldLoads.signal;
+    const worldHexes = await this.#fetchHexes(filter, WORLD_TILE, 0, signal, WORLD_CELLS_ACROSS);
+    // Failed or stopped: every tile is asked for, as before, and the world tile isn't asked for again.
+    if (!worldHexes || signal.aborted) return;
+    this.#remember(worldKey, worldHexes);
+    this.#planView();
   }
 
   /** Whether a coarser tile of the job's records, already loaded, came back empty. */
@@ -683,6 +739,7 @@ class OccLayerController {
 
   destroy() {
     this.#cancel(() => true);
+    this.#worldLoads.abort();
     this.#map.easeTo = this.#easeTo;
     this.#map.flyTo = this.#flyTo;
     this.#map.off('move', this.#onMove);

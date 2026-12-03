@@ -8,6 +8,7 @@ import type { Map as MlMap } from 'maplibre-gl';
 import { $gbifStale, type TileFilter } from '~/lib/gbif';
 import { tileAt } from '~/lib/map/occGrid';
 import { createOccLayer as create, type OccLayer } from '~/lib/map/occLayer';
+import { WORLD_CELLS_ACROSS } from '~/lib/map/worldCells';
 import { hexAt, mvt } from './helpers/tiles';
 
 const WIDTH = 1024;
@@ -101,6 +102,16 @@ interface Asked {
   signal: AbortSignal;
 }
 
+/**
+ * How the fake GBIF answers a filter's whole-world tile, which the layer asks for to skip tiles far from any records:
+ * by default a refusal, so every tile is asked for. World tiles are left out of the tiles asked for.
+ */
+let worldTile: () => Response | ArrayBuffer = () => new Response('refused', { status: 400 });
+const worldTilesAsked: string[] = [];
+
+/** Whether a tile URL asks for a filter's whole-world tile, rather than a zoom-0 tile of the map's own grid. */
+const isWorldTile = (url: string) => new URL(url).searchParams.get('hexPerTile') === String(WORLD_CELLS_ACROSS);
+
 /** Tile requests, answered by `answer`; a tile with no answer gets one hex at its centre. */
 function network(
   answer: (asked: Asked) => Response | ArrayBuffer | Promise<Response | ArrayBuffer> | undefined = () => undefined,
@@ -115,6 +126,11 @@ function network(
       adhoc: kind === 'adhoc',
       signal: requestInit.signal!,
     };
+    if (isWorldTile(url)) {
+      worldTilesAsked.push(url);
+      const world = worldTile();
+      return world instanceof Response ? world : new Response(world);
+    }
     asked.push(request);
     const out = (await answer(request)) ?? mvt([{ ring: hexAt(2048, 2048), total: 2 * (request.x + 1) }]);
     return out instanceof Response ? out : new Response(out);
@@ -158,6 +174,8 @@ beforeAll(async () => {
   await Promise.all([import('@mapbox/vector-tile'), import('pbf')]);
 });
 beforeEach(() => {
+  worldTile = () => new Response('refused', { status: 400 });
+  worldTilesAsked.length = 0;
   vi.stubGlobal('requestAnimationFrame', (callback: () => void) => setImmediate(callback));
   $gbifStale.set(false);
 });
@@ -230,6 +248,28 @@ describe('occurrence layer', () => {
     expect(asked.length).toBeGreaterThan(0);
     expect(asked.every((request) => request.z === 5)).toBe(true);
     expect(asked.filter((request) => request.x >> 1 === 8 && request.y >> 1 === 8)).toEqual([]);
+  });
+
+  it('asks once for the records’ world tile, then nothing for tiles it shows have none near', async () => {
+    // One world cell with records, just north-east of 0°, 0°: tile 8/7 at zoom 4 (and its near neighbours).
+    worldTile = () => mvt([{ ring: hexAt(2049, 2047, 2048 / WORLD_CELLS_ACROSS), total: 5 }]);
+    const asked = network();
+    const map = fakeMap({ center: [120, 40] });
+    const { o } = callbacks({ taxonKeys: [5] });
+    createOccLayer(map.map, o);
+    await settle();
+    expect(worldTilesAsked).toHaveLength(1);
+    asked.length = 0;
+    map.moveTo([-120, 40]);
+    map.fire('moveend');
+    await settle();
+    expect(asked).toEqual([]);
+    map.moveTo([0, 0]);
+    map.fire('moveend');
+    await settle();
+    expect(asked.map(key)).toContain('8/7');
+    expect(asked.every((request) => Math.abs(request.x - 8) <= 1 && Math.abs(request.y - 7) <= 1)).toBe(true);
+    expect(worldTilesAsked).toHaveLength(1);
   });
 
   it('keeps one grid level at every latitude when given one to follow', async () => {
@@ -744,6 +784,7 @@ describe('occurrence layer', () => {
     const asked: { month: string | null; signal: AbortSignal }[] = [];
     let isHolding = true;
     vi.stubGlobal('fetch', async (url: string, requestInit: RequestInit) => {
+      if (isWorldTile(url)) return new Response('refused', { status: 400 });
       asked.push({ month: monthOf(url), signal: requestInit.signal! });
       if (isHolding && monthOf(url) === '2')
         return new Response(await held.hold({ signal: requestInit.signal! } as Asked));
