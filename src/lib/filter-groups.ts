@@ -64,5 +64,5 @@ export const SETTINGS = {
 
 /** The filters set in the groups on offer: one a mode doesn't offer has no effect there. */
 export const $activeFilterCount = computed([$groupCounts, $visibleFilterGroups], (counts, groups) =>
-  groups.reduce((sum, group) => sum + (counts[group.id] ?? 0), 0),
+  groups.reduce((sum, group) => sum + counts[group.id], 0),
 );

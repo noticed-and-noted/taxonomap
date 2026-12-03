@@ -266,6 +266,20 @@ describe('useShareImage', () => {
     expect($loadedSpreadCells.get()).not.toBeNull();
     expect(capture).toHaveBeenCalledTimes(3);
     expect(share.status.value).toBe('ready');
+
+    // Made again, the picture is already in: no waiting.
+    capture.mockClear();
+    await share.make({
+      shape: 'square',
+      framing: FRAMING,
+      legendAt: NO_LEGEND,
+      basemap: 'plain',
+      resolution: 'standard',
+      heldLevel: 3,
+      themeName: 'dark',
+      uiScale: 'medium',
+    });
+    expect(capture).toHaveBeenCalledTimes(3);
   });
 
   it('drops a run a newer one replaced, whether it finishes, fails or is part-way through a GIF', async () => {

@@ -219,6 +219,21 @@ describe('occurrence layer', () => {
     expect(asked).toEqual([]);
   });
 
+  it('stops loading when it goes idle, and lists the tiles in view at any level', async () => {
+    const held = gate();
+    const asked = network((request) => held.hold(request));
+    const { o, listeners } = callbacks();
+    let isIdle = false;
+    const layer = createOccLayer(fakeMap().map, { ...o, isIdle: () => isIdle });
+    await settle();
+    expect(asked.length).toBeGreaterThan(0);
+    isIdle = true;
+    listeners.forEach((callback) => callback());
+    expect(asked.every((request) => request.signal.aborted)).toBe(true);
+    expect(o.onProgress).toHaveBeenLastCalledWith(0, 0);
+    expect(layer.viewTiles(2).map(key)).toEqual(['2/2', '1/2', '2/1', '1/1']);
+  });
+
   it('loads nothing while idle, and the view once it is shown again', async () => {
     const asked = network();
     const { o, listeners } = callbacks();

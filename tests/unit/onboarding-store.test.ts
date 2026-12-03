@@ -34,6 +34,16 @@ describe('the tour', () => {
     expect((await stores()).onboarding.$tourSeen.get()).toBe(false);
   });
 
+  it('remembers Analyse’s tour once finished, until both tours are restarted', async () => {
+    const { onboarding } = await stores();
+    onboarding.$tourOpen.set(true);
+    onboarding.finishAnalyseTour();
+    expect([onboarding.$analyseTourSeen.get(), onboarding.$tourOpen.get()]).toEqual([true, false]);
+    expect((await stores()).onboarding.$analyseTourSeen.get()).toBe(true);
+    onboarding.restartTour();
+    expect((await stores()).onboarding.$analyseTourSeen.get()).toBe(false);
+  });
+
   it('leaves the cell panel open when restarted', async () => {
     const { onboarding, explorer } = await stores();
     explorer.$panel.set('hex');

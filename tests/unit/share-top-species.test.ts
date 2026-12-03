@@ -64,6 +64,15 @@ describe('loadTopSpecies', () => {
     expect(frog).toMatchObject({ name: 'Rana temporaria', isScientific: true, photo: null });
   });
 
+  it('credits the rights holder when a photo names no creator', async () => {
+    groups.photosForKeys.mockResolvedValueOnce({
+      images: new Map([[1, { ...inatPhoto(1), creator: undefined, rightsHolder: 'Museum' }]]),
+      names: new Map(),
+      commonNames: new Map(),
+    });
+    expect((await load())[0]!.photo).toMatchObject({ creator: 'Museum' });
+  });
+
   it('does without a photo that will not load, or any when the lookup fails', async () => {
     decode.mockRejectedValueOnce(new Error('broken'));
     expect((await load())[0]!.photo).toBeNull();

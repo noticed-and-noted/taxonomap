@@ -433,8 +433,7 @@ async function cellCounts(
 ): Promise<YearlyCounts> {
   // A view of only empty tiles has nothing to count, and no reason to fetch the world's tiles.
   if (!cells.length) return { before: new Map(), byYear: new Map() };
-  const hasYears = cells.some((cell) => Object.keys(cell.properties.years ?? {}).length);
-  return hasYears ? yearlyCounts(cells, range) : worldYearCounts(filter, cells, range, signal);
+  return hasYearCounts(cells) ? yearlyCounts(cells, range) : worldYearCounts(filter, cells, range, signal);
 }
 
 /**
@@ -480,7 +479,7 @@ function sharedCounts(worldCells: readonly Hex[], cellsNear: NearbyCells): Map<s
     const nearby = cellsNear(column + PIXEL_SNAP_CELLS, row + PIXEL_SNAP_CELLS);
     const weightTotal = nearby.reduce((sum, cell) => sum + cell.weight, 0);
     for (const { id, weight } of nearby) {
-      const share = weightTotal ? weight / weightTotal : 1 / nearby.length;
+      const share = weight / weightTotal;
       counts.set(id, (counts.get(id) ?? 0) + worldCell.properties.total * share);
     }
   }
@@ -510,7 +509,8 @@ function nearbyCellsFinder(cells: readonly Hex[]): NearbyCells {
   for (const cell of cells) {
     const [column, row] = gridPosition(hexCentre(cell));
     const key = squareKey(column, row);
-    const placed = { id: cell.properties.id, column, row, weight: cell.properties.total };
+    // At least 1, so a cell's share is defined even if the tile gave it no records.
+    const placed = { id: cell.properties.id, column, row, weight: Math.max(cell.properties.total, 1) };
     squares.set(key, [...(squares.get(key) ?? []), placed]);
   }
   return (column, row) => {
@@ -530,12 +530,18 @@ function nearbyCellsFinder(cells: readonly Hex[]): NearbyCells {
   };
 }
 
+/** A cell's records by year, as its tile gives them; none for a tile decoded without them. */
+const yearCountsOf = (hex: Hex): Record<string, number> => hex.properties.years ?? {};
+
+/** Whether the tile gave its cells' records by year: GBIF leaves them out of a common taxon's tiles. */
+const hasYearCounts = (hexes: readonly Hex[]) => hexes.some((hex) => Object.keys(yearCountsOf(hex)).length);
+
 /** Each cell's records before the range and in each year of it, from the cells' records by year. */
 function yearlyCounts(hexes: readonly Hex[], [first, last]: readonly [number, number]): YearlyCounts {
   const before = new Map<string, number>();
   const byYear = new Map(yearsFrom(first, last).map((year) => [year, new Map<string, number>()]));
   for (const hex of hexes) {
-    for (const [yearKey, count] of Object.entries(hex.properties.years ?? {})) {
+    for (const [yearKey, count] of Object.entries(yearCountsOf(hex))) {
       const year = Number(yearKey);
       // Below MIN_YEAR is GBIF's "0" for records with no year, and dates too early to trust.
       if (year < MIN_YEAR || year > last) continue;
@@ -590,8 +596,9 @@ export async function loadSpreadSummary(
   signal: AbortSignal,
 ): Promise<SpreadSummary> {
   const world = await worldHexes(filter, signal);
-  const hasYears = world.some((cell) => Object.keys(cell.properties.years ?? {}).length);
-  const { before, byYear } = hasYears ? yearlyCounts(world, range) : await worldCountsByYear(filter, range, signal);
+  const { before, byYear } = hasYearCounts(world)
+    ? yearlyCounts(world, range)
+    : await worldCountsByYear(filter, range, signal);
   const hexes = new Map(world.map((hex) => [hex.properties.id, withoutYears(hex)]));
   const cells = {
     tiles: [],

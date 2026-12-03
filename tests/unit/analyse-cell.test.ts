@@ -108,6 +108,20 @@ describe('useAnalyseCell', () => {
     expect(facetCalls[1]!.filter).toMatchObject({ taxonKey: 5, georeferenced: true, geometry: CELL });
   });
 
+  it('has no series for a Spread cell that isn’t loaded', async () => {
+    const { useAnalyseCell, $loadedSpreadCells } = await loadCell('?analyse=1&ak=5&av=spread&ayr=2019-2020');
+    $loadedSpreadCells.set({
+      tiles: [],
+      hexes: new Map(),
+      firstYears: new Map(),
+      countsBefore: new Map(),
+      countsByYear: new Map(),
+    });
+    const cell = effectScope().run(() => useAnalyseCell(CELL, 'cell'))!;
+    await flush();
+    expect(cell.series.value).toBeNull();
+  });
+
   it('drops a load that lands after the tip has closed', async () => {
     const { useAnalyseCell } = await loadCell('?analyse=1&ak=5&am=5');
     const scope = effectScope();
