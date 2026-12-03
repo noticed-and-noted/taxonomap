@@ -15,6 +15,7 @@ import { useShareImage } from '~/composables/useShareImage';
 import { useTimedNotice } from '~/composables/useTimedNotice';
 import { BASEMAPS, BASEMAP_IDS, type BasemapId, type Theme } from '~/lib/basemaps';
 import { capitalise } from '~/lib/format';
+import { PLAYBACK_SPEED_NAMES, PLAYBACK_SPEEDS, type PlaybackSpeed } from '~/lib/analyse/timeline';
 import { rampColors } from '~/lib/ramp';
 import {
   imageSize,
@@ -36,7 +37,7 @@ import { LOADING_SPECIES } from '~/lib/share/speciesPanel';
 import { loadTopSpecies, shownArea, shownBounds } from '~/lib/share/topSpecies';
 import { currentTheme, readThemeStyle } from '~/lib/theme';
 import { debounce } from '~/lib/util/debounce';
-import { $analyseView } from '~/stores/analyse';
+import { $analysePlayback, $analyseView } from '~/stores/analyse';
 import { $basemap, $openRecord } from '~/stores/explorer';
 import { legendScaleAt } from '~/stores/legend';
 import { $gridLevel, $hexGeometry, type HexGeometry } from '~/stores/map-messages';
@@ -68,6 +69,8 @@ const SHAPE_OPTIONS = SHARE_SHAPE_NAMES.map((shape) => ({ value: shape, label: c
 const RESOLUTION_OPTIONS = SHARE_RESOLUTION_NAMES.map((name) => ({ value: name, label: capitalise(name) }));
 
 const UI_SCALE_OPTIONS = SHARE_UI_SCALE_NAMES.map((name) => ({ value: name, label: capitalise(name) }));
+
+const SPEED_OPTIONS = PLAYBACK_SPEED_NAMES.map((speed) => ({ value: speed, label: PLAYBACK_SPEEDS[speed].label }));
 
 const BASEMAP_OPTIONS = BASEMAP_IDS.map((id) => ({ value: id, label: BASEMAPS[id].label }));
 
@@ -106,6 +109,9 @@ const playback = {
   step: (delta: number) => (stepIndex.value += delta),
   unit: computed(() => (view.value === 'migration' ? ('month' as const) : ('year' as const))),
 };
+const storedSpeed = useStore($analysePlayback);
+/** How fast the GIF steps through its frames: Analyse's Playback setting, so the two stay as one. */
+const speed = computed<PlaybackSpeed>({ get: () => storedSpeed.value, set: (name) => $analysePlayback.set(name) });
 const resolution = ref<ShareResolution>('standard');
 /** How large the image's title, legend, credits and species panel are. */
 const uiScale = ref<ShareUiScale>('medium');
@@ -311,7 +317,8 @@ watch([basemap, themeName], () => {
 watch(themeName, (name) => {
   if (theme.value) theme.value = readShareTheme(name);
 });
-watch(resolution, reframe);
+// A GIF's frame delay is written into the file, so a new speed needs a new one.
+watch([resolution, speed], reframe);
 watch([shape, showsSpecies, hex, uiScale], () => {
   panel.value = undefined;
   reframe();
@@ -420,6 +427,10 @@ onBeforeUnmount(() => {
         <div class="setting-row">
           <span class="setting-label">UI scale</span>
           <SegmentedControl v-model="uiScale" legend="UI scale" :options="UI_SCALE_OPTIONS" class="setting-toggle" />
+        </div>
+        <div v-if="isGif" class="setting-row">
+          <span class="setting-label">Speed</span>
+          <SegmentedControl v-model="speed" legend="Speed" :options="SPEED_OPTIONS" class="setting-toggle" />
         </div>
         <label v-if="!isGif" class="setting-row min-h-11 cursor-pointer">
           <span class="setting-label">{{ openRecord === null ? 'Top 5 species' : 'Record details' }}</span>

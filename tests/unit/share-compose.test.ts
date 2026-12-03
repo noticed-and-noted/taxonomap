@@ -369,6 +369,13 @@ describe('drawShareImage', () => {
     // While they are counted, still skeleton bars hold their place, with no step picked out.
     expect(drawTray({ bars, current: 1, isStacked: false, isYearOnly: false, isLoading: true })).toEqual([]);
     expect(fills.filter((fill) => fill === 'border').length).toBeGreaterThanOrEqual(bars.length);
+    // With nothing in view, a line says so in place of the bars.
+    texts.length = 0;
+    const empty = bars.map((bar) => ({ ...bar, value: 0, fresh: 0 }));
+    expect(drawTray({ bars: empty, current: 1, isStacked: false, isYearOnly: false })).toEqual([]);
+    expect(texts.map((drawnText) => drawnText.text)).toContain('No records in view');
+    drawTray({ bars: empty, current: 1, isStacked: true, isYearOnly: false });
+    expect(texts.map((drawnText) => drawnText.text)).toContain('No cells in view');
     // With no bars yet, the names have the tray to themselves.
     expect(drawTray({ bars: [], current: 0, isStacked: false, isYearOnly: false })).toEqual([]);
   });

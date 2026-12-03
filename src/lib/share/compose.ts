@@ -573,10 +573,29 @@ function drawSkeletonBars({ context, theme }: Drawing, count: number, box: Box) 
   }
 }
 
+/** Says in the middle of `box` that the part of the map shown has nothing to chart, in place of empty bars. */
+function drawNoRecords({ context, theme, layout, unit }: Drawing, isStacked: boolean, box: Box) {
+  context.fillStyle = theme.subtle;
+  context.font = font(theme.sans, layout.panel.row.records * unit);
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.fillText(
+    isStacked ? 'No cells in view' : 'No records in view',
+    box.left + box.width / 2,
+    box.top + box.height / 2,
+  );
+  context.textAlign = 'left';
+  context.textBaseline = 'alphabetic';
+}
+
 /** The bars of a GIF's timeline in `box`, to scale with the tallest, the frame's own in the accent. */
 function drawTimeline(drawing: Drawing, timeline: ShareTimelineBars, box: Box) {
   const { context, theme } = drawing;
   const { bars, current, isStacked } = timeline;
+  if (!timeline.isLoading && bars.every((bar) => !bar.value)) {
+    drawNoRecords(drawing, isStacked, box);
+    return;
+  }
   const tallest = Math.max(1, ...bars.map((bar) => bar.value));
   const slot = box.width / bars.length;
   const labelSize = drawing.layout.panel.row.credit * drawing.unit;
