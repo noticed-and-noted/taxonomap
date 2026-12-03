@@ -222,10 +222,16 @@ test('an open record lives in the URL, and a reload opens it again, even past th
   await page.goto('/?taxon=212&view=-1.50,52.50,5.0&hex=-1.5000,52.5000&panel=hex');
   await page.getByRole('tab', { name: 'Records' }).click();
   const rows = page.getByRole('table', { name: 'Records' }).locator('tbody tr');
+  const firstPageRows = await rows.count();
   await page.getByRole('button', { name: /^Show more/ }).click();
-  const last = rows.filter({ has: page.locator('[aria-expanded]') }).last();
-  const key = await last.getAttribute('data-record');
-  await last.getByRole('button').first().click();
+  // Wait for the next page, so the row picked is past the first.
+  await expect.poll(() => rows.count()).toBeGreaterThan(firstPageRows);
+  const key = await rows
+    .filter({ has: page.locator('[aria-expanded]') })
+    .last()
+    .getAttribute('data-record');
+  // By its key: `last()` would find a later row if more arrive between reading it and clicking it.
+  await page.locator(`tbody tr.record[data-record="${key}"]`).getByRole('button').first().click();
   await expect(page).toHaveURL(new RegExp(`record=${key}`));
 
   await page.reload();
@@ -503,6 +509,9 @@ test('a cell found to hold no records drops its count from the tooltip', async (
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await expect(page.getByTestId('map').getByText(/records?$/)).toBeVisible({ timeout: 500 });
   }).toPass();
+  await expect(page.getByTestId('map').getByText(/records?$/)).toBeHidden();
+  // Back on the cell, perhaps before the map has redrawn without it, there is still no tip to show.
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 1);
   await expect(page.getByTestId('map').getByText(/records?$/)).toBeHidden();
   // The next draw leaves the cell known to be empty out; panning makes sure one happens.
   await canvas.focus();

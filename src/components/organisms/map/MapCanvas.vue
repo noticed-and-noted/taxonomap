@@ -354,7 +354,8 @@ function onMove(event: { point: ScreenPoint }) {
   }
   const feature = hexAt(event.point);
   const geometry = feature && geometryOf(feature);
-  if (!geometry) {
+  // A cell counted at 0 stays drawn until the map's next draw drops it; until then it is no cell to tip.
+  if (!geometry || knownCount($mapFilter.get(), geometry.wkt) === 0) {
     clearHover();
     map!.getCanvas().style.cursor = '';
     return;
