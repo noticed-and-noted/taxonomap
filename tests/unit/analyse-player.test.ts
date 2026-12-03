@@ -171,6 +171,7 @@ describe('useAnalysePlayback', () => {
     vi.advanceTimersByTime(1100);
     expect(stores.$analyseYear.get()).toBe(2003);
     stores.$loadedSpreadCells.set({
+      tiles: [],
       hexes: new Map(),
       firstYears: new Map(),
       countsBefore: new Map(),

@@ -8,6 +8,19 @@ const facetAnswer = vi.hoisted(() => ({ country: 'GB' }));
 
 vi.mock('~/lib/gbif', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~/lib/gbif')>()),
+  occurrenceFacets: async (filter: unknown, fields: string[]) => {
+    facetCalls.push({ filter, fields });
+    return {
+      count: 8,
+      facets: {
+        year: [
+          { name: '2018', count: 1 },
+          { name: '2019', count: 3 },
+          { name: '2020', count: 4 },
+        ],
+      },
+    };
+  },
   namedOccurrenceFacets: async (filter: unknown, fields: string[]) => {
     facetCalls.push({ filter, fields });
     return {
@@ -58,24 +71,41 @@ describe('useAnalyseCell', () => {
     expect(facetCalls).toHaveLength(2);
   });
 
-  it('draws Spread’s series from the cells loaded, asking GBIF only for the step’s facets', async () => {
+  it('counts Spread’s series live over the cell, each year up to it', async () => {
     const { useAnalyseCell, $loadedSpreadCells } = await loadCell('?analyse=1&ak=5&av=spread&ayr=2019-2020');
+    const outline: GeoJSON.Polygon = {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 0],
+        ],
+      ],
+    };
+    // The tile's own counts are estimates the series doesn't use.
     const cells: SpreadCells = {
-      hexes: new Map(),
+      tiles: [],
+      hexes: new Map([
+        ['cell', { type: 'Feature', properties: { id: 'cell', total: 2, home: true }, geometry: outline }],
+      ]),
       firstYears: new Map([['cell', 2019]]),
       countsBefore: new Map(),
       countsByYear: new Map([
-        [2019, new Map([['cell', 3]])],
-        [2020, new Map([['cell', 4]])],
+        [2019, new Map([['cell', 1]])],
+        [2020, new Map([['cell', 1]])],
       ]),
     };
     $loadedSpreadCells.set(cells);
     facetAnswer.country = 'ZZ';
     const cell = effectScope().run(() => useAnalyseCell(CELL, 'cell'))!;
-    expect(cell.series.value).toEqual({ unit: 'year', values: [3, 7], labels: ['2019', '2020'], selected: 1 });
+    expect(cell.series.value).toBeNull();
     await flush();
+    expect(cell.series.value).toEqual({ unit: 'year', values: [4, 8], labels: ['2019', '2020'], selected: 1 });
     expect(cell.country.value).toBeNull();
-    expect(facetCalls.map((call) => call.fields)).toEqual([['country', 'datasetKey', 'recordedBy']]);
+    expect(facetCalls.map((call) => call.fields)).toEqual([['country', 'datasetKey', 'recordedBy'], ['year']]);
+    expect(facetCalls[1]!.filter).toMatchObject({ taxonKey: 5, georeferenced: true, geometry: CELL });
   });
 
   it('drops a load that lands after the tip has closed', async () => {

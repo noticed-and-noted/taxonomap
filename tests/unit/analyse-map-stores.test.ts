@@ -38,6 +38,13 @@ describe('the Analyse map’s filters', () => {
     expect(stores.$mapPrevious.get()).toMatchObject({ month: 12, filter: { taxonKey: 5, months: [12] } });
   });
 
+  it('takes every record of the species on Spread, whatever the filters and sources', async () => {
+    const stores = await loadStores('?analyse=1&ak=5&acs=1&photo=1&ayr=2010-2015');
+    expect(stores.$analyseFilter.get()).toMatchObject({ hasImage: true, datasets: expect.any(Array) });
+    stores.$analyseView.set('spread');
+    expect(stores.$analyseFilter.get()).toEqual({ taxonKey: 5, year: [2010, 2015] });
+  });
+
   it('loads nothing ahead and compares with nothing outside Migration', async () => {
     const stores = await loadStores('?analyse=1&ak=5&av=spread');
     expect(stores.$mapUpcoming.get()).toEqual([]);
@@ -81,6 +88,18 @@ describe('opening an Analyse cell in Explore', () => {
     const stores = await loadStores('?analyse=1&ak=5&av=spread&ayr=2010-2015&ay=2012&asy=1');
     stores.exploreAnalyseCell(geometry, [0.5, 0.5, 3]);
     expect(stores.$dateRange.get()).toMatchObject({ from: '2012-01-01', to: '2012-12-31' });
+  });
+
+  it('brings citizen science alone from Migration', async () => {
+    const stores = await loadStores('?analyse=1&ak=5&acs=1');
+    stores.exploreAnalyseCell(geometry, [0.5, 0.5, 3]);
+    expect(stores.$citizenScience.get()).toBe(true);
+  });
+
+  it('brings every record from Spread, which takes no sources', async () => {
+    const stores = await loadStores('?analyse=1&ak=5&acs=1&av=spread');
+    stores.exploreAnalyseCell(geometry, [0.5, 0.5, 3]);
+    expect(stores.$citizenScience.get()).toBe(false);
   });
 
   it('stays in Analyse with no species picked', async () => {

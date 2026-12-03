@@ -4,7 +4,7 @@
  */
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
-import { hexesOf, type Hex, type TileId } from './occGrid';
+import { hexesOf, type DecodeOptions, type Hex, type TileId } from './occGrid';
 
 /** A tile to decode, tagged so its answer finds its caller. */
 export interface DecodeRequest {
@@ -12,6 +12,7 @@ export interface DecodeRequest {
   data: ArrayBuffer;
   tile: TileId;
   level: number;
+  options?: DecodeOptions;
 }
 
 /** The decoded hexes, or none if the tile would not decode. */
@@ -25,10 +26,10 @@ export interface DecodeResponse {
  * @param request The tile bytes and where they belong.
  * @returns Its hexes, or no hexes when the bytes are not a tile.
  */
-export function decodeRequest({ id, data, tile, level }: DecodeRequest): DecodeResponse {
+export function decodeRequest({ id, data, tile, level, options }: DecodeRequest): DecodeResponse {
   if (!data.byteLength) return { id, hexes: [] };
   try {
-    return { id, hexes: hexesOf(new VectorTile(new PbfReader(data)), tile, level) };
+    return { id, hexes: hexesOf(new VectorTile(new PbfReader(data)), tile, level, options) };
   } catch {
     // The caller treats a missing answer as a failed tile and asks again next plan.
     return { id };

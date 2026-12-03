@@ -95,7 +95,7 @@ const trackStyle = computed(() => ({
   left: `${percentOf(low.value)}%`,
   width: `${percentOf(high.value) - percentOf(low.value)}%`,
 }));
-/** Spread asks GBIF once per year, so a long range takes a while. */
+/** A range longer than the default's: say how far it can go, as moving one handle past that pulls the other. */
 const isLongRange = computed(() => high.value - low.value + 1 > LAST_YEAR - ANALYSE_FIRST_YEAR + 1);
 
 /** Stores the range shown (null when it is the default, so it stays out of the URL). */
@@ -228,10 +228,7 @@ function endDrag() {
         @change="commit"
       />
     </div>
-    <p v-if="isLongRange" class="text-xs text-subtle">
-      Spread looks up each year on its own, so a range takes up to {{ ANALYSE_MAX_YEARS }} years, and a long one loads a
-      little slower.
-    </p>
+    <p v-if="isLongRange" class="text-xs text-subtle">A range spans up to {{ ANALYSE_MAX_YEARS }} years.</p>
   </div>
 </template>
 

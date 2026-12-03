@@ -48,6 +48,7 @@ describe('loadShareBars', () => {
     await stores.loadShareBars(UK, signal);
     expect(stores.$shareBars.get()).toBeNull();
     stores.$loadedSpreadCells.set({
+      tiles: [],
       hexes: new Map([
         ['uk', cellAt('uk', 0, 52)],
         ['china', cellAt('china', 110, 30)],

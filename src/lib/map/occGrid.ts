@@ -31,6 +31,8 @@ export interface HexProps {
   home: boolean;
   /** Its records' share of a baseline's records in the cell, when the map compares with one (occLayer `baseline`). */
   share?: number;
+  /** Its records in each year, keyed by year ("0" for records with none), when decoded `withYears` (Spread). */
+  years?: Readonly<Record<string, number>>;
 }
 export type Hex = GeoJSON.Feature<GeoJSON.Polygon, HexProps>;
 
@@ -114,12 +116,22 @@ const ADHOC_LEVEL: Record<number, number> = { 3: 2, 6: 5, 8: 7, 9: 7, 11: 10, 13
 /** The level to use for ad hoc tiles: `level`, or the nearest coarser one whose grids do not beat. */
 export const adhocLevel = (level: number): number => ADHOC_LEVEL[level] ?? level;
 
-/** The level-`level` tile holding a point. */
-export function tileAt([lng, lat]: LngLat, level: number): TileId {
+/** Where a point falls in level-`level` tile units: fractional, and x not wrapped at the antimeridian. */
+export function tilePosition([lng, lat]: LngLat, level: number): TileId {
   const tileCount = 2 ** level;
   const phi = (Math.max(-MAX_LAT, Math.min(MAX_LAT, lat)) * Math.PI) / 180;
-  const tileX = Math.floor(((lng + 180) / 360) * tileCount);
-  const tileY = Math.floor(((1 - Math.log(Math.tan(phi) + 1 / Math.cos(phi)) / Math.PI) / 2) * tileCount);
+  return {
+    x: ((lng + 180) / 360) * tileCount,
+    y: ((1 - Math.log(Math.tan(phi) + 1 / Math.cos(phi)) / Math.PI) / 2) * tileCount,
+  };
+}
+
+/** The level-`level` tile holding a point. */
+export function tileAt(point: LngLat, level: number): TileId {
+  const tileCount = 2 ** level;
+  const position = tilePosition(point, level);
+  const tileX = Math.floor(position.x);
+  const tileY = Math.floor(position.y);
   return { x: ((tileX % tileCount) + tileCount) % tileCount, y: Math.max(0, Math.min(tileCount - 1, tileY)) };
 }
 
@@ -268,8 +280,19 @@ export function hexRecords(total: unknown): number {
   return Math.round((Number(total) || 0) / 2);
 }
 
+/** How to decode a tile's hexes. */
+export interface DecodeOptions {
+  /** Keep each hex's records by year (density tiles carry them; ad hoc ones don't). */
+  withYears?: boolean;
+}
+
 /** The hexes in a decoded GBIF density tile, in lng/lat, clipped off the poles. */
-export function hexesOf(tile: VectorTile, tileId: TileId, level: number): Hex[] {
+export function hexesOf(
+  tile: VectorTile,
+  tileId: TileId,
+  level: number,
+  { withYears = false }: DecodeOptions = {},
+): Hex[] {
   const out: Hex[] = [];
   for (const layer of Object.values(tile.layers)) {
     for (let index = 0; index < layer.length; index++) {
@@ -291,12 +314,19 @@ export function hexesOf(tile: VectorTile, tileId: TileId, level: number): Hex[] 
           id: cellId(whole, level),
           total: hexRecords(feature.properties['total']),
           home: dx === 0 && dy === 0,
+          ...(withYears && { years: yearCounts(feature.properties) }),
         },
         geometry: { type: 'Polygon', coordinates: [ring] },
       });
     }
   }
   return out;
+}
+
+/** A density tile feature's records by year: every property but `total`, which GBIF doubles (see hexRecords). */
+function yearCounts(properties: Record<string, unknown>): Record<string, number> {
+  const { total: _total, ...years } = properties;
+  return Object.fromEntries(Object.entries(years).map(([year, count]) => [year, Number(count) || 0]));
 }
 
 /** A cell's centre. */
@@ -310,10 +340,15 @@ export function ringCentre(ring: readonly GeoJSON.Position[]): LngLat {
 }
 
 /** Decode a GBIF density tile (MVT bytes) to hexes. */
-export async function decodeHexes(data: ArrayBuffer, tile: TileId, level: number): Promise<Hex[]> {
+export async function decodeHexes(
+  data: ArrayBuffer,
+  tile: TileId,
+  level: number,
+  options: DecodeOptions = {},
+): Promise<Hex[]> {
   if (!data.byteLength) return [];
   const [{ VectorTile }, { PbfReader: Reader }] = await Promise.all([import('@mapbox/vector-tile'), import('pbf')]);
-  return hexesOf(new VectorTile(new Reader(data) as PbfReader), tile, level);
+  return hexesOf(new VectorTile(new Reader(data) as PbfReader), tile, level, options);
 }
 
 /**

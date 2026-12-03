@@ -47,7 +47,7 @@ watch(
 // Loaded here, not in their tabs, so the map keeps its colours while the phone sheet is closed.
 const spreadLoad = useSpreadCells();
 const migrationLoad = useMigrationMonths();
-useSpreadBaselines();
+const baselineLoad = useSpreadBaselines();
 
 // Here, not in the tabs, so it keeps playing as the panel closes and the floating player takes over.
 const playback = useAnalysePlayback();
@@ -114,7 +114,7 @@ const closePanel = () => $analysePanelOpen.set(false);
           <AnalyseSpread
             v-else
             :loading="spreadLoad.loading.value"
-            :error="spreadLoad.error.value"
+            :error="spreadLoad.error.value ?? baselineLoad.error.value"
             :playback="playback"
           />
         </div>

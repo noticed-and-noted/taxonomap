@@ -1,44 +1,70 @@
 /**
- * Loads Spread's cells into `$loadedSpreadCells` while Analyse shows Spread for a species, and clears them otherwise, so the
- * map keeps the spread when the phone sheet is closed.
+ * Loads Spread while Analyse shows it for a species, and clears it otherwise, so the map keeps the spread when the
+ * phone sheet is closed: the whole-world picture into `$spreadSummary`, then Spread's own cells for the tiles the map
+ * shows, and more as it moves to new ones (see `showSpreadTiles`).
  */
 import { useStore } from '@nanostores/vue';
-import { computed, onScopeDispose, watch } from 'vue';
-import { loadSpreadCells } from '~/lib/analyse/spread';
+import { computed, onScopeDispose, ref, watch } from 'vue';
+import { loadSpreadSummary } from '~/lib/analyse/spread';
+import { classifyError, type UiErrorKind } from '~/lib/gbif';
 import { $analyseView, $analyseYears, yearsIncluded } from '~/stores/analyse';
 import { $analyseFilter } from '~/stores/map-filter';
-import { $loadedSpreadCells } from '~/stores/spread';
+import { $spreadSummary, $spreadViewTiles } from '~/stores/spread';
+import { resetSpreadTiles, showSpreadTiles } from '~/stores/spread-tiles';
 import { useLatestLoad } from './useLatestLoad';
 
-/** Keeps `$loadedSpreadCells` in step with Analyse; returns the load's `loading` and `error`. */
+/** Keeps Spread loaded in step with Analyse and the map's view; returns the load's `loading` and `error`. */
 export function useSpreadCells() {
   const analyseFilter = useStore($analyseFilter);
   const view = useStore($analyseView);
   const years = useStore($analyseYears);
-  const { loading, error, run, cancel } = useLatestLoad();
+  const viewTiles = useStore($spreadViewTiles);
+  const { loading, error: summaryError, run, cancel } = useLatestLoad();
+  const tilesError = ref<UiErrorKind | null>(null);
 
-  /** The records to look through, without years: Spread asks year by year itself. Null when Spread isn't showing. */
+  /** The records to look through, without years: each tile holds every year. Null when Spread isn't showing. */
   const request = computed(() => {
     if (view.value !== 'spread' || !analyseFilter.value) return null;
     const { year: _years, ...filter } = analyseFilter.value;
     return { filter, range: yearsIncluded(years.value) };
   });
 
+  /** Loads the cells in the tiles the map shows, noting a failure (cleared by the next load that works). */
+  async function showViewTiles() {
+    try {
+      // The store's own tiles, as useStore hands back read-only copies, which can't be posted to the tile decoder.
+      await showSpreadTiles($spreadViewTiles.get());
+      tilesError.value = null;
+    } catch (failure) {
+      tilesError.value = classifyError(failure);
+    }
+  }
+
   watch(
     () => JSON.stringify(request.value),
     () => {
-      $loadedSpreadCells.set(null);
+      $spreadSummary.set(null);
+      resetSpreadTiles();
+      tilesError.value = null;
       cancel();
       const current = request.value;
       if (!current) return;
       void run(async (signal) => {
-        const loaded = await loadSpreadCells(current.filter, current.range, signal);
-        if (!signal.aborted) $loadedSpreadCells.set(loaded);
+        const summary = await loadSpreadSummary(current.filter, current.range, signal);
+        if (signal.aborted) return;
+        $spreadSummary.set(summary);
+        await showViewTiles();
       });
     },
     { immediate: true },
   );
-  onScopeDispose(() => $loadedSpreadCells.set(null));
+  watch(viewTiles, () => {
+    if ($spreadSummary.get()) void showViewTiles();
+  });
+  onScopeDispose(() => {
+    $spreadSummary.set(null);
+    resetSpreadTiles();
+  });
 
-  return { loading, error };
+  return { loading, error: computed(() => summaryError.value ?? tilesError.value) };
 }

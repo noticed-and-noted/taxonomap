@@ -88,9 +88,11 @@ describe('map mode', () => {
     expect(loaded.$railOpen.get()).toBe('settings');
   });
 
-  it('offers only How and Where in Analyse, every group elsewhere', async () => {
+  it('offers only How and Where in Analyse, none on Spread, every group elsewhere', async () => {
     const loaded = await loadModeStores('?analyse=1');
     expect(loaded.$visibleFilterGroups.get().map((group) => group.id)).toEqual(['where', 'how']);
+    loaded.$analyseView.set('spread');
+    expect(loaded.$visibleFilterGroups.get()).toEqual([]);
     loaded.setMapMode('explore');
     expect(loaded.$visibleFilterGroups.get()).toEqual(loaded.FILTER_GROUPS);
   });

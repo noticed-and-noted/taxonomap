@@ -20,7 +20,15 @@
  * so the old hexes stay up until then.
  */
 import type { EaseToOptions, FlyToOptions, LngLatLike, Map as MlMap, PointLike } from 'maplibre-gl';
-import { $gbifStale, countRequest, isEmptyTile, needsAdhoc, occurrenceTileTemplate, type TileFilter } from '~/lib/gbif';
+import {
+  $gbifStale,
+  countRequest,
+  hexTileUrl,
+  isEmptyTile,
+  needsAdhoc,
+  occurrenceTileTemplate,
+  type TileFilter,
+} from '~/lib/gbif';
 import { decodeOffThread } from './hexDecoder';
 import {
   adhocLevel,
@@ -78,6 +86,8 @@ export interface OccLayer {
   findCell(point: LngLat, level: number): Promise<Hex | undefined>;
   /** The grid level the layer would show at this zoom and centre latitude, under the current filters. */
   levelAt(zoom: number, lat: number): number;
+  /** The tiles in view at a grid level, the layer's own when left out. */
+  viewTiles(level?: number): TileId[];
   /** Draw again, e.g. after `isEmpty` learns of more empty cells. */
   redraw(): void;
   /** Stop loading and restore the map's methods the layer wrapped. */
@@ -105,6 +115,8 @@ export interface OccLayerOptions {
   heldLevel?: () => number | undefined;
   /** The latitude the grid level follows wherever the map is centred (a flat map's); left out, the map's own. */
   latitude?: number;
+  /** The layer's hexes aren't shown (Spread draws its own cells): it loads nothing until they are. */
+  isIdle?: () => boolean;
   /** Cells to leave out, e.g. ones whose exact count is known to be 0. */
   isEmpty?: (hex: Hex) => boolean;
   /** GBIF could not be reached at all. */
@@ -185,6 +197,8 @@ function toLngLat(coord: LngLatLike): LngLat {
 /** One tile to fetch: which records and grid level it belongs to, and its cache key. */
 interface Job {
   key: string;
+  /** Which records (see `#filterKey`). */
+  filterId: string;
   tile: TileId;
   level: number;
   source: TileSource;
@@ -303,7 +317,7 @@ class OccLayerController {
   /** Fetch jobs for these tiles at a level, of the records shown now unless told otherwise. */
   #jobs(tiles: TileId[], level: number, source = this.#currentSource()): Job[] {
     const filterId = this.#filterKey(source);
-    return tiles.map((tile) => ({ key: tileKey(filterId, level, tile), tile, level, source }));
+    return tiles.map((tile) => ({ key: tileKey(filterId, level, tile), filterId, tile, level, source }));
   }
 
   /** Points across the view, centre first, skipping any off the globe. */
@@ -321,13 +335,13 @@ class OccLayerController {
   }
 
   /**
-   * The tiles in view. Sampling the screen misses tiles squeezed into a few
-   * pixels (past a pole, at the globe's edge), so neighbours of the sampled
-   * tiles are tested directly, ring by ring, until none more are on screen.
-   * Each ring grows only from the tiles the last one found.
+   * The tiles in view at a grid level, the layer's own unless asked for another
+   * (Spread's). Sampling the screen misses tiles squeezed into a few pixels
+   * (past a pole, at the globe's edge), so neighbours of the sampled tiles are
+   * tested directly, ring by ring, until none more are on screen. Each ring
+   * grows only from the tiles the last one found.
    */
-  #viewTiles(): TileId[] {
-    const level = this.#level;
+  viewTiles(level = this.#level): TileId[] {
     const view = tilesFor(this.#viewPoints(), level);
     const tested = new Set(view.map(tileCoordinateKey));
     let found = view;
@@ -354,10 +368,7 @@ class OccLayerController {
   }
 
   async #fetchHexes(filter: TileFilter, tile: TileId, level: number, signal: AbortSignal): Promise<Hex[] | undefined> {
-    const url = occurrenceTileTemplate(filter, { hexPerTile: HEX_PER_TILE }, 'mvt')
-      .replace('{z}', String(level))
-      .replace('{x}', String(tile.x))
-      .replace('{y}', String(tile.y));
+    const url = hexTileUrl(filter, HEX_PER_TILE, level, tile);
     countRequest('tile');
     let response: Response;
     try {
@@ -481,7 +492,7 @@ class OccLayerController {
   #startJob(job: Job) {
     this.#running++;
     const controller = new AbortController();
-    this.#inflight.set(job.key, { level: job.level, filterId: this.#filterKey(job.source), controller });
+    this.#inflight.set(job.key, { level: job.level, filterId: job.filterId, controller });
     const { signal } = controller;
     void this.#fetchTile(job, signal).then((hexes) => {
       this.#running--;
@@ -505,6 +516,36 @@ class OccLayerController {
     }
   }
 
+  /** Drops every load, queued or under way, and reports nothing loading. */
+  #stopLoading() {
+    this.#cancel(() => true);
+    this.#high = [];
+    this.#low = [];
+    this.#progress = { done: 0, total: 0, keys: new Set() };
+    this.#options.onProgress(0, 0);
+  }
+
+  /**
+   * Notes as empty, without asking GBIF, each tile inside a coarser tile of the same records that came back empty: a
+   * tile and its padding lie within any coarser tile's and its padding, so it can hold no records either.
+   */
+  #noteKnownEmpty(jobs: Job[]) {
+    for (const job of jobs) {
+      if (this.#cache.has(job.key) || !this.#isInsideEmptyTile(job)) continue;
+      this.#remember(job.key, []);
+    }
+  }
+
+  /** Whether a coarser tile of the job's records, already loaded, came back empty. */
+  #isInsideEmptyTile({ filterId, level, tile }: Job): boolean {
+    for (let coarser = level - 1; coarser >= 0; coarser--) {
+      const shift = level - coarser;
+      const ancestor = { x: tile.x >> shift, y: tile.y >> shift };
+      if (this.#cache.get(tileKey(filterId, coarser, ancestor))?.length === 0) return true;
+    }
+    return false;
+  }
+
   /** Keeps a decoded tile, dropping the oldest beyond the cache size. */
   #remember(key: string, hexes: Hex[]) {
     this.#cache.set(key, hexes);
@@ -518,6 +559,10 @@ class OccLayerController {
    * does not wait behind tiles it has left.
    */
   #plan(view: TileId[]) {
+    if (this.#options.isIdle?.()) {
+      this.#stopLoading();
+      return;
+    }
     const filterId = this.#filterKey();
     const upcoming = this.#options.upcoming?.() ?? [];
     if (filterId !== this.#filterShown) {
@@ -533,6 +578,7 @@ class OccLayerController {
     const first = [...this.#jobs(view, level), ...this.#ahead];
     const second = [...this.#jobs(ring, level), ...this.#later];
     const loadAhead = upcoming.flatMap((source) => this.#jobs(view, level, source));
+    this.#noteKnownEmpty([...first, ...second, ...loadAhead]);
     this.#high = missing(first);
     this.#low = missing([...second, ...loadAhead]);
     // Every tile this plan fetches (or is still fetching), so the count matches what is loading.
@@ -544,7 +590,7 @@ class OccLayerController {
   }
 
   #planView() {
-    this.#plan(this.#viewTiles());
+    this.#plan(this.viewTiles());
   }
 
   /** While dragging: re-plan once other tiles come into view, at the level shown (zooming changes it at moveend). */
@@ -554,7 +600,7 @@ class OccLayerController {
     this.#lastMoveAt = now;
     const map = this.#map;
     if (this.#levelFor(map.getZoom(), map.getCenter().lat) !== this.#level) return;
-    const view = this.#viewTiles();
+    const view = this.viewTiles();
     const shown = new Set(this.#want.view.map(tileCoordinateKey));
     const isSameView = view.length === shown.size && view.every((tile) => shown.has(tileCoordinateKey(tile)));
     if (!isSameView) this.#plan(view);
@@ -658,6 +704,7 @@ export function createOccLayer(map: MlMap, options: OccLayerOptions): OccLayer {
     cellAt: (point) => layer.cellAt(point),
     findCell: (point, level) => layer.findCell(point, level),
     levelAt: (zoom, lat) => layer.levelAt(zoom, lat),
+    viewTiles: (level) => layer.viewTiles(level),
     redraw: () => layer.redraw(),
     destroy: () => layer.destroy(),
   };

@@ -14,16 +14,13 @@ import { codecs, urlAtom, type UrlCodec } from './url-sync';
 export const ANALYSE_VIEWS = ['migration', 'spread'] as const;
 export type AnalyseView = (typeof ANALYSE_VIEWS)[number];
 
-/**
- * The first year Analyse includes until the viewer picks another. Earlier years can be picked, back to a species'
- * first record, but Spread asks GBIF once per year, so the default starts here.
- */
+/** The first year Analyse includes until the viewer picks another; earlier years can be picked, back to 1900. */
 export const ANALYSE_FIRST_YEAR = 2000;
 
 /** The earliest year Analyse offers: before it, too few records are mapped to say much. */
 export const ANALYSE_EARLIEST_YEAR = 1900;
 
-/** Most years a range can span: Spread asks GBIF once for each. */
+/** Most years a range can span, so Migration's and Spread's bars stay wide enough to read and pick. */
 export const ANALYSE_MAX_YEARS = 30;
 
 /** Years included, first and last; null is the default, `ANALYSE_FIRST_YEAR` to this year. */

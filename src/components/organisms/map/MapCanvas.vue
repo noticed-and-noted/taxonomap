@@ -11,13 +11,14 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { useStore } from '@nanostores/vue';
 import type { GeoJSONSource, Map as MlMap, MapMouseEvent } from 'maplibre-gl';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { createChangeCounter, knownChange, spreadCellChange, type CellChange } from '~/lib/analyse/cellChange';
+import { createChangeCounter, knownChange, type CellChange } from '~/lib/analyse/cellChange';
 import { PHONE_QUERY } from '~/lib/breakpoints';
 import { compact, full, MONTHS } from '~/lib/format';
 import { createHoverCounter, hasKnownEmpty, knownCount } from '~/lib/map/cellCounts';
 import { busiestInView, coveredEdges, ringBox } from '~/lib/map/chrome';
 import { keepGlobeTilesOnWrapJumps } from '~/lib/map/globeWrap';
 import { hexCentre, zoomPastLevel, type Hex } from '~/lib/map/occGrid';
+import { SPREAD_GRID_LEVEL } from '~/lib/analyse/spread';
 import { tameAttribution } from '~/lib/map/attribution';
 import { flyMap, flyToBounds } from '~/lib/map/camera';
 import { createOccLayer, type OccLayer, type OccLayerOptions } from '~/lib/map/occLayer';
@@ -53,8 +54,9 @@ import {
 import { formatFineShare, formatRate, formatShare } from '~/lib/analyse/effort';
 import { $analyseFilter, $mapBaseline, $mapFilter, $mapPrevious, $mapUpcoming } from '~/stores/map-filter';
 import { $migrationMinRecords, $migrationRecordScale } from '~/stores/migration';
-import { $spreadCells, $spreadMap, $spreadYear } from '~/stores/spread';
-import { $analyseGroup, $analysePlaying, $analyseYears, $spreadYearOnly, yearsIncluded } from '~/stores/analyse';
+import { $spreadCells, $spreadDrawsMap, $spreadMap, $spreadViewTiles, $spreadYear } from '~/stores/spread';
+import { $analyseGroup, $analyseMinRecords, $analysePlaying, $analyseYears, yearsIncluded } from '~/stores/analyse';
+import { createSpreadCellCounter, liveChange, liveTipProperties } from '~/stores/spread-cell';
 import { exploreAnalyseCell } from '~/stores/analyse-explore';
 import { $mode } from '~/stores/mode';
 import {
@@ -244,9 +246,9 @@ function selectAt(point: ScreenPoint, lngLat: LngLatPoint) {
   $panel.set('hex');
 }
 
-/** A selected hex for the URL: the point, rounded, and the grid level its cell is from. */
-function hexPoint(lng: number, lat: number): HexPoint {
-  return [Number(lng.toFixed(4)), Number(lat.toFixed(4)), $gridLevel.get()];
+/** A selected hex for the URL: the point, rounded, and the grid level its cell is from (the map's, unless told). */
+function hexPoint(lng: number, lat: number, level = $gridLevel.get()): HexPoint {
+  return [Number(lng.toFixed(4)), Number(lat.toFixed(4)), level];
 }
 
 /** Re-resolve a hex selected via the URL at its level, wherever it is; a link to a cell with no records drops it. */
@@ -320,16 +322,22 @@ function migrationChange(wkt: string): CellChange | null {
   return { delta: knownChange($mapFilter.get(), previous.filter, wkt), since: MONTHS[previous.month - 1]! };
 }
 
-/** Spread's change for a cell (by id) since the year before, from the cells loaded; null when that year isn't. */
-function spreadChange(id: string): CellChange | null {
-  const cells = $spreadCells.get();
-  const year = $spreadYear.get();
-  const delta = cells ? spreadCellChange(cells, id, year, $spreadYearOnly.get()) : null;
-  return delta === null ? null : { delta, since: String(year - 1) };
+/** The hovered Spread cell's live counts, which replace the tile's estimates in its tip. */
+const spreadCellCounter = createSpreadCellCounter((cell) => {
+  if (tooltip.value?.wkt !== cell.id) return;
+  const text = spreadTipText(liveTipProperties(cell)) ?? tooltip.value.text;
+  tooltip.value = { ...tooltip.value, text, change: spreadChange(liveChange(cell)) };
+});
+
+/** Spread's change since the year before: loading (a null delta) until counted, null when there's no year before. */
+function spreadChange(delta: number | null | undefined): CellChange | null {
+  if (delta === null) return null;
+  return { delta: delta ?? null, since: String($spreadYear.get() - 1) };
 }
 
 function clearHover() {
   hoverCounter.cancel();
+  spreadCellCounter.cancel();
   changeCounter.cancel();
   tooltip.value = null;
   setData('hover', EMPTY);
@@ -385,33 +393,48 @@ function showHexTip(point: ScreenPoint, feature: Hex, geometry: HexGeometry) {
 /** Spread's tip: the records in the cell under the pointer on the heat map, else the year it was first recorded. */
 function showSpreadTip(point: ScreenPoint) {
   const cell = map!.queryRenderedFeatures([point.x, point.y], { layers: [SPREAD_LAYER] })[0];
-  const text = cell && spreadTipText(cell.properties);
+  // The tile's values are estimates (~) until the cell's live counts arrive.
+  const text = cell && spreadTipText(cell.properties, '~');
   if (!cell || !text) {
     clearHover();
     map!.getCanvas().style.cursor = '';
     return;
   }
   const id = String(cell.properties['id']);
-  outlineHover(id, cell.geometry);
-  tooltip.value = { x: point.x, y: point.y, text, wkt: id, change: spreadChange(id) };
   map!.getCanvas().style.cursor = 'pointer';
+  if (tooltip.value?.wkt === id) {
+    tooltip.value = { ...tooltip.value, x: point.x, y: point.y };
+    return;
+  }
+  outlineHover(id, cell.geometry);
+  tooltip.value = { x: point.x, y: point.y, text, wkt: id, change: spreadChange(undefined) };
+  spreadCellCounter.hover(id);
 }
 
-/** What a spread cell's tip says, from its properties; null for a cell without them. */
-function spreadTipText(properties: Record<string, unknown>): string | null {
+/**
+ * What a spread cell's tip says, from its properties; null for a cell without them.
+ * @param approximate Put before the number while it's an estimate.
+ */
+function spreadTipText(properties: Record<string, unknown>, approximate = ''): string | null {
   const total = Number(properties['total']);
-  if (Number.isFinite(total)) return records(total, full(total));
+  if (Number.isFinite(total)) return records(total, `${approximate}${full(total)}`);
   const share = Number(properties['share']);
   const group = $analyseGroup.get();
-  if (Number.isFinite(share)) return `${formatShare(share)} of ${group?.name ?? 'its group’s'} records`;
+  if (Number.isFinite(share)) return `${approximate}${formatShare(share)} of ${group?.name ?? 'its group’s'} records`;
   const speciesShare = Number(properties['speciesShare']);
-  if (Number.isFinite(speciesShare)) return `${formatFineShare(speciesShare)} of its records`;
+  if (Number.isFinite(speciesShare)) return `${approximate}${formatFineShare(speciesShare)} of its records`;
   const rate = Number(properties['rate']);
-  if (Number.isFinite(rate)) return `${formatRate(rate)} per million records`;
-  const firstYear = Number(properties['firstYear']);
-  if (!Number.isFinite(firstYear)) return null;
+  if (Number.isFinite(rate)) return `${approximate}${formatRate(rate)} per million records`;
+  return firstYearText(properties['firstYear'], approximate);
+}
+
+/** A first-records cell's tip: the year it reached the minimum of records, or (null) that it hasn't. */
+function firstYearText(firstYear: unknown, approximate: string): string | null {
+  if (firstYear === null) return `Fewer than ${$analyseMinRecords.get()} records`;
+  if (firstYear === undefined) return null;
   const [firstIncluded] = yearsIncluded($analyseYears.get());
-  return firstYear < firstIncluded ? `Recorded before ${firstIncluded}` : `First recorded in ${firstYear}`;
+  const year = Number(firstYear);
+  return year < firstIncluded ? `Recorded before ${firstIncluded}` : `First recorded in ${approximate}${year}`;
 }
 
 function onClick(event: MapMouseEvent) {
@@ -447,20 +470,43 @@ function pinTip(point: ScreenPoint, lngLat: LngLatPoint) {
   if (tooltip.value && target) tooltip.value = { ...tooltip.value, pinned: target };
 }
 
-/** The tip's cell as Explore selects it: Spread's cell by its id, else the hex at the point. */
+/** The tip's cell as Explore selects it: Spread's cell by its id (one of Explore's at its level), else the hex at the point. */
 function exploreTarget(tip: CellTip, point: ScreenPoint, lngLat: LngLatPoint): ExploreTarget | null {
-  const hex = $spreadMap.get() ? $spreadCells.get()?.hexes.get(tip.wkt) : hexAt(point);
+  const isSpread = Boolean($spreadMap.get());
+  const hex = isSpread ? $spreadCells.get()?.hexes.get(tip.wkt) : hexAt(point);
   const geometry = hex && geometryOf(hex);
-  // shortcut: a Spread cell is coarser than any Explore grid level, so a reload re-picks the Explore cell at this
-  // point; carry the cell's own geometry in the URL if that matters.
-  return geometry ? { geometry, point: hexPoint(lngLat.lng, lngLat.lat) } : null;
+  if (!geometry) return null;
+  const level = isSpread ? SPREAD_GRID_LEVEL : $gridLevel.get();
+  return { geometry, point: hexPoint(lngLat.lng, lngLat.lat, level) };
 }
 
-/** The pinned tip's button: the cell's records in Explore. */
+/** The pinned tip's button: the cell's records in Explore, at the zoom that draws the cell's grid. */
 function viewInExplore() {
   const target = tooltip.value?.pinned;
   clearHover();
-  if (target) exploreAnalyseCell(target.geometry, target.point);
+  if (!target) return;
+  exploreAnalyseCell(target.geometry, target.point);
+  const [lng, lat, level] = target.point ?? [];
+  if (lng !== undefined && lat !== undefined && level !== undefined) showGridLevel(level, lng, lat);
+}
+
+/** How far inside a grid level's zooms a flight to it lands, so a slightly short flight still draws that level. */
+const LEVEL_EDGE_ZOOM = 0.25;
+
+/** Flies to a point at the nearest zoom where the grid is at `level`; nothing when it already is. */
+function showGridLevel(level: number, lng: number, lat: number) {
+  if (!map || !occurrenceLayer) return;
+  const layer = occurrenceLayer;
+  const levelAt = (zoom: number) => layer.levelAt(zoom, lat);
+  const zoom = map.getZoom();
+  if (levelAt(zoom) === level) return;
+  const maxZoom = map.getMaxZoom();
+  const start = zoomPastLevel(levelAt, level - 1, maxZoom);
+  const end = zoomPastLevel(levelAt, level, maxZoom);
+  // The finest level has no zoom past it.
+  const middle = Number.isFinite(end) ? (start + end) / 2 : start + LEVEL_EDGE_ZOOM;
+  const target = zoom < start ? Math.min(start + LEVEL_EDGE_ZOOM, middle) : Math.max(end - LEVEL_EDGE_ZOOM, middle);
+  flyMap(map, { kind: 'point', lng, lat, zoom: target });
 }
 
 /** The pointer left the map: drop the hover, unless the tip is pinned (the pointer may be on its way to it). */
@@ -517,9 +563,15 @@ function occLayerOptions(): OccLayerOptions {
     upcoming: () => $mapUpcoming.get(),
     listenFilter: (onChange) => {
       // Playing starts loading Migration's next months ahead.
-      const stops = [$mapFilter.listen(onChange), $mapBaseline.listen(onChange), $analysePlaying.listen(onChange)];
+      const stops = [
+        $mapFilter.listen(onChange),
+        $mapBaseline.listen(onChange),
+        $analysePlaying.listen(onChange),
+        $spreadDrawsMap.listen(onChange),
+      ];
       return () => stops.forEach((stop) => stop());
     },
+    isIdle: () => $spreadDrawsMap.get(),
     isEmpty: knownEmpty,
     onCells: replaceHexes,
     onChanges: changeHexes,
@@ -532,9 +584,10 @@ function occLayerOptions(): OccLayerOptions {
   };
 }
 
-/** Publish the visible extent. */
+/** Publish the visible extent, and the tiles Spread's cells load for. */
 function publishBounds() {
   if (map) $mapBounds.set(viewBounds(map));
+  if (occurrenceLayer) $spreadViewTiles.set(occurrenceLayer.viewTiles(SPREAD_GRID_LEVEL));
 }
 
 /** Once the map has settled and every hex tile is in: whether any cell is drawn in view, Spread's in its place. */

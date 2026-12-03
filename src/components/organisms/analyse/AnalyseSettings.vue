@@ -1,10 +1,10 @@
 <script setup lang="ts">
 /**
  * Analyse's settings, for both views: a closed row that opens to one card, a row per setting. The years included,
- * the sources (every record, or citizen science alone), the measure (records, or adjusted for recording effort) and
- * the fewest records a hexagon needs to be drawn apply to Migration and Spread, as does how fast Play steps through the bars; on Spread, the map draws
- * first records or a heat map, and counts every year up to the one picked or each year alone. The bars follow the
- * same settings as the map.
+ * the measure (records, or adjusted for recording effort) and the fewest records a hexagon needs to be drawn apply to
+ * Migration and Spread, as does how fast Play steps through the bars. On Migration, the sources (every record, or
+ * citizen science alone); on Spread, which takes every record, the map draws first records or a heat map, and counts
+ * every year up to the one picked or each year alone. The bars follow the same settings as the map.
  */
 import { useStore } from '@nanostores/vue';
 import { computed, useId } from 'vue';
@@ -106,7 +106,7 @@ const minRecordsId = useId();
   <SettingsCard>
     <AnalyseYearsRange class="px-3 pt-2.5 pb-3" />
 
-    <div class="setting-row">
+    <div v-if="view === 'migration'" class="setting-row">
       <span class="setting-label">
         Sources
         <InfoTip label="About the sources">

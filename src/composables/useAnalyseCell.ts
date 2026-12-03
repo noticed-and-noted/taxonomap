@@ -1,15 +1,15 @@
 /**
  * What a pinned Analyse cell's tip shows beyond its count, for the step on the map: the cell's country, its records
- * over the months (Migration) or years (Spread) as a sparkline, and its top sources and recorders. Spread's sparkline
- * comes from the cells it already loaded; the rest is one facet request, and in Migration a second for the months.
+ * over the months (Migration) or years (Spread) as a sparkline, and its top sources and recorders. One facet request
+ * gives the step's lists, and a second the cell's months (Migration) or years (Spread, shared with its hover tip).
  */
 import { ref, shallowRef } from 'vue';
 import { countryName, MONTHS } from '~/lib/format';
 import { monthCounts, namedOccurrenceFacets, type NamedFacetCount, type OccurrenceFilter } from '~/lib/gbif';
-import { cellSeries } from '~/lib/analyse/spread';
-import { $analyseMonth, $spreadYearOnly } from '~/stores/analyse';
+import { $analyseMonth } from '~/stores/analyse';
 import { analyseCellAllMonths, analyseCellFilter } from '~/stores/analyse-explore';
-import { $spreadCells, $spreadMap, $spreadRange, $spreadYear } from '~/stores/spread';
+import { $spreadMap, $spreadRange, $spreadYear } from '~/stores/spread';
+import { liveSeries, loadLiveSpreadCell } from '~/stores/spread-cell';
 import { useLatestLoad } from './useLatestLoad';
 
 /** Rows in the top sources and recorders lists. */
@@ -38,12 +38,12 @@ export interface CellSeries {
   selected: number;
 }
 
-/** Spread's series for a cell, from the cells it loaded; null in Migration. */
-function spreadSeries(id: string): CellSeries | null {
-  const cells = $spreadCells.get();
-  if (!$spreadMap.get() || !cells) return null;
+/** Spread's series for a cell, counted live over the cell. */
+async function fetchYearSeries(id: string): Promise<CellSeries | null> {
+  const cell = await loadLiveSpreadCell(id);
+  if (!cell) return null;
   const range = $spreadRange.get();
-  const values = cellSeries(cells, id, range, $spreadYearOnly.get());
+  const values = liveSeries(cell);
   const labels = values.map((_value, index) => String(range[0] + index));
   return { unit: 'year', values, labels, selected: $spreadYear.get() - range[0] };
 }
@@ -88,21 +88,21 @@ export function useAnalyseCell(wkt: string, id: string) {
   const country = ref<string | null>(null);
   const total = ref(0);
   const lists = shallowRef<Record<CellListKind, CellRow[]>>({ sources: [], recorders: [] });
-  const series = shallowRef<CellSeries | null>(spreadSeries(id));
+  const series = shallowRef<CellSeries | null>(null);
 
   void run(async (signal) => {
     const stepFilter = analyseCellFilter(wkt);
-    const monthsFilter = series.value ? null : analyseCellAllMonths(wkt);
-    if (!stepFilter) return;
-    const [step, months] = await Promise.all([
+    const monthsFilter = analyseCellAllMonths(wkt);
+    if (!stepFilter || !monthsFilter) return;
+    const [step, steps] = await Promise.all([
       fetchStepFacets(stepFilter, signal),
-      monthsFilter && fetchMonthSeries(monthsFilter, signal),
+      $spreadMap.get() ? fetchYearSeries(id) : fetchMonthSeries(monthsFilter, signal),
     ]);
     if (signal.aborted) return;
     country.value = step.country;
     total.value = step.total;
     lists.value = step.lists;
-    if (months) series.value = months;
+    series.value = steps;
   });
 
   return { loading, error, country, total, lists, series };

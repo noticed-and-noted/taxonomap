@@ -17,7 +17,7 @@ import {
   $analyseYear,
 } from '~/stores/analyse';
 import { $mapLoad } from '~/stores/map-messages';
-import { $spreadCells, $spreadRange, $spreadYear } from '~/stores/spread';
+import { $spreadCells, $spreadRange, $spreadTilesLoading, $spreadYear } from '~/stores/spread';
 
 /** What the player steps through, for its buttons' labels. */
 export type PlaybackUnit = 'month' | 'year';
@@ -45,7 +45,10 @@ export function useAnalysePlayback() {
   }
 
   /** Migration waits for the map to draw its month; Spread for its cells, which it draws itself. */
-  const isReady = () => ($analyseView.get() === 'migration' ? !$mapLoad.get().loading : $spreadCells.get() !== null);
+  const isReady = () =>
+    $analyseView.get() === 'migration'
+      ? !$mapLoad.get().loading
+      : $spreadCells.get() !== null && !$spreadTilesLoading.get();
 
   const { isPlaying, toggle, pause } = usePlayback(
     () => step(1),

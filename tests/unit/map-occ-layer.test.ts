@@ -201,6 +201,37 @@ describe('occurrence layer', () => {
     expect(asked).toEqual([]);
   });
 
+  it('loads nothing while idle, and the view once it is shown again', async () => {
+    const asked = network();
+    const { o, listeners } = callbacks();
+    let isIdle = true;
+    createOccLayer(fakeMap().map, { ...o, isIdle: () => isIdle });
+    await settle();
+    expect(asked).toEqual([]);
+    expect(o.onProgress).toHaveBeenLastCalledWith(0, 0);
+    isIdle = false;
+    listeners.forEach((callback) => callback());
+    await settle();
+    expect(asked.length).toBeGreaterThan(0);
+  });
+
+  it('asks nothing for tiles inside a coarser tile of the same records that came back empty', async () => {
+    const isEmptyParent = (request: Asked) => request.z === 4 && key(request) === '8/8';
+    const asked = network((request) => (isEmptyParent(request) ? new Response(null, { status: 404 }) : undefined));
+    const map = fakeMap();
+    const { o } = callbacks();
+    createOccLayer(map.map, o);
+    await settle();
+    expect(asked.some(isEmptyParent)).toBe(true);
+    asked.length = 0;
+    map.moveTo([0, 0], 5);
+    map.fire('moveend');
+    await settle();
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.every((request) => request.z === 5)).toBe(true);
+    expect(asked.filter((request) => request.x >> 1 === 8 && request.y >> 1 === 8)).toEqual([]);
+  });
+
   it('keeps one grid level at every latitude when given one to follow', async () => {
     network();
     const { o } = callbacks();
@@ -642,7 +673,8 @@ describe('occurrence layer', () => {
   it('keeps a flight’s look-ahead loading when the move ends at its level', async () => {
     const held = gate();
     let isHolding = true;
-    const asked = network((request) => (isHolding && request.z === 4 ? held.hold(request) : new ArrayBuffer(0)));
+    // The zoom 3 tiles hold records: were they empty, the zoom 4 tiles inside them would never be asked for.
+    const asked = network((request) => (isHolding && request.z === 4 ? held.hold(request) : undefined));
     const map = fakeMap({ zoom: 3 });
     createOccLayer(map.map, callbacks().o);
     await settle();

@@ -367,7 +367,7 @@ describe('drawShareImage', () => {
     const timeline = { bars: [{ value: 40, fresh: 10 }], current: 0, isStacked: true, isYearOnly: false };
     drawShareImage(drawn, MAP, { ...CAPTION, timeline, stepLabel: '2003' }, THEME, LANDSCAPE);
     const written = texts.map((drawnText) => drawnText.text);
-    expect(written).toEqual(expect.arrayContaining(['Cells in 2003', '+10 new', '40 in all']));
+    expect(written).toEqual(expect.arrayContaining(['Cells in 2003', '~10 new', '~40 in all']));
     // The bar splits to scale: a quarter new.
     const [newSwatch, beforeSwatch] = context.fillRect.mock.calls.slice(-2);
     expect(newSwatch![2] * 3).toBeCloseTo(beforeSwatch![2]);

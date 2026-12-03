@@ -120,7 +120,7 @@ test('the years reach back to 1900', async ({ page }) => {
   // A range takes 30 years at most: moving the first year back pulls the last along.
   await firstYear.fill('1900');
   await expect(page).toHaveURL(/ayr=1900-1929/);
-  await expect(page.getByText(/loads a little slower/)).toBeVisible();
+  await expect(page.getByText(/A range spans up to 30 years/)).toBeVisible();
   await page.getByRole('slider', { name: 'Last year included' }).fill(String(new Date().getFullYear()));
   await firstYear.fill('2000');
   await expect(page).not.toHaveURL(/ayr=/);

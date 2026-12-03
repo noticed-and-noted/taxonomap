@@ -57,8 +57,10 @@ export function exploreAnalyseCell(geometry: HexGeometry, point: HexPoint): void
   if (taxonKey === null) return;
   // Read before switching: leaving Analyse resets its choices.
   const dateRange = analyseDateRange();
-  const months = $analyseView.get() === 'migration' ? [$analyseMonth.get()] : [];
-  const isCitizenScience = $analyseCitizenScience.get();
+  const isMigration = $analyseView.get() === 'migration';
+  const months = isMigration ? [$analyseMonth.get()] : [];
+  // Spread takes every record, whichever sources Migration is set to.
+  const isCitizenScience = isMigration && $analyseCitizenScience.get();
   setMapMode('explore');
   $taxonKeys.set([taxonKey]);
   $dateRange.set(dateRange);

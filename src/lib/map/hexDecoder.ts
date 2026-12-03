@@ -4,7 +4,7 @@
  * worker fails to load.
  */
 import type { DecodeResponse } from './hexWorker';
-import { decodeHexes, type Hex, type TileId } from './occGrid';
+import { decodeHexes, type DecodeOptions, type Hex, type TileId } from './occGrid';
 
 interface Pending {
   resolve: (hexes: Hex[]) => void;
@@ -45,15 +45,21 @@ function decoder(): Worker | undefined {
  * @param data The tile's bytes; handed to the worker, so unusable afterwards.
  * @param tile The tile's position.
  * @param level Its grid level.
+ * @param options What to keep of each hex.
  * @returns The tile's hexes.
  * @throws When the bytes do not decode as a tile.
  */
-export function decodeOffThread(data: ArrayBuffer, tile: TileId, level: number): Promise<Hex[]> {
+export function decodeOffThread(
+  data: ArrayBuffer,
+  tile: TileId,
+  level: number,
+  options: DecodeOptions = {},
+): Promise<Hex[]> {
   const target = decoder();
-  if (!target) return decodeHexes(data, tile, level);
+  if (!target) return decodeHexes(data, tile, level, options);
   const id = nextId++;
   return new Promise((resolve, reject) => {
     pending.set(id, { resolve, reject });
-    target.postMessage({ id, data, tile, level }, [data]);
+    target.postMessage({ id, data, tile, level, options }, [data]);
   });
 }

@@ -10,6 +10,7 @@ vi.mock('~/lib/gbif', async (importOriginal) => ({
 }));
 
 const cells: SpreadCells = {
+  tiles: [],
   hexes: new Map(),
   firstYears: new Map([['cell', 2019]]),
   countsBefore: new Map([['cell', 3]]),

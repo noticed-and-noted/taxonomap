@@ -1,26 +1,28 @@
 <script setup lang="ts">
 /**
  * The map legend for Spread's first-records map: the year's new cells against those recorded before, as a bar
- * split to scale, with the counts beside their colours. With no cell in view, it says how far the nearest is and
+ * split to scale, with the counts (estimates, from GBIF's tiles: ~) beside their colours. With no cell in view, it says how far the nearest is and
  * offers to fly there, as the density legend does for records.
  */
 import { useStore } from '@nanostores/vue';
 import { computed } from 'vue';
 import LegendAction from '~/components/atoms/LegendAction.vue';
 import { useSpreadMeasure } from '~/composables/useSpreadMeasure';
+import { spreadCollection } from '~/lib/analyse/spread';
 import { full } from '~/lib/format';
+import type { Hex } from '~/lib/map/occGrid';
 import { nearestDistanceText, nearestHex } from '~/lib/map/taxonView';
 import { $spreadYearOnly } from '~/stores/analyse';
 import { $mapView } from '~/stores/explorer';
 import { flyToNearest } from '~/stores/fly-to-taxa';
 import { $viewCheck } from '~/stores/map-messages';
-import { $spreadCells, $spreadMap, $spreadYear } from '~/stores/spread';
+import { $spreadSummaryCells, $spreadTilesLoading, $spreadYear } from '~/stores/spread';
 
 const year = useStore($spreadYear);
 const isYearOnly = useStore($spreadYearOnly);
 const viewCheck = useStore($viewCheck);
-const spreadMap = useStore($spreadMap);
-const cells = useStore($spreadCells);
+const summaryCells = useStore($spreadSummaryCells);
+const isLoadingTiles = useStore($spreadTilesLoading);
 const view = useStore($mapView);
 const { current } = useSpreadMeasure();
 
@@ -31,20 +33,23 @@ const freshPercent = computed(() => (allCells.value ? (freshCells.value / allCel
 /** Every cell so far, or with a year alone only the cells recorded that year, as the map draws them. */
 const allLabel = computed(() => (isYearOnly.value ? 'recorded' : 'in all'));
 
-const isEmpty = computed(() => viewCheck.value.isEmpty);
+// Not while the cells for newly shown tiles load, which would say there are none for a moment.
+const isEmpty = computed(() => viewCheck.value.isEmpty && !isLoadingTiles.value);
 
-/** The drawn cell nearest the map's centre, found from the cells already loaded: no request needed. */
+/**
+ * The cell nearest the map's centre for the year, from the whole-world picture already loaded (Spread's own cells load
+ * only where shown): no request needed.
+ */
 const nearest = computed(() => {
-  if (!isEmpty.value || !spreadMap.value || !cells.value) return null;
-  // The store's own map, not the read-only copy useStore hands back, so the cells stay MapLibre's mutable shape.
-  const hexes = $spreadCells.get()!.hexes;
-  const drawn = spreadMap.value.features.flatMap((feature) => hexes.get(feature.properties?.id) ?? []);
+  if (!isEmpty.value || !summaryCells.value) return null;
+  // The store's own cells, not the read-only copy useStore hands back, so they stay MapLibre's mutable shape.
+  const drawn = spreadCollection($spreadSummaryCells.get()!, year.value, isYearOnly.value).features as Hex[];
   return nearestHex(drawn, [view.value.lng, view.value.lat]);
 });
 
 const ariaLabel = computed(() => {
   if (isEmpty.value) return `No cells in view in ${year.value}`;
-  return `Cells in ${year.value}: ${full(freshCells.value)} new records, ${full(allCells.value)} ${allLabel.value}`;
+  return `Cells in ${year.value}: about ${full(freshCells.value)} new, ${full(allCells.value)} ${allLabel.value}`;
 });
 </script>
 
@@ -57,9 +62,9 @@ const ariaLabel = computed(() => {
         <span class="split existing flex-1"></span>
       </div>
       <div v-if="!isEmpty" class="mt-1 flex justify-between gap-3 text-subtle tabular-nums" aria-hidden="true">
-        <span class="flex items-center gap-1.5"><span class="hex-dot fresh" />+{{ full(freshCells) }} new</span>
+        <span class="flex items-center gap-1.5"><span class="hex-dot fresh" />~{{ full(freshCells) }} new</span>
         <span class="flex items-center gap-1.5"
-          ><span class="hex-dot existing" />{{ full(allCells) }} {{ allLabel }}</span
+          ><span class="hex-dot existing" />~{{ full(allCells) }} {{ allLabel }}</span
         >
       </div>
     </div>

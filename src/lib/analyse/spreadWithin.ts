@@ -31,6 +31,7 @@ export function cellsWithin(cells: SpreadCells, bounds: Bbox): SpreadCells {
   const ids = new Set(hexes.keys());
   const countsByYear = new Map([...cells.countsByYear].map(([year, counts]) => [year, countsOf(counts, ids)]));
   return {
+    tiles: cells.tiles,
     hexes,
     firstYears: countsOf(cells.firstYears, ids),
     countsBefore: countsOf(cells.countsBefore, ids),

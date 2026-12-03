@@ -39,7 +39,7 @@ export interface FlatRenderer {
 }
 
 /** The map whose style and framing the image follows: the share card's preview. */
-export type FramingMap = Pick<MlMap, 'getStyle' | 'getCenter' | 'getZoom' | 'getContainer'>;
+export type FramingMap = Pick<MlMap, 'getStyle' | 'getCenter' | 'getZoom' | 'getContainer' | 'getCanvas' | 'unproject'>;
 export type MapConstructor = new (options: MapOptions) => MlMap;
 
 /** Rejects with a RenderTimeoutError if `promise` takes longer than `RENDER_TIMEOUT_MS`. */

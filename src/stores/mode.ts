@@ -25,7 +25,7 @@ export const $mode = computed([$nearMode, $analyseMode], (isNear, isAnalyse): Ma
 
 /**
  * The filter groups Analyse keeps: How, and Where for its location accuracy alone (FilterGroup hides the rest).
- * They narrow the migration and spread results too, through `$occurrenceFilter`.
+ * They narrow Migration's results through `$occurrenceFilter`; Spread ignores them (see `$analyseFilter`).
  */
 export const ANALYSE_FILTER_GROUPS: readonly FilterGroupId[] = ['where', 'how'];
 

@@ -1,14 +1,17 @@
 /**
- * Spread: where and when a species was first recorded. GBIF's tiles hold one total per cell with no years, so the
- * spread is built from one whole-world tile per year (plus one for every year before the range): a cell's first year
- * is the year its running total reaches `MIN_RECORDS`. Each country's records over all years come from one GraphQL
- * request.
+ * Spread: where and when a species was first recorded, on Explore's own cells at `SPREAD_GRID_LEVEL`. GBIF's density
+ * tiles hold each cell's records year by year, so each tile is asked for once: a whole-world tile finds the tiles
+ * holding records, then those tiles give the cells. A cell's first year is the year its running total reaches
+ * `MIN_RECORDS`. GBIF leaves the years out of a common taxon's tiles; its cells' years then come from a whole-world
+ * tile for each year, shared among the cells near each of its own. The cells' counts only colour the map: the numbers
+ * shown are counted live. Each country's records over all years come from one GraphQL request.
  */
 import pLimit from 'p-limit';
 import {
   $gbifStale,
   countRequest,
   countryYearCounts,
+  hexTileUrl,
   isEmptyTile,
   worldTileUrl,
   type OccurrenceFilter,
@@ -17,7 +20,8 @@ import { MIN_YEAR } from '~/lib/dates';
 import { LruCache } from '~/lib/gbif/lru';
 import { perMillion, shareOf } from './effort';
 import { decodeOffThread } from '~/lib/map/hexDecoder';
-import { HEX_PER_TILE, mergeHexes, type Hex } from '~/lib/map/occGrid';
+import { HEX_PER_TILE, hexCentre, tilePosition, type Hex, type LngLat, type TileId } from '~/lib/map/occGrid';
+import { mappedRecordsByYear } from './years';
 
 /**
  * A cell counts from the year it has this many records, so one stray record doesn't mark an arrival, until the viewer
@@ -25,23 +29,42 @@ import { HEX_PER_TILE, mergeHexes, type Hex } from '~/lib/map/occGrid';
  */
 export const MIN_RECORDS = 2;
 /**
- * Hex cells across the world tile: about 100 km wide at the equator. Finer cells cost only a bigger tile (about
- * 150 KB a year), not more requests. GBIF's adhoc tiles (citizen science alone, say) stop at about 100 across, so
- * there the cells stay coarser.
+ * Explore's grid level that Spread's cells come from, so a cell opened in Explore is one of its own: 448 across the
+ * world, about 90 km wide at the equator.
  */
-const WORLD_HEX_PER_TILE = 400;
-/** The map grid level whose cells match the world tile's in size, for the heat map's colour bins. */
-export const SPREAD_GRID_LEVEL = Math.log2(WORLD_HEX_PER_TILE / HEX_PER_TILE);
+export const SPREAD_GRID_LEVEL = 4;
+/** Hex cells across the world tile that finds where the records are: the size of Spread's cells. */
+const WORLD_HEX_PER_TILE = HEX_PER_TILE * 2 ** SPREAD_GRID_LEVEL;
+/**
+ * How far past a world tile's cell its records can lie, in tiles at `SPREAD_GRID_LEVEL`. The world tile moves each
+ * record to its 512 px pixel's top-left corner (1/32 of a tile here), and a cell's home tile, the one that counts it
+ * right, can be a cell's width (1/28) further.
+ */
+const TILE_MARGIN = 0.1;
+/** A density tile's width in pixels, to which a whole-world tile moves each record. */
+const TILE_PIXELS = 512;
+/**
+ * How far, in Spread's cells, a whole-world tile's records lie on average south-east of where it puts them: half a
+ * pixel, as each moves to its pixel's top-left corner.
+ */
+const PIXEL_SNAP_CELLS = WORLD_HEX_PER_TILE / TILE_PIXELS / 2;
+/**
+ * How far from a world cell's records, in Spread's cells, the cells that share them lie: a world tile's cells are the
+ * size of Spread's but sit off them, so each overlaps the two or three nearest.
+ */
+const SHARE_RADIUS_CELLS = 1;
+/** A square and its eight neighbours, as steps across and down. */
+const NEIGHBOUR_STEPS = [-1, 0, 1].flatMap((columnStep) => [-1, 0, 1].map((rowStep) => [columnStep, rowStep] as const));
 /** Requests in flight at once. */
 const CONCURRENCY = 6;
-/** World tiles kept: a species' 30 years and the years before, plus its group's for the heat map. */
-const TILE_CACHE_SIZE = 64;
-/** How long a world tile is kept: GBIF's own counts change daily at most. */
+/** Tiles kept: a widespread species' tiles and its group's in the same places, for the heat map. */
+const TILE_CACHE_SIZE = 512;
+/** How long a tile is kept: GBIF's own counts change daily at most. */
 const TILE_TTL_MS = 60 * 60 * 1000;
 
 /**
- * World tiles' cells by URL, empty ones included. GBIF sends its tiles `no-store`, and Spread asks for the same years
- * again as its view, range or measure changes, so without this every change asks GBIF again.
+ * Tiles' cells by URL, empty ones included. GBIF sends its tiles `no-store`, and Spread asks for the same tiles again
+ * as its view, range or measure changes, so without this every change asks GBIF again.
  */
 const tileCells = new LruCache<Hex[]>(TILE_CACHE_SIZE);
 
@@ -70,6 +93,8 @@ export type PlaceCounts = ReadonlyMap<string, number>;
 
 /** Where a species' records are, cell by cell, and the year each cell was first recorded. */
 export interface SpreadCells {
+  /** The tiles at `SPREAD_GRID_LEVEL` the cells came from, where a baseline's cells are looked up too. */
+  tiles: readonly TileId[];
   hexes: ReadonlyMap<string, Hex>;
   /** A cell's first year; the year before the range for a cell recorded before it. */
   firstYears: ReadonlyMap<string, number>;
@@ -150,22 +175,46 @@ export function yearlyPresence(cells: SpreadCells, first: number, last: number):
   });
 }
 
+/** Records each year, every cell together: before the years loaded, and in each of them. */
+export interface YearlyTotals {
+  before: number;
+  byYear: ReadonlyMap<number, number>;
+}
+
+/** The cells' records each year added up, for bars over part of the map (estimates, from the tiles). */
+export function cellTotals(cells: SpreadCells): YearlyTotals {
+  const byYear = new Map([...cells.countsByYear].map(([year, counts]) => [year, sumOf(counts)]));
+  return { before: sumOf(cells.countsBefore), byYear };
+}
+
 /**
- * The bars for the heat map: every cell's records added up, each year alone or up to it, or against a baseline as
- * the map is (its share or rate of the baseline's total), so the bars read as the map does.
+ * Live yearly counts arranged as the cells' are, over the years the cells were loaded for.
+ * @param counts Records by year, every year.
+ */
+export function totalsOver(counts: ReadonlyMap<number, number>, cells: SpreadCells): YearlyTotals {
+  const loadedYears = [...cells.countsByYear.keys()];
+  const first = Math.min(...loadedYears);
+  let before = 0;
+  for (const [year, count] of counts) if (year >= MIN_YEAR && year < first) before += count;
+  return { before, byYear: new Map(loadedYears.map((year) => [year, counts.get(year) ?? 0])) };
+}
+
+/**
+ * The bars for the heat map: the records added up, each year alone or up to it, or against a baseline as the map is
+ * (their share or rate of the baseline's total), so the bars read as the map does.
  */
 export function yearlyHeat(
-  cells: SpreadCells,
+  totals: YearlyTotals,
   [first, last]: readonly [number, number],
   isYearOnly: boolean,
   baseline: HeatBaseline | null,
 ): SpreadBar[] {
-  // Up to a year, the counts run on from the range's start (and, unadjusted, the years before it), as the map's do.
-  let count = isYearOnly || baseline ? 0 : sumOf(cells.countsBefore);
+  // Up to a year, the counts run on from the years loaded (and, unadjusted, the years before them), as the map's do.
+  let count = isYearOnly || baseline ? 0 : totals.before;
   let base = 0;
   const bars: SpreadBar[] = [];
-  for (const year of [...cells.countsByYear.keys()].sort((left, right) => left - right)) {
-    const yearCount = sumOf(cells.countsByYear.get(year)!);
+  for (const year of [...totals.byYear.keys()].sort((left, right) => left - right)) {
+    const yearCount = totals.byYear.get(year)!;
     const yearBase = baseline?.totalAt(year) ?? 0;
     count = isYearOnly ? yearCount : count + yearCount;
     base = isYearOnly ? yearBase : base + yearBase;
@@ -263,11 +312,13 @@ function adjustedValue(baseline: HeatBaseline, years: number[], id: string, coun
   return { [baseline.property]: value };
 }
 
-/** The species' own records each year, every cell together, as a baseline for each cell's share of them. */
-export function speciesBaseline(cells: SpreadCells): HeatBaseline {
-  const totals = new Map([...cells.countsByYear].map(([year, counts]) => [year, sumOf(counts)]));
+/**
+ * A baseline that is the same for every cell: a total each year (the species' own records, or everything's).
+ * @param property What a cell's value against it is: its `speciesShare` or its `rate`.
+ */
+export function totalsBaseline(property: 'speciesShare' | 'rate', totals: ReadonlyMap<number, number>): HeatBaseline {
   const totalAt = (year: number) => totals.get(year) ?? 0;
-  return { property: 'speciesShare', at: totalAt, totalAt };
+  return { property, at: totalAt, totalAt };
 }
 
 /** Every count in a place's counts added up. */
@@ -277,9 +328,8 @@ function sumOf(counts: PlaceCounts): number {
   return total;
 }
 
-/** Records per cell in the world tile for `filter`. */
-async function cellCounts(filter: OccurrenceFilter, signal: AbortSignal): Promise<Hex[]> {
-  const url = worldTileUrl(filter, WORLD_HEX_PER_TILE);
+/** A tile's hexes with their records by year, from the cache or GBIF. */
+async function tileHexes(url: string, tile: TileId, level: number, signal: AbortSignal): Promise<Hex[]> {
   const cached = tileCells.get(url);
   if (cached) return cached;
   countRequest('tile');
@@ -288,49 +338,297 @@ async function cellCounts(filter: OccurrenceFilter, signal: AbortSignal): Promis
     if (response.status === 429 || response.status >= 500) $gbifStale.set(true);
     throw new Error(`Spread tile failed (${response.status})`);
   }
-  const cells = response.ok ? await decodeOffThread(await response.arrayBuffer(), { x: 0, y: 0 }, 0) : [];
+  const cells = response.ok
+    ? await decodeOffThread(await response.arrayBuffer(), tile, level, { withYears: true })
+    : [];
   tileCells.set(url, cells, TILE_TTL_MS);
   return cells;
 }
 
-/** Records per cell id from a world tile's cells, each cell counted once. */
-function cellTotals(cells: Hex[]): PlaceCounts {
-  return new Map([...mergeHexes([cells]).values()].map((hex) => [hex.properties.id, hex.properties.total]));
+/** The whole world's cells for `filter`, each counted once. */
+async function worldHexes(filter: OccurrenceFilter, signal: AbortSignal): Promise<Hex[]> {
+  const hexes = await tileHexes(worldTileUrl(filter, WORLD_HEX_PER_TILE), { x: 0, y: 0 }, 0, signal);
+  // Copies past the antimeridian, in the tile's padding, would count twice.
+  return hexes.filter((hex) => hex.properties.home);
 }
 
-/** The world tiles for the years before the range and for each year in it, a few at a time. */
-async function cellsByYear(filter: OccurrenceFilter, [first, last]: readonly [number, number], signal: AbortSignal) {
+/** The cells at `SPREAD_GRID_LEVEL` in these tiles, each from its home tile, a few tiles at a time. */
+async function gridHexes(filter: OccurrenceFilter, tiles: readonly TileId[], signal: AbortSignal): Promise<Hex[]> {
   const limit = pLimit(CONCURRENCY);
-  const years = Array.from({ length: last - first + 1 }, (_unused, index) => first + index);
-  const [before, ...perYear] = await Promise.all([
-    limit(() => cellCounts({ ...filter, year: [MIN_YEAR, first - 1] }, signal)),
-    ...years.map((year) => limit(() => cellCounts({ ...filter, year: [year, year] }, signal))),
-  ]);
-  return { before: before!, byYear: new Map(years.map((year, index) => [year, perYear[index]!])) };
+  const level = SPREAD_GRID_LEVEL;
+  const perTile = await Promise.all(
+    tiles.map((tile) => limit(() => tileHexes(hexTileUrl(filter, HEX_PER_TILE, level, tile), tile, level, signal))),
+  );
+  // A cell near a tile's edge comes in its neighbours' padding too, miscounted there (see mergeHexes).
+  return perTile.flat().filter((hex) => hex.properties.home);
 }
 
-/** Records per cell in each year of the range, for a filter without years: a group's, for the heat map's baseline. */
-export async function loadCountsByYear(
+/**
+ * The tiles at `level` that can hold the records of a whole-world tile's cells.
+ * @param hexes The world tile's cells.
+ */
+export function recordTiles(hexes: readonly Hex[], level: number): TileId[] {
+  const tiles = new Map<string, TileId>();
+  for (const hex of hexes) {
+    const corners = hex.geometry.coordinates[0]!.map((point) => tilePosition(point as LngLat, level));
+    const columns = corners.map((corner) => corner.x);
+    const rows = corners.map((corner) => corner.y);
+    const box = {
+      left: Math.min(...columns) - TILE_MARGIN,
+      right: Math.max(...columns) + TILE_MARGIN,
+      top: Math.min(...rows) - TILE_MARGIN,
+      bottom: Math.max(...rows) + TILE_MARGIN,
+    };
+    for (const tile of tilesInBox(box, level)) tiles.set(`${tile.x}/${tile.y}`, tile);
+  }
+  return [...tiles.values()];
+}
+
+/**
+ * The tiles at `level` a map's bounds cover.
+ * @param bounds West, south, east and north; east may be past 180 where the bounds cross the antimeridian.
+ */
+export function boundsTiles([west, south, east, north]: readonly [number, number, number, number], level: number) {
+  const northWest = tilePosition([west, north], level);
+  const southEast = tilePosition([east < west ? east + 360 : east, south], level);
+  return tilesInBox({ left: northWest.x, right: southEast.x, top: northWest.y, bottom: southEast.y }, level);
+}
+
+/** A box in tile units at one level, x unwrapped. */
+interface TileBox {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/** The tiles a box touches: columns wrapping at the antimeridian, rows kept on the map. */
+function tilesInBox({ left, right, top, bottom }: TileBox, level: number): TileId[] {
+  const tileCount = 2 ** level;
+  const firstRow = Math.max(0, Math.floor(top));
+  const lastRow = Math.min(tileCount - 1, Math.floor(bottom));
+  const tiles: TileId[] = [];
+  for (let column = Math.floor(left); column <= Math.floor(right); column++) {
+    const wrappedColumn = ((column % tileCount) + tileCount) % tileCount;
+    for (let row = firstRow; row <= lastRow; row++) tiles.push({ x: wrappedColumn, y: row });
+  }
+  return tiles;
+}
+
+/** A cell's records before the range and in each year of it. */
+interface YearlyCounts {
+  before: PlaceCounts;
+  byYear: ReadonlyMap<number, PlaceCounts>;
+}
+
+/**
+ * Each cell's records before the range and in each year of it: from the cells' own records by year, or, for taxa
+ * whose tiles carry none (GBIF leaves them out for common ones), from a whole-world tile for each year.
+ */
+async function cellCounts(
+  filter: OccurrenceFilter,
+  cells: readonly Hex[],
+  range: readonly [number, number],
+  signal: AbortSignal,
+): Promise<YearlyCounts> {
+  // A view of only empty tiles has nothing to count, and no reason to fetch the world's tiles.
+  if (!cells.length) return { before: new Map(), byYear: new Map() };
+  const hasYears = cells.some((cell) => Object.keys(cell.properties.years ?? {}).length);
+  return hasYears ? yearlyCounts(cells, range) : worldYearCounts(filter, cells, range, signal);
+}
+
+/**
+ * Each cell's records year by year from whole-world tiles, each world cell's records shared among the cells near it.
+ * shortcut: a world tile's cells sit off Spread's, so a cell's colour is an estimate (and a cell at the edge of the
+ * tiles loaded takes records its unloaded neighbours would share); the numbers Spread shows come from live counts.
+ */
+async function worldYearCounts(
+  filter: OccurrenceFilter,
+  cells: readonly Hex[],
+  range: readonly [number, number],
+  signal: AbortSignal,
+): Promise<YearlyCounts> {
+  const cellsNear = nearbyCellsFinder(cells);
+  const world = await worldCellsByYear(filter, range, signal);
+  const byYear = new Map([...world.byYear].map(([year, hexes]) => [year, sharedCounts(hexes, cellsNear)]));
+  return { before: sharedCounts(world.before, cellsNear), byYear };
+}
+
+/** The whole world's cells from a whole-world tile for each year of the range, and one for the years before it. */
+async function worldCellsByYear(
   filter: OccurrenceFilter,
   [first, last]: readonly [number, number],
   signal: AbortSignal,
-): Promise<Map<number, PlaceCounts>> {
+): Promise<{ before: Hex[]; byYear: Map<number, Hex[]> }> {
   const limit = pLimit(CONCURRENCY);
-  const years = Array.from({ length: last - first + 1 }, (_unused, index) => first + index);
-  const counts = await Promise.all(
-    years.map((year) => limit(async () => cellTotals(await cellCounts({ ...filter, year: [year, year] }, signal)))),
-  );
-  return new Map(years.map((year, index) => [year, counts[index]!]));
+  const cellsIn = (years: readonly [number, number]) => limit(() => worldHexes({ ...filter, year: years }, signal));
+  const [before, ...inYears] = await Promise.all([
+    first > MIN_YEAR ? cellsIn([MIN_YEAR, first - 1]) : [],
+    ...yearsFrom(first, last).map((year) => cellsIn([year, year])),
+  ]);
+  return { before: before!, byYear: new Map(inYears.map((hexes, index) => [first + index, hexes])) };
 }
 
-/** Each cell's first year in the range, for a filter without years. */
-export async function loadSpreadCells(filter: OccurrenceFilter, range: readonly [number, number], signal: AbortSignal) {
-  const { before, byYear } = await cellsByYear(filter, range, signal);
-  const hexes = mergeHexes([before, ...byYear.values()]);
-  const countsBefore = cellTotals(before);
-  const countsByYear = new Map([...byYear].map(([year, cells]) => [year, cellTotals(cells)]));
-  const found = firstYears(countsBefore, countsByYear, range[0]);
-  return { hexes, firstYears: found, countsBefore, countsByYear } satisfies SpreadCells;
+/**
+ * A world tile's records shared among the cells near each of its cells, in proportion to the cells' records over all
+ * years, so a year's records fall where the species is recorded most; those with no cell near are left out.
+ */
+function sharedCounts(worldCells: readonly Hex[], cellsNear: NearbyCells): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const worldCell of worldCells) {
+    const [column, row] = gridPosition(hexCentre(worldCell));
+    const nearby = cellsNear(column + PIXEL_SNAP_CELLS, row + PIXEL_SNAP_CELLS);
+    const weightTotal = nearby.reduce((sum, cell) => sum + cell.weight, 0);
+    for (const { id, weight } of nearby) {
+      const share = weightTotal ? weight / weightTotal : 1 / nearby.length;
+      counts.set(id, (counts.get(id) ?? 0) + worldCell.properties.total * share);
+    }
+  }
+  return counts;
+}
+
+/** A cell near a grid position, weighted by its records over all years. */
+interface NearbyCell {
+  id: string;
+  weight: number;
+}
+
+/** The cells within `SHARE_RADIUS_CELLS` of a grid position, or the nearest within a cell's square around it. */
+type NearbyCells = (column: number, row: number) => NearbyCell[];
+
+/** A point's position in Spread's cells across the world, from its top-left corner. */
+function gridPosition(point: LngLat): [number, number] {
+  const tile = tilePosition(point, SPREAD_GRID_LEVEL);
+  const column = tile.x * HEX_PER_TILE;
+  return [((column % WORLD_HEX_PER_TILE) + WORLD_HEX_PER_TILE) % WORLD_HEX_PER_TILE, tile.y * HEX_PER_TILE];
+}
+
+/** Finds the cells near a grid position, looking only in the cell-sized squares around it. */
+function nearbyCellsFinder(cells: readonly Hex[]): NearbyCells {
+  const squares = new Map<string, { id: string; column: number; row: number; weight: number }[]>();
+  const squareKey = (column: number, row: number) => `${Math.floor(column)}/${Math.floor(row)}`;
+  for (const cell of cells) {
+    const [column, row] = gridPosition(hexCentre(cell));
+    const key = squareKey(column, row);
+    const placed = { id: cell.properties.id, column, row, weight: cell.properties.total };
+    squares.set(key, [...(squares.get(key) ?? []), placed]);
+  }
+  return (column, row) => {
+    const candidates = NEIGHBOUR_STEPS.flatMap(([columnStep, rowStep]) => {
+      const wrapped = (column + columnStep + WORLD_HEX_PER_TILE) % WORLD_HEX_PER_TILE;
+      return (squares.get(squareKey(wrapped, row + rowStep)) ?? []).map((candidate) => {
+        const across = Math.abs(candidate.column - column);
+        return {
+          ...candidate,
+          distance: Math.hypot(Math.min(across, WORLD_HEX_PER_TILE - across), candidate.row - row),
+        };
+      });
+    });
+    const within = candidates.filter((candidate) => candidate.distance <= SHARE_RADIUS_CELLS);
+    const nearest = candidates.sort((left, right) => left.distance - right.distance).slice(0, 1);
+    return within.length ? within : nearest;
+  };
+}
+
+/** Each cell's records before the range and in each year of it, from the cells' records by year. */
+function yearlyCounts(hexes: readonly Hex[], [first, last]: readonly [number, number]): YearlyCounts {
+  const before = new Map<string, number>();
+  const byYear = new Map(yearsFrom(first, last).map((year) => [year, new Map<string, number>()]));
+  for (const hex of hexes) {
+    for (const [yearKey, count] of Object.entries(hex.properties.years ?? {})) {
+      const year = Number(yearKey);
+      // Below MIN_YEAR is GBIF's "0" for records with no year, and dates too early to trust.
+      if (year < MIN_YEAR || year > last) continue;
+      const counts = year < first ? before : byYear.get(year)!;
+      counts.set(hex.properties.id, (counts.get(hex.properties.id) ?? 0) + count);
+    }
+  }
+  return { before, byYear };
+}
+
+/** A cell as Spread keeps it: its outline and id, without the records by year it was decoded with. */
+function withoutYears(hex: Hex): Hex {
+  const { years: _years, ...properties } = hex.properties;
+  return { ...hex, properties };
+}
+
+/** A baseline's records per cell in each year of the range, and every cell's together each year. */
+export interface BaselineCounts {
+  byYear: ReadonlyMap<number, PlaceCounts>;
+  totals: ReadonlyMap<number, number>;
+}
+
+/**
+ * Records per cell in each year of the range, for a filter without years (a group's, for the heat map's baseline),
+ * in the species' tiles, and the whole world's mapped records each year, counted live as the bars show them.
+ */
+export async function loadCountsByYear(
+  filter: OccurrenceFilter,
+  tiles: readonly TileId[],
+  range: readonly [number, number],
+  signal: AbortSignal,
+): Promise<BaselineCounts> {
+  const [cells, totals] = await Promise.all([gridHexes(filter, tiles, signal), mappedRecordsByYear(filter, signal)]);
+  const { byYear } = await cellCounts(filter, cells, range, signal);
+  return { byYear, totals };
+}
+
+/**
+ * Spread's whole-world picture: its cells in a whole-world tile, as large as Spread's own (but not on its grid), with
+ * each one's first year, for the bars, the timeline and the cell counts; and the tiles at `SPREAD_GRID_LEVEL` that
+ * hold records, from which Spread's own cells load as they are shown.
+ */
+export interface SpreadSummary {
+  cells: SpreadCells;
+  recordTiles: readonly TileId[];
+}
+
+/** Spread's whole-world picture for a filter without years (see SpreadSummary). */
+export async function loadSpreadSummary(
+  filter: OccurrenceFilter,
+  range: readonly [number, number],
+  signal: AbortSignal,
+): Promise<SpreadSummary> {
+  const world = await worldHexes(filter, signal);
+  const hasYears = world.some((cell) => Object.keys(cell.properties.years ?? {}).length);
+  const { before, byYear } = hasYears ? yearlyCounts(world, range) : await worldCountsByYear(filter, range, signal);
+  const hexes = new Map(world.map((hex) => [hex.properties.id, withoutYears(hex)]));
+  const cells = {
+    tiles: [],
+    hexes,
+    firstYears: firstYears(before, byYear, range[0]),
+    countsBefore: before,
+    countsByYear: byYear,
+  };
+  return { cells, recordTiles: recordTiles(world, SPREAD_GRID_LEVEL) };
+}
+
+/** Each world cell's records year by year, from a whole-world tile for each year (cells keep their ids across them). */
+async function worldCountsByYear(
+  filter: OccurrenceFilter,
+  range: readonly [number, number],
+  signal: AbortSignal,
+): Promise<YearlyCounts> {
+  const world = await worldCellsByYear(filter, range, signal);
+  const countsOf = (hexes: readonly Hex[]) => new Map(hexes.map((hex) => [hex.properties.id, hex.properties.total]));
+  return {
+    before: countsOf(world.before),
+    byYear: new Map([...world.byYear].map(([year, hexes]) => [year, countsOf(hexes)])),
+  };
+}
+
+/** Spread's own cells in these tiles at `SPREAD_GRID_LEVEL`, with each one's first year, for a filter without years. */
+export async function loadSpreadCells(
+  filter: OccurrenceFilter,
+  range: readonly [number, number],
+  tiles: readonly TileId[],
+  signal: AbortSignal,
+): Promise<SpreadCells> {
+  const cells = await gridHexes(filter, tiles, signal);
+  const { before, byYear } = await cellCounts(filter, cells, range, signal);
+  const hexes = new Map(cells.map((hex) => [hex.properties.id, withoutYears(hex)]));
+  const found = firstYears(before, byYear, range[0]);
+  return { tiles, hexes, firstYears: found, countsBefore: before, countsByYear: byYear };
 }
 
 /** A country's records of the species: how many, and the year of the first (null when none has a year). */

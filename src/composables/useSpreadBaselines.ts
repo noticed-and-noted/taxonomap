@@ -1,13 +1,15 @@
 /**
- * Loads what Spread's adjusted heat map and bars compare the species with: every species' records each year (into
- * `$spreadWorldTotals`) and the group's records per cell each year (into `$spreadGroupCounts`), each only while a
- * setting needs it.
+ * Loads the species' live records each year for the heat map's bars (into `$spreadSpeciesTotals`), and what its
+ * adjusted heat map and bars compare the species with: every species' records each year (into
+ * `$spreadWorldTotals`) and the group's records per cell each year (into `$spreadGroupCounts`, once the species' cells
+ * say which tiles to look in), each only while a setting needs it.
  */
 import { useStore } from '@nanostores/vue';
-import { computed, onScopeDispose, watch, type ComputedRef } from 'vue';
+import { computed, onScopeDispose, toRaw, watch, type ComputedRef } from 'vue';
 import { loadCountsByYear } from '~/lib/analyse/spread';
-import { allRecordsByYear } from '~/lib/analyse/years';
-import type { OccurrenceFilter } from '~/lib/gbif';
+import { allRecordsByYear, mappedRecordsByYear } from '~/lib/analyse/years';
+import type { OccurrenceFilter, UiErrorKind } from '~/lib/gbif';
+import type { TileId } from '~/lib/map/occGrid';
 import {
   $analyseGroup,
   $analyseView,
@@ -17,7 +19,7 @@ import {
   yearsIncluded,
 } from '~/stores/analyse';
 import { $analyseFilter } from '~/stores/map-filter';
-import { $spreadGroupCounts, $spreadWorldTotals } from '~/stores/spread';
+import { $loadedSpreadCells, $spreadGroupCounts, $spreadSpeciesTotals, $spreadWorldTotals } from '~/stores/spread';
 import { useLatestLoad } from './useLatestLoad';
 
 /** What a baseline is loaded for: the species' records without years, and the years. */
@@ -26,7 +28,15 @@ interface BaselineRequest {
   range: readonly [number, number];
 }
 
-/** Keeps Spread's baselines in step with its settings. */
+/** A baseline looked up cell by cell: in the tiles the species' cells came from. */
+interface CellBaselineRequest extends BaselineRequest {
+  tiles: readonly TileId[];
+}
+
+/**
+ * Keeps Spread's baselines in step with its settings.
+ * @returns `error`: why a baseline the settings need failed to load, null while none has.
+ */
 export function useSpreadBaselines() {
   const analyseFilter = useStore($analyseFilter);
   const view = useStore($analyseView);
@@ -34,6 +44,7 @@ export function useSpreadBaselines() {
   const isHeat = useStore($spreadHeat);
   const adjustment = useStore($analyseMeasure);
   const group = useStore($analyseGroup);
+  const spreadCells = useStore($loadedSpreadCells);
 
   /** The species' records in Spread, without years; null when Spread isn't showing. */
   const request = computed((): BaselineRequest | null => {
@@ -43,41 +54,66 @@ export function useSpreadBaselines() {
   });
   const heatAdjustment = computed(() => (isHeat.value ? adjustment.value : 'none'));
 
-  keepLoaded(
+  const speciesTotals = keepLoaded(
+    computed(() => (isHeat.value ? request.value : null)),
+    (current, signal) => mappedRecordsByYear(current.filter, signal),
+    (found) => $spreadSpeciesTotals.set(found),
+  );
+  const worldTotals = keepLoaded(
     computed(() => (heatAdjustment.value === 'world' ? request.value : null)),
     (current, signal) => allRecordsByYear(current.filter, current.range, signal),
     (found) => $spreadWorldTotals.set(found),
   );
-  keepLoaded(
-    computed(() => {
-      if (heatAdjustment.value !== 'group' || !group.value || !request.value) return null;
-      return { ...request.value, filter: { ...request.value.filter, taxonKey: group.value.key } };
+  const groupCounts = keepLoaded(
+    computed((): CellBaselineRequest | null => {
+      if (heatAdjustment.value !== 'group' || !group.value || !request.value || !spreadCells.value) return null;
+      const filter = { ...request.value.filter, taxonKey: group.value.key };
+      // The store's own tiles, not useStore's read-only copies: they are posted to the tile decoder's worker.
+      return { ...request.value, filter, tiles: toRaw(spreadCells.value).tiles };
     }),
-    (current, signal) => loadCountsByYear(current.filter, current.range, signal),
+    (current, signal) => loadCountsByYear(current.filter, current.tiles, current.range, signal),
     (found) => $spreadGroupCounts.set(found),
   );
+
+  const error = computed(() => speciesTotals.value ?? worldTotals.value ?? groupCounts.value);
+  return { error };
 }
 
-/** Loads into a store whenever the request changes, and empties it (null) while loading or with no request. */
-function keepLoaded<Loaded>(
-  request: ComputedRef<BaselineRequest | null>,
-  load: (current: BaselineRequest, signal: AbortSignal) => Promise<Loaded>,
+/**
+ * Loads into a store whenever the request changes, and empties it (null) while loading or with no request. A request
+ * that only adds tiles keeps what is stored until its load arrives, as that still holds for the cells it covers, so
+ * the map doesn't blank each time it shows new tiles.
+ * @returns Why the current request's load failed; null while it loads, once loaded, and with no request.
+ */
+function keepLoaded<Request extends BaselineRequest, Loaded>(
+  request: ComputedRef<Request | null>,
+  load: (current: Request, signal: AbortSignal) => Promise<Loaded>,
   store: (loaded: Loaded | null) => void,
-) {
-  const { run, cancel } = useLatestLoad();
+): ComputedRef<UiErrorKind | null> {
+  const { error, run, cancel } = useLatestLoad();
+  /** What the stored load was for, its tiles aside; null with nothing stored. */
+  let storedFor: string | null = null;
+  const withoutTiles = (current: Request) => JSON.stringify({ ...current, tiles: undefined });
   watch(
     () => JSON.stringify(request.value),
     () => {
-      store(null);
       cancel();
       const current = request.value;
+      if (!current || withoutTiles(current) !== storedFor) {
+        store(null);
+        storedFor = null;
+      }
       if (!current) return;
       void run(async (signal) => {
         const found = await load(current, signal);
-        if (!signal.aborted) store(found);
+        if (signal.aborted) return;
+        store(found);
+        storedFor = withoutTiles(current);
       });
     },
     { immediate: true },
   );
   onScopeDispose(() => store(null));
+  // A setting that no longer needs the baseline drops its failure with it.
+  return computed(() => (request.value ? error.value : null));
 }

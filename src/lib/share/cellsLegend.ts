@@ -24,7 +24,8 @@ export function cellsLegend(timeline: ShareTimelineBars, year: string, theme: Sh
     title,
     colours: [theme.barNew, theme.barBefore],
     widths: [freshShare, 1 - freshShare],
-    labels: [`+${full(bar.fresh)} new`, `${full(bar.value)} ${allLabel}`],
+    // The counts are estimates, from GBIF's tiles.
+    labels: [`~${full(bar.fresh)} new`, `~${full(bar.value)} ${allLabel}`],
     hasEndLabels: true,
   };
 }

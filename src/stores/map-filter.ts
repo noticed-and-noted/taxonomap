@@ -1,7 +1,7 @@
 /**
- * What the map draws. In Analyse with a species picked, that species' records in Analyse's years (and, in Migration,
- * its month), from citizen science datasets alone when asked, narrowed by the filters Analyse keeps; everywhere else,
- * the filters.
+ * What the map draws. In Analyse with a species picked, that species' records in Analyse's years; in Migration, its
+ * month, from citizen science datasets alone when asked, narrowed by the filters Analyse keeps. Everywhere else, the
+ * filters.
  */
 import { computed } from 'nanostores';
 import { MONTHS_IN_YEAR, type OccurrenceFilter } from '~/lib/gbif';
@@ -21,11 +21,16 @@ import {
 import { $occurrenceFilter } from './filters';
 import { $mode } from './mode';
 
-/** The species' records in Analyse's years, every month; null outside Analyse or with no species picked. */
+/**
+ * The species' records in Analyse's years, every month; null outside Analyse or with no species picked. Spread takes
+ * every record of the species: only GBIF's plain density tiles count each cell's records year by year, and they can't
+ * apply the other filters.
+ */
 export const $analyseFilter = computed(
-  [$mode, $analyseTaxon, $analyseYears, $analyseCitizenScience, $occurrenceFilter],
-  (mode, taxonKey, years, isCitizenScience, filter): OccurrenceFilter | null => {
+  [$mode, $analyseView, $analyseTaxon, $analyseYears, $analyseCitizenScience, $occurrenceFilter],
+  (mode, view, taxonKey, years, isCitizenScience, filter): OccurrenceFilter | null => {
     if (mode !== 'analyse' || taxonKey === null) return null;
+    if (view === 'spread') return { taxonKey, year: yearsIncluded(years) };
     // Analyse has no What or When: a hand-written link's taxa and dates give way to its own.
     const { taxonKeys: _taxa, eventDate: _dates, ...kept } = filter;
     const datasets = isCitizenScience ? CITIZEN_SCIENCE_KEYS : undefined;

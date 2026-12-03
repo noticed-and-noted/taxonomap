@@ -68,9 +68,19 @@ export function occurrenceTileTemplate(filter: TileFilter, style: TileStyle = {}
   return `${GBIF_TILE_BASE}/v2/map/occurrence/${kind}/{z}/{x}/{y}${suffix(format)}${queryString ? `?${queryString}` : ''}`;
 }
 
+/** One tile as hex cells: tile `x`/`y` at zoom `level`. */
+export function hexTileUrl(
+  filter: TileFilter,
+  hexPerTile: number,
+  level: number,
+  tile: { x: number; y: number },
+): string {
+  return occurrenceTileTemplate(filter, { hexPerTile }, 'mvt').replace('{z}/{x}/{y}', `${level}/${tile.x}/${tile.y}`);
+}
+
 /** One tile covering the whole world (zoom 0) as hex cells, for a whole-world summary such as Analyse's spread. */
 export function worldTileUrl(filter: TileFilter, hexPerTile: number): string {
-  return occurrenceTileTemplate(filter, { hexPerTile }, 'mvt').replace('{z}/{x}/{y}', '0/0/0');
+  return hexTileUrl(filter, hexPerTile, 0, { x: 0, y: 0 });
 }
 
 /** GBIF's ad hoc tiles answer some empty tiles with a 400 saying so, rather than a 404 or 204. */

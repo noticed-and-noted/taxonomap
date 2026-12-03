@@ -215,6 +215,7 @@ describe('currentShareFrame', () => {
 
     stores = await loadAt('?analyse=1&ak=5&av=spread&ayr=2001-2003');
     stores.$loadedSpreadCells.set({
+      tiles: [],
       hexes: new Map(),
       firstYears: new Map(),
       countsBefore: new Map(),
@@ -278,6 +279,7 @@ describe('shareTimeline', () => {
     expect(stores.migrationRecordScaleAt(3)).toBeNull();
 
     stores.$loadedSpreadCells.set({
+      tiles: [],
       hexes: new Map(),
       firstYears: new Map(),
       countsBefore: new Map(),

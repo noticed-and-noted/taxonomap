@@ -7,6 +7,7 @@
 import type { GeoJSONSource, LngLat, Map as MlMap, MapMouseEvent } from 'maplibre-gl';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { usePlayback } from '~/composables/usePlayback';
+import { boundsTiles, SPREAD_GRID_LEVEL } from '~/lib/analyse/spread';
 import { PLAYBACK_SPEEDS, wrapStep } from '~/lib/analyse/timeline';
 import type { BasemapId, Theme } from '~/lib/basemaps';
 import { createFrameLayers, type FrameLayers } from '~/lib/map/frameLayers';
@@ -14,6 +15,7 @@ import { readMapColors } from '~/lib/map/mapColors';
 import { circleRing } from '~/lib/gbif/params';
 import { ringCentre } from '~/lib/map/occGrid';
 import { boundsOf } from '~/lib/map/recordFit';
+import { viewBounds } from '~/lib/map/screen';
 import { previewMapOptions, withOverlayOf } from '~/lib/map/sharePreview';
 import { buildStyle, EMPTY, geometryOf, selectedGeoJson } from '~/lib/map/style';
 import {
@@ -42,7 +44,8 @@ import { $nearAt, $nearRadius } from '~/stores/near';
 import { prefersReducedMotion } from '~/stores/reading';
 import { currentShareFrame, shareTimeline, stepCaption } from '~/stores/share';
 import { $shareBars } from '~/stores/share-bars';
-import { $spreadCells } from '~/stores/spread';
+import { $spreadCells, $spreadTilesLoading } from '~/stores/spread';
+import { showSpreadTiles } from '~/stores/spread-tiles';
 
 const props = defineProps<{
   shape: ShareShape;
@@ -156,10 +159,21 @@ function recaption() {
 
 watch(stepIndex, showStep);
 const stopBars = $shareBars.listen(recaption);
+// Spread's cells arrive tile by tile as the preview moves to places the page's map hasn't shown.
+const stopCells = $spreadCells.listen(showStep);
+
+/** Loads Spread's cells where the preview is framed; nothing outside Spread. */
+function showFramedTiles(map: MlMap) {
+  showSpreadTiles(boundsTiles(viewBounds(map), SPREAD_GRID_LEVEL)).catch(() => {
+    // Swallowed: the image waits on the same load and says it failed, with Try again.
+  });
+}
 
 /** The step showing has drawn. */
 const hasDrawnStep = () =>
-  isLoaded && !frameLayers!.isLoading() && ($analyseView.get() === 'migration' || $spreadCells.get() !== null);
+  isLoaded &&
+  !frameLayers!.isLoading() &&
+  ($analyseView.get() === 'migration' || ($spreadCells.get() !== null && !$spreadTilesLoading.get()));
 
 const player = usePlayback(
   () => stepIndex.value++,
@@ -308,7 +322,10 @@ function startPreview({ MapClass, page }: ShareSource, box: HTMLElement) {
   listenForPicks(map, box);
   hold(map, box, layers, 0);
   map.on('resize', () => centre(map, box, { duration: 0 }));
-  const emitFramed = () => emit('framed', map, layers.gridLevel());
+  const emitFramed = () => {
+    showFramedTiles(map);
+    emit('framed', map, layers.gridLevel());
+  };
   map.once('load', () => {
     isLoaded = true;
     showStep();
@@ -363,6 +380,7 @@ watch(
 onBeforeUnmount(() => {
   isUnmounted = true;
   stopBars();
+  stopCells();
   stopWaiting?.();
   frameLayers?.destroy();
   preview?.remove();

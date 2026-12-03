@@ -60,7 +60,7 @@ const WORLD_BOUNDS: Bbox = [-180, -MAX_MERCATOR_LAT, 180, MAX_MERCATOR_LAT];
  * The visible extent, from the canvas corners and edge midpoints (getBounds() is world-wide under the globe
  * projection). At very low zoom, or before the canvas has a size, the corners miss the globe: the whole world.
  */
-export function viewBounds(map: MlMap): Bbox {
+export function viewBounds(map: Pick<MlMap, 'getCanvas' | 'getZoom' | 'unproject'>): Bbox {
   const { clientWidth: width, clientHeight: height } = map.getCanvas();
   if (map.getZoom() < WORLD_BOUNDS_MAX_ZOOM || !width || !height) return WORLD_BOUNDS;
   const edgePoints: [number, number][] = [

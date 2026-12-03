@@ -19,6 +19,7 @@ function cellAt(id: string, lng: number, lat: number): Hex {
 }
 
 const CELLS: SpreadCells = {
+  tiles: [],
   hexes: new Map([
     ['near', cellAt('near', 0, 50)],
     ['far', cellAt('far', 100, 50)],

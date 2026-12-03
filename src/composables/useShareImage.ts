@@ -5,10 +5,12 @@
  * cancels it too.
  */
 import { onScopeDispose, ref } from 'vue';
+import { boundsTiles, SPREAD_GRID_LEVEL } from '~/lib/analyse/spread';
 import { PLAYBACK_SPEEDS } from '~/lib/analyse/timeline';
 import type { BasemapId, Theme } from '~/lib/basemaps';
 import { createFlatRenderer, type FlatRenderer, type FramingMap } from '~/lib/map/flatRender';
 import type { MapFrame } from '~/lib/map/frameLayers';
+import { viewBounds } from '~/lib/map/screen';
 import {
   drawShareImage,
   loadShareFonts,
@@ -36,7 +38,8 @@ import {
   type ShareTimeline,
   type ShareWords,
 } from '~/stores/share';
-import { $spreadCells } from '~/stores/spread';
+import { $spreadSummary } from '~/stores/spread';
+import { showSpreadTiles } from '~/stores/spread-tiles';
 
 export interface ShareImage {
   blob: Blob;
@@ -93,19 +96,22 @@ function pngOf(canvas: HTMLCanvasElement): Promise<Blob> {
 }
 
 /**
- * Analyse's timeline once Spread's cells (which set its years) are in and its bars are counted; null when the image
- * is a still.
+ * Analyse's timeline once Spread's whole-world picture (which sets its years) and its cells where the image is framed
+ * are in, and its bars are counted; null when the image is a still.
  */
-async function readyTimeline(loadBars?: () => Promise<void>): Promise<ShareTimeline | null> {
+async function readyTimeline(framing: FramingMap, loadBars?: () => Promise<void>): Promise<ShareTimeline | null> {
   if (shareTimeline() === null) return null;
-  if ($analyseView.get() === 'spread' && $spreadCells.get() === null) {
-    // The cells start null, so their first change brings them.
-    await new Promise<void>((resolve) => {
-      const stop = $spreadCells.listen(() => {
-        stop();
-        resolve();
+  if ($analyseView.get() === 'spread') {
+    if ($spreadSummary.get() === null) {
+      // The picture starts null, so its first change brings it.
+      await new Promise<void>((resolve) => {
+        const stop = $spreadSummary.listen(() => {
+          stop();
+          resolve();
+        });
       });
-    });
+    }
+    await showSpreadTiles(boundsTiles(viewBounds(framing), SPREAD_GRID_LEVEL));
   }
   await loadBars?.();
   return shareTimeline();
@@ -169,7 +175,7 @@ async function makeImage(request: ImageRequest, hooks: RunHooks) {
   await loadShareFonts(theme);
   const mapWords = await shareWords(basemap);
   const words = { ...withTitle(mapWords, title), uiScale, ...(await loadPanel?.()) };
-  const timeline = await readyTimeline(loadBars);
+  const timeline = await readyTimeline(framing, loadBars);
   const renderer = createFlatRenderer(source.MapClass, framing, heldLevel);
   try {
     const job = { renderer, words, legendAt, theme, size: imageSize(shape, resolution, timeline !== null) };

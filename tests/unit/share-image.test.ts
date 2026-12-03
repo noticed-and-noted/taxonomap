@@ -36,8 +36,8 @@ vi.mock('~/stores/taxon', async (importOriginal) => ({
 /** What the renderer gives back for any size: the drawing never looks at its pixels. */
 const RENDERED = document.createElement('canvas');
 
-/** The preview the image is framed by; the renderer is mocked, so it is never read. */
-const FRAMING = {} as FramingMap;
+/** The preview the image is framed by, showing the whole world; the renderer is mocked, so it never draws it. */
+const FRAMING = { getCanvas: () => ({ clientWidth: 0 }), getZoom: () => 0 } as unknown as FramingMap;
 
 /** The legend the image is drawn with, by grid level. */
 const NO_LEGEND = vi.fn((_gridLevel: number) => null);
@@ -238,8 +238,10 @@ describe('useShareImage', () => {
     });
   });
 
-  it("waits for Spread's cells, which set its years, before stepping through them", async () => {
-    const { share, capture, $loadedSpreadCells } = await loadAt('?analyse=1&ak=5&av=spread&ayr=2001-2003');
+  it("waits for Spread's whole-world picture, which sets its years, and its cells before stepping through them", async () => {
+    const { share, capture, $spreadSummary, $loadedSpreadCells } = await loadAt(
+      '?analyse=1&ak=5&av=spread&ayr=2001-2003',
+    );
     const made = share.make({
       shape: 'landscape',
       framing: FRAMING,
@@ -252,13 +254,16 @@ describe('useShareImage', () => {
     });
     await flush();
     expect(capture).not.toHaveBeenCalled();
-    $loadedSpreadCells.set({
+    const cells = {
+      tiles: [],
       hexes: new Map(),
       firstYears: new Map(),
       countsBefore: new Map(),
       countsByYear: new Map(),
-    });
+    };
+    $spreadSummary.set({ cells, recordTiles: [] });
     await made;
+    expect($loadedSpreadCells.get()).not.toBeNull();
     expect(capture).toHaveBeenCalledTimes(3);
     expect(share.status.value).toBe('ready');
   });

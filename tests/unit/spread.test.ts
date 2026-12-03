@@ -1,20 +1,20 @@
 // @vitest-environment jsdom
-/** Analyse's Spread: first years per place, yearly arrivals, the cells drawn, and loading them year by year. */
+/** Analyse's Spread: first years per place, yearly arrivals, the cells drawn, and loading them from GBIF's tiles. */
 import type { Hex } from '~/lib/map/occGrid';
 
 const gbif = vi.hoisted(() => ({
   tileStatus: 200,
   countryYears: new Map<string, { count: number; years: Map<number, number> }>(),
-  tileYears: [] as string[],
+  tilesAsked: [] as string[],
   yearFacets: null as { name: string; count: number }[] | null,
   facetFilters: [] as unknown[],
 }));
 
-/** A cell with a total, its id standing for its place. */
-function hex(id: string, total: number, home = true): Hex {
+/** A cell with a total, its id standing for its place, just north-east of 0°, 0°. */
+function hex(id: string, total: number, home = true, years?: Record<string, number>): Hex {
   return {
     type: 'Feature',
-    properties: { id, total, home },
+    properties: { id, total, home, ...(years && { years }) },
     geometry: {
       type: 'Polygon',
       coordinates: [
@@ -29,15 +29,60 @@ function hex(id: string, total: number, home = true): Hex {
   };
 }
 
-/** Cells per year in the fake world tiles: "a" arrives slowly, "b" before the range, "c" never reaches two. */
+/**
+ * Cells by tile in the fake GBIF: the world tile has records near 0°, 0°, which fall in level-4 tile 8/7. There "a"
+ * arrives slowly, "b" before the range, and "c" never reaches two (its records with no year don't count).
+ */
 const TILE_CELLS: Record<string, Hex[]> = {
-  '1500,1999': [hex('b', 5)],
-  '2000': [hex('a', 1), hex('c', 1)],
-  '2001': [hex('a', 1), hex('a', 9, false)],
+  '0/0/0': [hex('world', 14, true, { 1999: 5, 2000: 2, 2001: 1 }), hex('world', 9, false, { 2001: 9 })],
+  '4/8/7': [
+    hex('a', 2, true, { 2000: 1, 2001: 1 }),
+    hex('b', 5, true, { 1999: 5 }),
+    hex('c', 1, true, { 0: 4, 2000: 1 }),
+    hex('a', 9, false, { 2001: 9 }),
+  ],
 };
 
+/** The level-4 tile holding the fake GBIF's records. */
+const RECORD_TILE = [{ x: 8, y: 7 }];
+
+/** A taxon whose tiles, like a common one's at GBIF, carry no records by year. */
+const COMMON_TAXON = '999';
+
+/** A small cell, its records by year left out, centred on a point. */
+function cellAt(id: string, total: number, [lng, lat]: [number, number]): Hex {
+  const ring = [
+    [lng - 0.1, lat - 0.1],
+    [lng + 0.1, lat - 0.1],
+    [lng + 0.1, lat + 0.1],
+    [lng - 0.1, lat + 0.1],
+    [lng - 0.1, lat - 0.1],
+  ];
+  return {
+    type: 'Feature',
+    properties: { id, total, home: true, years: {} },
+    geometry: { type: 'Polygon', coordinates: [ring] },
+  };
+}
+
+/**
+ * The common taxon's cells: "near" and "far" in its level-4 tile, and the whole world's records each year, which land
+ * by "near", or nowhere near a cell (and so count for none).
+ */
+Object.assign(TILE_CELLS, {
+  'common 0/0/0': [cellAt('world', 20, [10, 10]), cellAt('world', 4, [30, 30])],
+  'common 4/8/7': [cellAt('near', 12, [10, 10]), cellAt('far', 8, [30, 30])],
+  'common 0/0/0 in 1500,1999': [cellAt('w10', 3, [10.2, 9.9])],
+  'common 0/0/0 in 2000': [cellAt('w10', 1, [10.2, 9.9])],
+  'common 0/0/0 in 2001': [cellAt('w30', 2, [30, 30]), cellAt('w60', 5, [60, 60])],
+});
+
 vi.mock('~/lib/map/hexDecoder', () => ({
-  decodeOffThread: async (data: ArrayBuffer) => TILE_CELLS[new TextDecoder().decode(data)] ?? [],
+  decodeOffThread: async (data: ArrayBuffer, tile: unknown) => {
+    // The real decoder posts the tile to a worker, which can't take a Vue proxy.
+    structuredClone(tile);
+    return TILE_CELLS[new TextDecoder().decode(data)] ?? [];
+  },
 }));
 
 vi.mock('~/lib/gbif', async (importOriginal) => ({
@@ -56,11 +101,15 @@ beforeEach(() => {
   // Spread keeps the tiles it loads: each test starts with none.
   vi.resetModules();
   gbif.tileStatus = 200;
-  gbif.tileYears = [];
+  gbif.tilesAsked = [];
   vi.stubGlobal('fetch', async (url: string) => {
-    const year = new URL(url).searchParams.get('year')!;
-    gbif.tileYears.push(year);
-    return new Response(gbif.tileStatus === 200 ? year : null, { status: gbif.tileStatus });
+    const { pathname, searchParams } = new URL(url);
+    const tile = pathname.split('/').slice(-3).join('/').replace('.mvt', '');
+    const years = searchParams.get('year');
+    const asked = [searchParams.get('taxonKey') === COMMON_TAXON && 'common', tile, years && `in ${years}`];
+    const name = asked.filter(Boolean).join(' ');
+    gbif.tilesAsked.push(name);
+    return new Response(gbif.tileStatus === 200 ? name : null, { status: gbif.tileStatus });
   });
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -73,7 +122,13 @@ describe('firstYears', () => {
       [2002, new Map([['slow', 3]])],
     ]);
     expect(Object.fromEntries(firstYears(new Map(), countsByYear, 2001, 5))).toEqual({ slow: 2002 });
-    const cells = { hexes: new Map(), firstYears: new Map([['slow', 2001]]), countsBefore: new Map(), countsByYear };
+    const cells = {
+      tiles: [],
+      hexes: new Map(),
+      firstYears: new Map([['slow', 2001]]),
+      countsBefore: new Map(),
+      countsByYear,
+    };
     expect(withMinRecords(cells, 2)).toBe(cells);
     expect(Object.fromEntries(withMinRecords(cells, 1).firstYears)).toEqual({ slow: 2001 });
     expect(withMinRecords(cells, 10).firstYears.size).toBe(0);
@@ -123,6 +178,7 @@ describe('yearlyArrivals', () => {
 
 describe('spreadCollection', () => {
   const cells = {
+    tiles: [],
     hexes: new Map([
       ['old', hex('old', 4)],
       ['new', hex('new', 2)],
@@ -184,6 +240,7 @@ describe('spreadCollection', () => {
 
 describe('the adjusted heat map', () => {
   const cells = {
+    tiles: [],
     hexes: new Map([
       ['a', hex('a', 4)],
       ['b', hex('b', 2)],
@@ -230,10 +287,9 @@ describe('the adjusted heat map', () => {
   });
 
   it("shares each cell's records with the species' own that year", async () => {
-    const { heatCollection, speciesBaseline } = await import('~/lib/analyse/spread');
-    const shares = heatCollection(cells, 2001, true, speciesBaseline(cells)).features.map(
-      (feature) => feature.properties,
-    );
+    const { cellTotals, heatCollection, totalsBaseline } = await import('~/lib/analyse/spread');
+    const species = totalsBaseline('speciesShare', cellTotals(cells).byYear);
+    const shares = heatCollection(cells, 2001, true, species).features.map((feature) => feature.properties);
     expect(shares).toEqual([
       { id: 'a', speciesShare: 0.75 },
       { id: 'b', speciesShare: 0.25 },
@@ -243,6 +299,7 @@ describe('the adjusted heat map', () => {
 
 describe("Spread's bars", () => {
   const cells = {
+    tiles: [],
     hexes: new Map([
       ['a', hex('a', 4)],
       ['b', hex('b', 2)],
@@ -273,50 +330,84 @@ describe("Spread's bars", () => {
   });
 
   it("adds up the heat map's records, up to each year or each year alone, as the map does", async () => {
-    const { yearlyHeat } = await import('~/lib/analyse/spread');
-    const values = (isYearOnly: boolean) => yearlyHeat(cells, [2000, 2001], isYearOnly, null).map((bar) => bar.value);
+    const { cellTotals, yearlyHeat } = await import('~/lib/analyse/spread');
+    const values = (isYearOnly: boolean) =>
+      yearlyHeat(cellTotals(cells), [2000, 2001], isYearOnly, null).map((bar) => bar.value);
     expect(values(false)).toEqual([8, 12]);
     expect(values(true)).toEqual([2, 4]);
   });
 
   it('shares the records with the baseline from the range on', async () => {
-    const { yearlyHeat } = await import('~/lib/analyse/spread');
+    const { cellTotals, yearlyHeat } = await import('~/lib/analyse/spread');
     const group = { property: 'share' as const, at: () => 0, totalAt: (year: number) => (year === 2000 ? 10 : 30) };
-    expect(yearlyHeat(cells, [2001, 2001], false, group)).toEqual([{ year: 2001, value: 0.15, fresh: 0 }]);
+    expect(yearlyHeat(cellTotals(cells), [2001, 2001], false, group)).toEqual([{ year: 2001, value: 0.15, fresh: 0 }]);
+  });
+
+  it("arranges live counts over the cells' years, the earlier ones (with a year) together", async () => {
+    const { totalsOver, yearlyHeat } = await import('~/lib/analyse/spread');
+    const live = totalsOver(
+      new Map([
+        [0, 50],
+        [1990, 3],
+        [1999, 4],
+        [2000, 10],
+        [2005, 99],
+      ]),
+      cells,
+    );
+    expect(live).toEqual({
+      before: 7,
+      byYear: new Map([
+        [2000, 10],
+        [2001, 0],
+      ]),
+    });
+    expect(yearlyHeat(live, [2000, 2001], false, null).map((bar) => bar.value)).toEqual([17, 17]);
   });
 });
 
 describe('loading the spread', () => {
-  it('asks for a world tile before the range and one per year, and dates the cells', async () => {
+  it('sums up the world from one tile, dating its cells and naming the tiles that hold records', async () => {
+    const { loadSpreadSummary } = await import('~/lib/analyse/spread');
+    const summary = await loadSpreadSummary({ taxonKey: 5 }, [2000, 2001], new AbortController().signal);
+    expect(gbif.tilesAsked).toEqual(['0/0/0']);
+    expect(Object.fromEntries(summary.cells.firstYears)).toEqual({ world: 1999 });
+    expect(summary.recordTiles.map(({ x, y }) => `${x}/${y}`).sort()).toEqual(['7/7', '7/8', '8/7', '8/8']);
+  });
+
+  it('asks only the tiles shown, each once for every year, and dates the cells', async () => {
     const { loadSpreadCells } = await import('~/lib/analyse/spread');
-    const cells = await loadSpreadCells({ taxonKey: 5 }, [2000, 2001], new AbortController().signal);
-    expect(gbif.tileYears.sort()).toEqual(['1500,1999', '2000', '2001']);
+    const cells = await loadSpreadCells({ taxonKey: 5 }, [2000, 2001], RECORD_TILE, new AbortController().signal);
+    expect(gbif.tilesAsked).toEqual(['4/8/7']);
     expect(Object.fromEntries(cells.firstYears)).toEqual({ b: 1999, a: 2001 });
+    expect(Object.fromEntries(cells.countsBefore)).toEqual({ b: 5 });
+    expect(Object.fromEntries(cells.countsByYear.get(2000)!)).toEqual({ a: 1, c: 1 });
     expect([...cells.hexes.keys()].sort()).toEqual(['a', 'b', 'c']);
+    expect(cells.hexes.get('a')!.properties.years).toBeUndefined();
   });
 
   it('asks GBIF for each tile once, empty ones included', async () => {
     const { loadSpreadCells } = await import('~/lib/analyse/spread');
-    await loadSpreadCells({ taxonKey: 5 }, [2000, 2001], new AbortController().signal);
+    await loadSpreadCells({ taxonKey: 5 }, [2000, 2001], RECORD_TILE, new AbortController().signal);
     gbif.tileStatus = 404;
-    await loadSpreadCells({ taxonKey: 6 }, [2000, 2000], new AbortController().signal);
-    gbif.tileYears = [];
-    await loadSpreadCells({ taxonKey: 5 }, [2000, 2001], new AbortController().signal);
-    await loadSpreadCells({ taxonKey: 6 }, [2000, 2000], new AbortController().signal);
-    expect(gbif.tileYears).toEqual([]);
+    await loadSpreadCells({ taxonKey: 6 }, [2000, 2000], RECORD_TILE, new AbortController().signal);
+    gbif.tilesAsked = [];
+    await loadSpreadCells({ taxonKey: 5 }, [2000, 2001], RECORD_TILE, new AbortController().signal);
+    await loadSpreadCells({ taxonKey: 6 }, [2000, 2000], RECORD_TILE, new AbortController().signal);
+    expect(gbif.tilesAsked).toEqual([]);
   });
 
   it('treats a missing tile as no records', async () => {
     gbif.tileStatus = 404;
     const { loadSpreadCells } = await import('~/lib/analyse/spread');
-    const cells = await loadSpreadCells({ taxonKey: 5 }, [2000, 2000], new AbortController().signal);
+    const cells = await loadSpreadCells({ taxonKey: 5 }, [2000, 2000], RECORD_TILE, new AbortController().signal);
     expect(cells.firstYears.size).toBe(0);
   });
 
   it('treats an ad hoc tile’s empty-tile 400 as no records', async () => {
     vi.stubGlobal('fetch', async () => new Response('Tile is missing the expected layer: occurrence', { status: 400 }));
     const { loadSpreadCells } = await import('~/lib/analyse/spread');
-    const cells = await loadSpreadCells({ taxonKey: 5 }, [2000, 2001], new AbortController().signal);
+    const cells = await loadSpreadCells({ taxonKey: 5 }, [2000, 2001], RECORD_TILE, new AbortController().signal);
     expect(cells.firstYears.size).toBe(0);
   });
 
@@ -325,13 +416,13 @@ describe('loading the spread', () => {
     const { $gbifStale } = await import('~/lib/gbif');
     $gbifStale.set(false);
     gbif.tileStatus = 400;
-    await expect(loadSpreadCells({}, [2000, 2000], new AbortController().signal)).rejects.toThrow('400');
+    await expect(loadSpreadCells({}, [2000, 2000], RECORD_TILE, new AbortController().signal)).rejects.toThrow('400');
     expect($gbifStale.get()).toBe(false);
     gbif.tileStatus = 503;
-    await expect(loadSpreadCells({}, [2000, 2000], new AbortController().signal)).rejects.toThrow('503');
+    await expect(loadSpreadCells({}, [2000, 2000], RECORD_TILE, new AbortController().signal)).rejects.toThrow('503');
     expect($gbifStale.get()).toBe(true);
     gbif.tileStatus = 429;
-    await expect(loadSpreadCells({}, [2000, 2000], new AbortController().signal)).rejects.toThrow('429');
+    await expect(loadSpreadCells({}, [2000, 2000], RECORD_TILE, new AbortController().signal)).rejects.toThrow('429');
   });
 
   it("lists each country's records and first year from one request, over all years", async () => {
@@ -375,6 +466,7 @@ describe('Spread on the map', () => {
   }
 
   const cells = {
+    tiles: [],
     hexes: new Map([['a', hex('a', 2)]]),
     firstYears: new Map([['a', 2005]]),
     countsBefore: new Map(),
@@ -409,21 +501,21 @@ describe('Spread on the map', () => {
 
   it('draws the first-records bars whatever measure the heat map keeps', async () => {
     const stores = await loadSpreadStores('?analyse=1&av=spread&ayr=2001-2010&asa=group');
-    stores.$loadedSpreadCells.set(cells);
+    stores.$spreadSummary.set({ cells, recordTiles: [] });
     expect(stores.$spreadBars.get()?.measure).toBe('cells');
   });
 
   it('starts at the first year a cell appears, leaving off empty years before it', async () => {
     const stores = await loadSpreadStores('?analyse=1&av=spread&ayr=1990-2010&ay=1995');
     expect(stores.$spreadRange.get()).toEqual([1990, 2010]);
-    stores.$loadedSpreadCells.set(cells);
+    stores.$spreadSummary.set({ cells, recordTiles: [] });
     expect(stores.$spreadRange.get()).toEqual([2005, 2010]);
     expect(stores.$spreadYear.get()).toBe(2005);
     // A cell recorded before the range means Spread starts with the range.
-    stores.$loadedSpreadCells.set({ ...cells, firstYears: new Map([['a', 1989]]) });
+    stores.$spreadSummary.set({ cells: { ...cells, firstYears: new Map([['a', 1989]]) }, recordTiles: [] });
     expect(stores.$spreadRange.get()).toEqual([1990, 2010]);
     // A cell later than the range still leaves the last year to show.
-    stores.$loadedSpreadCells.set({ ...cells, firstYears: new Map([['a', 2020]]) });
+    stores.$spreadSummary.set({ cells: { ...cells, firstYears: new Map([['a', 2020]]) }, recordTiles: [] });
     expect(stores.$spreadRange.get()).toEqual([2010, 2010]);
   });
 
@@ -437,18 +529,22 @@ describe('Spread on the map', () => {
 describe('useSpreadCells', () => {
   const flush = () => new Promise((resolve) => setTimeout(resolve));
 
-  it('loads the cells while Spread shows a species, and clears them otherwise', async () => {
+  it('loads the cells the map shows while Spread shows a species, and clears them otherwise', async () => {
     vi.resetModules();
     window.matchMedia = vi.fn().mockReturnValue({ matches: false }) as unknown as typeof window.matchMedia;
     history.replaceState(null, '', '/?analyse=1&ak=5&av=spread&ayr=2000-2001');
     const { effectScope } = await import('vue');
     const { useSpreadCells } = await import('~/composables/useSpreadCells');
-    const { $spreadCells } = await import('~/stores/spread');
+    const { $spreadCells, $spreadSummary, $spreadViewTiles } = await import('~/stores/spread');
     const { $analyseView } = await import('~/stores/analyse');
 
     const scope = effectScope();
     const load = scope.run(() => useSpreadCells())!;
     expect(load.loading.value).toBe(true);
+    await flush();
+    expect($spreadSummary.get()).not.toBeNull();
+    expect($spreadCells.get()!.firstYears.size).toBe(0);
+    $spreadViewTiles.set(RECORD_TILE);
     await flush();
     expect(Object.fromEntries($spreadCells.get()!.firstYears)).toEqual({ b: 1999, a: 2001 });
 
@@ -477,6 +573,58 @@ describe('useSpreadCells', () => {
     await flush();
     expect($spreadCells.get()).not.toBeNull();
     scope.stop();
+  });
+});
+
+describe('showSpreadTiles', () => {
+  async function storesWithSummary() {
+    vi.resetModules();
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false }) as unknown as typeof window.matchMedia;
+    history.replaceState(null, '', '/?analyse=1&ak=5&av=spread&ayr=2000-2001');
+    const stores = { ...(await import('~/stores/spread')), ...(await import('~/stores/spread-tiles')) };
+    const cells = {
+      tiles: [],
+      hexes: new Map(),
+      firstYears: new Map(),
+      countsBefore: new Map(),
+      countsByYear: new Map(),
+    };
+    stores.$spreadSummary.set({ cells, recordTiles: [...RECORD_TILE, { x: 7, y: 7 }] });
+    return stores;
+  }
+
+  it('loads only tiles holding records, adding each new one to those shown before', async () => {
+    const stores = await storesWithSummary();
+    await stores.showSpreadTiles([...RECORD_TILE, { x: 0, y: 0 }]);
+    expect(gbif.tilesAsked).toEqual(['4/8/7']);
+    expect(Object.fromEntries(stores.$spreadCells.get()!.firstYears)).toEqual({ b: 1999, a: 2001 });
+
+    await stores.showSpreadTiles(RECORD_TILE);
+    expect(gbif.tilesAsked).toEqual(['4/8/7']);
+
+    await stores.showSpreadTiles([{ x: 7, y: 7 }]);
+    expect(gbif.tilesAsked).toEqual(['4/8/7', '4/7/7']);
+    expect(stores.$loadedSpreadCells.get()!.tiles).toHaveLength(2);
+    expect(stores.$spreadCells.get()!.firstYears.has('a')).toBe(true);
+    expect(stores.$spreadTilesLoading.get()).toBe(false);
+  });
+
+  it('forgets the tiles shown on reset', async () => {
+    const stores = await storesWithSummary();
+    await stores.showSpreadTiles(RECORD_TILE);
+    stores.resetSpreadTiles();
+    expect(stores.$loadedSpreadCells.get()).toBeNull();
+    await stores.showSpreadTiles([{ x: 7, y: 7 }]);
+    expect(stores.$loadedSpreadCells.get()!.tiles).toEqual([{ x: 7, y: 7 }]);
+  });
+});
+
+describe('boundsTiles', () => {
+  it('lists the tiles a view covers, across the antimeridian too', async () => {
+    const { boundsTiles } = await import('~/lib/analyse/spread');
+    const names = (bounds: [number, number, number, number]) => boundsTiles(bounds, 4).map(({ x, y }) => `${x}/${y}`);
+    expect(names([1, 1, 30, 10])).toEqual(['8/7', '9/7']);
+    expect(names([170, 1, -170, 10])).toEqual(['15/7', '0/7']);
   });
 });
 
@@ -515,16 +663,81 @@ describe('mappedRecordsByYear', () => {
 });
 
 describe('loadCountsByYear', () => {
-  it("totals each cell's records in each year of the range", async () => {
+  it("totals each cell's records in each year of the range in the tiles given, and the world's", async () => {
     const { loadCountsByYear } = await import('~/lib/analyse/spread');
-    const counts = await loadCountsByYear({ taxonKey: 212 }, [2000, 2001], new AbortController().signal);
-    expect([...counts.keys()]).toEqual([2000, 2001]);
-    expect(Object.fromEntries(counts.get(2000)!)).toEqual({ a: 1, c: 1 });
+    const signal = new AbortController().signal;
+    gbif.yearFacets = [{ name: '2000', count: 7 }];
+    const counts = await loadCountsByYear({ taxonKey: 212 }, [{ x: 8, y: 7 }], [2000, 2001], signal);
+    expect(gbif.tilesAsked).toEqual(['4/8/7']);
+    expect([...counts.byYear.keys()]).toEqual([2000, 2001]);
+    expect(Object.fromEntries(counts.byYear.get(2000)!)).toEqual({ a: 1, c: 1 });
+    expect(Object.fromEntries(counts.totals)).toEqual({ 2000: 7 });
+    gbif.yearFacets = null;
+  });
+});
+
+describe('a taxon whose tiles carry no years', () => {
+  it("gives each world tile's records, year by year, to the nearest cell", async () => {
+    const { loadSpreadCells } = await import('~/lib/analyse/spread');
+    const cells = await loadSpreadCells(
+      { taxonKey: Number(COMMON_TAXON) },
+      [2000, 2001],
+      RECORD_TILE,
+      new AbortController().signal,
+    );
+    expect(Object.fromEntries(cells.countsBefore)).toEqual({ near: 3 });
+    expect(Object.fromEntries(cells.countsByYear.get(2000)!)).toEqual({ near: 1 });
+    expect(Object.fromEntries(cells.countsByYear.get(2001)!)).toEqual({ far: 2 });
+    expect(Object.fromEntries(cells.firstYears)).toEqual({ near: 1999, far: 2001 });
+  });
+
+  it('sums up the world from a whole-world tile for each year', async () => {
+    const { loadSpreadSummary } = await import('~/lib/analyse/spread');
+    const filter = { taxonKey: Number(COMMON_TAXON) };
+    const summary = await loadSpreadSummary(filter, [2000, 2001], new AbortController().signal);
+    expect(Object.fromEntries(summary.cells.countsBefore)).toEqual({ w10: 3 });
+    expect(Object.fromEntries(summary.cells.firstYears)).toEqual({ w10: 1999, w30: 2001, w60: 2001 });
+  });
+});
+
+describe('recordTiles', () => {
+  /** A world cell spanning these longitudes and latitudes. */
+  function cellOver([west, east]: [number, number], [south, north]: [number, number]): Hex {
+    const ring = [
+      [west, south],
+      [east, south],
+      [east, north],
+      [west, north],
+      [west, south],
+    ];
+    return {
+      type: 'Feature',
+      properties: { id: 'cell', total: 1, home: true },
+      geometry: { type: 'Polygon', coordinates: [ring] },
+    };
+  }
+
+  it('takes the tile a cell is in, and its neighbour when the cell is near the edge', async () => {
+    const { recordTiles } = await import('~/lib/analyse/spread');
+    expect(recordTiles([cellOver([5, 6], [10, 11])], 4)).toEqual([{ x: 8, y: 7 }]);
+    expect(recordTiles([cellOver([22, 22.4], [10, 11])], 4)).toEqual([
+      { x: 8, y: 7 },
+      { x: 9, y: 7 },
+    ]);
+  });
+
+  it('wraps past the antimeridian', async () => {
+    const { recordTiles } = await import('~/lib/analyse/spread');
+    expect(recordTiles([cellOver([179.5, 180.5], [10, 11])], 4)).toEqual([
+      { x: 15, y: 7 },
+      { x: 0, y: 7 },
+    ]);
   });
 });
 
 describe("the heat map's baseline", () => {
   const cells = {
+    tiles: [],
     hexes: new Map([['a', hex('a', 2)]]),
     firstYears: new Map([['a', 2005]]),
     countsBefore: new Map(),
@@ -540,28 +753,33 @@ describe("the heat map's baseline", () => {
 
   it("shares with the species' own records, drawing its bars as plain records", async () => {
     const stores = await storesAt('?analyse=1&av=spread&ayr=2005-2005&ash=1&ame=species');
+    stores.$spreadSummary.set({ cells, recordTiles: [] });
     expect(stores.$spreadHeatBaseline.get()).toBeUndefined();
-    stores.$loadedSpreadCells.set(cells);
+    expect(stores.$spreadBars.get()).toBeNull();
+    stores.$spreadSpeciesTotals.set(new Map([[2005, 3]]));
     expect(stores.$spreadHeatBaseline.get()?.property).toBe('speciesShare');
-    expect(stores.$spreadBars.get()?.measure).toBe('records');
+    expect(stores.$spreadBars.get()).toEqual({ measure: 'records', bars: [{ year: 2005, value: 3, fresh: 0 }] });
   });
 
   it("shares with the group's records per cell, once they load", async () => {
     const stores = await storesAt('?analyse=1&av=spread&ayr=2005-2005&ash=1&ame=group');
     stores.$loadedSpreadCells.set(cells);
+    stores.$spreadSummary.set({ cells, recordTiles: [] });
+    stores.$spreadSpeciesTotals.set(new Map([[2005, 2]]));
     expect(stores.$spreadMap.get()?.features).toEqual([]);
     expect(stores.$spreadBars.get()).toBeNull();
-    stores.$spreadGroupCounts.set(new Map([[2005, new Map([['a', 8]])]]));
+    stores.$spreadGroupCounts.set({ byYear: new Map([[2005, new Map([['a', 8]])]]), totals: new Map([[2005, 80]]) });
     const baseline = stores.$spreadHeatBaseline.get()!;
     expect([baseline.at(2005, 'a'), baseline.at(2006, 'a'), baseline.totalAt(2005), baseline.totalAt(2006)]).toEqual([
-      8, 0, 8, 0,
+      8, 0, 80, 0,
     ]);
     expect(stores.$spreadBars.get()?.measure).toBe('share');
   });
 
   it("gives records per million of every species' that year, once they load", async () => {
     const stores = await storesAt('?analyse=1&av=spread&ayr=2005-2005&ash=1&ame=world');
-    stores.$loadedSpreadCells.set(cells);
+    stores.$spreadSummary.set({ cells, recordTiles: [] });
+    stores.$spreadSpeciesTotals.set(new Map([[2005, 2]]));
     expect(stores.$spreadHeatBaseline.get()).toBeUndefined();
     stores.$spreadWorldTotals.set(new Map([[2005, 4_000_000]]));
     const baseline = stores.$spreadHeatBaseline.get()!;
@@ -580,8 +798,8 @@ describe('useSpreadBaselines', () => {
     const { effectScope } = await import('vue');
     const { useSpreadBaselines } = await import('~/composables/useSpreadBaselines');
     const scope = effectScope();
-    scope.run(() => useSpreadBaselines());
-    return { scope, ...(await import('~/stores/spread')), ...(await import('~/stores/analyse')) };
+    const baselines = scope.run(() => useSpreadBaselines())!;
+    return { scope, baselines, ...(await import('~/stores/spread')), ...(await import('~/stores/analyse')) };
   }
 
   it("loads every species' records each year only for the per-million heat map", async () => {
@@ -589,10 +807,12 @@ describe('useSpreadBaselines', () => {
     const stores = await scopeAt('?analyse=1&ak=5&av=spread&ayr=2000-2001&ash=1&ame=world');
     await flush();
     expect(Object.fromEntries(stores.$spreadWorldTotals.get()!)).toEqual({ 2000: 90 });
+    expect(Object.fromEntries(stores.$spreadSpeciesTotals.get()!)).toEqual({ 2000: 90 });
     expect(stores.$spreadGroupCounts.get()).toBeNull();
     stores.$spreadHeat.set(false);
     await flush();
     expect(stores.$spreadWorldTotals.get()).toBeNull();
+    expect(stores.$spreadSpeciesTotals.get()).toBeNull();
     stores.$spreadHeat.set(true);
     stores.$analyseView.set('migration');
     await flush();
@@ -601,16 +821,47 @@ describe('useSpreadBaselines', () => {
     gbif.yearFacets = null;
   });
 
-  it("loads the group's records per cell once the group is known", async () => {
+  it("loads the group's records per cell once the group and the species' tiles are known", async () => {
     const stores = await scopeAt('?analyse=1&ak=5&av=spread&ayr=2000-2001&ash=1&ame=group');
     await flush();
     expect(stores.$spreadGroupCounts.get()).toBeNull();
     stores.$analyseGroup.set({ key: 212, name: 'bird' });
     await flush();
+    expect(stores.$spreadGroupCounts.get()).toBeNull();
+    stores.$loadedSpreadCells.set({
+      tiles: [{ x: 8, y: 7 }],
+      hexes: new Map(),
+      firstYears: new Map(),
+      countsBefore: new Map(),
+      countsByYear: new Map(),
+    });
     await flush();
-    expect([...stores.$spreadGroupCounts.get()!.keys()]).toEqual([2000, 2001]);
+    await flush();
+    expect([...stores.$spreadGroupCounts.get()!.byYear.keys()]).toEqual([2000, 2001]);
+    expect(stores.baselines.error.value).toBeNull();
     stores.scope.stop();
     expect(stores.$spreadGroupCounts.get()).toBeNull();
+  });
+
+  it('says when a baseline fails to load, until the settings stop needing it', async () => {
+    const stores = await scopeAt('?analyse=1&ak=5&av=spread&ayr=2000-2001&ash=1&ame=group');
+    stores.$analyseGroup.set({ key: 212, name: 'bird' });
+    gbif.tileStatus = 503;
+    stores.$loadedSpreadCells.set({
+      tiles: [{ x: 3, y: 3 }],
+      hexes: new Map(),
+      firstYears: new Map(),
+      countsBefore: new Map(),
+      countsByYear: new Map(),
+    });
+    await flush();
+    await flush();
+    expect(stores.$spreadGroupCounts.get()).toBeNull();
+    expect(stores.baselines.error.value).not.toBeNull();
+    stores.$analyseMeasure.set('none');
+    await flush();
+    expect(stores.baselines.error.value).toBeNull();
+    stores.scope.stop();
   });
 });
 
@@ -627,22 +878,27 @@ describe('useSpreadMeasure', () => {
     expect(spread.measure.value).toBe('cells');
     expect(spread.currentText.value).toBe('');
 
-    stores.$loadedSpreadCells.set({
+    const cells = {
+      tiles: [],
       hexes: new Map([['a', hex('a', 2)]]),
       firstYears: new Map([['a', 2005]]),
       countsBefore: new Map(),
       countsByYear: new Map([[2005, new Map([['a', 1]])]]),
-    });
-    expect(spread.currentText.value).toBe('+1 new cells');
-    expect([spread.valueText(1), spread.valueText(3)]).toEqual(['1 cell', '3 cells']);
+    };
+    stores.$loadedSpreadCells.set(cells);
+    stores.$spreadSummary.set({ cells, recordTiles: [] });
+    expect(spread.currentText.value).toBe('About 1 new cell');
+    expect([spread.valueText(1), spread.valueText(3)]).toEqual(['about 1 cell', 'about 3 cells']);
 
     stores.$spreadHeat.set(true);
+    expect(spread.currentText.value).toBe('');
+    stores.$spreadSpeciesTotals.set(new Map([[2005, 1]]));
     expect(spread.currentText.value).toBe('1 record');
     expect(spread.valueText(2)).toBe('2 records');
     expect(spread.heatKey.value).toBe('Records');
 
     stores.$analyseMeasure.set('group');
-    stores.$spreadGroupCounts.set(new Map([[2005, new Map([['a', 4]])]]));
+    stores.$spreadGroupCounts.set({ byYear: new Map([[2005, new Map([['a', 4]])]]), totals: new Map([[2005, 4]]) });
     expect(spread.currentText.value).toBe('25% of group records');
     stores.$analyseGroup.set({ key: 212, name: 'bird' });
     expect(spread.heatKey.value).toBe('Share of bird records');
@@ -657,6 +913,7 @@ describe('useSpreadMeasure', () => {
 
 describe('Spread with gaps in its counts', () => {
   const cells = {
+    tiles: [],
     hexes: new Map([
       ['a', hex('a', 2)],
       ['z', hex('z', 1)],
@@ -686,7 +943,7 @@ describe('Spread with gaps in its counts', () => {
   });
 
   it('draws a year with no counts as nothing, and leaves out a cell its baseline never recorded', async () => {
-    const { heatCollection, speciesBaseline } = await import('~/lib/analyse/spread');
+    const { heatCollection, totalsBaseline } = await import('~/lib/analyse/spread');
     expect(heatCollection(cells, 2006, true).features).toEqual([]);
     const sparse = {
       property: 'share' as const,
@@ -696,14 +953,14 @@ describe('Spread with gaps in its counts', () => {
     expect(heatCollection(cells, 2005, true, sparse).features.map((feature) => feature.properties)).toEqual([
       { id: 'a', share: 0.5 },
     ]);
-    expect(speciesBaseline(cells).totalAt(1990)).toBe(0);
+    expect(totalsBaseline('speciesShare', new Map([[2005, 4]])).totalAt(1990)).toBe(0);
   });
 
   it('draws the first-records bars for each year alone when asked', async () => {
     vi.resetModules();
     history.replaceState(null, '', '/?analyse=1&av=spread&ayr=2005-2005&asy=1');
-    const { $spreadBars, $loadedSpreadCells } = await import('~/stores/spread');
-    $loadedSpreadCells.set(cells);
+    const { $spreadBars, $spreadSummary } = await import('~/stores/spread');
+    $spreadSummary.set({ cells, recordTiles: [] });
     expect($spreadBars.get()).toEqual({ measure: 'cells', bars: [{ year: 2005, value: 1, fresh: 1 }] });
   });
 
