@@ -256,6 +256,14 @@ function label(name: string, count: number) {
   padding-top: 0.5rem;
 }
 
+/* Alone on the rail (Spread takes no filters), there is nothing to divide it from. */
+.rail-settings:first-child {
+  margin-top: 0;
+  border-top: 0;
+  border-radius: var(--radius);
+  padding-top: 0.4375rem;
+}
+
 .rail-clear {
   margin-top: 0.25rem;
   border-top: 1px solid var(--border);
