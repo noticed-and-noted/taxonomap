@@ -59,19 +59,19 @@ export const $mapBaseline = computed(
   },
 );
 
-/** How many of Migration's next months the map loads ahead, so playing finds each one's tiles waiting. */
-const MONTHS_AHEAD = 2;
+/** The months the map loads ahead while Migration plays (the next two), so each step finds its tiles waiting. */
+const STEPS_WHILE_PLAYING = [1, 2];
 
-/**
- * Migration's next months as the map would draw them (records and baseline), to load ahead while it plays; empty
- * otherwise, as a viewer only looking at one month would cost GBIF two more months of ad hoc tiles.
- */
+/** The months the map loads ahead while paused: the next, for the on button. */
+const STEPS_WHILE_PAUSED = [1];
+
+/** Migration's coming months as the map would draw them (records and baseline), to load after the month shown. */
 export const $mapUpcoming = computed(
   [$mapFilter, $mapBaseline, $analyseFilter, $analyseView, $analyseMonth, $analysePlaying],
   (filter, baseline, analyse, view, month, isPlaying) => {
-    if (!analyse || view !== 'migration' || !isPlaying) return [];
-    return Array.from({ length: MONTHS_AHEAD }, (_unused, index) => {
-      const months = [wrapStep(month, index + 1, 1, MONTHS_IN_YEAR)];
+    if (!analyse || view !== 'migration') return [];
+    return (isPlaying ? STEPS_WHILE_PLAYING : STEPS_WHILE_PAUSED).map((step) => {
+      const months = [wrapStep(month, step, 1, MONTHS_IN_YEAR)];
       return { filter: { ...filter, months }, baseline: baseline && { ...baseline, months } };
     });
   },

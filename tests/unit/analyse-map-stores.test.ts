@@ -23,10 +23,11 @@ beforeEach(() => {
 });
 
 describe('the Analyse map’s filters', () => {
-  it('loads Migration’s next two months ahead only while playing, with the group’s too on the share map', async () => {
-    const stores = await loadStores('?analyse=1&ak=5&am=11&ame=group');
+  it('loads Migration’s next month ahead, or the next two while playing, with the group’s too', async () => {
+    const stores = await loadStores('?analyse=1&ak=5&am=1&ame=group');
     stores.$analyseGroup.set(BIRDS);
-    expect(stores.$mapUpcoming.get()).toEqual([]);
+    expect(stores.$mapUpcoming.get().map((source) => source.filter.months)).toEqual([[2]]);
+    stores.$analyseMonth.set(11);
     stores.$analysePlaying.set(true);
     const upcoming = stores.$mapUpcoming.get();
     expect(upcoming.map((source) => source.filter.months)).toEqual([[12], [1]]);

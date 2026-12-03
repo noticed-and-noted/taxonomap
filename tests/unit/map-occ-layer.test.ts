@@ -778,7 +778,7 @@ describe('occurrence layer', () => {
     expect(unloaded.collection().features).toHaveLength(0);
   });
 
-  it('loads the view for what the map shows next last, uncounted, and keeps it loading when it becomes current', async () => {
+  it('loads the view and ring for what the map shows next last, uncounted, and keeps them loading when current', async () => {
     const held = gate();
     const monthOf = (url: string) => new URL(url).searchParams.get('month');
     const asked: { month: string | null; signal: AbortSignal }[] = [];
@@ -806,6 +806,25 @@ describe('occurrence layer', () => {
     isHolding = false;
     held.release();
     await settle();
+  });
+
+  it('loads the ring for what the map shows next too, so stepping on to it asks for nothing', async () => {
+    const months: (string | null)[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (isWorldTile(url)) return new Response('refused', { status: 400 });
+      months.push(new URL(url).searchParams.get('month'));
+      return new Response(mvt([{ ring: hexAt(2048, 2048), total: 2 }]));
+    });
+    const callbackSet = callbacks({ taxonKey: 5, months: [1] });
+    const next = { filter: { taxonKey: 5, months: [2] }, baseline: null };
+    createOccLayer(fakeMap().map, { ...callbackSet.o, upcoming: () => [next] });
+    await settle();
+    const count = (month: string) => months.filter((asked) => asked === month).length;
+    expect(count('2')).toBe(count('1'));
+    months.length = 0;
+    callbackSet.setFilter(next.filter);
+    await settle();
+    expect(count('2')).toBe(0);
   });
 
   it('lets go of the map when destroyed', async () => {

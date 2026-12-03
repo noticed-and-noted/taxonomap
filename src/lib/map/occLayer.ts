@@ -633,7 +633,11 @@ class OccLayerController {
     const missing = (queue: Job[]) => queue.filter((job) => !this.#cache.has(job.key) && !this.#inflight.has(job.key));
     const first = [...this.#jobs(view, level), ...this.#ahead];
     const second = [...this.#jobs(ring, level), ...this.#later];
-    const loadAhead = upcoming.flatMap((source) => this.#jobs(view, level, source));
+    // The ring too, so stepping to the next month asks for nothing; it would load that ring once there anyway.
+    const loadAhead = [
+      ...upcoming.flatMap((source) => this.#jobs(view, level, source)),
+      ...upcoming.flatMap((source) => this.#jobs(ring, level, source)),
+    ];
     this.#noteKnownEmpty([...first, ...second, ...loadAhead]);
     this.#high = missing(first);
     this.#low = missing([...second, ...loadAhead]);
