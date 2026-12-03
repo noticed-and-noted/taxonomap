@@ -253,10 +253,17 @@ export async function countryNames(placeIds: readonly number[], signal?: AbortSi
   return new Map(countries.map((place) => [place.id, place.name]));
 }
 
+/** The characters iNaturalist's API escapes in names, by their HTML entity. */
+const ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" };
+
+/** "Jan &amp; Ivana" → "Jan & Ivana": names are drawn as text, never as HTML. */
+const decodeEntities = (text: string) => text.replace(/&(?:amp|lt|gt|quot|#39);/g, (entity) => ENTITIES[entity]!);
+
 /** "(c) Ann Smith, some rights reserved (CC BY)" → "Ann Smith". */
 function creatorOf(media: Pick<InatPhoto, 'attribution' | 'attribution_name'>): string | undefined {
-  if (media.attribution_name) return media.attribution_name;
-  return media.attribution?.match(/^\(c\)\s*(.+?),\s*(?:some|all) rights reserved/i)?.[1];
+  const name =
+    media.attribution_name || media.attribution?.match(/^\(c\)\s*(.+?),\s*(?:some|all) rights reserved/i)?.[1];
+  return name && decodeEntities(name);
 }
 
 /** An observation's first openly licensed sound with a file, or null when it has none. */
