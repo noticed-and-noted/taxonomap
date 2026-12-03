@@ -54,6 +54,12 @@ export function recordDateTime(occurrence: Occurrence): string | undefined {
   return eventDate.replaceAll('T', ' ').replaceAll('Z', ' UTC').replace('/', ' – ');
 }
 
+/** The record's recorders: GBIF splits them on "|", and filters by each name as split. A name listed twice shows once. */
+export function recordRecorders(occurrence: Occurrence): string[] {
+  const names = (occurrence.recordedBy ?? '').split('|').map((recorder) => recorder.trim());
+  return [...new Set(names.filter(Boolean))];
+}
+
 /** The basis of record in words, for the type code's tooltip. */
 export function typeLabel(occurrence: Occurrence): string {
   return (

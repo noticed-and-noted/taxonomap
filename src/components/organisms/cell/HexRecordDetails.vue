@@ -14,7 +14,7 @@ import SoundPlayer from '~/components/molecules/SoundPlayer.vue';
 import { getOrganization, type Occurrence, type UsableImage } from '~/lib/gbif';
 import { usableSounds } from '~/lib/gbif/licence';
 import { initials } from '~/lib/format';
-import { accuracy } from '~/lib/record-fields';
+import { accuracy, recordRecorders } from '~/lib/record-fields';
 import { $publisherKeys } from '~/stores/publisher';
 import { $recorders } from '~/stores/recorder';
 
@@ -43,11 +43,7 @@ const source = computed(() => props.occurrence.datasetName ?? props.occurrence.p
 const sound = computed(() => usableSounds(props.occurrence)[0]);
 const publisher = ref<string>();
 
-// GBIF splits a record's recorders on "|", and filters by each name as split. A name listed twice shows once.
-const recorders = computed(() => {
-  const names = (props.occurrence.recordedBy ?? '').split('|').map((recorder) => recorder.trim());
-  return [...new Set(names.filter(Boolean))];
-});
+const recorders = computed(() => recordRecorders(props.occurrence));
 
 /** Filter the map to a recorder's records from this record's publisher. */
 function filterToRecorder(recorder: string): void {

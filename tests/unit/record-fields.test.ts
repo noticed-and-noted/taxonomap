@@ -5,6 +5,7 @@ import {
   accuracy,
   recordDate,
   recordDateTime,
+  recordRecorders,
   recordScientificName,
   typeCode,
   typeLabel,
@@ -13,6 +14,11 @@ import {
 const record = (fields: Partial<Occurrence>) => ({ key: 1, ...fields }) as Occurrence;
 
 describe('record fields', () => {
+  it('splits the recorders as GBIF does, each name once', () => {
+    expect(recordRecorders(record({ recordedBy: 'Ann | Bo|Ann| ' }))).toEqual(['Ann', 'Bo']);
+    expect(recordRecorders(record({}))).toEqual([]);
+  });
+
   it('links to the species, else the taxon the record was named to', () => {
     expect(aboutKey(record({ speciesKey: 5, acceptedTaxonKey: 6, taxonKey: 7 }))).toBe(5);
     expect(aboutKey(record({ acceptedTaxonKey: 6, taxonKey: 7 }))).toBe(6);
