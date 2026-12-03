@@ -29,22 +29,22 @@ Always use the tokens (`var(--accent)`, or Tailwind's `bg-surface`, `text-muted`
 
 | Token               | Value                    | Name   | Use                               |
 | ------------------- | ------------------------ | ------ | --------------------------------- |
-| `--bg`              | `#0e1813`                | Forest | Page background, app-icon tile    |
-| `--surface`         | `#14221b`                | Canopy | Panels, pills, cards              |
-| `--surface-2`       | `#1b2d24`                |        | Hover, nested surfaces            |
-| `--surface-3`       | `#243a2f`                |        | Pressed, deepest nesting          |
-| `--border`          | `#2c4437`                | Moss   | Hairlines                         |
-| `--border-strong`   | `#3f5c4c`                |        | Emphasised dividers               |
-| `--text`            | `#f2ede2`                | Bone   | Body text, wordmark (15.5:1)      |
-| `--text-muted`      | `#a8b8ae`                | Lichen | Secondary text (8.7:1)            |
-| `--text-subtle`     | `#93a79b`                |        | Captions, metadata (7.1:1)        |
+| `--bg`              | `#0c120f`                | Spruce | Page background, app-icon tile    |
+| `--surface`         | `#121a16`                | Canopy | Panels, pills, cards              |
+| `--surface-2`       | `#18231e`                |        | Hover, nested surfaces            |
+| `--surface-3`       | `#202d26`                |        | Pressed, deepest nesting          |
+| `--border`          | `#2b3c33`                | Moss   | Hairlines                         |
+| `--border-strong`   | `#3e5247`                |        | Emphasised dividers               |
+| `--text`            | `#f2ede2`                | Bone   | Body text, wordmark (16.2:1)      |
+| `--text-muted`      | `#a8b8ae`                | Lichen | Secondary text (9.1:1)            |
+| `--text-subtle`     | `#93a79b`                |        | Captions, metadata (7.4:1)        |
 | `--accent`          | `#e89141`                | Amber  | Selection, focus, the fern's coil |
 | `--accent-contrast` | `#1d1404`                |        | Text on an accent fill            |
 | `--accent-soft`     | `rgb(232 145 65 / 0.16)` |        | Selected-row and active tints     |
 | `--focus`           | `#f2a865`                |        | Focus ring                        |
 | `--danger`          | `#ff8a7a`                |        | Errors                            |
 
-### Light theme (`[data-theme='light']` on `<html>`)
+### Light theme (`[data-theme='light']` on `<html>`, or on the share card's preview)
 
 | Token               | Value                   | Name   | Use                               |
 | ------------------- | ----------------------- | ------ | --------------------------------- |
@@ -62,7 +62,7 @@ Always use the tokens (`var(--accent)`, or Tailwind's `bg-surface`, `text-muted`
 | `--accent-soft`     | `rgb(164 87 16 / 0.12)` |        | Selected-row and active tints     |
 | `--danger`          | `#b3261e`               |        | Errors                            |
 
-`--leaf` (`#27553a`, Leaf) colours the leaf on the fern mark in both themes. It is decoration, not text: on forest it sits low (2.1:1), as drawn.
+`--leaf` (`#27553a`, Leaf) colours the leaf on the fern mark in both themes. It is decoration, not text: on forest it sits low (2.2:1), as drawn.
 
 **Accent rules.** The accent marks what is selected, active or focused, plus the fern in the logo. It is not a decoration colour and not a second button style. Text on an accent fill uses `--accent-contrast`.
 
@@ -80,7 +80,7 @@ Always use the tokens (`var(--accent)`, or Tailwind's `bg-surface`, `text-muted`
 
 ### Basemap land
 
-`--map-land` fills the plain basemap's land: `#2c4437` (Moss) on forest, lifted off `--bg` so the map shows under the hexes, and `--bg` on paper. On the dark style, water drops to `--bg` so land reads lighter than sea, as on paper.
+`--map-land` fills the plain basemap's land: `#2b3c33` (Moss) on forest, lifted off `--bg` so the map shows under the hexes, and `--bg` on paper. On the dark style, water drops to `--bg` so land reads lighter than sea, as on paper.
 
 ### Map density ramps
 
@@ -117,9 +117,9 @@ The logo is a **fiddlehead fern** (a frond unfurling: life still being discovere
 
 ### Icons
 
-- **Favicon** (`public/favicon.svg`): the app icon as is (the mark on a Forest rounded square, rx 14 of 64), so the browser tab matches the logo. At 16 px the leaf merges into the tile; that is accepted.
+- **Favicon** (`public/favicon.svg`): the app icon as is (the mark on a Spruce rounded square, rx 14 of 64), so the browser tab matches the logo. At 16 px the leaf merges into the tile; that is accepted.
 - **App icon** (`docs/brand/app-icon.svg`): the mark on the tile, for 32 px and up (social avatars, home screens). `src/pages/icons/[name].png.ts` renders the PNG cuts from it at build: 192 and 512 px for the web app manifest, a full-bleed 180 px `apple-touch-icon` (iOS rounds the corners itself), and a full-bleed maskable 512 px with the mark shrunk into Android's safe zone.
-- **Browser bar**: `theme-color` follows the chosen theme (`--bg`: Forest or Paper). Its two values sit on the meta tag in `BaseLayout.astro`.
+- **Browser bar**: `theme-color` follows the chosen theme (`--bg`: Spruce or Paper). Its two values sit on the meta tag in `BaseLayout.astro`.
 - Don't add other logo variants; derive from these files.
 
 ## Shape, depth and motion

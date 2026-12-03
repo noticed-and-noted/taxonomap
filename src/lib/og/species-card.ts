@@ -105,7 +105,7 @@ async function photoDataUri(image: UsableImage): Promise<string | null> {
 
 /** Satori cannot read CSS variables, so these mirror the dark theme in src/styles/tokens.css. */
 const COLOURS = {
-  bg: '#0e1813',
+  bg: '#0c120f',
   text: '#f2ede2',
   muted: '#a8b8ae',
   subtle: '#93a79b',
