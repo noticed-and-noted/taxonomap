@@ -27,6 +27,7 @@ import AnalyseTour from '~/components/organisms/onboarding/AnalyseTour.vue';
 import ChecklistHint from '~/components/organisms/onboarding/ChecklistHint.vue';
 import OnboardingTour from '~/components/organisms/onboarding/OnboardingTour.vue';
 import TryThis from '~/components/organisms/onboarding/TryThis.vue';
+import ShareCard from '~/components/organisms/share/ShareCard.vue';
 import ModeMenu from '~/components/organisms/site/ModeMenu.vue';
 import { useLatestLoad } from '~/composables/useLatestLoad';
 import { NO_RAIL_QUERY, SHEET_QUERY } from '~/lib/breakpoints';
@@ -41,10 +42,12 @@ import { $mapUnsupported, $railOpen, $viewCheck } from '~/stores/map-messages';
 import { $analysePanelOpen, $mode, ANALYSE_FILTER_GROUPS, setMapMode } from '~/stores/mode';
 import { $nearMode, $nearPanelOpen, $nearTotal } from '~/stores/near';
 import { $analyseTourSeen, $checklistHint, $tourSeen } from '~/stores/onboarding';
+import { $shareOpen } from '~/stores/share';
 
 const panel = useStore($panel);
 const tourSeen = useStore($tourSeen);
 const analyseTourSeen = useStore($analyseTourSeen);
+const shareOpen = useStore($shareOpen);
 const hintId = useStore($checklistHint);
 const hex = useStore($selectedHex);
 const activeFilters = useStore($activeFilterCount);
@@ -229,6 +232,7 @@ onBeforeUnmount(() => {
     <OnboardingTour v-if="!tourSeen && isExplore && !mapUnsupported" />
     <AnalyseTour v-if="!analyseTourSeen && isAnalyse && !mapUnsupported" />
     <ChecklistHint v-if="hintId && isExplore" :id="hintId" :key="hintId" />
+    <ShareCard v-if="shareOpen && !mapUnsupported" />
     <div
       class="top-bar pointer-events-none absolute left-3 right-3 top-3 flex items-start justify-between gap-2 *:pointer-events-auto"
     >

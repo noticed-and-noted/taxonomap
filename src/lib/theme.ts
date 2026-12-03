@@ -6,6 +6,20 @@ export function currentTheme(): Theme {
 }
 
 /**
+ * Reads tokens as a theme has them, whichever theme the page is in.
+ * @param read Takes what it needs from the theme's computed style, which is gone afterwards.
+ */
+export function readThemeStyle<Value>(theme: Theme, read: (style: CSSStyleDeclaration) => Value): Value {
+  const probe = document.createElement('div');
+  probe.hidden = true;
+  probe.dataset['theme'] = theme;
+  document.body.append(probe);
+  const value = read(getComputedStyle(probe));
+  probe.remove();
+  return value;
+}
+
+/**
  * Applies a theme, saves it for later visits and announces it with a `themechange` event.
  * @param next The theme to switch to.
  */

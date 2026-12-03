@@ -1,0 +1,351 @@
+/**
+ * The share image's species panel: the area's most-recorded species with a large photo, its credit inset, then the
+ * next ones as rows with theirs under the record count. Down the image's right side the rows go under the first;
+ * along the bottom they go beside it. A record open in Explore's list takes the panel instead: its photo and names, then
+ * its details. Sizes are in hundredths of the image's width, as the rest of the image's.
+ */
+import { compact, initials } from '~/lib/format';
+import { drawSurface, fitText, font, HAIRLINE, type Drawing } from './canvas';
+import type { ShareRecord, RecordDetail } from './record';
+import type { ShareSpecies } from './topSpecies';
+
+/** The panel's sizes; `lead` is the top species' text and `row` the others'. */
+export interface SpeciesPanelLayout {
+  /** Along the bottom of the image, rather than down its right side. */
+  isAlongBottom: boolean;
+  width: number;
+  pad: number;
+  gap: number;
+  /** The most a row's photo may be across. */
+  maxThumb: number;
+  lead: { textHeight: number; name: number; records: number; credit: number };
+  row: { name: number; records: number; credit: number };
+}
+
+/** The share of the panel its rows take. */
+const ROWS_SHARE = 0.5;
+const ROW_COUNT = 4;
+const PHOTO_RADIUS = 0.8;
+const CREDIT_PAD = 0.6;
+/** How dark the photo is behind its inset credit, as on the app's own photos (`LicenceBadge`). */
+const CREDIT_SHADE = 'rgb(0 0 0 / 0.6)';
+const CREDIT_TEXT = '#fff';
+
+/** A species as the panel shows it: null while it loads, drawn as a skeleton. */
+export type PanelSpecies = ShareSpecies | null;
+
+/** What the large photo and the name under it show: the top species, or the record. */
+type PanelSubject = Pick<ShareSpecies, 'name' | 'isScientific' | 'photo'>;
+
+/** The line under the lead's name: a species' records, or a record's scientific name. */
+interface Subline {
+  text: string;
+  isScientific: boolean;
+}
+
+/** The panel while its species load. */
+export const LOADING_SPECIES: readonly PanelSpecies[] = Array<null>(ROW_COUNT + 1).fill(null);
+
+/** How much of a line's width its skeleton takes, for the name, the records and the credit. */
+const SKELETON_WIDTHS = { name: 0.7, records: 0.4, credit: 0.55 };
+
+/** A rectangle, in px. */
+export interface Box {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** The photographer and licence; only a long name is cut short, never the licence. */
+function creditText({ context }: Drawing, { photo }: PanelSubject, maxWidth: number): string {
+  if (!photo) return '';
+  if (!photo.creator) return photo.licence;
+  const licence = ` · ${photo.licence}`;
+  return fitText(context, `© ${photo.creator}`, maxWidth - context.measureText(licence).width) + licence;
+}
+
+/** The photo, cropped to cover a rounded box; the name's initials when there is none, or a plain block while loading. */
+function drawPhoto({ context, theme, unit }: Drawing, species: PanelSubject | null, box: Box) {
+  const { left, top, width, height } = box;
+  context.save();
+  context.beginPath();
+  context.roundRect(left, top, width, height, PHOTO_RADIUS * unit);
+  context.fillStyle = theme.border;
+  context.fill();
+  const photo = species?.photo;
+  if (photo) {
+    context.clip();
+    const { naturalWidth, naturalHeight } = photo.element;
+    const scale = Math.max(width / naturalWidth, height / naturalHeight);
+    const [drawnWidth, drawnHeight] = [naturalWidth * scale, naturalHeight * scale];
+    const [drawnLeft, drawnTop] = [left + (width - drawnWidth) / 2, top + (height - drawnHeight) / 2];
+    context.drawImage(photo.element, drawnLeft, drawnTop, drawnWidth, drawnHeight);
+  } else if (species) {
+    context.fillStyle = theme.muted;
+    context.font = font(theme.serif, Math.min(width, height) / 3, '600');
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillText(initials(species.name), left + width / 2, top + height / 2);
+  }
+  context.restore();
+}
+
+/** The lead photo's credit, on a shade inside its bottom left corner. */
+function drawInsetCredit(drawing: Drawing, species: PanelSubject, size: number, box: Box) {
+  const { context, theme, unit } = drawing;
+  const pad = CREDIT_PAD * unit;
+  context.font = font(theme.sans, size * unit);
+  const credit = creditText(drawing, species, box.width - pad * 4);
+  if (!credit) return;
+  const width = context.measureText(credit).width + pad * 2;
+  const height = size * unit + pad * 2;
+  const top = box.top + box.height - height - pad;
+  context.beginPath();
+  context.roundRect(box.left + pad, top, width, height, (PHOTO_RADIUS / 2) * unit);
+  context.fillStyle = CREDIT_SHADE;
+  context.fill();
+  context.fillStyle = CREDIT_TEXT;
+  context.textBaseline = 'middle';
+  context.fillText(credit, box.left + pad * 2, top + height / 2);
+  context.textBaseline = 'alphabetic';
+}
+
+/** A species' name, in italic when it is the scientific one, from `left` with its baseline at `baseline`. */
+function drawName(drawing: Drawing, species: PanelSubject, size: number, at: Omit<Box, 'height'>) {
+  const { context, theme, unit } = drawing;
+  context.fillStyle = theme.text;
+  context.font = font(theme.serif, size * unit, species.isScientific ? 'italic 600' : '600');
+  return drawFitted(context, species.name, at);
+}
+
+/** Writes `text` cut to fit `at`, in the context's font, and returns the width it took. */
+function drawFitted(context: CanvasRenderingContext2D, text: string, at: Omit<Box, 'height'>) {
+  const fitted = fitText(context, text, at.width);
+  context.fillText(fitted, at.left, at.top);
+  return context.measureText(fitted).width;
+}
+
+/** The species' record count. */
+const recordsText = ({ records }: ShareSpecies) => `${compact(records)} records`;
+
+/** A line of text still loading: a bar where its words will be, from `left` with its baseline at `top`. */
+function drawSkeletonLine({ context, theme, unit }: Drawing, size: number, at: Omit<Box, 'height'>) {
+  const height = size * 0.7 * unit;
+  context.beginPath();
+  context.roundRect(at.left, at.top - height, at.width, height, height / 3);
+  context.fillStyle = theme.border;
+  context.fill();
+}
+
+/**
+ * The top species or the record: its photo across the panel with the credit inset, then its name and a line under it.
+ * @param species Null while it loads, drawn as a skeleton.
+ */
+function drawLead(drawing: Drawing, species: PanelSubject | null, subline: Subline | null, box: Box) {
+  const panel = drawing.layout.panel;
+  const { unit } = drawing;
+  const { textHeight, name, records, credit } = panel.lead;
+  const photoBox = { ...box, height: box.height - textHeight * unit };
+  drawPhoto(drawing, species, photoBox);
+  const nameBaseline = photoBox.top + photoBox.height + name * 1.4 * unit;
+  const recordsBaseline = nameBaseline + records * 1.5 * unit;
+  if (!species) {
+    const { left, width } = box;
+    drawSkeletonLine(drawing, name, { left, top: nameBaseline, width: width * SKELETON_WIDTHS.name });
+    drawSkeletonLine(drawing, records, { left, top: recordsBaseline, width: width * SKELETON_WIDTHS.records });
+    return;
+  }
+  drawInsetCredit(drawing, species, credit, photoBox);
+  drawName(drawing, species, name, { left: box.left, top: nameBaseline, width: box.width });
+  if (subline) drawSubline(drawing, subline, records, { left: box.left, top: recordsBaseline, width: box.width });
+}
+
+/** The line under a name, a scientific name in italic serif, from `left` with its baseline at `top`. */
+function drawSubline({ context, theme, unit }: Drawing, subline: Subline, size: number, at: Omit<Box, 'height'>) {
+  context.fillStyle = theme.muted;
+  context.font = subline.isScientific ? font(theme.serif, size * 1.1 * unit, 'italic') : font(theme.sans, size * unit);
+  return drawFitted(context, subline.text, at);
+}
+
+/** One of the other species: its photo, then its name, records and photo credit beside it. */
+function drawRow(drawing: Drawing, species: PanelSpecies, panel: SpeciesPanelLayout, box: Box) {
+  const { context, theme, unit } = drawing;
+  const { name, records, credit } = panel.row;
+  const thumb = Math.min(box.height - panel.gap * unit, panel.maxThumb * unit);
+  const top = box.top + (box.height - thumb) / 2;
+  drawPhoto(drawing, species, { left: box.left, top, width: thumb, height: thumb });
+  const left = box.left + thumb + panel.gap * unit;
+  const width = box.left + box.width - left;
+  const middle = top + thumb / 2;
+  const nameBaseline = middle - name * 0.55 * unit;
+  const recordsBaseline = middle + records * 0.75 * unit;
+  const creditBaseline = recordsBaseline + credit * 1.55 * unit;
+  if (!species) {
+    drawSkeletonLine(drawing, name, { left, top: nameBaseline, width: width * SKELETON_WIDTHS.name });
+    drawSkeletonLine(drawing, records, { left, top: recordsBaseline, width: width * SKELETON_WIDTHS.records });
+    drawSkeletonLine(drawing, credit, { left, top: creditBaseline, width: width * SKELETON_WIDTHS.credit });
+    return;
+  }
+  drawName(drawing, species, name, { left, top: nameBaseline, width });
+  context.fillStyle = theme.muted;
+  context.font = font(theme.sans, records * unit);
+  context.fillText(fitText(context, recordsText(species), width), left, recordsBaseline);
+  context.fillStyle = theme.subtle;
+  context.font = font(theme.sans, credit * unit);
+  context.fillText(creditText(drawing, species, width), left, creditBaseline);
+}
+
+/** Where the first species, the hairline after it and the rows go in a panel of `width` by `height` px. */
+function panelBoxes(
+  { unit, layout }: Drawing,
+  width: number,
+  height: number,
+): Record<'lead' | 'divider' | 'rows', Box> {
+  const pad = layout.panel.pad * unit;
+  const line = Math.max(1, HAIRLINE * unit);
+  const inner = { left: pad, top: pad, width: width - pad * 2, height: height - pad * 2 };
+  if (layout.panel.isAlongBottom) {
+    const rowsLeft = width * (1 - ROWS_SHARE) + pad;
+    return {
+      lead: { ...inner, width: rowsLeft - pad * 3 },
+      divider: { ...inner, left: rowsLeft - pad, width: line },
+      rows: { ...inner, left: rowsLeft, width: width - pad - rowsLeft },
+    };
+  }
+  const rowsTop = height * (1 - ROWS_SHARE);
+  return {
+    lead: { ...inner, height: rowsTop - pad * 2 },
+    divider: { ...inner, top: rowsTop - pad / 2, height: line },
+    rows: { ...inner, top: rowsTop, height: height - rowsTop - pad / 2 },
+  };
+}
+
+/** The hairline between the lead and what follows it. */
+function drawDivider({ context, theme }: Drawing, divider: Box) {
+  context.fillStyle = theme.border;
+  context.fillRect(divider.left, divider.top, divider.width, divider.height);
+}
+
+/** The most details a record shows, each in an equal share of the rows' space. */
+const DETAIL_SLOTS = 5;
+/** Where a detail's label and value sit down its slot. */
+const DETAIL_LABEL_AT = 0.42;
+const DETAIL_VALUE_AT = 0.85;
+
+/**
+ * A record's details, each a small label over its value.
+ * @param slots How many equal shares of the box's height the details are spaced by.
+ */
+function drawDetails(drawing: Drawing, details: readonly RecordDetail[], box: Box, slots = DETAIL_SLOTS) {
+  const { context, theme, unit, layout } = drawing;
+  const { records, credit } = layout.panel.row;
+  const slot = box.height / slots;
+  details.forEach((detail, index) => {
+    const top = box.top + index * slot;
+    context.fillStyle = theme.subtle;
+    context.font = font(theme.sans, credit * unit);
+    context.fillText(fitText(context, detail.label, box.width), box.left, top + slot * DETAIL_LABEL_AT);
+    context.fillStyle = theme.text;
+    context.font = font(theme.sans, records * unit);
+    context.fillText(fitText(context, detail.value, box.width), box.left, top + slot * DETAIL_VALUE_AT);
+  });
+}
+
+/** The record's panel, `height` px tall, its top left at the origin: its photo and names, then its details. */
+export function drawRecordPanel(drawing: Drawing, record: ShareRecord, height: number) {
+  const width = drawing.layout.panel.width * drawing.unit;
+  drawSurface(drawing, width, height);
+  const boxes = panelBoxes(drawing, width, height);
+  const subline = record.scientificName ? { text: record.scientificName, isScientific: true } : null;
+  drawLead(drawing, record, subline, boxes.lead);
+  drawDivider(drawing, boxes.divider);
+  drawDetails(drawing, record.details, boxes.rows);
+}
+
+/** The tray's photo, as wide for its height as most photos are. */
+const TRAY_PHOTO_ASPECT = 4 / 3;
+
+/** The photo's credit written out under the tray's names; empty without a photo. */
+function trayCredit({ photo }: ShareRecord): string {
+  if (!photo) return '';
+  return photo.creator ? `Image by ${photo.creator} · ${photo.licence}` : `Image · ${photo.licence}`;
+}
+
+/** The tray's names, details and photo credit, one under another, centred as a block on its middle; returns the widest line's width. */
+function drawTrayNames(drawing: Drawing, subject: ShareRecord, at: Omit<Box, 'top' | 'height'>, middle: number) {
+  const { context, theme, unit, layout } = drawing;
+  const { name, records } = layout.panel.lead;
+  const { credit } = layout.panel.row;
+  const sciBelow = subject.scientificName ? records * 1.6 : 0;
+  const detailsBelow = sciBelow + records * 1.6;
+  const creditBelow = detailsBelow + credit * 1.7;
+  // From the top of the name's capitals to the foot of the credit.
+  const nameBaseline = middle - ((creditBelow + credit * 0.2 - name * 0.7) / 2) * unit;
+  const widths = [drawName(drawing, subject, name, { ...at, top: nameBaseline })];
+  if (subject.scientificName) {
+    const subline = { text: subject.scientificName, isScientific: true };
+    widths.push(drawSubline(drawing, subline, records, { ...at, top: nameBaseline + sciBelow * unit }));
+  }
+  const details = subject.details.map((detail) => detail.value).join(' · ');
+  context.fillStyle = theme.text;
+  context.font = font(theme.sans, records * unit);
+  widths.push(drawFitted(context, details, { ...at, top: nameBaseline + detailsBelow * unit }));
+  context.fillStyle = theme.subtle;
+  context.font = font(theme.sans, credit * unit);
+  widths.push(drawFitted(context, trayCredit(subject), { ...at, top: nameBaseline + creditBelow * unit }));
+  return Math.max(...widths);
+}
+
+/** The least the tray keeps beside the names for the timeline, in hundredths of the image width. */
+const MIN_ASIDE_WIDTH = 16;
+
+/**
+ * Analyse's species along the bottom, `height` px tall, its top left at the origin: its photo, then beside it its
+ * names, its details (the years) and the photo's credit.
+ * @param hasAside Whether to keep the space right of the names, behind a hairline, for the timeline.
+ * @returns That space, or null without one.
+ */
+export function drawSpeciesTray(drawing: Drawing, subject: ShareRecord, height: number, hasAside = false) {
+  const { unit, layout } = drawing;
+  const { pad, gap } = layout.panel;
+  const width = layout.panel.width * unit;
+  drawSurface(drawing, width, height);
+  const inner = { top: pad * unit, height: height - pad * 2 * unit };
+  const photoBox = { ...inner, left: pad * unit, width: inner.height * TRAY_PHOTO_ASPECT };
+  drawPhoto(drawing, subject, photoBox);
+  const namesLeft = photoBox.left + photoBox.width + gap * 2 * unit;
+  const namesRight = width - (hasAside ? MIN_ASIDE_WIDTH : pad) * unit;
+  const namesWidth = drawTrayNames(drawing, subject, { left: namesLeft, width: namesRight - namesLeft }, height / 2);
+  if (!hasAside) return null;
+  const dividerLeft = namesLeft + namesWidth + gap * 2 * unit;
+  drawDivider(drawing, { ...inner, left: dividerLeft, width: Math.max(1, HAIRLINE * unit) });
+  const asideLeft = dividerLeft + gap * 2 * unit;
+  return { ...inner, left: asideLeft, width: width - pad * unit - asideLeft };
+}
+
+/**
+ * The panel, `height` px tall, its top left at the origin.
+ * @param species The area's top species, most-recorded first; nulls while they load.
+ */
+export function drawSpeciesPanel(drawing: Drawing, species: readonly PanelSpecies[], height: number) {
+  const { context, theme, unit, layout } = drawing;
+  const { panel } = layout;
+  const width = panel.width * unit;
+  drawSurface(drawing, width, height);
+  const [lead, ...others] = species;
+  if (lead === undefined) {
+    const pad = panel.pad * unit;
+    context.fillStyle = theme.muted;
+    context.font = font(theme.sans, panel.row.name * unit);
+    context.fillText(fitText(context, 'No species recorded here', width - pad * 2), pad, pad + panel.row.name * unit);
+    return;
+  }
+  const boxes = panelBoxes(drawing, width, height);
+  drawLead(drawing, lead, lead && { text: recordsText(lead), isScientific: false }, boxes.lead);
+  drawDivider(drawing, boxes.divider);
+  const rowHeight = boxes.rows.height / ROW_COUNT;
+  others.forEach((other, index) =>
+    drawRow(drawing, other, panel, { ...boxes.rows, top: boxes.rows.top + index * rowHeight, height: rowHeight }),
+  );
+}

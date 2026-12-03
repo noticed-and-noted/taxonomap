@@ -28,6 +28,10 @@ const PATHS = {
   info: 'M12 3a9 9 0 1 1 0 18 9 9 0 1 1 0-18zM12 11v5M12 8h.01',
   // A picture frame: mountain and sun.
   photo: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM4 16l5-5 6 6m-1-3 2-2 4 4M15 8h.01',
+  // An arrow up out of a tray, for sharing.
+  share: 'M12 4v11M8 8l4-4 4 4M6 12v6.5A1.5 1.5 0 0 0 7.5 20h9a1.5 1.5 0 0 0 1.5-1.5V12',
+  download: 'M12 4v11m-4-4 4 4 4-4M5 20h14',
+  link: 'M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1',
   play: 'M8 5v14l11-7z',
   pause: 'M8 5v14M16 5v14',
   // Split into buttons; FILLS highlights the left one, for click hints.

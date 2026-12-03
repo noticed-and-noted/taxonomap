@@ -7,6 +7,7 @@ import type {
   ExpressionSpecification,
   FillLayerSpecification,
   LayerSpecification,
+  Map as MlMap,
   MapGeoJSONFeature,
   StyleSpecification,
 } from 'maplibre-gl';
@@ -16,6 +17,7 @@ import { circleRing } from '~/lib/gbif/params';
 import { RATE_THRESHOLDS, SHARE_THRESHOLDS, SPECIES_SHARE_THRESHOLDS } from '~/lib/analyse/effort';
 import { SPREAD_GRID_LEVEL } from '~/lib/analyse/spread';
 import { rampColors, thresholdsAt } from '~/lib/ramp';
+import { DEFAULT_HEX_OPACITY } from '~/stores/hex-opacity';
 import type { HexGeometry } from '~/stores/map-messages';
 import type { RecordPlace } from './recordPlace';
 
@@ -38,9 +40,32 @@ const IS_RECORD_AREA: ExpressionSpecification = [
 /** Glyphs for raster basemaps, which bring none of their own. */
 const GLYPHS = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
 
-/** The hexes' opacity at a zoom: a touch more see-through closer in, where the basemap matters more. */
-export function occOpacity(zoom: number): number {
-  return 0.78 - 0.12 * Math.min(1, Math.max(0, zoom / 8));
+/** How much of their opacity the hexes lose by zoom 8. */
+const CLOSE_IN_FADE = 0.15;
+const FADE_FULL_ZOOM = 8;
+
+/**
+ * The hexes' opacity at a zoom: a touch more see-through closer in, where the basemap matters more.
+ * @param strength Their opacity zoomed out, the viewer's map setting.
+ */
+export function occOpacity(zoom: number, strength = DEFAULT_HEX_OPACITY): number {
+  return strength * (1 - CLOSE_IN_FADE * Math.min(1, Math.max(0, zoom / FADE_FULL_ZOOM)));
+}
+
+/**
+ * The hexes' fill opacity by zoom, for a style or `setPaintProperty`.
+ * @param strength Their opacity zoomed out, the viewer's map setting.
+ */
+export function occOpacityPaint(strength = DEFAULT_HEX_OPACITY): ExpressionSpecification {
+  return [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    0,
+    occOpacity(0, strength),
+    FADE_FULL_ZOOM,
+    occOpacity(FADE_FULL_ZOOM, strength),
+  ];
 }
 
 /** Theme colours from the CSS custom properties. */
@@ -73,6 +98,32 @@ export function fillColor(level: number, scale = 1): ExpressionSpecification {
   const step: unknown[] = ['step', total, colors[0]];
   thresholdsAt(level).forEach((threshold, index) => step.push(threshold, colors[index + 1]));
   return step as ExpressionSpecification;
+}
+
+/** The occurrence hexes' fill layer. */
+export const HEX_LAYER = 'occ-fill';
+
+/** Spread's cells' fill layer. */
+export const SPREAD_LAYER = 'spread-fill';
+
+/** How the hexes are coloured, and which are drawn. */
+export interface HexPaint {
+  /** The grid level, whose bins the counts follow. */
+  level: number;
+  /** Coloured by their share of a baseline's records rather than their own count. */
+  isShare: boolean;
+  /** Multiplies each cell's records first (Migration's average month); null for none. */
+  recordScale: number | null;
+  /** Hexes with fewer records aren't drawn (Analyse's setting on Migration); null draws them all. */
+  minRecords: number | null;
+}
+
+/** Colours the hex layer and hides those below the minimum, on a map whose style has it. */
+export function paintHexLayer(map: Pick<MlMap, 'getLayer' | 'setPaintProperty' | 'setFilter'>, paint: HexPaint): void {
+  if (!map.getLayer(HEX_LAYER)) return;
+  const colour = paint.isShare ? shareFillColor() : fillColor(paint.level, paint.recordScale ?? 1);
+  map.setPaintProperty(HEX_LAYER, 'fill-color', colour);
+  map.setFilter(HEX_LAYER, paint.minRecords === null ? null : ['>=', ['get', 'total'], paint.minRecords]);
 }
 
 /** Bins for cells coloured by their share of a baseline's records (Analyse adjusted for recording effort). */
@@ -119,6 +170,9 @@ export function spreadFillColor(theme: Theme = 'dark'): ExpressionSpecification 
   ];
 }
 
+/** The sources our layers draw, whatever the basemap. */
+export const OVERLAY_SOURCES: readonly string[] = ['occ', 'spread', 'hover', 'selected', 'near'];
+
 /** Our data sources, shared by every basemap. */
 function overlaySources(data: OverlayData): StyleSpecification['sources'] {
   return {
@@ -145,17 +199,17 @@ function dataLayers(level: number): LayerSpecification[] {
       source: 'occ',
       paint: {
         'fill-color': fillColor(level),
-        'fill-opacity': ['interpolate', ['linear'], ['zoom'], 0, occOpacity(0), 8, occOpacity(8)],
+        'fill-opacity': occOpacityPaint(),
         'fill-antialias': true,
       },
     },
     {
-      id: 'spread-fill',
+      id: SPREAD_LAYER,
       type: 'fill',
       source: 'spread',
       paint: {
         'fill-color': spreadFillColor(),
-        'fill-opacity': ['interpolate', ['linear'], ['zoom'], 0, occOpacity(0), 8, occOpacity(8)],
+        'fill-opacity': occOpacityPaint(),
       },
     },
   ];
@@ -198,10 +252,13 @@ function recordLayers(accent: string, bg: string): LayerSpecification[] {
   ];
 }
 
+/** The outline of the hex under the pointer. */
+export const HOVER_LAYER = 'hover-line';
+
 /** Hover, selection and "near me" layers, drawn above everything. */
 function topLayers({ accent, bg, text }: MapColors): LayerSpecification[] {
   return [
-    { id: 'hover-line', type: 'line', source: 'hover', paint: { 'line-color': text, 'line-width': 1.5 } },
+    { id: HOVER_LAYER, type: 'line', source: 'hover', paint: { 'line-color': text, 'line-width': 1.5 } },
     {
       id: 'selected-line',
       type: 'line',

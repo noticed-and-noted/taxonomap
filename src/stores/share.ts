@@ -1,0 +1,306 @@
+/**
+ * The share card: whether it is open, the shape the viewer last picked (remembered per browser), and what the image
+ * says about the map in each mode. Explore and Near me save a still; Analyse, with a species, a GIF of its timeline.
+ */
+import { atom, computed } from 'nanostores';
+import { getOccurrence, MONTHS_IN_YEAR, usableImages, type OccurrenceFilter } from '~/lib/gbif';
+import { aboutKey } from '~/lib/record-fields';
+import { shareRecord, type ShareRecord } from '~/lib/share/record';
+import { loadPhoto, type SharePhoto } from '~/lib/share/topSpecies';
+import { photosForKeys } from '~/lib/species/groups';
+import { capitalise, full, MONTH_NAMES } from '~/lib/format';
+import type { BasemapId } from '~/lib/basemaps';
+import {
+  SHARE_SHAPES,
+  type ShareCaption,
+  type ShareShape,
+  type ShareTimelineBars,
+  type TimelineBar,
+} from '~/lib/share/compose';
+import { slugify } from '~/lib/species/names';
+import { nearFilter } from '~/lib/near/data';
+import type { MapFrame } from '~/lib/map/frameLayers';
+import { EMPTY } from '~/lib/map/style';
+import {
+  $analyseCitizenScience,
+  $analyseTaxon,
+  $analyseView,
+  $analyseYears,
+  $spreadHeat,
+  $spreadYearOnly,
+  yearsIncluded,
+} from './analyse';
+import { $basemap } from './explorer';
+import { $filterPills, $occurrenceFilter } from './filters';
+import { $mode } from './mode';
+import { $nearAt, $nearRadius, $nearThisMonth, $nearTotal } from './near';
+import { $spreadMap, $spreadRange, spreadMapAt } from './spread';
+import { $mapBaseline, $mapFilter } from './map-filter';
+import { $migrationMinRecords, $migrationRecordScale, migrationRecordScaleAt } from './migration';
+import { $shareBars } from './share-bars';
+import { $taxa, lookupTaxon, type TaxonInfo } from './taxon';
+
+export const SHARE_SHAPE_KEY = 'share-shape';
+const DEFAULT_SHAPE: ShareShape = 'landscape';
+
+/** Each basemap's credit, which the image has to carry as the map's own credits do. */
+export const BASEMAP_CREDITS: Record<BasemapId, string> = {
+  plain: 'Map © OpenStreetMap contributors, OpenFreeMap',
+  // Its place names are the plain map's.
+  satellite: 'Sentinel-2 cloudless by EOX (Copernicus data) · Labels © OpenStreetMap contributors, OpenFreeMap',
+};
+
+const isShape = (value: string | null): value is ShareShape => value !== null && Object.hasOwn(SHARE_SHAPES, value);
+
+/** The shape picked on an earlier visit, or the default. */
+function savedShape(): ShareShape {
+  try {
+    const stored = localStorage.getItem(SHARE_SHAPE_KEY);
+    return isShape(stored) ? stored : DEFAULT_SHAPE;
+  } catch {
+    return DEFAULT_SHAPE;
+  }
+}
+
+/** Whether the share card is open. */
+export const $shareOpen = atom(false);
+
+/** The image's shape. */
+export const $shareShape = atom<ShareShape>(typeof window === 'undefined' ? DEFAULT_SHAPE : savedShape());
+
+/** Picks the image's shape and remembers it for next time. */
+export function setShareShape(shape: ShareShape): void {
+  try {
+    localStorage.setItem(SHARE_SHAPE_KEY, shape);
+  } catch {
+    /* Storage unavailable (private mode, blocked): keep the in-memory choice. */
+  }
+  $shareShape.set(shape);
+}
+
+/** The caption less its legend, which depends on the grid the image is drawn with. */
+export type ShareWords = Omit<ShareCaption, 'legend'>;
+
+type CaptionWords = Pick<ShareCaption, 'title' | 'scientificName' | 'italicTitle' | 'subtitle' | 'featured'>;
+type TitleWords = Pick<CaptionWords, 'title' | 'scientificName' | 'italicTitle'>;
+
+/** A taxon's common name as the title with its scientific name beside it, or the scientific name alone. */
+function taxonTitle(taxon: TaxonInfo): TitleWords {
+  if (!taxon.commonName) return { title: taxon.scientificName, italicTitle: true };
+  return { title: capitalise(taxon.commonName), scientificName: taxon.scientificName };
+}
+
+/** Explore's words: the taxa picked, then the other filters set. */
+function exploreWords(): CaptionWords {
+  const taxa = $taxa.get();
+  const subtitle = $filterPills
+    .get()
+    .map((pill) => pill.text)
+    .join(' · ');
+  if (taxa.length === 1) return { ...taxonTitle(taxa[0]!), subtitle };
+  const names = taxa.map((taxon) => taxon.commonName ?? taxon.scientificName);
+  return { title: names.length ? names.join(', ') : 'All recorded life', subtitle };
+}
+
+/** Near me's words: the radius, the records inside it and whether it keeps to this month. */
+function nearWords(): CaptionWords {
+  const total = $nearTotal.get();
+  const details = [total === null ? '' : `${full(total)} records`, $nearThisMonth.get() ? 'This month, any year' : ''];
+  return { title: `Records within ${$nearRadius.get()} km`, subtitle: details.filter(Boolean).join(' · ') };
+}
+
+/** A species' lead photo, as the tables show it; null when it has none a canvas may draw, or the lookup fails. */
+async function speciesPhoto(speciesKey: number): Promise<SharePhoto | null> {
+  try {
+    const photos = await photosForKeys([speciesKey]);
+    return await loadPhoto(photos.images.get(speciesKey), '800x');
+  } catch {
+    // The title card does without a photo rather than fail the image.
+    return null;
+  }
+}
+
+/**
+ * Analyse's words: the species, which names the file, and for the panel its photo, names, years and whether it keeps to
+ * citizen science.
+ */
+async function analyseWords(speciesKey: number): Promise<CaptionWords> {
+  const [taxon, photo] = await Promise.all([lookupTaxon(speciesKey), speciesPhoto(speciesKey)]);
+  const names = taxon ? taxonTitle(taxon) : { title: `Species ${speciesKey}` };
+  const [first, last] = yearsIncluded($analyseYears.get());
+  const details = [{ label: 'Years', value: `${first}–${last}` }];
+  if ($analyseCitizenScience.get()) details.push({ label: 'Sources', value: 'Citizen science' });
+  const featured = {
+    name: names.title,
+    isScientific: Boolean(names.italicTitle),
+    scientificName: names.scientificName,
+    photo,
+    details,
+  };
+  return { ...names, subtitle: '', featured };
+}
+
+/** Why there is no view to share yet, in words: Near me needs an area, and Analyse a species, first; null when there is. */
+export const $shareBlockedReason = computed([$mode, $nearAt, $analyseTaxon], (mode, area, speciesKey) => {
+  if (mode === 'near' && area === null) return 'Choose an area to share this view';
+  if (mode === 'analyse' && speciesKey === null) return 'Choose a species to share this view';
+  return null;
+});
+
+/** Whether the image is a GIF: Analyse with a species, whose timeline it plays. */
+export const $shareMakesGif = computed(
+  [$mode, $analyseTaxon],
+  (mode, speciesKey) => mode === 'analyse' && speciesKey !== null,
+);
+
+/** The species Analyse shows, or null outside Analyse or before one is picked. */
+const analysedSpecies = () => ($shareMakesGif.get() ? $analyseTaxon.get() : null);
+
+/**
+ * What the image says about the map as it is now.
+ * @param basemap The image's basemap, which it credits.
+ */
+export async function shareWords(basemap: BasemapId = $basemap.get()): Promise<ShareWords> {
+  const speciesKey = analysedSpecies();
+  let words: CaptionWords;
+  if (speciesKey !== null) words = await analyseWords(speciesKey);
+  else words = $mode.get() === 'near' ? nearWords() : exploreWords();
+  return { ...words, credit: BASEMAP_CREDITS[basemap] };
+}
+
+/**
+ * The words with the viewer's own title, which is plain text: only the map's own title is a scientific name.
+ * @param title What the viewer typed; blank keeps the map's own title.
+ */
+export function withTitle(words: ShareWords, title: string): ShareWords {
+  const typed = title.trim();
+  if (!typed || typed === words.title) return words;
+  return { ...words, title: typed, italicTitle: false };
+}
+
+/** @returns The file name for the image, from its title (and Analyse's view). */
+export function shareFileName(title: string, extension: 'png' | 'gif'): string {
+  const view = analysedSpecies() === null ? '' : `-${$analyseView.get()}`;
+  return `taxonomap-${slugify(title)}${view}.${extension}`;
+}
+
+/**
+ * The records the species panel counts: those inside Near me's radius, or the map's inside the area given (the hex
+ * picked, or what the image shows).
+ * @param area The area's WKT; undefined for the whole world.
+ */
+export function topSpeciesFilter(area: string | undefined): OccurrenceFilter {
+  const at = $mode.get() === 'near' ? $nearAt.get() : null;
+  if (!at) return { ...$mapFilter.get(), geometry: area };
+  const month = $nearThisMonth.get() ? new Date().getMonth() + 1 : undefined;
+  return nearFilter({ ...at, radiusKm: $nearRadius.get(), month, filter: $occurrenceFilter.get() });
+}
+
+/**
+ * The record open in Explore's list, for the image's panel: its common name looked up and its first photo loaded.
+ * @throws When GBIF can't send the record.
+ */
+export async function loadShareRecord(key: number): Promise<ShareRecord> {
+  const occurrence = await getOccurrence(key);
+  const taxonKey = aboutKey(occurrence);
+  const [taxon, photo] = await Promise.all([
+    taxonKey === undefined ? null : lookupTaxon(taxonKey),
+    loadPhoto(usableImages(occurrence)[0], '800x'),
+  ]);
+  return shareRecord(occurrence, taxon?.commonName, photo);
+}
+
+/** The steps a GIF runs through (Migration's months or Spread's years), each one's name and what its frame shows. */
+export interface ShareTimeline {
+  steps: number[];
+  label: (step: number) => string;
+  frameAt: (step: number) => MapFrame;
+  /** A bar for each step, as on the Analyse panel's chart; at 0 while they are counted. */
+  bars: readonly TimelineBar[];
+  /** The bars are still being counted for the area the image shows. */
+  isLoading: boolean;
+  /** Spread by first record: each bar its new cells on those recorded before. */
+  isStacked: boolean;
+  /** Spread counts each year alone, so a bar's cells are those recorded that year, not every one so far. */
+  isYearOnly: boolean;
+}
+
+/** What a GIF frame's caption says of its step: its name, and the timeline's bars with its own picked out. */
+export function stepCaption(timeline: ShareTimeline, step: number): Pick<ShareCaption, 'stepLabel' | 'timeline'> {
+  const { bars, isLoading, isStacked, isYearOnly } = timeline;
+  const current = timeline.steps.indexOf(step);
+  const barsShown: ShareTimelineBars = { bars, isLoading, isStacked, isYearOnly, current };
+  return { stepLabel: timeline.label(step), timeline: barsShown };
+}
+
+/**
+ * A bar for each step, from the bars counted for the area the image shows, each with the word under it.
+ * @param labelOf The word under a step's bar, if any.
+ */
+function timelineBars(steps: readonly number[], labelOf: (step: number) => string | undefined) {
+  const counted = $shareBars.get();
+  const bars = steps.map((step, index) => ({
+    value: counted?.[index]?.value ?? 0,
+    fresh: counted?.[index]?.fresh ?? 0,
+    label: labelOf(step),
+  }));
+  return { bars, isLoading: counted === null };
+}
+
+/** The whole numbers from `first` to `last`. */
+const span = (first: number, last: number) =>
+  Array.from({ length: last - first + 1 }, (_unused, index) => first + index);
+
+/** A month on Migration's map: its records (and baseline), loaded for the frame alone, and how they're coloured. */
+function migrationFrame(month: number): MapFrame {
+  const baseline = $mapBaseline.get();
+  return {
+    kind: 'hexes',
+    tiles: { filter: { ...$mapFilter.get(), months: [month] }, baseline: baseline && { ...baseline, months: [month] } },
+    recordScale: migrationRecordScaleAt(month),
+    minRecords: $migrationMinRecords.get(),
+  };
+}
+
+/**
+ * What the map shows now, for the share card's preview and a still image, which load it for their own view: Spread's
+ * cells for its year, or the hexes as the page draws them.
+ */
+export function currentShareFrame(): MapFrame {
+  const spread = $spreadMap.get();
+  if (spread) return { kind: 'spread', cells: spread };
+  return {
+    kind: 'hexes',
+    tiles: { filter: $mapFilter.get(), baseline: $mapBaseline.get() },
+    recordScale: $migrationRecordScale.get(),
+    minRecords: $migrationMinRecords.get(),
+  };
+}
+
+/**
+ * Analyse's timeline when it has a species to play, so the image is a GIF. The page's month or year stays put: each
+ * frame says what to draw for its own step.
+ * @returns The timeline, or null for a still.
+ */
+export function shareTimeline(): ShareTimeline | null {
+  if (analysedSpecies() === null) return null;
+  if ($analyseView.get() === 'migration') {
+    return {
+      steps: span(1, MONTHS_IN_YEAR),
+      label: (month) => MONTH_NAMES[month - 1]!,
+      frameAt: migrationFrame,
+      ...timelineBars(span(1, MONTHS_IN_YEAR), (month) => MONTH_NAMES[month - 1]![0]!),
+      isStacked: false,
+      isYearOnly: false,
+    };
+  }
+  const years = span(...$spreadRange.get());
+  return {
+    steps: years,
+    label: String,
+    frameAt: (year) => ({ kind: 'spread', cells: spreadMapAt(year) ?? EMPTY }),
+    ...timelineBars(years, (year) => (year === years[0] || year === years.at(-1) ? String(year) : undefined)),
+    isStacked: !$spreadHeat.get(),
+    isYearOnly: $spreadYearOnly.get(),
+  };
+}

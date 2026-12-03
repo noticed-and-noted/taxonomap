@@ -168,6 +168,29 @@ afterEach(() => {
 });
 
 describe('occurrence layer', () => {
+  it('draws a held grid level whatever the view, and the view’s own once let go', async () => {
+    const asked = network();
+    const map = fakeMap();
+    const { o } = callbacks();
+    let heldLevel: number | undefined = 5;
+    const layer = createOccLayer(map.map, { ...o, heldLevel: () => heldLevel });
+    await settle();
+    expect(new Set(asked.map((tile) => tile.z))).toEqual(new Set([5]));
+    expect(layer.levelAt(4, 0)).toBe(4);
+    heldLevel = undefined;
+    map.fire('moveend');
+    await settle();
+    expect(o.onLevel).toHaveBeenLastCalledWith(4);
+  });
+
+  it('keeps one grid level at every latitude when given one to follow', async () => {
+    network();
+    const { o } = callbacks();
+    const layer = createOccLayer(fakeMap().map, { ...o, latitude: 0 });
+    await settle();
+    expect([layer.levelAt(5.2, 0), layer.levelAt(5.2, 60)]).toEqual([5, 5]);
+  });
+
   it('loads the view’s tiles centre first, then the ring around them, and draws them as one set', async () => {
     const asked = network();
     const map = fakeMap();
@@ -380,6 +403,16 @@ describe('occurrence layer', () => {
     await settle();
     expect(asked).toHaveLength(0);
     map.fire('load');
+    await settle();
+    expect(asked.length).toBeGreaterThan(0);
+  });
+
+  it('loads at once on a loaded map whose repaint for the level leaves it busy', async () => {
+    const asked = network();
+    const mapState = { loaded: true };
+    const { o } = callbacks();
+    o.onLevel.mockImplementation(() => (mapState.loaded = false));
+    createOccLayer(fakeMap(mapState).map, o);
     await settle();
     expect(asked.length).toBeGreaterThan(0);
   });

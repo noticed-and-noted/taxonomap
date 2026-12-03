@@ -101,6 +101,10 @@ export interface OccLayerOptions {
   onLevel: (level: number) => void;
   /** Tiles being loaded (view, ring and look-ahead): done of total. */
   onProgress: (done: number, total: number) => void;
+  /** A grid level to draw whatever the view; undefined follows the view. */
+  heldLevel?: () => number | undefined;
+  /** The latitude the grid level follows wherever the map is centred (a flat map's); left out, the map's own. */
+  latitude?: number;
   /** Cells to leave out, e.g. ones whose exact count is known to be 0. */
   isEmpty?: (hex: Hex) => boolean;
   /** GBIF could not be reached at all. */
@@ -239,8 +243,10 @@ class OccLayerController {
   constructor(map: MlMap, options: OccLayerOptions) {
     this.#map = map;
     this.#options = options;
-    this.#level = this.levelAt(map.getZoom(), map.getCenter().lat);
+    this.#level = this.#levelFor(map.getZoom(), map.getCenter().lat);
     this.#want = { filter: '', level: this.#level, view: [], ring: [] };
+    // Asked before onLevel, whose repaint makes a loaded map say it isn't; 'load' never fires again.
+    const isLoaded = map.loaded();
     options.onLevel(this.#level);
 
     this.#easeTo = map.easeTo.bind(map);
@@ -258,7 +264,7 @@ class OccLayerController {
     map.on('moveend', this.#onMoveEnd);
     // A filter can switch between density and adhoc tiles, which can change the level.
     this.#stopListeningToFilter = options.listenFilter(this.#onMoveEnd);
-    if (map.loaded()) this.#planView();
+    if (isLoaded) this.#planView();
     else map.once('load', () => this.#planView());
   }
 
@@ -268,8 +274,13 @@ class OccLayerController {
   }
 
   levelAt(zoom: number, lat: number) {
-    const hexLevel = gridLevel(zoom, lat, ...this.#size());
+    const hexLevel = gridLevel(zoom, this.#options.latitude ?? lat, ...this.#size());
     return needsAdhoc(this.#options.filter()) ? adhocLevel(hexLevel) : hexLevel;
+  }
+
+  /** The grid level to draw at this zoom and latitude: the one held, or the view's. */
+  #levelFor(zoom: number, lat: number) {
+    return this.#options.heldLevel?.() ?? this.levelAt(zoom, lat);
   }
 
   /** The records the map shows now. */
@@ -537,7 +548,7 @@ class OccLayerController {
     if (now - this.#lastMoveAt < MOVE_EVERY_MS) return;
     this.#lastMoveAt = now;
     const map = this.#map;
-    if (this.levelAt(map.getZoom(), map.getCenter().lat) !== this.#level) return;
+    if (this.#levelFor(map.getZoom(), map.getCenter().lat) !== this.#level) return;
     const view = this.#viewTiles();
     const shown = new Set(this.#want.view.map(tileCoordinateKey));
     const isSameView = view.length === shown.size && view.every((tile) => shown.has(tileCoordinateKey(tile)));
@@ -548,7 +559,7 @@ class OccLayerController {
     this.#ahead = [];
     this.#later = [];
     const map = this.#map;
-    const next = this.levelAt(map.getZoom(), map.getCenter().lat);
+    const next = this.#levelFor(map.getZoom(), map.getCenter().lat);
     if (next !== this.#level) {
       // Old-level tiles would hold the fetch slots the new view needs; a flight's look-ahead is at the new level, so it stays.
       this.#cancel((inflight) => inflight.level !== next);
@@ -578,7 +589,7 @@ class OccLayerController {
   #lookAhead(moveOptions: EaseToOptions | FlyToOptions) {
     const map = this.#map;
     const target = this.#destinationOf(moveOptions);
-    const level = this.levelAt(moveOptions.zoom ?? map.getZoom(), target[1]);
+    const level = this.#levelFor(moveOptions.zoom ?? map.getZoom(), target[1]);
     if (level === this.#level) {
       const from = tileAt([map.getCenter().lng, map.getCenter().lat], level);
       const to = tileAt(target, level);

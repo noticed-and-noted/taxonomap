@@ -101,13 +101,44 @@ export const $spreadMap = computed(
     $spreadHeatBaseline,
     $analyseMinRecords,
   ],
-  (mode, view, cells, year, isHeat, isYearOnly, baseline, minRecords) => {
-    if (mode !== 'analyse' || view !== 'spread' || !cells) return null;
-    if (!isHeat) return spreadCollection(cells, year, isYearOnly);
-    // Nothing rather than unadjusted counts while the baseline loads, so the map never shows the wrong measure.
-    return baseline === undefined ? EMPTY_COLLECTION : heatCollection(cells, year, isYearOnly, baseline, minRecords);
-  },
+  (mode, view, cells, year, isHeat, isYearOnly, baseline, minRecords) =>
+    mode === 'analyse' && view === 'spread'
+      ? spreadDrawn({ cells, year, isHeat, isYearOnly, baseline, minRecords })
+      : null,
 );
+
+/** What decides the cells Spread draws for a year. */
+interface SpreadDrawing {
+  cells: SpreadCells | null;
+  year: number;
+  isHeat: boolean;
+  isYearOnly: boolean;
+  baseline: HeatBaseline | null | undefined;
+  minRecords: number;
+}
+
+/** The cells Spread draws for a year, or null with no cells loaded. */
+function spreadDrawn({ cells, year, isHeat, isYearOnly, baseline, minRecords }: SpreadDrawing) {
+  if (!cells) return null;
+  if (!isHeat) return spreadCollection(cells, year, isYearOnly);
+  // Nothing rather than unadjusted counts while the baseline loads, so the map never shows the wrong measure.
+  return baseline === undefined ? EMPTY_COLLECTION : heatCollection(cells, year, isYearOnly, baseline, minRecords);
+}
+
+/**
+ * Spread's cells for any year, as `$spreadMap` draws the year on the map (a GIF's frames).
+ * @returns The cells, or null with none loaded.
+ */
+export function spreadMapAt(year: number): GeoJSON.FeatureCollection | null {
+  return spreadDrawn({
+    cells: $spreadCells.get(),
+    year,
+    isHeat: $spreadHeat.get(),
+    isYearOnly: $spreadYearOnly.get(),
+    baseline: $spreadHeatBaseline.get(),
+    minRecords: $analyseMinRecords.get(),
+  });
+}
 
 /** What Spread's bars measure, as the map does: cells by first record, records, a share of a baseline or a rate. */
 export type SpreadBarMeasure = 'cells' | 'records' | 'share' | 'rate';
@@ -119,14 +150,29 @@ export type SpreadBarMeasure = 'cells' | 'records' | 'share' | 'rate';
  */
 export const $spreadBars = computed(
   [$spreadCells, $spreadRange, $spreadHeat, $spreadYearOnly, $spreadHeatBaseline],
-  (cells, range, isHeat, isYearOnly, baseline): { measure: SpreadBarMeasure; bars: SpreadBar[] } | null => {
-    if (!cells || baseline === undefined) return null;
-    if (!isHeat) return { measure: 'cells', bars: firstRecordBars(cells, range, isYearOnly) };
-    const barBaseline = baseline?.property === 'speciesShare' ? null : baseline;
-    const measure = barBaseline ? (barBaseline.property === 'rate' ? 'rate' : 'share') : 'records';
-    return { measure, bars: yearlyHeat(cells, range, isYearOnly, barBaseline) };
-  },
+  (cells, range, isHeat, isYearOnly, baseline) => cells && spreadBarsOf(cells, { range, isHeat, isYearOnly, baseline }),
 );
+
+/** The map's Spread settings the bars follow. */
+export interface SpreadBarSettings {
+  range: readonly [number, number];
+  isHeat: boolean;
+  isYearOnly: boolean;
+  /** Undefined while it loads. */
+  baseline: HeatBaseline | null | undefined;
+}
+
+/** Spread's bars for some cells (all of them, or those in an area), as `$spreadBars` describes; null while a baseline loads. */
+export function spreadBarsOf(
+  cells: SpreadCells,
+  { range, isHeat, isYearOnly, baseline }: SpreadBarSettings,
+): { measure: SpreadBarMeasure; bars: SpreadBar[] } | null {
+  if (baseline === undefined) return null;
+  if (!isHeat) return { measure: 'cells', bars: firstRecordBars(cells, range, isYearOnly) };
+  const barBaseline = baseline?.property === 'speciesShare' ? null : baseline;
+  const measure = barBaseline ? (barBaseline.property === 'rate' ? 'rate' : 'share') : 'records';
+  return { measure, bars: yearlyHeat(cells, range, isYearOnly, barBaseline) };
+}
 
 /** The first-records bars: new cells on those before each year, or the cells recorded in each year alone. */
 function firstRecordBars(cells: SpreadCells, [first, last]: readonly [number, number], isYearOnly: boolean) {

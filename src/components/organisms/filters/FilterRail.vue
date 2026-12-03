@@ -10,6 +10,7 @@ import { useStore } from '@nanostores/vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import BuildInfo from '~/components/atoms/BuildInfo.vue';
 import LegalLinks from '~/components/atoms/LegalLinks.vue';
+import HexOpacitySetting from '~/components/organisms/settings/HexOpacitySetting.vue';
 import MapSettings from '~/components/organisms/settings/MapSettings.vue';
 import OnboardingSettings from '~/components/organisms/settings/OnboardingSettings.vue';
 import ReadingSettings from '~/components/organisms/settings/ReadingSettings.vue';
@@ -153,6 +154,7 @@ function label(name: string, count: number) {
         </header>
         <div v-if="current.id === 'settings'" class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-3">
           <MapSettings />
+          <HexOpacitySetting class="-mx-4 border-t border-border px-4 py-3" />
           <section class="-mx-4 border-t border-border px-4 py-3" aria-labelledby="reading-settings-title">
             <h3 id="reading-settings-title" class="mb-2 font-sans text-sm font-medium">Reading and display</h3>
             <ReadingSettings in-settings />

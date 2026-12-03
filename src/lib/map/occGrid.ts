@@ -84,7 +84,7 @@ export function gridLevel(zoom: number, lat: number, width: number, height: numb
 }
 
 /** How closely zoomPastLevel finds a switch: well under a frame of a wheel zoom. */
-const SWITCH_ZOOM_PRECISION = 0.01;
+export const SWITCH_ZOOM_PRECISION = 0.01;
 
 /**
  * The lowest zoom, to within SWITCH_ZOOM_PRECISION above it, at which the grid is finer than `level`.
@@ -299,9 +299,12 @@ export function hexesOf(tile: VectorTile, tileId: TileId, level: number): Hex[] 
   return out;
 }
 
-/** A cell's centre: the mean of its vertices (the ring repeats the first one at the end). */
-export function hexCentre(hex: Hex): LngLat {
-  const vertices = hex.geometry.coordinates[0]!.slice(0, -1);
+/** A cell's centre. */
+export const hexCentre = (hex: Hex): LngLat => ringCentre(hex.geometry.coordinates[0]!);
+
+/** The centre of a cell's ring: the mean of its vertices (the ring repeats the first one at the end). */
+export function ringCentre(ring: readonly GeoJSON.Position[]): LngLat {
+  const vertices = ring.slice(0, -1);
   const sum = (index: 0 | 1) => vertices.reduce((total, vertex) => total + (vertex[index] as number), 0);
   return [sum(0) / vertices.length, sum(1) / vertices.length];
 }
