@@ -187,6 +187,17 @@ describe('commonNames', () => {
     expect(leadPhotos).toHaveBeenLastCalledWith([{ key: 1, rank: 'SPECIES' }], { signal, onCommonNames });
   });
 
+  it('asks for one taxon’s lead photo at its own rank, passing a signal on', async () => {
+    leadPhotos.mockResolvedValue({ images: new Map() });
+    const { photosForTaxon } = await loadWithInat();
+    const genus = { key: 7, rank: 'GENUS' } as const;
+    await photosForTaxon(genus);
+    expect(leadPhotos).toHaveBeenLastCalledWith([genus], {});
+    const signal = new AbortController().signal;
+    await photosForTaxon(genus, signal);
+    expect(leadPhotos).toHaveBeenLastCalledWith([genus], { signal });
+  });
+
   it('takes iNaturalist’s names, asking GBIF in one request only for the species it does not name', async () => {
     inatNames.mockResolvedValue(
       new Map([

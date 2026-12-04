@@ -164,6 +164,12 @@ describe('shareWords in Analyse', () => {
     leadPhotos.fails = false;
   });
 
+  it('names a species from the starting list as the list does, with no lookup', async () => {
+    lookup.taxon = null;
+    const stores = await loadAt('?analyse=1&ak=9515886&av=spread&ayr=2001-2010');
+    expect(await stores.shareWords()).toMatchObject({ title: 'Barn swallow', scientificName: 'Hirundo rustica' });
+  });
+
   it('is the Explore words before a species is picked', async () => {
     const stores = await loadAt('?analyse=1');
     expect(stores.$shareMakesGif.get()).toBe(false);
