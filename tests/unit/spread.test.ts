@@ -895,8 +895,14 @@ describe('useSpreadBaselines', () => {
   it("loads every species' records each year only for the per-million heat map", async () => {
     gbif.yearFacets = [{ name: '2000', count: 90 }];
     const stores = await scopeAt('?analyse=1&ak=5&av=spread&ayr=2000-2001&ash=1&ame=world');
-    // The totals load over several ticks, more of them under coverage, so wait rather than flush once.
-    await vi.waitFor(() => expect(stores.$spreadWorldTotals.get()).not.toBeNull());
+    // The totals load over several ticks, more of them under coverage, so wait; a failure says how far the load got.
+    const loadState = () =>
+      JSON.stringify({
+        error: stores.baselines.error.value,
+        facetCalls: gbif.facetFilters.length,
+        at: location.search,
+      });
+    await vi.waitFor(() => expect(stores.$spreadWorldTotals.get(), loadState()).not.toBeNull());
     expect(Object.fromEntries(stores.$spreadWorldTotals.get()!)).toEqual({ 2000: 90 });
     expect(Object.fromEntries(stores.$spreadSpeciesTotals.get()!)).toEqual({ 2000: 90 });
     expect(stores.$spreadGroupCounts.get()).toBeNull();
