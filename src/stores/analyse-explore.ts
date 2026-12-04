@@ -15,6 +15,7 @@ import {
   yearsIncluded,
 } from './analyse';
 import { $citizenScience, $dateRange, $months, $panel, $selectedHex, $taxonKeys, type HexPoint } from './explorer';
+import { restoreFilters, saveFilters } from './filters';
 import { $analyseFilter, $mapFilter } from './map-filter';
 import { $hexGeometry, type HexGeometry } from './map-messages';
 import { setMapMode } from './mode';
@@ -61,7 +62,10 @@ export function exploreAnalyseCell(geometry: HexGeometry, point: HexPoint): void
   const months = isMigration ? [$analyseMonth.get()] : [];
   // Spread takes every record, whichever sources Migration is set to.
   const isCitizenScience = isMigration && $analyseCitizenScience.get();
+  // The cell's records are under Analyse's filters, not the ones leaving Analyse puts back.
+  const analyseFilters = saveFilters();
   setMapMode('explore');
+  restoreFilters(analyseFilters);
   $taxonKeys.set([taxonKey]);
   $dateRange.set(dateRange);
   $months.set(months);

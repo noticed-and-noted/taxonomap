@@ -18,14 +18,17 @@ export async function mappedRecordsByYear(filter: OccurrenceFilter, signal: Abor
   return new Map((result.facets['year'] ?? []).map((facet) => [Number(facet.name), facet.count]));
 }
 
-/** Records of every species each year in `range` under `filter`'s other conditions (its taxa and years ignored). */
+/**
+ * Mapped records of every species each year in `range` under `filter`'s other conditions (its taxa and years
+ * ignored). Mapped, as the species' own totals are, so a rate per million compares like with like.
+ */
 export async function allRecordsByYear(
   filter: OccurrenceFilter,
   range: readonly [number, number],
   signal: AbortSignal,
 ): Promise<Map<number, number>> {
   const { year: _years, taxonKey: _taxon, taxonKeys: _taxa, ...everything } = filter;
-  const result = await occurrenceFacets({ ...everything, year: range }, ['year'], {
+  const result = await occurrenceFacets({ ...everything, year: range, georeferenced: true }, ['year'], {
     facetLimit: YEAR_FACET_LIMIT,
     signal,
   });

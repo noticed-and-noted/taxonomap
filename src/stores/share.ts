@@ -7,7 +7,7 @@ import { getOccurrence, MONTHS_IN_YEAR, usableImages, type OccurrenceFilter } fr
 import { aboutKey } from '~/lib/record-fields';
 import { shareRecord, type ShareRecord } from '~/lib/share/record';
 import { loadPhoto, type SharePhoto } from '~/lib/share/topSpecies';
-import { photosForKeys } from '~/lib/species/groups';
+import { photosForTaxon } from '~/lib/species/groups';
 import { capitalise, full, MONTH_NAMES } from '~/lib/format';
 import type { BasemapId } from '~/lib/basemaps';
 import {
@@ -17,6 +17,8 @@ import {
   type ShareTimelineBars,
   type TimelineBar,
 } from '~/lib/share/compose';
+import { STARTING_SPECIES } from '~/lib/analyse/starting-species';
+import type { PhotoTaxon } from '~/lib/photos/taxon-photos';
 import { slugify } from '~/lib/species/names';
 import { nearFilter } from '~/lib/near/data';
 import type { MapFrame } from '~/lib/map/frameLayers';
@@ -109,11 +111,11 @@ function nearWords(): CaptionWords {
   return { title: `Records within ${$nearRadius.get()} km`, subtitle: details.filter(Boolean).join(' · ') };
 }
 
-/** A species' lead photo, as the tables show it; null when it has none a canvas may draw, or the lookup fails. */
-async function speciesPhoto(speciesKey: number): Promise<SharePhoto | null> {
+/** A taxon's lead photo, as the tables show it; null when it has none a canvas may draw, or the lookup fails. */
+async function taxonPhoto(taxon: PhotoTaxon): Promise<SharePhoto | null> {
   try {
-    const photos = await photosForKeys([speciesKey]);
-    return await loadPhoto(photos.images.get(speciesKey), '800x');
+    const photos = await photosForTaxon(taxon);
+    return await loadPhoto(photos.images.get(taxon.key), '800x');
   } catch {
     // The title card does without a photo rather than fail the image.
     return null;
@@ -125,8 +127,10 @@ async function speciesPhoto(speciesKey: number): Promise<SharePhoto | null> {
  * citizen science.
  */
 async function analyseWords(speciesKey: number): Promise<CaptionWords> {
-  const [taxon, photo] = await Promise.all([lookupTaxon(speciesKey), speciesPhoto(speciesKey)]);
-  const names = taxon ? taxonTitle(taxon) : { title: `Species ${speciesKey}` };
+  const taxon = await lookupTaxon(speciesKey);
+  // A link can name any taxon; a failed lookup is most likely a species, as the picker offers.
+  const photo = await taxonPhoto({ key: speciesKey, rank: taxon?.rank ?? 'SPECIES' });
+  const names = analyseTitle(speciesKey, taxon);
   const [first, last] = yearsIncluded($analyseYears.get());
   const details = [{ label: 'Years', value: `${first}–${last}` }];
   if ($analyseCitizenScience.get()) details.push({ label: 'Sources', value: 'Citizen science' });
@@ -138,6 +142,13 @@ async function analyseWords(speciesKey: number): Promise<CaptionWords> {
     details,
   };
   return { ...names, subtitle: '', featured };
+}
+
+/** The species' names as Analyse's panel shows them: the starting list's own, else as Explore names it. */
+function analyseTitle(speciesKey: number, taxon: TaxonInfo | null): TitleWords {
+  const picked = STARTING_SPECIES.find((species) => species.key === speciesKey);
+  if (picked) return taxonTitle({ ...picked, rank: 'SPECIES' });
+  return taxon ? taxonTitle(taxon) : { title: `Species ${speciesKey}` };
 }
 
 /** Why there is no view to share yet, in words: Near me needs an area, and Analyse a species, first; null when there is. */

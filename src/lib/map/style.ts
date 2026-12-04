@@ -173,6 +173,9 @@ export function spreadFillColor(theme: Theme = 'dark'): ExpressionSpecification 
 /** The sources our layers draw, whatever the basemap. */
 export const OVERLAY_SOURCES: readonly string[] = ['occ', 'spread', 'hover', 'selected', 'near'];
 
+/** GBIF's credit, on each source that draws its records: MapLibre credits only the sources whose layers show. */
+const GBIF_ATTRIBUTION = 'Occurrence data © <a href="https://www.gbif.org">GBIF.org</a> and data publishers';
+
 /** Our data sources, shared by every basemap. */
 function overlaySources(data: OverlayData): StyleSpecification['sources'] {
   return {
@@ -181,9 +184,9 @@ function overlaySources(data: OverlayData): StyleSpecification['sources'] {
       data: data.hexes,
       // Cell ids, so arriving tiles update the source instead of replacing it.
       promoteId: 'id',
-      attribution: 'Occurrence data © <a href="https://www.gbif.org">GBIF.org</a> and data publishers',
+      attribution: GBIF_ATTRIBUTION,
     },
-    spread: { type: 'geojson', data: EMPTY },
+    spread: { type: 'geojson', data: EMPTY, attribution: GBIF_ATTRIBUTION },
     hover: { type: 'geojson', data: EMPTY },
     selected: { type: 'geojson', data: data.selected },
     near: { type: 'geojson', data: data.near },

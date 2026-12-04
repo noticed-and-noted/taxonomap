@@ -15,7 +15,7 @@ vi.mock('~/stores/taxon', async (importOriginal) => ({
 const leadPhotos = vi.hoisted(() => ({ fails: false }));
 vi.mock('~/lib/species/groups', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~/lib/species/groups')>()),
-  photosForKeys: async () => {
+  photosForTaxon: async () => {
     if (leadPhotos.fails) throw new Error('offline');
     return { images: new Map(), names: new Map(), commonNames: new Map() };
   },

@@ -39,7 +39,7 @@ import { clearHexSelection, $panel, $selectedHex } from '~/stores/explorer';
 import { $occurrenceFilter, clearFilters } from '~/stores/filters';
 import { $spreadHeatShowing, $spreadMap } from '~/stores/spread';
 import { $mapUnsupported, $railOpen, $viewCheck } from '~/stores/map-messages';
-import { $analysePanelOpen, $mode, ANALYSE_FILTER_GROUPS, setMapMode } from '~/stores/mode';
+import { $analysePanelOpen, $mode, ANALYSE_FILTER_GROUPS, setMapMode, settleModeLink } from '~/stores/mode';
 import { $nearMode, $nearPanelOpen, $nearTotal } from '~/stores/near';
 import { $analyseTourSeen, $checklistHint, $tourSeen } from '~/stores/onboarding';
 import { $shareOpen } from '~/stores/share';
@@ -207,6 +207,7 @@ function swapFilterLayout(event: MediaQueryListEvent) {
 let phoneQuery: MediaQueryList | undefined;
 let sheetQuery: MediaQueryList | undefined;
 onMounted(() => {
+  settleModeLink();
   phoneQuery = window.matchMedia(NO_RAIL_QUERY);
   phoneQuery.addEventListener('change', swapFilterLayout);
   sheetQuery = window.matchMedia(SHEET_QUERY);

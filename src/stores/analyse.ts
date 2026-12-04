@@ -51,7 +51,9 @@ const yearsCodec: UrlCodec<YearSpan> = {
   parse(raw) {
     const match = /^(\d{4})-(\d{4})$/.exec(raw);
     if (!match) return undefined;
-    return clampYears(Number(match[1]), Number(match[2]));
+    // A hand-written range may run backwards; it still names the same years.
+    const [first, last] = [Number(match[1]), Number(match[2])].sort((left, right) => left - right);
+    return clampYears(first!, last!);
   },
   // Never asked for the default (null): it is left out of the URL.
   serialize: (span) => `${span![0]}-${span![1]}`,
@@ -86,7 +88,10 @@ const yearCodec: UrlCodec<number | null> = {
 };
 
 /** The species being analysed, by GBIF key; null shows the picker. */
-export const $analyseTaxon = urlAtom(codecs.int('ak', null, { scope: 'map' }));
+export const $analyseTaxon = urlAtom(
+  // GBIF's keys start at 1: anything else in a link is no taxon at all.
+  codecs.int('ak', null, { scope: 'map', parse: (raw) => (/^[1-9]\d*$/.test(raw) ? Number(raw) : undefined) }),
+);
 export const $analyseView = urlAtom(codecs.enumOf('av', ANALYSE_VIEWS, 'migration', { scope: 'map' }));
 export const $analyseYears = urlAtom(yearsCodec);
 /** Migration's month, 1 (January) to 12. */

@@ -19,8 +19,12 @@ export function full(value: number): string {
 /** "1 record" / "12,345 records" */
 let regionNames: Intl.DisplayNames | undefined;
 
+/** GBIF's code for records with no known country, which `Intl` would call "Unknown Region". */
+const UNKNOWN_COUNTRY_CODE = 'ZZ';
+
 /** ISO 3166-1 alpha-2 → English country name (falls back to the code). */
 export function countryName(code: string): string {
+  if (code.toUpperCase() === UNKNOWN_COUNTRY_CODE) return 'Unknown country';
   try {
     regionNames ??= new Intl.DisplayNames(['en'], { type: 'region' });
     return regionNames.of(code.toUpperCase()) ?? code;

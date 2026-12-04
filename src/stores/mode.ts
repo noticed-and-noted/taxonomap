@@ -6,10 +6,18 @@ import { atom, computed } from 'nanostores';
 import { SIDE_PANEL_QUERY } from '~/lib/breakpoints';
 import { keepAnalyse, resetAnalyse, restoreAnalyse, type AnalyseChoices } from './analyse';
 import { $mapView, $panel, clearHexSelection, type MapView } from './explorer';
-import { clearFilters, FILTERS, type FilterGroupId } from './filters';
+import {
+  clearFilters,
+  clearFiltersAnalyseLacks,
+  FILTERS,
+  isAnalyseFilter,
+  restoreFilters,
+  saveFilters,
+  type FilterGroupId,
+} from './filters';
 import { $railOpen } from './map-messages';
 import { $nearMode, exitNearMode } from './near';
-import { codecs, urlAtom } from './url-sync';
+import { codecs, settleLink, urlAtom } from './url-sync';
 
 export const MAP_MODES = ['explore', 'near', 'analyse'] as const;
 export type MapMode = (typeof MAP_MODES)[number];
@@ -25,7 +33,7 @@ export const $mode = computed([$nearMode, $analyseMode], (isNear, isAnalyse): Ma
 
 /**
  * The filter groups Analyse keeps: How, and Where for its location accuracy alone (FilterGroup hides the rest).
- * They narrow Migration's results through `$occurrenceFilter`; Spread ignores them (see `$analyseFilter`).
+ * They narrow Migration's results through `$analyseKeptFilter`; Spread ignores them (see `$analyseFilter`).
  */
 export const ANALYSE_FILTER_GROUPS: readonly FilterGroupId[] = ['where', 'how'];
 
@@ -43,8 +51,11 @@ interface LeftAnalyse {
 /** Analyse as it was last left this visit, put back on coming back to it; null until it has been left. */
 let leftAnalyse: LeftAnalyse | null = null;
 
-/** The filters Analyse keeps (How, and Where's accuracy). */
-const keptFilters = () => FILTERS.filter((filterDef) => ANALYSE_FILTER_GROUPS.includes(filterDef.group));
+/** The filters as they were before Analyse cleared them, put back on leaving it; null outside Analyse. */
+let filtersBeforeAnalyse: unknown[] | null = null;
+
+/** The filters Analyse keeps (How less Citizen science only, and Where's accuracy). */
+const keptFilters = () => FILTERS.filter(isAnalyseFilter);
 
 /** Analyse as it is now, to come back to. */
 function leaveAnalyse(): LeftAnalyse {
@@ -68,11 +79,12 @@ function returnToAnalyse(left: LeftAnalyse) {
  * Switches mode in one history step. Leaving Explore drops the selected cell and closes its panels,
  * as entering Near me always has; coming back opens Explore's results beside the map, where side panels are, as
  * Near me and Analyse open theirs. (A page that opens in Explore keeps its results closed.) Analyse comes back as it
- * was last left this visit.
+ * was last left this visit, and leaving it puts back the filters it cleared.
  */
 export function setMapMode(mode: MapMode): void {
   if (mode === $mode.get()) return;
-  if ($mode.get() === 'analyse') leftAnalyse = leaveAnalyse();
+  const isLeavingAnalyse = $mode.get() === 'analyse';
+  if (isLeavingAnalyse) leftAnalyse = leaveAnalyse();
   if ($nearMode.get()) exitNearMode();
   if (mode !== 'explore') {
     clearHexSelection();
@@ -80,6 +92,7 @@ export function setMapMode(mode: MapMode): void {
   }
   if (mode === 'analyse') enterAnalyse();
   else resetAnalyse();
+  if (isLeavingAnalyse) putBackFiltersBeforeAnalyse();
   if (mode === 'explore' && window.matchMedia(SIDE_PANEL_QUERY).matches) $panel.set('results');
   $analysePanelOpen.set(true);
   $analyseMode.set(mode === 'analyse');
@@ -87,9 +100,31 @@ export function setMapMode(mode: MapMode): void {
   if (mode === 'analyse' && leftAnalyse) returnToAnalyse(leftAnalyse);
 }
 
-/** Analyse starts from no filters, and closes a filter flyout it doesn't offer. */
+/** Analyse starts from no filters, keeping them to put back on leaving, and closes a filter flyout it doesn't offer. */
 function enterAnalyse() {
+  filtersBeforeAnalyse = saveFilters();
   clearFilters();
   const openGroup = $railOpen.get();
   if (openGroup && openGroup !== 'settings' && !ANALYSE_FILTER_GROUPS.includes(openGroup)) $railOpen.set(null);
+}
+
+/** Puts back the filters Analyse cleared on the way in; a page that opened in Analyse has none to put back. */
+function putBackFiltersBeforeAnalyse() {
+  if (filtersBeforeAnalyse) restoreFilters(filtersBeforeAnalyse);
+  filtersBeforeAnalyse = null;
+}
+
+/**
+ * Tidies the link the map opened with, in place: Near me wins over Analyse, so Analyse's keys go; Analyse drops the
+ * filters it doesn't offer, which would otherwise count on the rail with no way to clear them; and every value the
+ * page couldn't take as written is shown as it was read.
+ */
+export function settleModeLink(): void {
+  settleLink(() => {
+    if ($nearMode.get() && $analyseMode.get()) {
+      $analyseMode.set(false);
+      resetAnalyse();
+    }
+    if ($mode.get() === 'analyse') clearFiltersAnalyseLacks();
+  });
 }

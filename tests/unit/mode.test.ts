@@ -125,6 +125,56 @@ describe('map mode', () => {
     expect(loaded.$analysePanelOpen.get()).toBe(false);
   });
 
+  it('puts Explore’s filters back after a trip to Analyse', async () => {
+    const loaded = await loadModeStores('?taxon=212&cs=1&uncert=100');
+    loaded.setMapMode('analyse');
+    loaded.$maxUncertainty.set(1000);
+    loaded.setMapMode('explore');
+    expect(loaded.$taxonKeys.get()).toEqual([212]);
+    expect(loaded.$citizenScience.get()).toBe(true);
+    expect(loaded.$maxUncertainty.get()).toBe(100);
+  });
+
+  it('keeps Analyse’s own filters, not Explore’s, when a cell opens in Explore', async () => {
+    const loaded = await loadModeStores('?uncert=100');
+    loaded.setMapMode('analyse');
+    loaded.$analyseTaxon.set(9515886);
+    loaded.$maxUncertainty.set(1000);
+    const { exploreAnalyseCell } = await import('~/stores/analyse-explore');
+    const ring: [number, number][] = [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 0],
+    ];
+    exploreAnalyseCell({ ring, wkt: 'POLYGON((0 0,1 0,1 1,0 0))', tileTotal: 1 }, [0.5, 0.5, 3]);
+    expect(loaded.$maxUncertainty.get()).toBe(1000);
+  });
+
+  it('drops Analyse from a link that also asks for Near me', async () => {
+    const loaded = await loadModeStores('?near=1&analyse=1&ak=9515886');
+    loaded.settleModeLink();
+    expect(loaded.$analyseTaxon.get()).toBeNull();
+    expect(location.search).not.toContain('analyse');
+    expect(location.search).not.toContain('ak=');
+  });
+
+  it('clears filters Analyse lacks from an Analyse link, leaving its own', async () => {
+    const loaded = await loadModeStores('?analyse=1&ak=9515886&cs=1&uncert=100');
+    loaded.settleModeLink();
+    expect(loaded.$citizenScience.get()).toBe(false);
+    expect(loaded.$maxUncertainty.get()).toBe(100);
+    const { $analyseFilter } = await import('~/stores/map-filter');
+    expect($analyseFilter.get()).not.toHaveProperty('datasets');
+    expect(location.search).not.toContain('cs=');
+  });
+
+  it('rewrites a backwards year range in the link', async () => {
+    const loaded = await loadModeStores('?analyse=1&ak=9515886&ayr=2020-2010');
+    loaded.settleModeLink();
+    expect(location.search).toContain('ayr=2010-2020');
+  });
+
   it('starts Analyse afresh when it has not been left this visit', async () => {
     const loaded = await loadModeStores('');
     loaded.setMapMode('analyse');

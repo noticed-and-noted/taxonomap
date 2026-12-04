@@ -713,7 +713,7 @@ describe('boundsTiles', () => {
 });
 
 describe('allRecordsByYear', () => {
-  it("counts every species' records each year, keeping the filter's other conditions", async () => {
+  it("counts every species' mapped records each year, keeping the filter's other conditions", async () => {
     const { allRecordsByYear } = await import('~/lib/analyse/years');
     gbif.yearFacets = [
       { name: '2004', count: 90 },
@@ -725,7 +725,7 @@ describe('allRecordsByYear', () => {
       new AbortController().signal,
     );
     expect(Object.fromEntries(found)).toEqual({ 2004: 90, 2005: 12 });
-    expect(gbif.facetFilters.at(-1)).toEqual({ maxUncertaintyM: 100, year: [2004, 2005] });
+    expect(gbif.facetFilters.at(-1)).toEqual({ maxUncertaintyM: 100, year: [2004, 2005], georeferenced: true });
     gbif.yearFacets = null;
     expect((await allRecordsByYear({}, [2004, 2005], new AbortController().signal)).size).toBe(0);
   });

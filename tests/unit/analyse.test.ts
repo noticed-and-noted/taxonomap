@@ -47,13 +47,17 @@ describe('Analyse state', () => {
     expect(stores.$analyseYears.get()).toEqual([2010, 2020]);
   });
 
-  it('ignores a malformed year range, and keeps a range inside the years and longest span Analyse offers', async () => {
+  it('ignores a malformed year range, reads a backwards one forwards, and keeps a range inside the years and longest span Analyse offers', async () => {
     expect((await loadAnalyseStores('?ayr=soon')).$analyseYears.get()).toBeNull();
     expect((await loadAnalyseStores('?ayr=1990-2015')).$analyseYears.get()).toEqual([1990, 2015]);
     expect((await loadAnalyseStores('?ayr=1400-1920')).$analyseYears.get()).toEqual([1900, 1920]);
     expect((await loadAnalyseStores('?ayr=1950-2015')).$analyseYears.get()).toEqual([1986, 2015]);
     const stores = await loadAnalyseStores('?ayr=2020-2010');
-    expect(stores.$analyseYears.get()).toEqual([2020, 2020]);
+    expect(stores.$analyseYears.get()).toEqual([2010, 2020]);
+  });
+
+  it.each(['-5', '0', 'swallow'])('ignores a species key GBIF could not have (%s)', async (key) => {
+    expect((await loadAnalyseStores(`?analyse=1&ak=${key}`)).$analyseTaxon.get()).toBeNull();
   });
 
   it('treats every year as no range, so it stays out of the URL', async () => {

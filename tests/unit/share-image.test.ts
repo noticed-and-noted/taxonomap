@@ -14,6 +14,7 @@ vi.mock('~/lib/share/gif', () => ({ startGif: gif.startGif }));
 vi.mock('~/lib/species/groups', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~/lib/species/groups')>()),
   photosForKeys: async () => ({ images: new Map(), names: new Map(), commonNames: new Map() }),
+  photosForTaxon: async () => ({ images: new Map(), names: new Map(), commonNames: new Map() }),
 }));
 
 /** The renderer the composable makes for each image, swapped per test. */

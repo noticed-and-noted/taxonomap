@@ -18,7 +18,7 @@ import {
   $analyseMeasure,
   yearsIncluded,
 } from './analyse';
-import { $occurrenceFilter } from './filters';
+import { $analyseKeptFilter, $occurrenceFilter } from './filters';
 import { $mode } from './mode';
 
 /**
@@ -27,12 +27,10 @@ import { $mode } from './mode';
  * apply the other filters.
  */
 export const $analyseFilter = computed(
-  [$mode, $analyseView, $analyseTaxon, $analyseYears, $analyseCitizenScience, $occurrenceFilter],
-  (mode, view, taxonKey, years, isCitizenScience, filter): OccurrenceFilter | null => {
+  [$mode, $analyseView, $analyseTaxon, $analyseYears, $analyseCitizenScience, $analyseKeptFilter],
+  (mode, view, taxonKey, years, isCitizenScience, kept): OccurrenceFilter | null => {
     if (mode !== 'analyse' || taxonKey === null) return null;
     if (view === 'spread') return { taxonKey, year: yearsIncluded(years) };
-    // Analyse has no What or When: a hand-written link's taxa and dates give way to its own.
-    const { taxonKeys: _taxa, eventDate: _dates, ...kept } = filter;
     const datasets = isCitizenScience ? CITIZEN_SCIENCE_KEYS : undefined;
     return { ...kept, taxonKey, year: yearsIncluded(years), ...(datasets && { datasets }) };
   },
