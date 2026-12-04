@@ -69,19 +69,12 @@ const scientificName = computed(
     looked.value?.scientificName ??
     `Species ${props.speciesKey}`,
 );
-const commonName = computed(
-  () => fromList.value?.commonName ?? inatCommonName.value ?? looked.value?.vernacularName,
-);
+const commonName = computed(() => fromList.value?.commonName ?? inatCommonName.value ?? looked.value?.vernacularName);
 </script>
 
 <template>
   <div class="flex items-center gap-3 rounded-md border border-border p-2">
-    <SpeciesThumb
-      :image="photo"
-      :pending="isPhotoPending"
-      :name="commonName ?? scientificName"
-      class="size-12"
-    />
+    <SpeciesThumb :image="photo" :pending="isPhotoPending" :name="commonName ?? scientificName" class="size-12" />
     <span class="min-w-0 flex-1">
       <span class="block truncate">{{ commonName ?? scientificName }}</span>
       <span v-if="isMissing" class="block truncate text-[0.8125rem] text-muted">Not found in GBIF</span>
