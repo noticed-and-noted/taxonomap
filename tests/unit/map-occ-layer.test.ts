@@ -287,6 +287,17 @@ describe('occurrence layer', () => {
     expect(worldTilesAsked).toHaveLength(1);
   });
 
+  it('asks for no world tile with ad hoc filters, whose world tile places records too coarsely', async () => {
+    worldTile = () => mvt([{ ring: hexAt(2049, 2047, 2048 / WORLD_CELLS_ACROSS), total: 5 }]);
+    const asked = network();
+    const map = fakeMap({ center: [-120, 40] });
+    const { o } = callbacks({ taxonKeys: [5, 6] });
+    createOccLayer(map.map, o);
+    await settle();
+    expect(worldTilesAsked).toEqual([]);
+    expect(asked.length).toBeGreaterThan(0);
+  });
+
   it('keeps one grid level at every latitude when given one to follow', async () => {
     network();
     const { o } = callbacks();

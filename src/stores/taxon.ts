@@ -34,6 +34,9 @@ async function taxonCommonName(key: number, rank: Rank): Promise<string | null> 
 
 /** Names for a taxon key: the baked name index first, then the taxon from GBIF and its common name (cached). */
 export async function lookupTaxon(key: number): Promise<TaxonInfo | null> {
+  // A one-tap group keeps its own name after a reload (iNaturalist calls Fungi "Fungi Including Lichens").
+  const groupTaxon = TAXON_GROUPS.flatMap((group) => group.taxa).find((taxon) => taxon.key === key);
+  if (groupTaxon) return groupTaxon;
   const nameIndex = await nameIndexWithin();
   const hit = nameIndex?.get(key);
   if (hit) return taxonFromHit(hit);

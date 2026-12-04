@@ -20,6 +20,7 @@ The build itself makes no external requests. `pnpm bake` fetches the data the bu
 | `src/lib`         | Framework-free logic, one folder per concern: `gbif`, `inat`, `map`, `photos`, `bake`… |
 | `src/styles`      | Design tokens and global CSS                                                           |
 | `integrations`    | Astro integrations (the service worker)                                                |
+| `functions`       | Cloudflare Pages Functions (the photo proxy for the share image)                       |
 | `scripts`         | Command-line scripts (`pnpm bake`, `pnpm ioc-names`)                                   |
 | `tests/unit`      | Vitest tests for everything in `src/**/*.ts`                                           |
 | `tests/e2e`       | Playwright journeys against a fake GBIF (`tests/e2e/fake`)                             |
@@ -103,6 +104,8 @@ GBIF's cheap density tiles understand only a few parameters (taxon, year, basis 
 
 Like the GBIF client, iNaturalist's has a build-time entry point, `~/lib/inat/server`, which puts the disk cache in front of it; the bakers import that, islands never do.
 
+**Photo proxy.** GBIF's image cache sends no CORS headers, so a photo from it would taint the share image's canvas and the browser would refuse to save the image. `functions/gbif-image/[[path]].ts` serves those photos from our own domain at the cache's own path (`/gbif-image/{size}/occurrence/{key}/media/{md5}`, and nothing else), and `canvasPhotoUrl` in `src/lib/gbif/images.ts` points the share image's photos at it; the page itself still loads them straight from GBIF. In dev a Vite proxy in `astro.config.mjs` stands in for it. `astro preview` and the e2e build have neither, so those photos show initials there. iNaturalist's photo host sends CORS headers and is read directly.
+
 Every base address can be overridden in `.env` (see `.env.example`). Adding a host, or sending user input to a new endpoint, needs the privacy and terms pages on taxonomap.com updated and, if cached, the service worker too; see `CLAUDE.md`.
 
 ## Baked data
@@ -143,11 +146,11 @@ Components sit in folders by atomic level. The level depends on how a component 
 
 ## Testing
 
-| Suite                   | Command              | What it covers                                                          |
-| ----------------------- | -------------------- | ----------------------------------------------------------------------- |
-| Unit (Vitest)           | `pnpm test`          | Every `.ts` file in `src` and `integrations`; CI requires 100% coverage |
-| End to end (Playwright) | `pnpm test:e2e`      | Journeys through the built site, against the fake world                 |
-| Contract                | `pnpm test:contract` | Live GBIF answers still match the client's expectations                 |
+| Suite                   | Command              | What it covers                                                                       |
+| ----------------------- | -------------------- | ------------------------------------------------------------------------------------ |
+| Unit (Vitest)           | `pnpm test`          | Every `.ts` file in `src`, `functions` and `integrations`; CI requires 100% coverage |
+| End to end (Playwright) | `pnpm test:e2e`      | Journeys through the built site, against the fake world                              |
+| Contract                | `pnpm test:contract` | Live GBIF answers still match the client's expectations                              |
 
 The e2e build (`pnpm build:e2e`) bakes from `tests/e2e/fake/world.ts`, a small fixed stand-in for GBIF, iNaturalist, the basemaps and the geocoder. The browser gets its answers from the same file, so baked and live data agree. A new request the app makes needs an answer there, or the journeys will fail. `tests/unit/helpers` has fakes for the network, storage and tiles.
 

@@ -103,8 +103,8 @@
   --range-invasive: var(--iucn-cr);
 
   --radius-sm: 4px;
-  --radius: 8px;
-  --radius-lg: 10px;
+  --radius: 6px;
+  --radius-lg: 8px;
   --panel-width: 400px;
   --header-height: 44px;
   --header-gap: 0.75rem;

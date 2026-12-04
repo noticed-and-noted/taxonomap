@@ -3,7 +3,7 @@
  * says about the map in each mode. Explore and Near me save a still; Analyse, with a species, a GIF of its timeline.
  */
 import { atom, computed } from 'nanostores';
-import { getOccurrence, MONTHS_IN_YEAR, usableImages, type OccurrenceFilter } from '~/lib/gbif';
+import { getOccurrence, getOrganization, MONTHS_IN_YEAR, usableImages, type OccurrenceFilter } from '~/lib/gbif';
 import { aboutKey } from '~/lib/record-fields';
 import { shareRecord, type ShareRecord } from '~/lib/share/record';
 import { loadPhoto, type SharePhoto } from '~/lib/share/topSpecies';
@@ -214,11 +214,14 @@ export function topSpeciesFilter(area: string | undefined): OccurrenceFilter {
 export async function loadShareRecord(key: number): Promise<ShareRecord> {
   const occurrence = await getOccurrence(key);
   const taxonKey = aboutKey(occurrence);
-  const [taxon, photo] = await Promise.all([
+  const publisherKey = occurrence.publishingOrgKey;
+  const [taxon, photo, organization] = await Promise.all([
     taxonKey === undefined ? null : lookupTaxon(taxonKey),
     loadPhoto(usableImages(occurrence)[0], '800x'),
+    // A failed lookup just leaves the publisher out, as in the record view.
+    publisherKey ? getOrganization(publisherKey).catch(() => null) : null,
   ]);
-  return shareRecord(occurrence, taxon?.commonName, photo);
+  return shareRecord(occurrence, { commonName: taxon?.commonName, publisher: organization?.title }, photo);
 }
 
 /** The steps a GIF runs through (Migration's months or Spread's years), each one's name and what its frame shows. */

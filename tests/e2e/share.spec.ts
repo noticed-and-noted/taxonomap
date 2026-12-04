@@ -78,7 +78,6 @@ test("Near me's preview stays on the area", async ({ page }) => {
   await page.goto('/?near=1&at=51.507,-0.128&r=2');
   await page.getByRole('button', { name: 'Share this view' }).click();
   const dialog = page.getByRole('dialog', { name: 'Share this view' });
-  await expect(dialog.getByText('The map stays on your area.')).toBeVisible();
   const ready = dialog.getByText('Ready', { exact: true });
   await expect(ready).toBeVisible({ timeout: MAKING_MS });
 

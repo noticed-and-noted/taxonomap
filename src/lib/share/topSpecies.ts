@@ -5,6 +5,7 @@
  *   photos  → the tables' own lead photo lookups (see species/groups.ts)
  */
 import {
+  canvasPhotoUrl,
   countRequest,
   photoCrossOrigin,
   polygonToWkt,
@@ -83,12 +84,13 @@ export function shownArea(map: AreaMap, shown: { across: number; down: number })
 /** The photo as an image a canvas can draw and still save; null when its host doesn't allow that, or it won't load. */
 export async function loadPhoto(image: UsableImage | undefined, size: ThumbSize): Promise<SharePhoto | null> {
   if (!image) return null;
-  const url = thumbnailUrl(image, size);
+  const url = canvasPhotoUrl(thumbnailUrl(image, size));
+  const isSameOrigin = url.startsWith('/');
   const crossOrigin = photoCrossOrigin(url);
   // A photo read without CORS taints the canvas, and the browser then refuses to save the image.
-  if (!crossOrigin) return null;
+  if (!isSameOrigin && !crossOrigin) return null;
   const element = new Image();
-  element.crossOrigin = crossOrigin;
+  if (crossOrigin) element.crossOrigin = crossOrigin;
   element.src = url;
   countRequest('image');
   try {

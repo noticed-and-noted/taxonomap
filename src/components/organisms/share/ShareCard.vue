@@ -61,6 +61,8 @@ import SharePreview from './SharePreview.vue';
 
 /** How long "Link copied" shows. */
 const NOTICE_MS = 2000;
+
+const LINK_COPIED = 'Link copied';
 /** How long the preview must rest before the image is made, so a drag doesn't start a new one every frame. */
 const SETTLE_MS = 500;
 
@@ -87,6 +89,9 @@ const isGif = useStore($shareMakesGif);
 const mode = useStore($mode);
 const { status, progress, image, make, clear } = useShareImage();
 const { notice, announce } = useTimedNotice(NOTICE_MS);
+
+// The copy button says this itself, so it isn't repeated under it.
+const isLinkCopied = computed(() => notice.value === LINK_COPIED);
 const words = ref<ShareWords | null>(null);
 /** The image's title as the viewer has it: the map's own until edited. */
 const title = ref('');
@@ -292,7 +297,7 @@ async function shareFile() {
 async function copyLink() {
   try {
     await navigator.clipboard.writeText(window.location.href);
-    announce('Link copied');
+    announce(LINK_COPIED);
   } catch {
     announce('Couldn’t copy the link');
   }
@@ -380,10 +385,10 @@ onBeforeUnmount(() => {
         @update:title="reframe"
       />
 
-      <div class="flex min-h-11 items-center justify-between gap-3 text-xs">
+      <div v-if="mode !== 'near'" class="flex min-h-11 items-center justify-between gap-3 text-xs">
         <span ref="hexHint" tabindex="-1" class="text-subtle">
-          <template v-if="mode === 'near'">The map stays on your area.</template>
-          <template v-else-if="picksHex && hex">The map stays on the selected hexagon.</template>
+          <template v-if="picksHex && hex">The map stays on the selected hexagon.</template>
+          <template v-else-if="openRecord !== null">Zoom the map to frame the image. It stays on the record.</template>
           <template v-else>
             Drag and zoom the map to frame the image.
             <template v-if="picksHex">Select a hexagon to show its species.</template>
@@ -457,10 +462,12 @@ onBeforeUnmount(() => {
       </div>
 
       <button type="button" class="copy-link text-sm text-muted" @click="copyLink">
-        <UiIcon name="link" class="size-4" /> Copy link to this view
+        <UiIcon name="link" class="size-4" /> {{ isLinkCopied ? LINK_COPIED : 'Copy link to this view' }}
       </button>
       <p class="sr-only" aria-live="polite">{{ notice }}</p>
-      <p v-if="notice" class="-mt-2 text-center text-xs text-subtle" aria-hidden="true">{{ notice }}</p>
+      <p v-if="notice && !isLinkCopied" class="-mt-2 text-center text-xs text-subtle" aria-hidden="true">
+        {{ notice }}
+      </p>
     </div>
   </dialog>
 </template>

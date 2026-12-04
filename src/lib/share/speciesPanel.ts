@@ -231,7 +231,7 @@ function drawDivider({ context, theme }: Drawing, divider: Box) {
 }
 
 /** The most details a record shows, each in an equal share of the rows' space. */
-const DETAIL_SLOTS = 5;
+const DETAIL_SLOTS = 6;
 /** Where a detail's label and value sit down its slot. */
 const DETAIL_LABEL_AT = 0.42;
 const DETAIL_VALUE_AT = 0.85;
@@ -363,9 +363,13 @@ export function drawSpeciesPanel(drawing: Drawing, species: readonly PanelSpecie
   const [lead, ...others] = species;
   if (lead === undefined) {
     const pad = panel.pad * unit;
+    context.save();
     context.fillStyle = theme.muted;
     context.font = font(theme.sans, panel.row.name * unit);
-    context.fillText(fitText(context, 'No species recorded here', width - pad * 2), pad, pad + panel.row.name * unit);
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillText(fitText(context, 'No species recorded here', width - pad * 2), width / 2, height / 2);
+    context.restore();
     return;
   }
   const boxes = panelBoxes(drawing, width, height);

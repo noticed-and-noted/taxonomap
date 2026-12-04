@@ -64,6 +64,18 @@ describe('loadTopSpecies', () => {
     expect(frog).toMatchObject({ name: 'Rana temporaria', isScientific: true, photo: null });
   });
 
+  it("loads a photo from GBIF's image cache through our own domain, where a canvas can keep it", async () => {
+    const gbifPhoto = { occurrenceKey: 7, datasetKey: 'd', licence: 'CC-BY' as const, url: 'https://x.test/p.jpg' };
+    groups.photosForKeys.mockResolvedValueOnce({
+      images: new Map([[1, gbifPhoto]]),
+      names: new Map(),
+      commonNames: new Map(),
+    });
+    const { element } = (await load())[0]!.photo!;
+    expect(new URL(element.src).pathname).toMatch(/^\/gbif-image\/800x\/occurrence\/7\/media\/[0-9a-f]{32}$/);
+    expect(element.crossOrigin).toBeNull();
+  });
+
   it('credits the rights holder when a photo names no creator', async () => {
     groups.photosForKeys.mockResolvedValueOnce({
       images: new Map([[1, { ...inatPhoto(1), creator: undefined, rightsHolder: 'Museum' }]]),

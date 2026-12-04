@@ -16,7 +16,7 @@ import { circleRing } from '~/lib/gbif/params';
 import { ringCentre } from '~/lib/map/occGrid';
 import { boundsOf } from '~/lib/map/recordFit';
 import { viewBounds } from '~/lib/map/screen';
-import { previewMapOptions, withOverlayOf } from '~/lib/map/sharePreview';
+import { centreHolding, previewMapOptions, recordCentre, withOverlayOf } from '~/lib/map/sharePreview';
 import { buildStyle, EMPTY, geometryOf, selectedGeoJson } from '~/lib/map/style';
 import {
   coveredByCaption,
@@ -39,7 +39,8 @@ import {
 } from '~/stores/map-messages';
 import { currentTheme } from '~/lib/theme';
 import { $analysePlayback, $analyseView } from '~/stores/analyse';
-import { $basemap, $selectedHex } from '~/stores/explorer';
+import { $basemap, $openRecord, $selectedHex } from '~/stores/explorer';
+import { $mode } from '~/stores/mode';
 import { $nearAt, $nearRadius } from '~/stores/near';
 import { prefersReducedMotion } from '~/stores/reading';
 import { currentShareFrame, shareTimeline, stepCaption } from '~/stores/share';
@@ -93,6 +94,8 @@ const frameStyle = computed(() => ({
 
 /** Near me's pin, whose area the map is held on; null in the other modes. */
 const pin = $mapMode.get() === 'pin' ? $nearAt.get() : null;
+/** The record open in Explore's list, which the map is held on: it zooms there but doesn't move. */
+const recordAt = $mode.get() === 'explore' && $openRecord.get() !== null ? recordCentre($recordPlace.get()) : null;
 /** A hex is picked: the map is held on it. */
 const isHeld = computed(() => props.picksHex && hex.value !== null);
 
@@ -100,6 +103,7 @@ const MAP_LABEL =
   'Image preview map. Drag or use the arrow keys to move it, and scroll, pinch or use plus and minus to zoom.';
 const mapLabel = computed(() => {
   if (pin) return 'Image preview map, held on your area.';
+  if (recordAt) return 'Image preview map, held on the record. Scroll, pinch or use plus and minus to zoom.';
   if (isHeld.value) return 'Image preview map, held on the selected hexagon. Press Enter to go back to the whole view.';
   return props.picksHex
     ? `${MAP_LABEL} Click a hexagon, or press Enter for the one in the middle, to select it.`
@@ -251,6 +255,7 @@ function centreArea(map: MlMap, box: HTMLElement, at: { lat: number; lng: number
 /** Moves Near me's area, or the hex picked, to the middle of the map clear of the panel. */
 function centre(map: MlMap, box: HTMLElement, options: { duration: number; zoom?: number }) {
   if (pin) centreArea(map, box, pin, options.duration);
+  else if (recordAt) map.easeTo({ center: recordAt, offset: clearMiddle(box), ...options });
   else if (isHeld.value) map.easeTo({ center: ringCentre(hex.value!.ring), offset: clearMiddle(box), ...options });
 }
 
@@ -272,7 +277,16 @@ const MOVE_HANDLERS = ['dragPan', 'scrollZoom', 'boxZoom', 'doubleClickZoom', 't
 /** Holds the map on Near me's area or the hex picked, so it can't be moved, or lets it go. */
 function hold(map: MlMap, box: HTMLElement, layers: FrameLayers, duration: number) {
   MOVE_HANDLERS.forEach((handler) => map[handler][pin || isHeld.value ? 'disable' : 'enable']());
+  if (recordAt) map.dragPan.disable();
   centre(map, box, { duration, ...holdLevel(layers) });
+}
+
+/** Keeps the record in the middle of the map clear of the panel whatever zooms it, so arrow keys and drags can't move it. */
+function holdOnRecord(map: MlMap, box: HTMLElement, place: [number, number]) {
+  map.setTransformCameraUpdate((next) => {
+    [next.center.lng, next.center.lat] = centreHolding(place, next.zoom, clearMiddle(box));
+    return { center: next.center };
+  });
 }
 
 /** Lets the pointer outline a hex, and a click, or Enter for the one in the middle of the map, pick a hex. */
@@ -319,6 +333,7 @@ function startPreview({ MapClass, page }: ShareSource, box: HTMLElement) {
   preview = map;
   frameLayers = layers;
   map.touchZoomRotate.disableRotation();
+  if (recordAt) holdOnRecord(map, box, recordAt);
   listenForPicks(map, box);
   hold(map, box, layers, 0);
   map.on('resize', () => centre(map, box, { duration: 0 }));

@@ -3,7 +3,7 @@
 import type { Map as MlMap, MapOptions, StyleSpecification } from 'maplibre-gl';
 import { createFlatRenderer, RENDER_TIMEOUT_MS, RenderTimeoutError, type MapConstructor } from '~/lib/map/flatRender';
 import { createShareControl } from '~/lib/map/shareControl';
-import { previewMapOptions, withOverlayOf } from '~/lib/map/sharePreview';
+import { centreHolding, previewMapOptions, recordCentre, withOverlayOf } from '~/lib/map/sharePreview';
 import { spreadFillColor } from '~/lib/map/style';
 import { EMPTY, HOVER_LAYER } from '~/lib/map/style';
 
@@ -213,5 +213,44 @@ describe('createShareControl', () => {
     expect(container.querySelector('[role="tooltip"]')).toBeNull();
     control.onRemove({} as MlMap);
     expect(container.isConnected).toBe(false);
+  });
+});
+
+describe('recordCentre', () => {
+  it('holds a record on its point, else the middle of its area, and nothing when it has no place', () => {
+    expect(recordCentre({ point: { type: 'Point', coordinates: [2, 48] }, area: null })).toEqual([2, 48]);
+    const square: GeoJSON.Polygon = {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [0, 40],
+          [1, 40],
+          [1, 41],
+          [0, 41],
+          [0, 40],
+        ],
+      ],
+    };
+    expect(recordCentre({ point: null, area: square })).toEqual([0.5, 40.5]);
+    const parts: GeoJSON.MultiPolygon = { type: 'MultiPolygon', coordinates: [square.coordinates] };
+    expect(recordCentre({ point: null, area: parts })).toEqual([0.5, 40.5]);
+    expect(recordCentre(null)).toBeNull();
+  });
+});
+
+describe('centreHolding', () => {
+  it('centres on the place with no offset, at any zoom', () => {
+    const [lng, lat] = centreHolding([2, 48], 9, [0, 0]);
+    expect(lng).toBeCloseTo(2, 9);
+    expect(lat).toBeCloseTo(48, 9);
+  });
+
+  it('moves the centre the opposite way to the offset, by less as it zooms in', () => {
+    const [wideLng] = centreHolding([2, 48], 4, [-100, 0]);
+    const [closeLng] = centreHolding([2, 48], 8, [-100, 0]);
+    // 100 px of a world 512 * 2^4 px wide.
+    expect(wideLng - 2).toBeCloseTo((100 / (512 * 16)) * 360, 9);
+    expect(closeLng - 2).toBeCloseTo((wideLng - 2) / 16, 9);
+    expect(centreHolding([2, 48], 4, [0, -100])[1]).toBeLessThan(48);
   });
 });

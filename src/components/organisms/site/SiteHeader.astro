@@ -34,14 +34,14 @@ const nav = [
     <Omnibox client:idle mode={search} />
   </div>
 
-  <nav aria-label="Main" class="pill p-1" data-tour="nav">
-    <ul class="flex h-full items-center gap-1 text-sm">
+  <nav aria-label="Main" class="pill" data-tour="nav">
+    <ul class="flex h-full text-sm">
       {nav.map((item) => (
         <li>
           <a
             href={item.href}
             data-astro-prefetch
-            class="nav-link relative flex items-center gap-1.5 rounded-[calc(var(--radius)-4px)] px-2.5 py-1.5 text-muted transition-colors duration-200 hover:bg-surface-2 hover:text-text aria-[current=page]:text-text"
+            class="nav-link relative flex h-full items-center gap-1.5 px-3.5 text-muted transition-colors duration-200 hover:bg-surface-2 hover:text-text aria-[current=page]:text-text"
             aria-current={path === trimSlash(item.href) ? 'page' : undefined}
           >
             <svg
@@ -56,6 +56,7 @@ const nav = [
               <path d={item.icon} />
             </svg>
             <span class="nav-label">{item.label}</span>
+            {path === trimSlash(item.href) && <span class="nav-underline" aria-hidden="true" />}
           </a>
         </li>
       ))}
@@ -103,14 +104,30 @@ const nav = [
     aspect-ratio: 1;
   }
 
-  /* A straight bar, not an inset shadow, so it ignores the link's rounded corners. */
-  .nav-link[aria-current='page']::after {
-    content: '';
+  /* The links fill the pill, so only the outer ends follow its inner corners. */
+  li:first-child > .nav-link {
+    border-radius: calc(var(--radius) - 1px) 0 0 calc(var(--radius) - 1px);
+  }
+
+  li:last-child > .nav-link {
+    border-radius: 0 calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0;
+  }
+
+  /* A straight bar, not an inset shadow, so it ignores the link's rounded corners.
+     An element rather than ::after, as view transitions only capture elements: the name slides it to the new page's link. */
+  .nav-underline {
     position: absolute;
-    inset: auto calc(0.625rem - 2px) 1px;
+    inset: auto calc(0.875rem - 2px) 5px;
     height: 2px;
     border-radius: 1px;
     background: var(--accent);
+    transform-origin: left;
+    view-transition-name: nav-underline;
+  }
+
+  :global(::view-transition-group(nav-underline)) {
+    animation-duration: var(--dur-slow);
+    animation-timing-function: var(--ease);
   }
 
   .nav-icon {
@@ -160,3 +177,31 @@ const nav = [
     }
   }
 </style>
+
+<script>
+  /** Slides the underline into the clicked link at once, rather than when the router swaps the page in. */
+  const slideUnderline = (event: MouseEvent) => {
+    const isPlainClick = event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+    const link = (event.target as Element | null)?.closest<HTMLAnchorElement>('.nav-link');
+    const underline = document.querySelector<HTMLElement>('.nav-underline');
+    if (!isPlainClick || !link || !underline || link.contains(underline)) return;
+
+    const from = underline.getBoundingClientRect();
+    link.append(underline);
+    const to = underline.getBoundingClientRect();
+    const tokens = getComputedStyle(document.documentElement);
+    // The token drops to 0ms under reduced motion, so the bar then just jumps.
+    const duration = parseFloat(tokens.getPropertyValue('--dur-slow'));
+    if (!duration) return;
+
+    underline.animate(
+      [
+        { translate: `${from.left - to.left}px 0`, scale: `${from.width / to.width} 1` },
+        { translate: '0 0', scale: '1 1' },
+      ],
+      { duration, easing: tokens.getPropertyValue('--ease') },
+    );
+  };
+
+  document.addEventListener('click', slideUnderline);
+</script>

@@ -564,7 +564,8 @@ class OccLayerController {
 
   /** Whether the records' world tile, once in, shows none near the job's tile; asks for the world tile if not yet. */
   #isFarFromRecords({ level, tile, source }: Job): boolean {
-    if (level < WORLD_CHECK_MIN_LEVEL) return false;
+    // Ad hoc world tiles snap records to geohash cells hundreds of km wide, so they would skip tiles that hold records.
+    if (level < WORLD_CHECK_MIN_LEVEL || needsAdhoc(source.filter)) return false;
     const cells = this.#recordedCells(source.filter);
     return cells !== undefined && !mayHoldRecords(cells, level, tile);
   }

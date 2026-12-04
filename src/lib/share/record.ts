@@ -22,17 +22,25 @@ export interface ShareRecord {
 
 const UNNAMED = 'Unnamed record';
 
-/**
- * What the panel says about a record: its names, its first photo and the details its list shows.
- * @param commonName The species' common name, when it has one.
- */
-export function shareRecord(occurrence: Occurrence, commonName: string | undefined, photo: SharePhoto | null) {
+/** What the panel names a record by, beside the record itself and its photo. */
+export interface RecordNames {
+  /** The species' common name, when it has one. */
+  commonName?: string | undefined;
+  /** The publishing organisation's name, looked up from its key. */
+  publisher?: string | undefined;
+}
+
+/** What the panel says about a record: its names, its first photo and the details its list shows. */
+export function shareRecord(occurrence: Occurrence, { commonName, publisher }: RecordNames, photo: SharePhoto | null) {
   const scientificName = recordScientificName(occurrence) ?? UNNAMED;
+  // Accuracy only for observations, as the record view: a specimen's uncertainty is the collector's, not a sighting's.
+  const isObservation = occurrence.basisOfRecord === 'HUMAN_OBSERVATION';
   const details: RecordDetail[] = [
     { label: 'Date', value: recordDate(occurrence) ?? '' },
     { label: 'Type', value: typeLabel(occurrence) },
     { label: 'Recorded by', value: recordRecorders(occurrence).join(', ') },
-    { label: 'Accuracy', value: accuracy(occurrence) },
+    { label: 'Accuracy', value: isObservation ? accuracy(occurrence) : '' },
+    { label: 'Publisher', value: publisher ?? '' },
     { label: 'Source', value: occurrence.datasetName ?? occurrence.publisher ?? '' },
   ].filter((detail) => detail.value);
   const names = commonName
