@@ -3,12 +3,19 @@
  * says about the map in each mode. Explore and Near me save a still; Analyse, with a species, a GIF of its timeline.
  */
 import { atom, computed } from 'nanostores';
-import { getOccurrence, getOrganization, MONTHS_IN_YEAR, usableImages, type OccurrenceFilter } from '~/lib/gbif';
-import { aboutKey } from '~/lib/record-fields';
+import {
+  getOccurrence,
+  getOrganization,
+  MONTHS_IN_YEAR,
+  occurrenceFacets,
+  usableImages,
+  type OccurrenceFilter,
+} from '~/lib/gbif';
+import { aboutKey, recordScientificName } from '~/lib/record-fields';
 import { shareRecord, type ShareRecord } from '~/lib/share/record';
 import { loadPhoto, type SharePhoto } from '~/lib/share/topSpecies';
 import { photosForTaxon } from '~/lib/species/groups';
-import { capitalise, full, MONTH_NAMES } from '~/lib/format';
+import { capitalise, countryName, full, MONTH_NAMES } from '~/lib/format';
 import type { BasemapId } from '~/lib/basemaps';
 import {
   SHARE_SHAPES,
@@ -32,11 +39,11 @@ import {
   $spreadYearOnly,
   yearsIncluded,
 } from './analyse';
-import { $basemap } from './explorer';
+import { $basemap, $openRecord } from './explorer';
 import { $filterPills, $occurrenceFilter } from './filters';
 import { $mode } from './mode';
 import { $nearAt, $nearRadius, $nearThisMonth, $nearTotal } from './near';
-import { $spreadMap, $spreadRange, spreadMapAt } from './spread';
+import { $spreadDrawsMap, $spreadMap, $spreadRange, spreadMapAt } from './spread';
 import { $mapBaseline, $mapFilter } from './map-filter';
 import { $migrationMinRecords, $migrationRecordScale, migrationRecordScaleAt } from './migration';
 import { $shareBars } from './share-bars';
@@ -104,11 +111,44 @@ function exploreWords(): CaptionWords {
   return { title: names.length ? names.join(', ') : 'All recorded life', subtitle };
 }
 
-/** Near me's words: the radius, the records inside it and whether it keeps to this month. */
-function nearWords(): CaptionWords {
+/** The words for the record open in Explore's list: its species' name, then "record". */
+async function recordWords(key: number): Promise<CaptionWords> {
+  const occurrence = await getOccurrence(key);
+  const taxonKey = aboutKey(occurrence);
+  const taxon = taxonKey === undefined ? null : await lookupTaxon(taxonKey);
+  const name = taxon?.commonName ? capitalise(taxon.commonName) : recordScientificName(occurrence);
+  return { title: name ? `${name} record` : 'Record', subtitle: '' };
+}
+
+/** GBIF's code for records with no known country. */
+const UNKNOWN_COUNTRY = 'ZZ';
+
+/**
+ * The country most of Near me's records are in, by name: the same GBIF search, already sent the area, as the panel's.
+ * @returns Null with no area or no records, or when GBIF can't say now.
+ */
+async function nearCountry(): Promise<string | null> {
+  if (!$nearAt.get()) return null;
+  try {
+    const { facets } = await occurrenceFacets(topSpeciesFilter(undefined), ['country'], { facetLimit: 1 });
+    const code = facets['country']?.[0]?.name;
+    return code && code !== UNKNOWN_COUNTRY ? countryName(code) : null;
+  } catch {
+    // The title does without the country rather than fail the image.
+    return null;
+  }
+}
+
+/** Near me's words: the country, then the records inside the radius, the radius and whether it keeps to this month. */
+async function nearWords(): Promise<CaptionWords> {
   const total = $nearTotal.get();
-  const details = [total === null ? '' : `${full(total)} records`, $nearThisMonth.get() ? 'This month, any year' : ''];
-  return { title: `Records within ${$nearRadius.get()} km`, subtitle: details.filter(Boolean).join(' · ') };
+  const details = [
+    total === null ? '' : `${full(total)} records`,
+    `${$nearRadius.get()} km radius`,
+    $nearThisMonth.get() ? 'This month, any year' : '',
+  ];
+  const country = await nearCountry();
+  return { title: country ? `Records in ${country}` : 'Records nearby', subtitle: details.filter(Boolean).join(' · ') };
 }
 
 /** A taxon's lead photo, as the tables show it; null when it has none a canvas may draw, or the lookup fails. */
@@ -175,8 +215,16 @@ export async function shareWords(basemap: BasemapId = $basemap.get()): Promise<S
   const speciesKey = analysedSpecies();
   let words: CaptionWords;
   if (speciesKey !== null) words = await analyseWords(speciesKey);
-  else words = $mode.get() === 'near' ? nearWords() : exploreWords();
+  else if ($mode.get() === 'near') words = await nearWords();
+  else words = await exploreOrRecordWords();
   return { ...words, credit: BASEMAP_CREDITS[basemap] };
+}
+
+/** Explore's words, or the open record's; a record that can't be looked up now leaves Explore's. */
+async function exploreOrRecordWords(): Promise<CaptionWords> {
+  const recordKey = $openRecord.get();
+  if (recordKey === null) return exploreWords();
+  return recordWords(recordKey).catch(exploreWords);
 }
 
 /**
@@ -187,6 +235,11 @@ export function withTitle(words: ShareWords, title: string): ShareWords {
   const typed = title.trim();
   if (!typed || typed === words.title) return words;
   return { ...words, title: typed, italicTitle: false };
+}
+
+/** The words for a hex picked on the preview: the map's title, then "in this hex", upright as it is no longer a name alone. */
+export function inThisHex(words: ShareWords): ShareWords {
+  return { ...words, title: `${words.title} in this hex`, italicTitle: false };
 }
 
 /** @returns The file name for the image, from its title (and Analyse's view). */
@@ -281,8 +334,8 @@ function migrationFrame(month: number): MapFrame {
  * cells for its year, or the hexes as the page draws them.
  */
 export function currentShareFrame(): MapFrame {
-  const spread = $spreadMap.get();
-  if (spread) return { kind: 'spread', cells: spread };
+  // Spread's cells while they load too, so the preview never starts the occurrence hexes in their place.
+  if ($spreadDrawsMap.get()) return { kind: 'spread', cells: $spreadMap.get() ?? EMPTY };
   return {
     kind: 'hexes',
     tiles: { filter: $mapFilter.get(), baseline: $mapBaseline.get() },

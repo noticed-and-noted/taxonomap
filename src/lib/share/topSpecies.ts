@@ -59,16 +59,17 @@ export function shownBounds(map: AreaMap, shown: { across: number; down: number 
 
 /** Bounds as WKT for GBIF, split in two where they cross 180°. */
 export function boundsWkt([west, south, east, north]: Bbox): string {
-  const corners = [
+  // GBIF takes an edge wider than 180° the short way round the globe, so the long edges get a point halfway.
+  const middle = (west + east) / 2;
+  const ring: [number, number][] = [
     [west, south],
+    [middle, south],
     [east, south],
     [east, north],
+    [middle, north],
     [west, north],
-  ] as const;
-  return polygonToWkt(
-    corners.map(([lng, lat]): [number, number] => [lng, lat]),
-    WKT_DECIMALS,
-  );
+  ];
+  return polygonToWkt(ring, WKT_DECIMALS);
 }
 
 /**

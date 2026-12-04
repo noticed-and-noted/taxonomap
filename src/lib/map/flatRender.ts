@@ -75,7 +75,7 @@ function styleFor(framing: FramingMap) {
 const HIDDEN_MAP_OPTIONS = {
   interactive: false,
   attributionControl: false,
-  renderWorldCopies: false,
+  renderWorldCopies: true,
   fadeDuration: 0,
   canvasContextAttributes: { preserveDrawingBuffer: true },
 } as const satisfies Partial<MapOptions>;

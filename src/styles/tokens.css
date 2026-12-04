@@ -19,6 +19,7 @@
   --text-subtle: #93a79b; /* 7.4:1 on bg, 5.6:1 on surface-3 */
   --accent: #e89141; /* "amber": selection, the mark, 7.7:1 on bg */
   --accent-contrast: #1d1404;
+  --accent-hover: #f2a865; /* a hovered accent fill, lighter: 9.2:1 under accent-contrast */
   --accent-soft: rgb(232 145 65 / 0.16);
   --focus: #f2a865;
   --danger: #ff8a7a;
@@ -55,6 +56,7 @@
   --text-subtle: #556159; /* 5.7:1 on bg, 4.7:1 on surface-3 */
   --accent: #a45710; /* "rust", 4.6:1 on bg, 5.1:1 on surface */
   --accent-contrast: #fffaf0;
+  --accent-hover: #8a480c; /* a hovered accent fill, deeper: 6.7:1 under accent-contrast */
   --accent-soft: rgb(164 87 16 / 0.12);
   --focus: #a45710;
   --danger: #b3261e;

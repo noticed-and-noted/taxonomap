@@ -45,6 +45,7 @@ import { $mode } from '~/stores/mode';
 import { prefersReducedMotion } from '~/stores/reading';
 import {
   BASEMAP_CREDITS,
+  inThisHex,
   loadShareRecord,
   $shareMakesGif,
   $shareOpen,
@@ -156,11 +157,22 @@ function shareLegend(level: number): ShareLegend {
   return { title, colours: rampColors(), labels };
 }
 
+/** The map's words, as for the hex picked once there is one. */
+const shownWords = computed(() => (words.value && picksHex.value && hex.value ? inThisHex(words.value) : words.value));
+
+// The title follows the hex being picked or let go, unless the viewer has typed their own.
+watch(
+  () => shownWords.value?.title,
+  (next, previous) => {
+    if (next && title.value === previous) title.value = next;
+  },
+);
+
 /** The preview's caption, its legend following the preview's hexes. */
 const caption = computed<ShareCaption | null>(
   () =>
     words.value && {
-      ...withTitle(words.value, title.value),
+      ...withTitle(shownWords.value!, title.value),
       credit: BASEMAP_CREDITS[basemap.value],
       legend: shareLegend(gridLevel.value),
       uiScale: uiScale.value,
@@ -178,7 +190,10 @@ $shareBars.set(null);
 /** Counts the GIF's timeline bars in the area the image shows, clear of the species tray. */
 function loadBars(map: MlMap) {
   barsLoad = new AbortController();
-  return loadShareBars(shownBounds(map, shownBesideSpecies(shape.value, uiScale.value, true)), barsLoad.signal);
+  return loadShareBars(
+    shownBounds(map, shownBesideSpecies(shape.value, uiScale.value, caption.value ?? {})),
+    barsLoad.signal,
+  );
 }
 
 /** The open record, or the top species of the hex picked or the area framed, shown in the preview once loaded. */
@@ -210,7 +225,7 @@ function remake() {
     uiScale: uiScale.value,
     // The hexes stay the size they are in the preview.
     heldLevel: gridLevel.value,
-    title: title.value,
+    title: title.value || (shownWords.value?.title ?? ''),
     loadPanel: panelLoader,
     loadBars: isGif.value ? () => loadBars(map) : undefined,
   });
@@ -336,7 +351,7 @@ onMounted(async () => {
   const mapWords = await shareWords();
   words.value = mapWords;
   // Kept if the viewer is already typing.
-  title.value ||= mapWords.title;
+  title.value ||= shownWords.value!.title;
 });
 
 onBeforeUnmount(() => {
@@ -388,7 +403,7 @@ onBeforeUnmount(() => {
       <div v-if="mode !== 'near'" class="flex min-h-11 items-center justify-between gap-3 text-xs">
         <span ref="hexHint" tabindex="-1" class="text-subtle">
           <template v-if="picksHex && hex">The map stays on the selected hexagon.</template>
-          <template v-else-if="openRecord !== null">Zoom the map to frame the image. It stays on the record.</template>
+          <template v-else-if="openRecord !== null">Drag up or down to zoom the map. It stays on the record.</template>
           <template v-else>
             Drag and zoom the map to frame the image.
             <template v-if="picksHex">Select a hexagon to show its species.</template>
@@ -492,6 +507,11 @@ onBeforeUnmount(() => {
   border-color: transparent;
   background: var(--accent);
   color: var(--accent-contrast);
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.action.primary:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--accent-hover);
 }
 .action:disabled {
   cursor: not-allowed;

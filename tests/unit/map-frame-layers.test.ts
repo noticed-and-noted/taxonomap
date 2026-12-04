@@ -29,6 +29,7 @@ function fakeMap(hasHexLayer = true, centre = { lng: 0, lat: 0 }) {
     getSource: (id: keyof typeof sources) => sources[id],
     getLayer: () => (hasHexLayer ? {} : undefined),
     setPaintProperty: vi.fn(),
+    setLayoutProperty: vi.fn(),
     setFilter: vi.fn(),
     getZoom: () => 4.5,
     getMaxZoom: () => 14,
@@ -84,6 +85,15 @@ describe('createFrameLayers', () => {
     createFrameLayers(mlMap).show({ kind: 'spread', cells: EMPTY });
     expect(sources.spread.setData).toHaveBeenCalledWith(EMPTY);
     expect(occ.made).toBe(0);
+  });
+
+  it("hides the page's hexes under a Spread frame, and shows them for a month", () => {
+    const { map, mlMap } = fakeMap();
+    const layers = createFrameLayers(mlMap);
+    layers.show({ kind: 'spread', cells: EMPTY });
+    expect(map.setLayoutProperty).toHaveBeenLastCalledWith(HEX_LAYER, 'visibility', 'none');
+    layers.show(APRIL);
+    expect(map.setLayoutProperty).toHaveBeenLastCalledWith(HEX_LAYER, 'visibility', 'visible');
   });
 
   it("loads a month's hexes in a layer of the hidden map's own, reused for the next month", () => {

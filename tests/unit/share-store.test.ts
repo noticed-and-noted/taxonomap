@@ -21,6 +21,22 @@ vi.mock('~/lib/species/groups', async (importOriginal) => ({
   },
 }));
 
+// The record open in Explore's list, or GBIF failing to send it.
+const openRecord = vi.hoisted(() => ({ fails: false }));
+// The country facet over Near me's area: its top country's code, none, or GBIF failing.
+const areaCountry = vi.hoisted(() => ({ code: 'EG' as string | null, fails: false }));
+vi.mock('~/lib/gbif', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/lib/gbif')>()),
+  getOccurrence: async (key: number) => {
+    if (openRecord.fails) throw new Error('offline');
+    return { key, speciesKey: 5, scientificName: 'Hirundo rustica Linnaeus, 1758', species: 'Hirundo rustica' };
+  },
+  occurrenceFacets: async () => {
+    if (areaCountry.fails) throw new Error('offline');
+    return { count: 0, facets: { country: areaCountry.code ? [{ name: areaCountry.code, count: 3 }] : [] } };
+  },
+}));
+
 const SWALLOW: TaxonInfo = { key: 5, scientificName: 'Hirundo rustica', commonName: 'barn swallow', rank: 'SPECIES' };
 const NO_COMMON_NAME: TaxonInfo = { key: 6, scientificName: 'Hirundo neoxena', rank: 'SPECIES' };
 
@@ -106,6 +122,23 @@ describe('shareWords in Explore', () => {
     expect(await stores.shareWords()).toMatchObject({ title: 'Hirundo neoxena', italicTitle: true });
   });
 
+  it("titles an open record by its species' name, or keeps Explore's words when it can't be looked up", async () => {
+    const stores = await loadAt('?record=42');
+    expect(await stores.shareWords()).toMatchObject({ title: 'Barn swallow record', subtitle: '' });
+    lookup.taxon = null;
+    expect((await stores.shareWords()).title).toBe('Hirundo rustica record');
+    openRecord.fails = true;
+    expect((await stores.shareWords()).title).toBe('All recorded life');
+    openRecord.fails = false;
+  });
+
+  it('adds "in this hex" to the title for a hex picked, upright', async () => {
+    const stores = await loadAt('');
+    stores.$taxa.set([NO_COMMON_NAME]);
+    const words = await stores.shareWords();
+    expect(stores.inThisHex(words)).toMatchObject({ title: 'Hirundo neoxena in this hex', italicTitle: false });
+  });
+
   it('lists several taxa by their names', async () => {
     const stores = await loadAt('');
     stores.$taxa.set([SWALLOW, NO_COMMON_NAME]);
@@ -121,15 +154,26 @@ describe("shareWords on the image's own basemap", () => {
 });
 
 describe('shareWords in Near me', () => {
-  it('names the radius, the records inside it and a this-month filter', async () => {
-    const stores = await loadAt('?near=1&r=5&month=1');
+  it('names the country, then the records inside the radius, the radius and a this-month filter', async () => {
+    const stores = await loadAt('?near=1&at=30.04,31.24&r=5&month=1');
     expect(await stores.shareWords()).toMatchObject({
-      title: 'Records within 5 km',
-      subtitle: 'This month, any year',
+      title: 'Records in Egypt',
+      subtitle: '5 km radius · This month, any year',
     });
     stores.$nearTotal.set(1234);
     stores.$nearThisMonth.set(false);
-    expect((await stores.shareWords()).subtitle).toBe('1,234 records');
+    expect((await stores.shareWords()).subtitle).toBe('1,234 records · 5 km radius');
+  });
+
+  it('says nearby when there is no country to name', async () => {
+    const stores = await loadAt('?near=1&at=0,-160&r=5');
+    areaCountry.code = 'ZZ';
+    expect((await stores.shareWords()).title).toBe('Records nearby');
+    areaCountry.code = null;
+    expect((await stores.shareWords()).title).toBe('Records nearby');
+    areaCountry.fails = true;
+    expect((await stores.shareWords()).title).toBe('Records nearby');
+    Object.assign(areaCountry, { code: 'EG', fails: false });
   });
 });
 

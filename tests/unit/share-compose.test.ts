@@ -45,6 +45,9 @@ interface DrawnText {
   left: number;
 }
 
+/** The size in px a canvas font string sets. */
+const fontPx = (font: string) => Number(/([\d.]+)px/.exec(font)![1]);
+
 /** A 2D context that records what is drawn, each character `charWidth` px wide. */
 function fakeContext(charWidth = 1) {
   const texts: DrawnText[] = [];
@@ -132,10 +135,10 @@ describe('drawShareImage', () => {
     drawShareImage(drawn, MAP, CAPTION, THEME, LANDSCAPE);
     expect(context.drawImage).toHaveBeenCalledWith(MAP, 0, 0, 1200, 630);
     expect(context.translate.mock.calls[0]).toEqual([30, 30]);
-    // 630 tall, less a 30 px inset and the legend's 91.2 px card.
+    // 630 tall, less a 30 px inset and the legend's 73.2 px card.
     const [legendOrigin, creditMove] = context.translate.mock.calls.slice(-2);
     expect(legendOrigin![0]).toBe(30);
-    expect(legendOrigin![1]).toBeCloseTo(508.8);
+    expect(legendOrigin![1]).toBeCloseTo(526.8);
     // The credits end at the card's foot, at the right inset.
     expect(creditMove![0]).toBeCloseTo(1170);
     expect(creditMove![1]).toBeCloseTo(600);
@@ -189,10 +192,10 @@ describe('drawShareImage', () => {
   it('gives a portrait image the same parts, larger', () => {
     const { context, drawn } = fakeContext();
     drawShareImage(drawn, MAP, CAPTION, THEME, SHARE_SHAPES.portrait);
-    // 1350 tall, less a 32.4 px inset and the legend's 109.08 px card.
+    // 1350 tall, less a 32.4 px inset and the legend's 87.48 px card.
     const [legendOrigin, creditMove] = context.translate.mock.calls.slice(-2);
     expect(legendOrigin![0]).toBeCloseTo(32.4);
-    expect(legendOrigin![1]).toBeCloseTo(1208.52);
+    expect(legendOrigin![1]).toBeCloseTo(1230.12);
     // The credits end at the card's foot.
     expect(creditMove![0]).toBeCloseTo(1047.6);
     expect(creditMove![1]).toBeCloseTo(1317.6);
@@ -220,15 +223,15 @@ describe('drawShareImage', () => {
     const labels = ['1', '2', '3', '4', '5', '6', '7'];
     const legend = { title: 'Records per cell', colours: labels, labels };
     drawShareImage(drawn, MAP, { ...CAPTION, legend }, THEME, LANDSCAPE);
-    // A 288 px bar of seven colours, from 20.4 px inside the card.
+    // A 228 px bar of seven colours, from 20.4 px inside the card.
     const numbers = texts.filter((drawnText) => labels.includes(drawnText.text));
     expect(numbers.map((drawnText) => drawnText.text)).toEqual(['1', '3', '5', '7']);
     expect(numbers.map((drawnText) => drawnText.left)).toEqual(
-      [0, 2, 4, 6].map((index) => expect.closeTo(20.4 + (288 * index) / 7)),
+      [0, 2, 4, 6].map((index) => expect.closeTo(20.4 + (228 * index) / 7)),
     );
     const words = { title: 'Cells', colours: ['a', 'b'], labels: ['Before', 'New'], hasEndLabels: true };
     drawShareImage(drawn, MAP, { ...CAPTION, legend: words }, THEME, LANDSCAPE);
-    expect(texts.find((drawnText) => drawnText.text === 'New')!.left).toBeCloseTo(20.4 + 288 - 3);
+    expect(texts.find((drawnText) => drawnText.text === 'New')!.left).toBeCloseTo(20.4 + 228 - 3);
   });
 
   it('writes a scientific-name title in italic, with no details, legend or basemap credit', () => {
@@ -406,12 +409,24 @@ describe('drawShareImage', () => {
     expect(texts.map((drawnText) => drawnText.text)).toContain('Records per cell');
   });
 
-  it('cuts a title too long for the image short with an ellipsis', () => {
-    const { texts, drawn } = fakeContext(60);
-    drawShareImage(drawn, MAP, { ...CAPTION, title: 'A very long common name' }, THEME, LANDSCAPE);
-    const title = texts.find((drawnText) => drawnText.text.startsWith('A '))!;
-    expect(title.text).toMatch(/…$/);
-    expect(title.text.length).toBeLessThan('A very long common name'.length);
+  it('shrinks a long title to fit, down to 60% of its size, then cuts it short with an ellipsis', () => {
+    // Each character 0.6 of its font size wide, as the real fonts' widths follow their size.
+    const { context, texts, drawn } = fakeContext();
+    context.measureText = (text: string) => ({ width: text.length * fontPx(context.font) * 0.6 });
+    const titleOf = (title: string) => {
+      texts.length = 0;
+      drawShareImage(drawn, MAP, { ...CAPTION, title }, THEME, LANDSCAPE);
+      return texts.find((drawnText) => drawnText.text.startsWith('A '))!;
+    };
+    // The title gets 854.4 px beside the logo; at 38.4 px each character takes 23.04, so 37 fit.
+    expect(fontPx(titleOf('A short name').font)).toBeCloseTo(38.4);
+    const longerTitle = 'A name of forty-five characters, to shrink it';
+    const longer = titleOf(longerTitle);
+    expect(longer.text).toBe(longerTitle);
+    expect(fontPx(longer.font)).toBeCloseTo((38.4 * 854.4) / (45 * 23.04));
+    const longest = titleOf('A name far too long to fit even at sixty per cent of its size, so it is cut');
+    expect(longest.text).toMatch(/…$/);
+    expect(fontPx(longest.font)).toBeCloseTo(23.04);
   });
 });
 
@@ -432,21 +447,31 @@ describe('the species panel', () => {
     expect(context.translate.mock.calls.at(-1)).toEqual([858, 30]);
     drawCaption(drawn, caption, THEME, SHARE_SHAPES.square);
     const [legendOrigin, , panelOrigin] = context.translate.mock.calls.slice(-3);
-    // 1080 tall, less a 32.4 px inset and a 399.6 px panel, then a 21.6 px gap and the legend's 109.08 px card.
+    // 1080 tall, less a 32.4 px inset and a 399.6 px panel, then a 21.6 px gap and the legend's 87.48 px card.
     expect(panelOrigin![1]).toBeCloseTo(648);
-    expect(legendOrigin![1]).toBeCloseTo(517.32);
+    expect(legendOrigin![1]).toBeCloseTo(538.92);
     expect(shownBesideSpecies('landscape', 'medium').across).toBeCloseTo(0.715);
     expect(shownBesideSpecies('square', 'medium').down).toBeCloseTo(0.6);
     // Analyse's shorter tray leaves more showing.
-    expect(shownBesideSpecies('square', 'medium', true).down).toBeCloseTo(0.8);
+    const featured = { name: 'Barn swallow', isScientific: false, photo: null, details: [] };
+    expect(shownBesideSpecies('square', 'medium', { featured }).down).toBeCloseTo(0.8);
+    // A record's panel is as tall as its details need, down to a floor.
+    const detail = { label: 'Date', value: '1st of Jan 2026' };
+    const fewDetails = shownBesideSpecies('square', 'medium', { record: { ...featured, details: [detail] } }).down;
+    const allDetails = shownBesideSpecies('square', 'medium', {
+      record: { ...featured, details: Array(6).fill(detail) },
+    });
+    expect(fewDetails).toBeCloseTo(0.69);
+    expect(allDetails.down).toBeGreaterThan(0.6);
+    expect(allDetails.down).toBeLessThan(fewDetails);
   });
 
   it('says what it covers at each edge, leaving out the legend only where that would leave too little map', () => {
     const portrait = coveredByCaption('portrait', 'medium', true);
     // The title card's foot, and the legend's top above the panel.
     expect(portrait.top).toBeCloseTo(14.5);
-    expect(portrait.bottom).toBeCloseTo(52.1);
-    expect(coveredByCaption('portrait', 'medium', false).bottom).toBeCloseTo(13.1);
+    expect(portrait.bottom).toBeCloseTo(50.1);
+    expect(coveredByCaption('portrait', 'medium', false).bottom).toBeCloseTo(11.1);
     expect(coveredByCaption('landscape', 'medium', true)).toMatchObject({ right: 28.5 });
     expect(coveredByCaption('landscape', 'medium', false)).toMatchObject({ right: 0 });
     // Square and large, the legend is left out: the panel's 37 and 3 units alone, 1.2 times as large.
@@ -480,7 +505,7 @@ describe('the species panel', () => {
     expect(texts.map((drawnText) => drawnText.text)).toContainEqual(expect.stringMatching(/^© A .*… · CC-BY-NC$/));
   });
 
-  it("draws a record in the species' place: its photo and names, then its details under their labels", () => {
+  it("draws a record in the species' place: its photo and names, then its details, with no title", () => {
     const { texts, drawn } = fakeContext();
     const photo = { element, licence: 'CC-BY', creator: 'Sam' };
     const details = [
@@ -488,8 +513,10 @@ describe('the species panel', () => {
       { label: 'Recorded by', value: 'Ann' },
     ];
     const record = { name: 'Herring gull', isScientific: false, scientificName: 'Larus argentatus', photo, details };
-    drawCaption(drawn, { ...CAPTION, record }, THEME, SHARE_SHAPES.square);
+    // The card holds the logo alone: the record names the image, so there's no title to draw or edit.
+    expect(drawCaption(drawn, { ...CAPTION, record }, THEME, SHARE_SHAPES.square)).toBeNull();
     const written = texts.map((drawnText) => drawnText.text);
+    expect(written).not.toContain(CAPTION.title);
     expect(written).toEqual(expect.arrayContaining(['Herring gull', 'Larus argentatus', 'Date', '2024-05-06', 'Ann']));
     expect(texts.find((drawnText) => drawnText.text === 'Larus argentatus')!.font).toMatch(/^italic .*Serif$/);
     // A scientific name alone has no line under it.

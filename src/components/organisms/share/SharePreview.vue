@@ -103,7 +103,8 @@ const MAP_LABEL =
   'Image preview map. Drag or use the arrow keys to move it, and scroll, pinch or use plus and minus to zoom.';
 const mapLabel = computed(() => {
   if (pin) return 'Image preview map, held on your area.';
-  if (recordAt) return 'Image preview map, held on the record. Scroll, pinch or use plus and minus to zoom.';
+  if (recordAt)
+    return 'Image preview map, held on the record. Drag up or down, scroll, pinch or use plus and minus to zoom.';
   if (isHeld.value) return 'Image preview map, held on the selected hexagon. Press Enter to go back to the whole view.';
   return props.picksHex
     ? `${MAP_LABEL} Click a hexagon, or press Enter for the one in the middle, to select it.`
@@ -233,13 +234,13 @@ function pickHex(place: LngLat) {
 
 /** Whether a point on the preview is on the species panel, which hides the hexes under it. */
 function isOnPanel(point: MapMouseEvent['point'], box: HTMLElement): boolean {
-  const { across, down } = shownBesideSpecies(props.shape, props.uiScale);
+  const { across, down } = shownBesideSpecies(props.shape, props.uiScale, props.caption ?? {});
   return point.x > box.clientWidth * across || point.y > box.clientHeight * down;
 }
 
 /** How far the middle of the map clear of the species panel is from the map's own, in px. */
 function clearMiddle(box: HTMLElement): [number, number] {
-  const { across, down } = shownBesideSpecies(props.shape, props.uiScale);
+  const { across, down } = shownBesideSpecies(props.shape, props.uiScale, props.caption ?? {});
   return [(box.clientWidth * (across - 1)) / 2, (box.clientHeight * (down - 1)) / 2];
 }
 
@@ -289,6 +290,27 @@ function holdOnRecord(map: MlMap, box: HTMLElement, place: [number, number]) {
   });
 }
 
+/** How far a drag moves, in px, to zoom one level. */
+const DRAG_PX_PER_ZOOM = 100;
+
+/** Zooms the map held on a record as the mouse drags up (in) or down (out), as it can't be moved. */
+function zoomOnDrag(map: MlMap) {
+  const canvas = map.getCanvas();
+  canvas.addEventListener('pointerdown', (down) => {
+    // Touch already pinches to zoom.
+    if (down.pointerType === 'touch' || down.button !== 0) return;
+    const startZoom = map.getZoom();
+    const zoomTo = (move: PointerEvent) => map.setZoom(startZoom + (down.clientY - move.clientY) / DRAG_PX_PER_ZOOM);
+    const stop = () => {
+      canvas.removeEventListener('pointermove', zoomTo);
+      canvas.removeEventListener('pointerup', stop);
+    };
+    canvas.setPointerCapture(down.pointerId);
+    canvas.addEventListener('pointermove', zoomTo);
+    canvas.addEventListener('pointerup', stop);
+  });
+}
+
 /** Lets the pointer outline a hex, and a click, or Enter for the one in the middle of the map, pick a hex. */
 function listenForPicks(map: MlMap, box: HTMLElement) {
   map.on('click', ({ point, lngLat }) => {
@@ -307,8 +329,9 @@ function listenForPicks(map: MlMap, box: HTMLElement) {
   });
 }
 
-/** Outlines the hex picked; the page's open record goes with the page's own hex. */
+/** Outlines the hex picked; the page's open record goes with the page's own hex, and is drawn alone when open. */
 function outlineHex() {
+  if (recordAt) return setData('selected', selectedGeoJson(null, $recordPlace.get()));
   const record = hex.value && hex.value === $hexGeometry.get() ? $recordPlace.get() : null;
   setData('selected', selectedGeoJson(hex.value, record));
 }
@@ -333,7 +356,10 @@ function startPreview({ MapClass, page }: ShareSource, box: HTMLElement) {
   preview = map;
   frameLayers = layers;
   map.touchZoomRotate.disableRotation();
-  if (recordAt) holdOnRecord(map, box, recordAt);
+  if (recordAt) {
+    holdOnRecord(map, box, recordAt);
+    zoomOnDrag(map);
+  }
   listenForPicks(map, box);
   hold(map, box, layers, 0);
   map.on('resize', () => centre(map, box, { duration: 0 }));
@@ -381,7 +407,8 @@ watch([hex, isHeld], () => {
   if (preview && frameLayers && mapBox.value)
     hold(preview, mapBox.value, frameLayers, prefersReducedMotion() ? 0 : CENTRE_MS);
 });
-watch([() => props.uiScale, () => props.hasSpecies], () => {
+// A record's details, once loaded, set how tall its panel is along the bottom.
+watch([() => props.uiScale, () => props.hasSpecies, () => props.caption?.record?.details.length], () => {
   if (preview && mapBox.value) centre(preview, mapBox.value, { duration: prefersReducedMotion() ? 0 : CENTRE_MS });
 });
 watch(
@@ -405,7 +432,7 @@ onBeforeUnmount(() => {
 <template>
   <div
     class="preview relative mx-auto overflow-hidden rounded-md border border-border bg-surface-2"
-    :class="{ 'is-held': pin || isHeld }"
+    :class="{ 'is-held': pin || isHeld, 'is-on-record': recordAt }"
     :data-theme="themeName"
     :style="frameStyle"
   >
@@ -483,6 +510,10 @@ onBeforeUnmount(() => {
 
 .is-held .preview-map :deep(.maplibregl-canvas-container) {
   cursor: default;
+}
+
+.is-on-record .preview-map :deep(.maplibregl-canvas-container) {
+  cursor: ns-resize;
 }
 
 .preview-map :deep(canvas:focus-visible) {

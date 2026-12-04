@@ -4,6 +4,7 @@ import {
   aboutRank,
   accuracy,
   recordDate,
+  recordDateInWords,
   recordDateTime,
   recordRecorders,
   recordScientificName,
@@ -43,6 +44,17 @@ describe('record fields', () => {
     expect(recordDate(record({ eventDate: '2024-05-06T10:00:00' }))).toBe('2024-05-06');
     expect(recordDate(record({ year: 1999 }))).toBe('1999');
     expect(recordDate(record({}))).toBeUndefined();
+  });
+
+  it('writes the date in words, the time first when it has one', () => {
+    expect(recordDateInWords(record({ eventDate: '2026-01-01' }))).toBe('1st of Jan 2026');
+    expect(recordDateInWords(record({ eventDate: '2026-08-05T14:07:30' }))).toBe('14:07, 5th of Aug 2026');
+    expect(recordDateInWords(record({ eventDate: '2026-11-22T09:24Z/2026-11-23' }))).toBe('09:24, 22nd of Nov 2026');
+    expect(recordDateInWords(record({ eventDate: '2026-03-13' }))).toBe('13th of Mar 2026');
+    expect(recordDateInWords(record({ eventDate: '2026-03-23' }))).toBe('23rd of Mar 2026');
+    expect(recordDateInWords(record({ eventDate: '2026-03' }))).toBe('Mar 2026');
+    expect(recordDateInWords(record({ year: 1999 }))).toBe('1999');
+    expect(recordDateInWords(record({}))).toBeUndefined();
   });
 
   it('gives the full date and time for the tooltip, only when there is more than the date', () => {

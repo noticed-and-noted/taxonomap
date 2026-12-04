@@ -1,7 +1,7 @@
 /** The share image's record panel: the record open in Explore's list, shown where the top species would be. */
 import { capitalise } from '~/lib/format';
 import type { Occurrence } from '~/lib/gbif';
-import { accuracy, recordDate, recordRecorders, recordScientificName, typeLabel } from '~/lib/record-fields';
+import { accuracy, recordDateInWords, recordRecorders, recordScientificName, typeLabel } from '~/lib/record-fields';
 import type { SharePhoto } from './topSpecies';
 
 /** One line of the record's details, under a small label. */
@@ -36,7 +36,7 @@ export function shareRecord(occurrence: Occurrence, { commonName, publisher }: R
   // Accuracy only for observations, as the record view: a specimen's uncertainty is the collector's, not a sighting's.
   const isObservation = occurrence.basisOfRecord === 'HUMAN_OBSERVATION';
   const details: RecordDetail[] = [
-    { label: 'Date', value: recordDate(occurrence) ?? '' },
+    { label: 'Date', value: recordDateInWords(occurrence) ?? '' },
     { label: 'Type', value: typeLabel(occurrence) },
     { label: 'Recorded by', value: recordRecorders(occurrence).join(', ') },
     { label: 'Accuracy', value: isObservation ? accuracy(occurrence) : '' },

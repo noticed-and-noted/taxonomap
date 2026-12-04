@@ -63,7 +63,7 @@ export function previewMapOptions(
     center: focus ?? page.getCenter(),
     zoom: page.getZoom() + Math.log2(scale),
     attributionControl: false,
-    renderWorldCopies: false,
+    renderWorldCopies: true,
     dragRotate: false,
     pitchWithRotate: false,
     touchPitch: false,

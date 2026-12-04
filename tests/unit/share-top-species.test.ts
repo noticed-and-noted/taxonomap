@@ -44,9 +44,17 @@ beforeEach(() => {
 
 describe('shownArea', () => {
   it('is the part of the map beside the panel, or the whole world', () => {
-    expect(shownArea(mapShowing(10), { across: 0.5, down: 1 })).toBe('POLYGON((0 40,5 40,5 50,0 50,0 40))');
-    expect(shownArea(mapShowing(10), { across: 1, down: 0.5 })).toBe('POLYGON((0 45,10 45,10 50,0 50,0 45))');
+    expect(shownArea(mapShowing(10), { across: 0.5, down: 1 })).toBe(
+      'POLYGON((0 40,2.5 40,5 40,5 50,2.5 50,0 50,0 40))',
+    );
+    expect(shownArea(mapShowing(10), { across: 1, down: 0.5 })).toBe('POLYGON((0 45,5 45,10 45,10 50,5 50,0 50,0 45))');
     expect(shownArea(mapShowing(400), { across: 1, down: 1 })).toBeUndefined();
+  });
+
+  it('keeps every edge of a wide area under 180°, which GBIF would take the short way round', () => {
+    expect(shownArea(mapShowing(300), { across: 1, down: 0.1 })).toBe(
+      'MULTIPOLYGON(((0 20,150 20,180 20,180 50,150 50,0 50,0 20)),((-180 20,-60 20,-60 50,-180 50,-180 20)))',
+    );
   });
 });
 

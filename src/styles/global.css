@@ -322,3 +322,13 @@ html[data-reduce-motion]::view-transition-new(*) {
   transition-duration: 0s !important;
   scroll-behavior: auto !important;
 }
+
+/* Accent-filled buttons and links answer a hover, as the quiet ones do; a selected option's fill is a state, not one. */
+@layer utilities {
+  :is(button, a).bg-accent {
+    transition: background-color var(--dur-fast) var(--ease);
+  }
+  :is(button, a).bg-accent:not(:disabled, [aria-disabled='true']):hover {
+    background-color: var(--accent-hover);
+  }
+}

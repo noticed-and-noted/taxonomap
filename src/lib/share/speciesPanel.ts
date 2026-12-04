@@ -199,17 +199,21 @@ function drawRow(drawing: Drawing, species: PanelSpecies, panel: SpeciesPanelLay
   context.fillText(creditText(drawing, species, width), left, creditBaseline);
 }
 
-/** Where the first species, the hairline after it and the rows go in a panel of `width` by `height` px. */
+/**
+ * Where the first species, the hairline after it and the rows go in a panel of `width` by `height` px.
+ * @param leadWidth How wide the first goes along the bottom, in px; half the panel by default.
+ */
 function panelBoxes(
   { unit, layout }: Drawing,
   width: number,
   height: number,
+  leadWidth = width * (1 - ROWS_SHARE) - layout.panel.pad * unit * 2,
 ): Record<'lead' | 'divider' | 'rows', Box> {
   const pad = layout.panel.pad * unit;
   const line = Math.max(1, HAIRLINE * unit);
   const inner = { left: pad, top: pad, width: width - pad * 2, height: height - pad * 2 };
   if (layout.panel.isAlongBottom) {
-    const rowsLeft = width * (1 - ROWS_SHARE) + pad;
+    const rowsLeft = leadWidth + pad * 3;
     return {
       lead: { ...inner, width: rowsLeft - pad * 3 },
       divider: { ...inner, left: rowsLeft - pad, width: line },
@@ -230,41 +234,86 @@ function drawDivider({ context, theme }: Drawing, divider: Box) {
   context.fillRect(divider.left, divider.top, divider.width, divider.height);
 }
 
-/** The most details a record shows, each in an equal share of the rows' space. */
+/** The most details a record shows: each takes a share of the rows' space when they would overflow it. */
 const DETAIL_SLOTS = 6;
-/** Where a detail's label and value sit down its slot. */
-const DETAIL_LABEL_AT = 0.42;
-const DETAIL_VALUE_AT = 0.85;
+/** A detail row's height, in value sizes. */
+const DETAIL_ROW_SIZES = 2.6;
+/** How far a row's baseline sits below its middle, in value sizes, so its text centres in the row. */
+const DETAIL_BASELINE_DROP = 0.35;
 
-/** A record's details, each a small label over its value. */
+/** How tall each detail row is in `box`, in px. */
+function detailRowHeight({ unit, layout }: Drawing, box: Box): number {
+  return Math.min(box.height / DETAIL_SLOTS, layout.panel.row.records * DETAIL_ROW_SIZES * unit);
+}
+
+/** A record's details as rows, the label at the left and the value at the right, with hairlines between. */
 function drawDetails(drawing: Drawing, details: readonly RecordDetail[], box: Box) {
   const { context, theme, unit, layout } = drawing;
   const { records, credit } = layout.panel.row;
-  const slot = box.height / DETAIL_SLOTS;
+  const rowHeight = detailRowHeight(drawing, box);
+  const hairline = Math.max(1, HAIRLINE * unit);
   details.forEach((detail, index) => {
-    const top = box.top + index * slot;
+    const top = box.top + index * rowHeight;
+    if (index > 0) drawDivider(drawing, { ...box, top, height: hairline });
+    const baseline = top + rowHeight / 2 + records * DETAIL_BASELINE_DROP * unit;
     context.fillStyle = theme.subtle;
     context.font = font(theme.sans, credit * unit);
-    context.fillText(fitText(context, detail.label, box.width), box.left, top + slot * DETAIL_LABEL_AT);
+    context.fillText(detail.label, box.left, baseline);
+    const valueWidth = box.width - context.measureText(detail.label).width - layout.panel.gap * unit;
     context.fillStyle = theme.text;
     context.font = font(theme.sans, records * unit);
-    context.fillText(fitText(context, detail.value, box.width), box.left, top + slot * DETAIL_VALUE_AT);
+    context.textAlign = 'right';
+    context.fillText(fitText(context, detail.value, valueWidth), box.left + box.width, baseline);
+    context.textAlign = 'left';
   });
+}
+
+/**
+ * How tall a record's panel along the bottom is for its details, in the layout's units: shorter with fewer, down to a
+ * floor that keeps its photo a fair size, and never taller than the species panel.
+ */
+export function recordTrayHeight(panel: SpeciesPanelLayout, detailCount: number): number {
+  const detailsHeight = detailCount * panel.row.records * DETAIL_ROW_SIZES + panel.pad * 2;
+  return Math.min(MAX_RECORD_TRAY_HEIGHT, Math.max(MIN_RECORD_TRAY_HEIGHT, detailsHeight));
+}
+
+/** The record panel's tallest and shortest along the bottom, in the layout's units; the tallest is the species panel's. */
+const MAX_RECORD_TRAY_HEIGHT = 37;
+const MIN_RECORD_TRAY_HEIGHT = 28;
+/** The record's photo along the bottom, as wide for its height as most photos are, but no narrower than this share. */
+const RECORD_PHOTO_ASPECT = 3 / 2;
+const MIN_RECORD_LEAD_SHARE = 0.36;
+
+/** How wide the record's photo and names go along the bottom, in px: as the photo's height allows, within limits. */
+function recordLeadWidth({ unit, layout }: Drawing, width: number, height: number): number {
+  const { pad, lead } = layout.panel;
+  const photoHeight = height - (pad * 2 + lead.textHeight) * unit;
+  const halfWidth = width * (1 - ROWS_SHARE) - pad * unit * 2;
+  return Math.min(halfWidth, Math.max(width * MIN_RECORD_LEAD_SHARE, photoHeight * RECORD_PHOTO_ASPECT));
+}
+
+/** The record panel's height: down the image's side it ends under its last detail; along the bottom it fills the tray. */
+function detailsPanelHeight(drawing: Drawing, record: ShareRecord, rows: Box, height: number): number {
+  const { unit, layout } = drawing;
+  if (layout.panel.isAlongBottom) return height;
+  const detailsBottom = rows.top + record.details.length * detailRowHeight(drawing, rows);
+  return Math.min(height, detailsBottom + layout.panel.pad * unit);
 }
 
 /** The space from the names' last line to the details' when they leave room for the timeline, as in the tray. */
 const DETAILS_LINE_HEIGHT = 1.6;
 
 /**
- * The record's panel, `height` px tall, its top left at the origin: its photo and names, then its details.
+ * The record's panel, at most `height` px tall, its top left at the origin: its photo and names, then its details.
  * @param hasAside Whether to keep the space under the details for the timeline, as Analyse's species does.
  * @returns That space, or null without one.
  */
 export function drawRecordPanel(drawing: Drawing, record: ShareRecord, height: number, hasAside = false): Box | null {
   const { unit, layout } = drawing;
   const width = layout.panel.width * unit;
-  drawSurface(drawing, width, height);
-  const boxes = panelBoxes(drawing, width, height);
+  const leadWidth = layout.panel.isAlongBottom ? recordLeadWidth(drawing, width, height) : undefined;
+  const boxes = panelBoxes(drawing, width, height, leadWidth);
+  drawSurface(drawing, width, hasAside ? height : detailsPanelHeight(drawing, record, boxes.rows, height));
   const subline = record.scientificName ? { text: record.scientificName, isScientific: true } : null;
   const namesBaseline = drawLead(drawing, record, subline, boxes.lead);
   if (!hasAside) {

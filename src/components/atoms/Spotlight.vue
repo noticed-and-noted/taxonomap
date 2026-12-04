@@ -281,6 +281,11 @@ defineExpose({ measure });
   font-weight: 500;
 }
 
+.spotlight-card :slotted(.tour-btn.primary:hover) {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+}
+
 @media (min-width: 640px) {
   .spotlight-card :slotted(.tour-btn) {
     height: 2.25rem;

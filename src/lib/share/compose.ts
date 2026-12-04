@@ -14,6 +14,7 @@ import { drawSurface, fitText, font, HAIRLINE, wrapText, type Context, type Draw
 import type { ShareRecord } from './record';
 import {
   drawRecordPanel,
+  recordTrayHeight,
   drawSpeciesPanel,
   drawSpeciesTray,
   type Box,
@@ -206,8 +207,8 @@ const WIDE_LAYOUT: ShareLayout = {
   card: { pad: 1.7, textLeft: 22.1, title: { size: 3.2, baseline: 3.8 }, meta: { size: 1.9, baseline: 6.6 } },
   logoWidth: 17,
   credit: { size: 1.35, bottom: 2.5 },
-  legend: { top: 1.1, width: 24, textSize: 1.5, swatchTop: 2.1, swatchHeight: 1.4, labelTop: 5.3 },
-  legendHeight: 7.6,
+  legend: { top: 0.9, width: 19, textSize: 1.2, swatchTop: 1.7, swatchHeight: 1.1, labelTop: 4.2 },
+  legendHeight: 6.1,
   panel: {
     isAlongBottom: false,
     width: 26,
@@ -226,8 +227,8 @@ const TALL_LAYOUT: ShareLayout = {
   card: { pad: 2.3, textLeft: 30.9, title: { size: 4.6, baseline: 5.3 }, meta: { size: 2.6, baseline: 9.2 } },
   logoWidth: 24,
   credit: { size: 1.7, bottom: 3 },
-  legend: { top: 1.6, width: 36, textSize: 2.1, swatchTop: 2.9, swatchHeight: 1.8, labelTop: 6.9 },
-  legendHeight: 10.1,
+  legend: { top: 1.3, width: 29, textSize: 1.7, swatchTop: 2.3, swatchHeight: 1.4, labelTop: 5.5 },
+  legendHeight: 8.1,
   panel: {
     isAlongBottom: true,
     width: 94,
@@ -263,13 +264,17 @@ function baseLayout(size: ImageSize, hasSpecies: boolean): ShareLayout {
 /** How many fewer units span the image when each is `scale` times as large. */
 const lostWidth = (scale: number) => 100 - 100 / scale;
 
-/** The species panel in units `scale` times as large: along the bottom it spans the image; at the side it can't grow. */
+/**
+ * The species panel in units `scale` times as large: along the bottom it spans the image; at the side its rows
+ * can't grow, and it keeps its medium width when smaller.
+ */
 function scaledPanel(panel: SpeciesPanelLayout, scale: number): SpeciesPanelLayout {
   if (panel.isAlongBottom) return { ...panel, width: panel.width - lostWidth(scale) };
   // Rows any larger would run into each other, so their text stays its medium size.
   const shrink = Math.max(1, scale);
   const { name, records, credit } = panel.row;
-  return { ...panel, row: { name: name / shrink, records: records / shrink, credit: credit / shrink } };
+  const row = { name: name / shrink, records: records / shrink, credit: credit / shrink };
+  return { ...panel, width: panel.width / Math.min(1, scale), row };
 }
 
 /** The layout for an image of `size`, in units `scale` times as large, so the widths that span the image hold fewer. */
@@ -281,19 +286,18 @@ function layoutFor(size: ImageSize, hasSpecies: boolean, scale: number): ShareLa
 
 /**
  * How much of the image, from its top left, the species panel leaves showing across and down.
- * @param isTray The panel is Analyse's species, which takes a shorter tray along the bottom.
+ * @param content What the panel holds, which sets its height along the bottom; the top species by default.
  */
 export function shownBesideSpecies(
   shape: ShareShape,
   uiScale: ShareUiScale,
-  isTray = false,
+  content: BottomPanelContent = {},
 ): { across: number; down: number } {
   const { width, height } = SHARE_SHAPES[shape];
   const scale = SHARE_UI_SCALES[uiScale];
   const { inset, panel } = layoutFor({ width, height }, true, scale);
   if (!panel.isAlongBottom) return { across: 1 - ((inset + panel.width) * scale) / 100, down: 1 };
-  const panelHeight = isTray ? TRAY_HEIGHT : BOTTOM_PANEL_HEIGHT;
-  return { across: 1, down: 1 - ((inset + panelHeight) * scale * width) / (100 * height) };
+  return { across: 1, down: 1 - ((inset + bottomPanelHeight(content)) * scale * width) / (100 * height) };
 }
 
 /** The least space to leave for the map's subject, above which the legend is kept clear of it too. */
@@ -426,15 +430,39 @@ function drawLogoCard(drawing: Drawing): ImageSize {
   return size;
 }
 
+/** The title card's size, and its title's text size in the layout's units, which a long title shrinks. */
+type TitleCard = ImageSize & { titleSize: number };
+
+/** The least a long title shrinks to, as a share of its size, before it is cut short instead. */
+const MIN_TITLE_SCALE = 0.6;
+
+/** The title's text size, in the layout's units: smaller for a long title, down to a floor, so more of it fits. */
+function fittedTitleSize({ context, caption, theme, unit, layout }: Drawing, maxWidth: number): number {
+  const fullSize = layout.card.title.size;
+  context.font = font(theme.serif, fullSize * unit, caption.italicTitle ? 'italic 600' : '600');
+  const fullWidth = context.measureText(caption.title).width;
+  if (fullWidth <= maxWidth) return fullSize;
+  return Math.max(fullSize * MIN_TITLE_SCALE, (fullSize * maxWidth) / fullWidth);
+}
+
+/** How far below where the logo centres its letters stand, in its own units: the T's foot is at y 175.6, 37.6 below. */
+const LOGO_BASELINE_DROP = 37.6;
+
+/** Where the logo's letters stand, in px from the top, when it is centred on `middle`. */
+function logoBaseline({ unit, layout }: Drawing, middle: number): number {
+  return middle + (LOGO_BASELINE_DROP * layout.logoWidth * unit) / LOGO_VIEW_WIDTH;
+}
+
 /**
  * The card with the logo, the title and the details under it, as wide as they need, its top left at the origin.
- * @returns The card's size, in px.
+ * @returns The card's size, in px, and its title's text size.
  */
-function drawTitleCard(drawing: Drawing): ImageSize {
+function drawTitleCard(drawing: Drawing): TitleCard {
   const { context, caption, theme, unit, layout } = drawing;
   const { pad, textLeft, title, meta } = layout.card;
   const maxWidth = (layout.contentWidth - textLeft - pad) * unit;
-  const titleFont = font(theme.serif, title.size * unit, caption.italicTitle ? 'italic 600' : '600');
+  const titleSize = fittedTitleSize(drawing, maxWidth);
+  const titleFont = font(theme.serif, titleSize * unit, caption.italicTitle ? 'italic 600' : '600');
   const titleRun = textRun(context, caption.title, titleFont, maxWidth);
   const details = metaRuns(drawing, maxWidth);
   const detailsWidth = details.reduce((total, run) => total + run.width, 0);
@@ -445,7 +473,9 @@ function drawTitleCard(drawing: Drawing): ImageSize {
 
   context.fillStyle = theme.text;
   context.font = titleRun.font;
-  context.fillText(titleRun.text, textLeft * unit, title.baseline * unit);
+  // A title alone stands on the logo's line, whatever size it shrinks to; over details it keeps its own.
+  const baseline = details.length ? title.baseline * unit : logoBaseline(drawing, height / 2);
+  context.fillText(titleRun.text, textLeft * unit, baseline);
   context.fillStyle = theme.muted;
   let cursor = textLeft * unit;
   for (const run of details) {
@@ -453,20 +483,26 @@ function drawTitleCard(drawing: Drawing): ImageSize {
     context.fillText(run.text, cursor, meta.baseline * unit);
     cursor += run.width;
   }
-  return { width, height };
+  return { width, height, titleSize };
 }
 
 /** The width of the legend's own card, in hundredths of the image's. */
 const legendCardWidth = ({ legend, card }: ShareLayout) => legend.width + card.pad * 2;
 
-/** The credits, outlined on the map, right-aligned to its origin: below the legend's card, or beside it and clear of it. */
-function drawCredit(drawing: Drawing, imageWidth: number) {
+/** The credits' lines, wrapped to the space beside the legend's card unless they go below it; sets their font. */
+function creditLines(drawing: Drawing, imageWidth: number): string[] {
   const { context, caption, theme, unit, layout } = drawing;
   const credit = [SITE_CREDIT, caption.credit].filter(Boolean).join(' · ');
   context.font = font(theme.sans, layout.credit.size * unit);
   const isBelow = layout.credit.bottom < layout.bottomInset;
   const legendWidth = caption.legend && !isBelow ? legendCardWidth(layout) + GAP : 0;
-  const lines = wrapText(context, credit, imageWidth - (layout.inset * 2 + legendWidth) * unit);
+  return wrapText(context, credit, imageWidth - (layout.inset * 2 + legendWidth) * unit);
+}
+
+/** The credits, outlined on the map, right-aligned to its origin: below the legend's card, or beside it and clear of it. */
+function drawCredit(drawing: Drawing, imageWidth: number) {
+  const { context, theme, unit, layout } = drawing;
+  const lines = creditLines(drawing, imageWidth);
   context.textAlign = 'right';
   context.lineJoin = 'round';
   context.lineWidth = HALO * unit;
@@ -551,11 +587,34 @@ function drawFoot(drawing: Drawing, size: ImageSize) {
   context.restore();
 }
 
+/** How far down the image the credits' first line starts, in px. */
+function creditsTop(drawing: Drawing, size: ImageSize): number {
+  const { unit, layout } = drawing;
+  const lineCount = creditLines(drawing, size.width).length;
+  const creditsHeight = ((lineCount - 1) * CREDIT_LINE_HEIGHT + 1) * layout.credit.size;
+  return size.height - (layout.credit.bottom + creditsHeight) * unit;
+}
+
+/**
+ * A record's panel down the side ends under its details, so the legend and the credits keep their places level with
+ * each other, as with no panel, and the panel stops above the credits.
+ */
+function recordLayout(layout: ShareLayout): ShareLayout {
+  if (layout.panel.isAlongBottom) return layout;
+  return { ...layout, bottomInset: WIDE_LAYOUT.bottomInset, credit: WIDE_LAYOUT.credit };
+}
+
 /** Whether the caption has a panel beside the map, of species or a record. */
 const hasPanel = (caption: ShareCaption) => Boolean(caption.species ?? panelSubject(caption));
 
-/** The panel's height along the bottom: Analyse's species takes a shorter tray. */
-const bottomPanelHeight = (caption: ShareCaption) => (caption.featured ? TRAY_HEIGHT : BOTTOM_PANEL_HEIGHT);
+/** What says how tall the panel along the bottom is. */
+export type BottomPanelContent = Pick<ShareCaption, 'featured' | 'record'>;
+
+/** The panel's height along the bottom: Analyse's species takes a shorter tray, and a record as much as its details need. */
+function bottomPanelHeight({ featured, record }: BottomPanelContent): number {
+  if (featured) return TRAY_HEIGHT;
+  return record ? recordTrayHeight(TALL_LAYOUT.panel, record.details.length) : BOTTOM_PANEL_HEIGHT;
+}
 
 /** How wide the timeline's bars are in Analyse's tray, and the share of each bar's slot left as a gap. */
 const BAR_GAP = 0.25;
@@ -668,7 +727,7 @@ export interface TitleCardBox {
 }
 
 /** Where the title is in a title card of `card` px, on an image `imageWidth` px wide. */
-function titleBox({ layout, unit }: Drawing, card: ImageSize, imageWidth: number): TitleCardBox {
+function titleBox({ layout, unit }: Drawing, card: TitleCard, imageWidth: number): TitleCardBox {
   const { inset, contentWidth, card: text } = layout;
   const titleLeft = text.textLeft - text.pad;
   const scale = (unit * 100) / imageWidth;
@@ -679,7 +738,7 @@ function titleBox({ layout, unit }: Drawing, card: ImageSize, imageWidth: number
     width: (card.width / unit - titleLeft) * scale,
     height: (card.height / unit) * scale,
     pad: text.pad * scale,
-    textSize: text.title.size * scale,
+    textSize: card.titleSize * scale,
   };
 }
 
@@ -695,12 +754,14 @@ export function drawCaption(
 ): TitleCardBox | null {
   const scale = SHARE_UI_SCALES[caption.uiScale ?? 'medium'];
   const unit = (size.width / 100) * scale;
-  const layout = layoutFor(size, hasPanel(caption), scale);
+  const panelLayout = layoutFor(size, hasPanel(caption), scale);
+  const layout = caption.record ? recordLayout(panelLayout) : panelLayout;
   const drawing: Drawing = { context, caption, theme, unit, layout };
   const inset = layout.inset * unit;
   context.save();
   context.translate(inset, inset);
-  const card = caption.featured ? drawLogoCard(drawing) : drawTitleCard(drawing);
+  const titleCard = panelSubject(caption) ? null : drawTitleCard(drawing);
+  const card = titleCard ?? drawLogoCard(drawing);
   if (caption.stepLabel) {
     // Level with the logo, at the right of the space the species panel leaves.
     context.translate(layout.contentWidth * unit, 0);
@@ -712,13 +773,14 @@ export function drawCaption(
 
   if (hasPanel(caption)) {
     context.save();
-    const foot = size.height - layout.bottomInset * unit;
+    const isRecordBeside = caption.record && !layout.panel.isAlongBottom;
+    const foot = isRecordBeside ? creditsTop(drawing, size) - GAP * unit : size.height - layout.bottomInset * unit;
     const height = layout.panel.isAlongBottom ? bottomPanelHeight(caption) * unit : foot - inset;
     context.translate(size.width - inset - layout.panel.width * unit, foot - height);
     drawPanel(drawing, height);
     context.restore();
   }
-  return caption.featured ? null : titleBox(drawing, card, size.width);
+  return titleCard && titleBox(drawing, titleCard, size.width);
 }
 
 /**

@@ -620,11 +620,11 @@ function publishShareSource(MapClass: MapLibre['Map'], page: MlMap) {
 /** Controls, accessibility label, dev hook and size tracking for a freshly created map. */
 function decorateMap(maplibre: MapLibre, element: HTMLElement) {
   if (!map) return;
-  // Added first, so the zoom buttons (each control goes on top of the last) sit above it and info below.
+  // Each control goes on top of the last: share above the zoom buttons, info below them.
+  map.addControl(new maplibre.NavigationControl({ showCompass: false }), 'bottom-right');
   const shareControl = createShareControl(() => $shareOpen.set(!$shareOpen.get()));
   cleanups.push($shareBlockedReason.subscribe(shareControl.setBlockedReason));
   map.addControl(shareControl, 'bottom-right');
-  map.addControl(new maplibre.NavigationControl({ showCompass: false }), 'bottom-right');
   publishShareSource(maplibre.Map, map);
   if (import.meta.env.DEV) (window as unknown as { __map?: MlMap }).__map = map;
   map.touchZoomRotate.disableRotation();
@@ -972,13 +972,25 @@ onBeforeUnmount(() => {
   --control-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v11M8 8l4-4 4 4M6 12v6.5A1.5 1.5 0 0 0 7.5 20h9a1.5 1.5 0 0 0 1.5-1.5V12'/%3E%3C/svg%3E");
 }
 
+/* Share is the map's one call to action, so it takes the accent fill, as Play and Download do. */
+.map-canvas .maplibregl-ctrl-group:has(.maplibregl-ctrl-share) {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.map-canvas .maplibregl-ctrl-group .maplibregl-ctrl-share:not(:disabled, [aria-disabled='true']):hover {
+  background: var(--accent-hover);
+}
+.map-canvas .maplibregl-ctrl-share .maplibregl-ctrl-icon {
+  background: var(--accent-contrast);
+}
+
 /* Nothing to share yet: dimmed as MapLibre dims its own disabled buttons, with a tip saying why. */
 .map-canvas .maplibregl-ctrl-share[aria-disabled='true'] {
   border-radius: calc(var(--radius) - 1px);
   cursor: not-allowed;
 }
 .map-canvas .maplibregl-ctrl-share[aria-disabled='true'] .maplibregl-ctrl-icon {
-  opacity: 0.25;
+  opacity: 0.4;
 }
 .map-canvas .maplibregl-ctrl-group:has(.share-tip) {
   position: relative;

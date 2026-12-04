@@ -114,6 +114,10 @@ onBeforeUnmount(() => {
   color: var(--accent-contrast);
   font-weight: 500;
 }
+.mode-btn.current:hover {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+}
 .chevron {
   transition: transform var(--dur-fast) var(--ease);
 }

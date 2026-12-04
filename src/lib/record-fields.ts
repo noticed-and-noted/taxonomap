@@ -2,7 +2,7 @@
  * How a GBIF occurrence record's fields read in the cell's record list: short
  * type codes, dates, accuracy and the names the row and its links use.
  */
-import { BASIS_LABELS, distance } from '~/lib/format';
+import { BASIS_LABELS, distance, MONTHS } from '~/lib/format';
 import type { Occurrence, Rank } from '~/lib/gbif';
 
 /** Three-letter codes for GBIF's basis of record, short enough for a narrow column. */
@@ -39,6 +39,31 @@ export function recordScientificName(occurrence: Occurrence): string | undefined
 /** The record's date as YYYY-MM-DD, or just its year when that's all it has. */
 export function recordDate(occurrence: Occurrence): string | undefined {
   return occurrence.eventDate?.slice(0, 10) ?? (occurrence.year ? String(occurrence.year) : undefined);
+}
+
+/** The parts of an event date's start: year, then month, day and a time to the minute, each when given. */
+const EVENT_DATE_START = /^(\d{4})(?:-(\d{2})(?:-(\d{2})(?:T(\d{2}:\d{2}))?)?)?/;
+
+/** A day of the month with its English ordinal suffix: 1st, 2nd, 3rd, 4th, 11th, 22nd. */
+function ordinal(day: number): string {
+  const isTeen = Math.floor(day / 10) === 1;
+  const suffix = isTeen ? 'th' : (({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[day % 10] ?? 'th');
+  return `${day}${suffix}`;
+}
+
+/**
+ * The record's date in words, its time first when it has one ("14:32, 1st of Jan 2026", "Jan 2026", "2026");
+ * a range reads as its start.
+ */
+export function recordDateInWords(occurrence: Occurrence): string | undefined {
+  const parts = occurrence.eventDate?.match(EVENT_DATE_START);
+  if (!parts) return occurrence.year ? String(occurrence.year) : undefined;
+  const [, year, month, day, time] = parts;
+  if (!month) return year;
+  const monthYear = `${MONTHS[Number(month) - 1]} ${year}`;
+  if (!day) return monthYear;
+  const date = `${ordinal(Number(day))} of ${monthYear}`;
+  return time ? `${time}, ${date}` : date;
 }
 
 /** A date with no time, as GBIF writes one (YYYY-MM-DD). */
