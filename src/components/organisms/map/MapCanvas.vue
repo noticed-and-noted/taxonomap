@@ -79,6 +79,7 @@ import { flyToLinkedTaxa } from '~/stores/fly-to-taxa';
 import { $nearAt, $nearRadius, setNearLocation } from '~/stores/near';
 import { $lightboxOpen } from '~/stores/lightbox';
 import { $shareBlockedReason, $shareOpen } from '~/stores/share';
+import { $shareHint, closeShareHint, startShareHint } from '~/stores/share-hint';
 import { $hexOpacity } from '~/stores/hex-opacity';
 import { $ramp } from '~/stores/ramp';
 import { $reading, mapPixelRatio, prefersReducedMotion } from '~/stores/reading';
@@ -622,8 +623,9 @@ function decorateMap(maplibre: MapLibre, element: HTMLElement) {
   if (!map) return;
   // Each control goes on top of the last: share above the zoom buttons, info below them.
   map.addControl(new maplibre.NavigationControl({ showCompass: false }), 'bottom-right');
-  const shareControl = createShareControl(() => $shareOpen.set(!$shareOpen.get()));
+  const shareControl = createShareControl(() => $shareOpen.set(!$shareOpen.get()), closeShareHint);
   cleanups.push($shareBlockedReason.subscribe(shareControl.setBlockedReason));
+  cleanups.push($shareHint.subscribe(shareControl.setHint), startShareHint());
   map.addControl(shareControl, 'bottom-right');
   publishShareSource(maplibre.Map, map);
   if (import.meta.env.DEV) (window as unknown as { __map?: MlMap }).__map = map;
@@ -1011,8 +1013,123 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   box-shadow: var(--shadow);
 }
-.map-canvas .maplibregl-ctrl-group:is(:hover, :focus-within) > .share-tip {
+.map-canvas .maplibregl-ctrl-group:is(:hover, :focus-within) > .share-tip,
+.map-canvas .share-tip.is-hint {
+  display: flex;
+  align-items: center;
+}
+/* The point joining the tip to the button: a square of the tip's own fill and border, turned to show one corner. */
+.map-canvas .share-tip::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: -0.3125rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: solid var(--border);
+  border-width: 1px 1px 0 0;
+  background: inherit;
+  transform: translateY(-50%) rotate(45deg);
+}
+/* A hint was not asked for, so its words are in full text colour, on a slim band level with the button's middle. */
+.map-canvas .share-tip.is-hint {
+  box-sizing: border-box;
+  height: 1.75rem;
+  gap: 0.125rem;
+  padding: 0 0.25rem 0 0.75rem;
+  color: var(--text);
+  font-size: 0.8125rem;
+}
+/* With a picture: the slim row of words and close button over the sample. */
+.map-canvas .share-tip.has-preview {
+  flex-wrap: wrap;
+  width: 12.5rem;
+  height: auto;
+  /* Wide enough at the sides for the close button's hover fill, which reaches past the cross. */
+  padding: 0.25rem 0.75rem 0.75rem;
+  row-gap: 0.25rem;
+}
+.map-canvas .share-tip.has-preview .share-tip-text {
+  flex: 1;
+}
+/* The cross's own strokes line up with the sample's right edge, whatever the button's size. */
+.map-canvas .share-tip.has-preview .share-tip-close {
+  margin-right: calc((var(--close-size) - var(--close-glyph)) / -2);
+}
+/* Phones: the legend dock reaches up beside the buttons, so the card stands above the share button, flush with the
+   button column, its point on its foot over the button's middle (half the 2.5rem button, less half the 0.5rem point). */
+@media (max-width: 767.98px) {
+  .map-canvas .share-tip.has-preview {
+    top: auto;
+    right: 0;
+    bottom: calc(100% + 0.5rem);
+    transform: none;
+  }
+  .map-canvas .share-tip.has-preview::after {
+    top: auto;
+    right: 1rem;
+    bottom: -0.3125rem;
+    border-width: 0 1px 1px 0;
+    transform: rotate(45deg);
+  }
+}
+.map-canvas .share-tip-preview {
   display: block;
+  flex: 0 0 100%;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: var(--radius-sm);
+}
+.map-canvas .share-tip .share-tip-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  /* As the side panel's close button: a rounded square that fills on hover, a 1rem cross at stroke 2. */
+  --close-size: 1.75rem;
+  /* The cross spans 12 of its icon's 24 units, plus the round ends of its 2-unit stroke: 14 of 1rem. */
+  --close-glyph: calc(14rem / 24);
+  width: var(--close-size);
+  height: var(--close-size);
+  /* Keeps a larger touch target from growing the row. */
+  margin-block: calc((var(--close-size) - 1.75rem) / -2);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+/* A 44px target on touch screens, spilling past the slim tip. */
+@media (pointer: coarse) {
+  .map-canvas .share-tip .share-tip-close {
+    --close-size: 2.75rem;
+    margin-right: -0.25rem;
+  }
+}
+.map-canvas .share-tip .share-tip-close:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+/* Its circle (18 of 24 units, plus the stroke) lines up with the picture's left edge, as the cross does on the right. */
+.map-canvas .share-tip-info {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin: 0 0.25rem 0 calc(-2.15rem / 24);
+  color: var(--text-muted);
+}
+.map-canvas .share-tip-close svg {
+  width: 1rem;
+  height: 1rem;
+  stroke-width: 2;
+}
+.map-canvas .share-tip-info,
+.map-canvas .share-tip-close svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+}
+.map-canvas .share-tip-info {
+  stroke-width: 1.7;
 }
 
 /* The folded attribution is the info button: the same square, a stroke "i" in muted text. */
@@ -1039,6 +1156,9 @@ onBeforeUnmount(() => {
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M12 11v5M12 8h.01'/%3E%3C/svg%3E")
     center / 1.125rem no-repeat;
 }
+.map-canvas .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button:hover {
+  background: var(--surface-2);
+}
 .map-canvas .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button:hover::before {
   background: var(--text);
 }
@@ -1057,18 +1177,19 @@ onBeforeUnmount(() => {
   .map-canvas
   .maplibregl-ctrl-bottom-right:has(
     .maplibregl-compact-show,
-    .maplibregl-ctrl-group:is(:hover, :focus-within) > .share-tip
+    .maplibregl-ctrl-group:is(:hover, :focus-within) > .share-tip,
+    .share-tip.is-hint
   ) {
   z-index: 20;
 }
 
-/* Phones: the zoom and info buttons sit above the bottom row of buttons (ExplorerOverlay), info on top so
-   the zoom stays nearest the thumb. */
+/* Phones: the share, zoom and info buttons sit above the bottom row of buttons (ExplorerOverlay), in the
+   desktop's order. */
 @media (max-width: 767.98px) {
   .app-shell:has(.phone-bottom-row) .map-canvas .maplibregl-ctrl-bottom-right {
     bottom: 3.5rem;
     display: flex;
-    flex-direction: column-reverse;
+    flex-direction: column;
     align-items: flex-end;
   }
 }

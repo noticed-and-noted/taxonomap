@@ -193,8 +193,7 @@ function label(name: string, count: number) {
 .rail {
   display: flex;
   flex-direction: column;
-  gap: 0.125rem;
-  padding: 0.25rem;
+  overflow: hidden;
   border-radius: var(--radius-lg);
   border: 1px solid var(--border);
   background: var(--surface);
@@ -207,9 +206,8 @@ function label(name: string, count: number) {
   flex-direction: column;
   align-items: center;
   gap: 0.125rem;
-  width: 3.25rem;
-  padding: 0.4375rem 0 0.3125rem;
-  border-radius: var(--radius);
+  width: 3.75rem;
+  padding: 0.5rem 0 0.375rem;
   color: var(--text-muted);
   transition:
     color var(--dur-fast) var(--ease),
@@ -250,25 +248,16 @@ function label(name: string, count: number) {
 }
 
 .rail-settings {
-  margin-top: 0.25rem;
   border-top: 1px solid var(--border);
-  border-radius: 0 0 var(--radius) var(--radius);
-  padding-top: 0.5rem;
 }
 
 /* Alone on the rail (Spread takes no filters), there is nothing to divide it from. */
 .rail-settings:first-child {
-  margin-top: 0;
   border-top: 0;
-  border-radius: var(--radius);
-  padding-top: 0.4375rem;
 }
 
 .rail-clear {
-  margin-top: 0.25rem;
   border-top: 1px solid var(--border);
-  border-radius: 0 0 var(--radius) var(--radius);
-  padding-top: 0.5rem;
 }
 
 /* The date pill and record count need the extra room to share a line. */

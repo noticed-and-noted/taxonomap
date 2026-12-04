@@ -195,7 +195,7 @@ describe('withOverlayOf in another theme', () => {
 describe('createShareControl', () => {
   it('is a labelled button in a control box, which calls back when pressed and goes when removed', () => {
     const onClick = vi.fn();
-    const control = createShareControl(onClick);
+    const control = createShareControl(onClick, vi.fn());
     const container = control.onAdd({} as MlMap);
     document.body.append(container);
     const button = container.querySelector('button')!;
@@ -213,6 +213,23 @@ describe('createShareControl', () => {
     expect(container.querySelector('[role="tooltip"]')).toBeNull();
     control.onRemove({} as MlMap);
     expect(container.isConnected).toBe(false);
+  });
+
+  it('shows a hint with a close button, but never over the reason it is off', () => {
+    const onCloseHint = vi.fn();
+    const control = createShareControl(vi.fn(), onCloseHint);
+    const container = control.onAdd({} as MlMap);
+    control.setHint({ text: 'Generate a GIF', preview: { src: '/sample.gif', alt: 'A sample GIF' } });
+    const tip = container.querySelector('.share-tip.is-hint')!;
+    expect(tip.textContent).toBe('Generate a GIF');
+    expect(tip.querySelector('img')!.alt).toBe('A sample GIF');
+    tip.querySelector<HTMLButtonElement>('[aria-label="Close tip"]')!.click();
+    expect(onCloseHint).toHaveBeenCalledTimes(1);
+    control.setHint(null);
+    expect(container.querySelector('.share-tip')).toBeNull();
+    control.setBlockedReason('Choose a species');
+    control.setHint({ text: 'Generate a GIF' });
+    expect(container.querySelector('.share-tip')!.textContent).toBe('Choose a species');
   });
 });
 
