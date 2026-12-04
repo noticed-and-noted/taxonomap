@@ -34,6 +34,7 @@ import {
   adhocLevel,
   gridLevel,
   HEX_PER_TILE,
+  MAX_LEVEL,
   mergeHexes,
   ringAround,
   shiftTiles,
@@ -124,6 +125,8 @@ export interface OccLayerOptions {
   heldLevel?: () => number | undefined;
   /** The latitude the grid level follows wherever the map is centred (a flat map's); left out, the map's own. */
   latitude?: number;
+  /** Grid levels finer than the view would pick (the share card's small map, so it shows more hexes). */
+  finerLevels?: number;
   /** The layer's hexes aren't shown (Spread draws its own cells): it loads nothing until they are. */
   isIdle?: () => boolean;
   /** Cells to leave out, e.g. ones whose exact count is known to be 0. */
@@ -308,7 +311,8 @@ class OccLayerController {
   }
 
   levelAt(zoom: number, lat: number) {
-    const hexLevel = gridLevel(zoom, this.#options.latitude ?? lat, ...this.#size());
+    const viewLevel = gridLevel(zoom, this.#options.latitude ?? lat, ...this.#size());
+    const hexLevel = Math.min(MAX_LEVEL, viewLevel + (this.#options.finerLevels ?? 0));
     return needsAdhoc(this.#options.filter()) ? adhocLevel(hexLevel) : hexLevel;
   }
 

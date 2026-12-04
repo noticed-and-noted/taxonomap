@@ -72,6 +72,9 @@ function paint(state: FrameState) {
  */
 const shareTiles = new Map<string, Hex[]>();
 
+/** The share card's map is small, so it draws a grid level finer than its zoom would give, for more hexes. */
+const SHARE_FINER_LEVELS = 1;
+
 /** How the hidden map's occurrence layer reads the month shown and draws and reports what it loads. */
 function occurrenceOptions(state: FrameState, isStill: boolean): OccLayerOptions {
   return {
@@ -85,6 +88,7 @@ function occurrenceOptions(state: FrameState, isStill: boolean): OccLayerOptions
     },
     heldLevel: () => state.heldLevel,
     latitude: state.latitude,
+    finerLevels: SHARE_FINER_LEVELS,
     onCells: (cells) => {
       sourceOf(state.map, 'occ')?.setData(cells);
       state.isDrawn = true;
