@@ -16,13 +16,13 @@ import { $spreadYearOnly } from '~/stores/analyse';
 import { $mapView } from '~/stores/explorer';
 import { flyToNearest } from '~/stores/fly-to-taxa';
 import { $viewCheck } from '~/stores/map-messages';
-import { $spreadSummaryCells, $spreadTilesLoading, $spreadYear } from '~/stores/spread';
+import { $spreadLoading, $spreadSummaryCells, $spreadYear } from '~/stores/spread';
 
 const year = useStore($spreadYear);
 const isYearOnly = useStore($spreadYearOnly);
 const viewCheck = useStore($viewCheck);
 const summaryCells = useStore($spreadSummaryCells);
-const isLoadingTiles = useStore($spreadTilesLoading);
+const isLoading = useStore($spreadLoading);
 const view = useStore($mapView);
 const { current } = useSpreadMeasure();
 
@@ -33,8 +33,8 @@ const freshPercent = computed(() => (allCells.value ? (freshCells.value / allCel
 /** Every cell so far, or with a year alone only the cells recorded that year, as the map draws them. */
 const allLabel = computed(() => (isYearOnly.value ? 'recorded' : 'in all'));
 
-// Not while the cells for newly shown tiles load, which would say there are none for a moment.
-const isEmpty = computed(() => viewCheck.value.isEmpty && !isLoadingTiles.value);
+// Not while Spread's cells load (for new tiles, or a new range), which would say there are none for a moment.
+const isEmpty = computed(() => viewCheck.value.isEmpty && !isLoading.value);
 
 /**
  * The cell nearest the map's centre for the year, from the whole-world picture already loaded (Spread's own cells load

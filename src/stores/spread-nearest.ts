@@ -13,7 +13,7 @@ import {
   $spreadHeatBaseline,
   $spreadHeatShowing,
   $spreadSummaryCells,
-  $spreadTilesLoading,
+  $spreadLoading,
   $spreadYear,
 } from './spread';
 
@@ -27,7 +27,7 @@ export interface SpreadHeatNearest {
 
 /** Whether the heat map is waiting for cells or its baseline, so an empty view means nothing yet. */
 export const $spreadHeatLoading = computed(
-  [$spreadTilesLoading, $spreadHeatBaseline],
+  [$spreadLoading, $spreadHeatBaseline],
   (isLoading, baseline) => isLoading || baseline === undefined,
 );
 

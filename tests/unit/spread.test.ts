@@ -489,8 +489,9 @@ describe('Spread on the map', () => {
   });
 
   it('draws the cells only in Analyse, in Spread, once loaded', async () => {
-    const stores = await loadSpreadStores('?analyse=1&av=spread&ay=2005');
-    expect(stores.$spreadMap.get()).toBeNull();
+    const stores = await loadSpreadStores('?analyse=1&ak=1&av=spread&ay=2005');
+    // Nothing, not the occurrence hexes, while the cells load.
+    expect(stores.$spreadMap.get()?.features).toEqual([]);
     stores.$loadedSpreadCells.set(cells);
     expect(stores.$spreadMap.get()?.features).toHaveLength(1);
     // In a later year the cell is still drawn, as recorded before it.
@@ -500,15 +501,25 @@ describe('Spread on the map', () => {
     expect(stores.$spreadMap.get()).toBeNull();
   });
 
+  it("holds the species' last drawing while its cells reload, but not another species'", async () => {
+    const stores = await loadSpreadStores('?analyse=1&ak=1&av=spread&ay=2005');
+    stores.$loadedSpreadCells.set(cells);
+    expect(stores.$spreadMap.get()?.features).toHaveLength(1);
+    stores.$loadedSpreadCells.set(null);
+    expect(stores.$spreadMap.get()?.features).toHaveLength(1);
+    stores.$analyseTaxon.set(2);
+    expect(stores.$spreadMap.get()?.features).toEqual([]);
+  });
+
   it('draws a heat map in place of the first records when asked', async () => {
-    const stores = await loadSpreadStores('?analyse=1&av=spread&ayr=2001-2010&ash=1');
+    const stores = await loadSpreadStores('?analyse=1&ak=1&av=spread&ayr=2001-2010&ash=1');
     stores.$loadedSpreadCells.set(cells);
     expect(stores.$spreadMap.get()?.features[0]?.properties).toEqual({ id: 'a', total: 2 });
     expect(stores.$spreadHeatShowing.get()).toBe(true);
   });
 
   it("points the heat map's legend to the nearest cell, or says Fewest records hides them all", async () => {
-    const stores = await loadSpreadStores('?analyse=1&av=spread&ayr=2001-2010&ash=1');
+    const stores = await loadSpreadStores('?analyse=1&ak=1&av=spread&ayr=2001-2010&ash=1');
     const { $spreadHeatNearest } = await import('~/stores/spread-nearest');
     const { $viewCheck } = await import('~/stores/map-messages');
     stores.$loadedSpreadCells.set(cells);
@@ -524,13 +535,13 @@ describe('Spread on the map', () => {
   });
 
   it('draws the first-records bars whatever measure the heat map keeps', async () => {
-    const stores = await loadSpreadStores('?analyse=1&av=spread&ayr=2001-2010&asa=group');
+    const stores = await loadSpreadStores('?analyse=1&ak=1&av=spread&ayr=2001-2010&asa=group');
     stores.$spreadSummary.set({ cells, recordTiles: [] });
     expect(stores.$spreadBars.get()?.measure).toBe('cells');
   });
 
   it('starts at the first year a cell appears, leaving off empty years before it', async () => {
-    const stores = await loadSpreadStores('?analyse=1&av=spread&ayr=1990-2010&ay=1995');
+    const stores = await loadSpreadStores('?analyse=1&ak=1&av=spread&ayr=1990-2010&ay=1995');
     expect(stores.$spreadRange.get()).toEqual([1990, 2010]);
     stores.$spreadSummary.set({ cells, recordTiles: [] });
     expect(stores.$spreadRange.get()).toEqual([2005, 2010]);
@@ -548,7 +559,7 @@ describe('Spread on the map', () => {
     expect(stores.$spreadDrawsMap.get()).toBe(true);
     stores.$analyseView.set('migration');
     expect(stores.$spreadDrawsMap.get()).toBe(false);
-    expect((await loadSpreadStores('?analyse=1&av=spread')).$spreadDrawsMap.get()).toBe(false);
+    expect((await loadSpreadStores('?analyse=1&ak=1&av=spread')).$spreadDrawsMap.get()).toBe(false);
   });
 
   it('forgets the year when Analyse is left', async () => {
@@ -842,7 +853,7 @@ describe("the heat map's baseline", () => {
   }
 
   it("shares with the species' own records, drawing its bars as plain records", async () => {
-    const stores = await storesAt('?analyse=1&av=spread&ayr=2005-2005&ash=1&ame=species');
+    const stores = await storesAt('?analyse=1&ak=1&av=spread&ayr=2005-2005&ash=1&ame=species');
     stores.$spreadSummary.set({ cells, recordTiles: [] });
     expect(stores.$spreadHeatBaseline.get()).toBeUndefined();
     expect(stores.$spreadBars.get()).toBeNull();
@@ -852,7 +863,7 @@ describe("the heat map's baseline", () => {
   });
 
   it("shares with the group's records per cell, once they load", async () => {
-    const stores = await storesAt('?analyse=1&av=spread&ayr=2005-2005&ash=1&ame=group');
+    const stores = await storesAt('?analyse=1&ak=1&av=spread&ayr=2005-2005&ash=1&ame=group');
     stores.$loadedSpreadCells.set(cells);
     stores.$spreadSummary.set({ cells, recordTiles: [] });
     stores.$spreadSpeciesTotals.set(new Map([[2005, 2]]));
@@ -867,7 +878,7 @@ describe("the heat map's baseline", () => {
   });
 
   it("gives records per million of every species' that year, once they load", async () => {
-    const stores = await storesAt('?analyse=1&av=spread&ayr=2005-2005&ash=1&ame=world');
+    const stores = await storesAt('?analyse=1&ak=1&av=spread&ayr=2005-2005&ash=1&ame=world');
     stores.$spreadSummary.set({ cells, recordTiles: [] });
     stores.$spreadSpeciesTotals.set(new Map([[2005, 2]]));
     expect(stores.$spreadHeatBaseline.get()).toBeUndefined();

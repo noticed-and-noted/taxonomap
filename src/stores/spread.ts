@@ -20,6 +20,7 @@ import {
   type SpreadSummary,
   type YearlyTotals,
 } from '~/lib/analyse/spread';
+import type { OccurrenceFilter } from '~/lib/gbif';
 import type { TileId } from '~/lib/map/occGrid';
 import {
   $analyseView,
@@ -65,6 +66,12 @@ export const $spreadTilesLoading = atom(false);
 /** The loaded spread, each cell counted from the year it reaches Analyse's minimum of records. */
 export const $spreadCells = computed([$loadedSpreadCells, $analyseMinRecords], (cells, minRecords) =>
   cells ? withMinRecords(cells, minRecords) : null,
+);
+
+/** Whether Spread is still waiting for its whole-world picture or its cells, as after a new species or range. */
+export const $spreadLoading = computed(
+  [$spreadTilesLoading, $spreadSummary, $loadedSpreadCells],
+  (isLoadingTiles, summary, cells) => isLoadingTiles || !summary || !cells,
 );
 
 /** The group's records per cell each year, for the heat map adjusted by group; null until loaded or not needed. */
@@ -119,11 +126,18 @@ export const $spreadYear = computed([$analyseYear, $spreadRange], (year, [first,
   Math.min(Math.max(year ?? last, first), last),
 );
 
-/** The spread cells to draw, or null to draw the occurrence hexes. */
+/** Spread's last drawing and its species, held while new cells or a baseline load. */
+let lastDrawn: { taxonKey: OccurrenceFilter['taxonKey']; cells: GeoJSON.FeatureCollection } | null = null;
+
+/**
+ * The spread cells to draw, or null to draw the occurrence hexes. While a new range, measure or species loads, the
+ * species' last drawing stays (nothing, for a new species), so the map never flashes the hexes or goes blank.
+ */
 export const $spreadMap = computed(
   [
     $mode,
     $analyseView,
+    $analyseFilter,
     $spreadCells,
     $spreadYear,
     $spreadHeat,
@@ -131,10 +145,19 @@ export const $spreadMap = computed(
     $spreadHeatBaseline,
     $analyseMinRecords,
   ],
-  (mode, view, cells, year, isHeat, isYearOnly, baseline, minRecords) =>
-    mode === 'analyse' && view === 'spread'
-      ? spreadDrawn({ cells, year, isHeat, isYearOnly, baseline, minRecords })
-      : null,
+  (mode, view, filter, cells, year, isHeat, isYearOnly, baseline, minRecords) => {
+    if (mode !== 'analyse' || view !== 'spread' || !filter) {
+      lastDrawn = null;
+      return null;
+    }
+    const drawn = spreadDrawn({ cells, year, isHeat, isYearOnly, baseline, minRecords });
+    const isLoading = drawn === null || drawn === EMPTY_COLLECTION;
+    if (!isLoading) {
+      lastDrawn = { taxonKey: filter.taxonKey, cells: drawn };
+      return drawn;
+    }
+    return lastDrawn && lastDrawn.taxonKey === filter.taxonKey ? lastDrawn.cells : EMPTY_COLLECTION;
+  },
 );
 
 /** What decides the cells Spread draws for a year. */
