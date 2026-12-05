@@ -21,14 +21,15 @@ vi.mock('~/lib/species/groups', async (importOriginal) => ({
   },
 }));
 
-// The record open in Explore's list, or GBIF failing to send it.
-const openRecord = vi.hoisted(() => ({ fails: false }));
+// The record open in Explore's list, one named to no taxon, or GBIF failing to send it.
+const openRecord = vi.hoisted(() => ({ fails: false, isUnnamed: false }));
 // The country facet over Near me's area: its top country's code, none, or GBIF failing.
 const areaCountry = vi.hoisted(() => ({ code: 'EG' as string | null, fails: false }));
 vi.mock('~/lib/gbif', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~/lib/gbif')>()),
   getOccurrence: async (key: number) => {
     if (openRecord.fails) throw new Error('offline');
+    if (openRecord.isUnnamed) return { key };
     return { key, speciesKey: 5, scientificName: 'Hirundo rustica Linnaeus, 1758', species: 'Hirundo rustica' };
   },
   occurrenceFacets: async () => {
@@ -132,6 +133,13 @@ describe('shareWords in Explore', () => {
     openRecord.fails = false;
   });
 
+  it('titles an open record named to no taxon plainly', async () => {
+    const stores = await loadAt('?record=42');
+    openRecord.isUnnamed = true;
+    expect((await stores.shareWords()).title).toBe('Record');
+    openRecord.isUnnamed = false;
+  });
+
   it('adds "in this hex" to the title for a hex picked, upright', async () => {
     const stores = await loadAt('');
     stores.$taxa.set([NO_COMMON_NAME]);
@@ -163,6 +171,11 @@ describe('shareWords in Near me', () => {
     stores.$nearTotal.set(1234);
     stores.$nearThisMonth.set(false);
     expect((await stores.shareWords()).subtitle).toBe('1,234 records · 5 km radius');
+  });
+
+  it('says nearby before an area is chosen', async () => {
+    const stores = await loadAt('?near=1');
+    expect((await stores.shareWords()).title).toBe('Records nearby');
   });
 
   it('says nearby when there is no country to name', async () => {
@@ -272,6 +285,11 @@ describe('currentShareFrame', () => {
       countsByYear: new Map(),
     });
     expect(stores.currentShareFrame()).toMatchObject({ kind: 'spread', cells: { type: 'FeatureCollection' } });
+  });
+
+  it("is Spread's empty cells while they load", async () => {
+    const stores = await loadAt('?analyse=1&ak=5&av=spread');
+    expect(stores.currentShareFrame()).toEqual({ kind: 'spread', cells: { type: 'FeatureCollection', features: [] } });
   });
 });
 

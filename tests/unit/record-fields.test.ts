@@ -53,6 +53,7 @@ describe('record fields', () => {
     expect(recordDateInWords(record({ eventDate: '2026-03-13' }))).toBe('13th of Mar 2026');
     expect(recordDateInWords(record({ eventDate: '2026-03-23' }))).toBe('23rd of Mar 2026');
     expect(recordDateInWords(record({ eventDate: '2026-03' }))).toBe('Mar 2026');
+    expect(recordDateInWords(record({ eventDate: '2026' }))).toBe('2026');
     expect(recordDateInWords(record({ year: 1999 }))).toBe('1999');
     expect(recordDateInWords(record({}))).toBeUndefined();
   });

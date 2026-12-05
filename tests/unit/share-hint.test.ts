@@ -106,4 +106,27 @@ describe('startShareHint', () => {
     expect(laterVisit.$shareHint.get()?.text).toBe('Generate an image');
     laterVisit.stop();
   });
+
+  it('shows each hint when storage is blocked, and closing it then lasts for this page only', async () => {
+    const blocked = () => {
+      throw new DOMException('Storage is blocked', 'SecurityError');
+    };
+    vi.stubGlobal('localStorage', { ...memoryStorage(), getItem: blocked, setItem: blocked });
+    const { $shareHint, closeShareHint, $analyseTaxon, stop } = await hintAt('?analyse=1&ak=5');
+    expect($shareHint.get()?.text).toBe('Generate a GIF');
+    closeShareHint();
+    $analyseTaxon.set(6);
+    vi.advanceTimersByTime(HINT_DELAY_MS);
+    expect($shareHint.get()).toBeNull();
+    stop();
+  });
+
+  it('remembers nothing when closed with nothing to share, and ignores a theme change with no hint showing', async () => {
+    const { $shareHint, closeShareHint, HINT_CLOSED_KEYS, stop } = await hintAt('?analyse=1');
+    closeShareHint();
+    expect(Object.values(HINT_CLOSED_KEYS).map((key) => localStorage.getItem(key))).toEqual([null, null]);
+    setTheme('light');
+    expect($shareHint.get()).toBeNull();
+    stop();
+  });
 });

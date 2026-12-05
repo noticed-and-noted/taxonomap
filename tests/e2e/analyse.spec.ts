@@ -77,7 +77,10 @@ test('spread shows cells first recorded by year and steps through the years', { 
   await page.mouse.up();
   await expect(years.last()).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'About Spread' }).hover();
-  await expect(page.getByRole('tooltip')).toContainText('A cell counts once it has 2 records');
+  // Named, as the share button's hint may be showing too on a slow run.
+  await expect(page.getByRole('tooltip', { name: /^Where it was recorded for the first time/ })).toContainText(
+    'A cell counts once it has 2 records',
+  );
   await expect(page.getByRole('table', { name: 'First record in each country' })).toBeVisible();
   // Countries count every year, whatever the range: the fake world's records start in 1900.
   const countries = page.getByRole('table', { name: 'First record in each country' });

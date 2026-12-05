@@ -9,13 +9,7 @@ import { nearestHex, type NearestRecords } from '~/lib/map/taxonView';
 import { $analyseMinRecords, $spreadYearOnly } from './analyse';
 import { $mapView } from './explorer';
 import { $viewCheck } from './map-messages';
-import {
-  $spreadHeatBaseline,
-  $spreadHeatShowing,
-  $spreadSummaryCells,
-  $spreadLoading,
-  $spreadYear,
-} from './spread';
+import { $spreadHeatBaseline, $spreadHeatShowing, $spreadSummaryCells, $spreadLoading, $spreadYear } from './spread';
 
 /** Where the heat map's cells are when none are in view. */
 export interface SpreadHeatNearest {

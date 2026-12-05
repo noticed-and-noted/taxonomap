@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** The share image's record panel: what it says about the record open in Explore's list, and how it loads it. */
 import type { Occurrence } from '~/lib/gbif';
-import { shareRecord } from '~/lib/share/record';
+import { shareRecord, withPhotoFocus } from '~/lib/share/record';
 
 const gbif = vi.hoisted(() => ({ getOccurrence: vi.fn(), getOrganization: vi.fn() }));
 vi.mock('~/lib/gbif', async (importOriginal) => ({
@@ -58,6 +58,17 @@ describe('shareRecord', () => {
       { label: 'Source', value: 'A museum' },
     ]);
     expect(shareRecord({ key: 1 } as Occurrence, {}, null).details).toHaveLength(1);
+  });
+});
+
+describe('withPhotoFocus', () => {
+  it('crops the photo where the viewer framed it, and leaves a record with no photo as it is', () => {
+    const focus = { across: 0.2, down: 0.8 };
+    const photo = { element: new Image(), licence: 'CC BY' };
+    expect(withPhotoFocus(shareRecord(GULL, {}, photo), focus).photo).toEqual({ ...photo, focus });
+
+    const withoutPhoto = shareRecord(GULL, {}, null);
+    expect(withPhotoFocus(withoutPhoto, focus)).toBe(withoutPhoto);
   });
 });
 

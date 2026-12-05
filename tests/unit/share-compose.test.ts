@@ -586,4 +586,10 @@ describe('draggedFocus', () => {
     expect(draggedFocus(centred, wide, box, { across: -100, down: 0 }).across).toBe(1);
     expect(draggedFocus(centred, wide, box, { across: 100, down: 0 }).across).toBe(0);
   });
+
+  it('moves a tall photo only up and down', () => {
+    // Scaled to 50 by 100, it has 50 spare down and none across.
+    const tall = { naturalWidth: 100, naturalHeight: 200 } as HTMLImageElement;
+    expect(draggedFocus(centred, tall, box, { across: 10, down: 10 })).toEqual({ across: 0.5, down: 0.3 });
+  });
 });

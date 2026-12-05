@@ -47,3 +47,8 @@ it('start the share card landscape at build time', async () => {
   const { $shareShape } = await import('~/stores/share');
   expect($shareShape.get()).toBe('landscape');
 });
+
+it('start the share hint hidden at build time', async () => {
+  const { $shareHint } = await import('~/stores/share-hint');
+  expect($shareHint.get()).toBeNull();
+});

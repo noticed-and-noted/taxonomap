@@ -43,7 +43,7 @@ import { $basemap, $openRecord } from './explorer';
 import { $filterPills, $occurrenceFilter } from './filters';
 import { $mode } from './mode';
 import { $nearAt, $nearRadius, $nearThisMonth, $nearTotal } from './near';
-import { $spreadDrawsMap, $spreadMap, $spreadRange, spreadMapAt } from './spread';
+import { $spreadMap, $spreadRange, spreadMapAt } from './spread';
 import { $mapBaseline, $mapFilter } from './map-filter';
 import { $migrationMinRecords, $migrationRecordScale, migrationRecordScaleAt } from './migration';
 import { $shareBars } from './share-bars';
@@ -335,7 +335,8 @@ function migrationFrame(month: number): MapFrame {
  */
 export function currentShareFrame(): MapFrame {
   // Spread's cells while they load too, so the preview never starts the occurrence hexes in their place.
-  if ($spreadDrawsMap.get()) return { kind: 'spread', cells: $spreadMap.get() ?? EMPTY };
+  const spreadCells = $spreadMap.get();
+  if (spreadCells) return { kind: 'spread', cells: spreadCells };
   return {
     kind: 'hexes',
     tiles: { filter: $mapFilter.get(), baseline: $mapBaseline.get() },

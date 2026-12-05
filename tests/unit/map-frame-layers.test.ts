@@ -96,6 +96,13 @@ describe('createFrameLayers', () => {
     expect(map.setLayoutProperty).toHaveBeenLastCalledWith(HEX_LAYER, 'visibility', 'visible');
   });
 
+  it("draws a Spread frame's cells on a style without the hex layer", () => {
+    const { map, sources, mlMap } = fakeMap(false);
+    createFrameLayers(mlMap).show({ kind: 'spread', cells: EMPTY });
+    expect(map.setLayoutProperty).not.toHaveBeenCalled();
+    expect(sources.spread.setData).toHaveBeenCalledWith(EMPTY);
+  });
+
   it("loads a month's hexes in a layer of the hidden map's own, reused for the next month", () => {
     const { map, sources, mlMap } = fakeMap();
     const layers = createFrameLayers(mlMap);
