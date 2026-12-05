@@ -201,6 +201,16 @@ watch(
               <path d="M12 11v5M12 8h.01" />
             </svg>
           </a>
+          <button
+            v-if="!mapUnsupported"
+            type="button"
+            class="record-action record-action-icon"
+            aria-label="Share this record"
+            title="Share this record"
+            @click="shareRecord"
+          >
+            <UiIcon name="share" />
+          </button>
           <a
             :href="`https://www.gbif.org/occurrence/${occurrence.key}`"
             target="_blank"
@@ -212,16 +222,6 @@ watch(
             </svg>
             GBIF<span class="sr-only"> record (opens in a new tab)</span>
           </a>
-          <button
-            v-if="!mapUnsupported"
-            type="button"
-            class="record-action record-action-icon"
-            aria-label="Share this record"
-            title="Share this record"
-            @click="shareRecord"
-          >
-            <UiIcon name="share" />
-          </button>
         </div>
       </div>
     </div>
