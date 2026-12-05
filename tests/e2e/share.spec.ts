@@ -1,4 +1,6 @@
 /** The share card: a PNG of the map, framed by dragging its preview, and a GIF of Analyse's months (see fixtures.ts). */
+import type { Page } from '@playwright/test';
+
 import { expect, test } from './fixtures';
 
 /** Drawing waits for every tile, so it can take a while on a slow machine. */
@@ -114,19 +116,34 @@ test("Analyse makes a GIF of the species' months without moving the page's month
   await expect(dialog).toBeHidden();
 });
 
-test('an expanded record’s Share opens the share card on that record, and closing it goes back to the button', async ({
-  page,
-}) => {
-  await page.goto('/?taxon=212&view=-1.50,52.50,5.0&hex=-1.5000,52.5000&panel=hex');
+/** Opens the first record in the list on the page, and its own Share. */
+async function shareFirstRecord(page: Page) {
   await page.getByRole('tab', { name: 'Records' }).click();
   await page.getByRole('table', { name: 'Records' }).locator('tbody tr').first().getByRole('button').click();
   const shareRecord = page.getByRole('button', { name: 'Share this record' });
   await shareRecord.click();
-  const dialog = page.getByRole('dialog', { name: 'Share this view' });
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: /^Settings/ }).click();
-  await expect(dialog.getByRole('checkbox', { name: 'Record details' })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
-  await expect(shareRecord).toBeFocused();
-});
+  return shareRecord;
+}
+
+for (const [mode, url] of [
+  ['Explore', '/?taxon=212&view=-1.50,52.50,5.0&hex=-1.5000,52.5000&panel=hex'],
+  ['Near me', '/?near=1&at=51.507,-0.128&r=2'],
+] as const) {
+  test(`in ${mode}, a record's Share opens the card on it, and the map's share on the view`, async ({ page }) => {
+    await page.goto(url);
+    const shareRecord = await shareFirstRecord(page);
+    const dialog = page.getByRole('dialog', { name: 'Share this view' });
+    const settings = dialog.getByRole('button', { name: /^Settings/ });
+    await settings.click();
+    await expect(dialog.getByRole('checkbox', { name: 'Record details' })).toBeVisible();
+    await expect(dialog.getByText('It stays on the record.')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(shareRecord).toBeFocused();
+
+    // The record is still open on the page, but the map's own share is the view's.
+    await page.getByRole('button', { name: 'Share this view' }).click();
+    await settings.click();
+    await expect(dialog.getByRole('checkbox', { name: 'Top 5 species' })).toBeVisible();
+  });
+}

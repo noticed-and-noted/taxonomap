@@ -41,11 +41,10 @@ import {
 } from '~/stores/map-messages';
 import { currentTheme } from '~/lib/theme';
 import { $analysePlayback, $analyseView } from '~/stores/analyse';
-import { $basemap, $openRecord, $selectedHex } from '~/stores/explorer';
-import { $mode } from '~/stores/mode';
+import { $basemap, $selectedHex } from '~/stores/explorer';
 import { $nearAt, $nearRadius } from '~/stores/near';
 import { prefersReducedMotion } from '~/stores/reading';
-import { currentShareFrame, shareTimeline, stepCaption } from '~/stores/share';
+import { $shareRecord, currentShareFrame, shareTimeline, stepCaption } from '~/stores/share';
 import { $shareBars } from '~/stores/share-bars';
 import { $spreadCells, $spreadTilesLoading } from '~/stores/spread';
 import { showSpreadTiles } from '~/stores/spread-tiles';
@@ -96,10 +95,10 @@ const frameStyle = computed(() => ({
   width: `min(100%, calc(${MAX_HEIGHT_DVH}dvh * ${size.value.width} / ${size.value.height}))`,
 }));
 
-/** Near me's pin, whose area the map is held on; null in the other modes. */
-const pin = $mapMode.get() === 'pin' ? $nearAt.get() : null;
-/** The record open in Explore's list, which the map is held on: it zooms there but doesn't move. */
-const recordAt = $mode.get() === 'explore' && $openRecord.get() !== null ? recordCentre($recordPlace.get()) : null;
+/** The record whose own Share opened the card, which the map is held on: it zooms there but doesn't move. */
+const recordAt = $shareRecord.get() !== null ? recordCentre($recordPlace.get()) : null;
+/** Near me's pin, whose area the map is held on; null in the other modes, and when a record is shared. */
+const pin = $mapMode.get() === 'pin' && $shareRecord.get() === null ? $nearAt.get() : null;
 /** A hex is picked: the map is held on it. */
 const isHeld = computed(() => props.picksHex && hex.value !== null);
 

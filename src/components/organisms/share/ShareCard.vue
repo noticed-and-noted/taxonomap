@@ -39,7 +39,7 @@ import { CENTRED_FOCUS, loadTopSpecies, shownArea, shownBounds, type PhotoFocus 
 import { currentTheme, readThemeStyle } from '~/lib/theme';
 import { debounce } from '~/lib/util/debounce';
 import { $analysePlayback, $analyseView } from '~/stores/analyse';
-import { $basemap, $openRecord } from '~/stores/explorer';
+import { $basemap } from '~/stores/explorer';
 import { legendScaleAt } from '~/stores/legend';
 import { $gridLevel, $hexGeometry, type HexGeometry } from '~/stores/map-messages';
 import { $mode } from '~/stores/mode';
@@ -49,8 +49,9 @@ import {
   inThisHex,
   loadShareRecord,
   $shareMakesGif,
-  $shareOpen,
+  $shareRecord,
   $shareShape,
+  closeShare,
   setShareShape,
   shareWords,
   topSpeciesFilter,
@@ -129,8 +130,8 @@ const sizeText = computed(() => {
 });
 /** Whether the image has the species panel; never a GIF, whose map is one species already. */
 const showsSpecies = ref(!isGif.value);
-/** The record open in Explore's list, which the panel shows in place of the top species. */
-const openRecord = mode.value === 'explore' ? $openRecord.get() : null;
+/** The record whose own Share opened the card, which the panel shows in place of the top species. */
+const openRecord = $shareRecord.get();
 /** Whether a hex can be picked for the panel: Near me's counts its radius, and a record is the record. */
 const picksHex = computed(() => showsSpecies.value && mode.value !== 'near' && openRecord === null);
 const hexHint = ref<HTMLElement>();
@@ -275,7 +276,7 @@ const madeShare = computed(() =>
 const close = () => dialog.value?.close();
 
 /** The dialog closed (by a button, the backdrop or Escape): the store follows. */
-const onClosed = () => $shareOpen.set(false);
+const onClosed = () => closeShare();
 
 /** A click on the backdrop, outside the card, closes it. */
 function onBackdrop(event: MouseEvent) {
@@ -410,7 +411,10 @@ onBeforeUnmount(() => {
         @update:photo-focus="reframe"
       />
 
-      <div v-if="mode !== 'near'" class="flex min-h-11 items-center justify-between gap-3 text-xs">
+      <div
+        v-if="mode !== 'near' || openRecord !== null"
+        class="flex min-h-11 items-center justify-between gap-3 text-xs"
+      >
         <span ref="hexHint" tabindex="-1" class="text-subtle">
           <template v-if="picksHex && hex">The map stays on the selected hexagon.</template>
           <template v-else-if="openRecord !== null">

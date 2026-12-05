@@ -39,7 +39,7 @@ import {
   $spreadYearOnly,
   yearsIncluded,
 } from './analyse';
-import { $basemap, $openRecord } from './explorer';
+import { $basemap } from './explorer';
 import { $filterPills, $occurrenceFilter } from './filters';
 import { $mode } from './mode';
 import { $nearAt, $nearRadius, $nearThisMonth, $nearTotal } from './near';
@@ -73,6 +73,24 @@ function savedShape(): ShareShape {
 
 /** Whether the share card is open. */
 export const $shareOpen = atom(false);
+
+/** The record the share card shows in place of the map's own view: set only by a record's own Share button. */
+export const $shareRecord = atom<number | null>(null);
+
+/**
+ * Opens the share card, on a record when one is given, or on the map's view.
+ * @param recordKey The GBIF key of the record to share, from a record's own Share button.
+ */
+export function openShare(recordKey: number | null = null): void {
+  $shareRecord.set(recordKey);
+  $shareOpen.set(true);
+}
+
+/** Closes the share card; the next one opens on the map's view unless a record asks again. */
+export function closeShare(): void {
+  $shareOpen.set(false);
+  $shareRecord.set(null);
+}
 
 /** The image's shape. */
 export const $shareShape = atom<ShareShape>(typeof window === 'undefined' ? DEFAULT_SHAPE : savedShape());
@@ -213,19 +231,17 @@ const analysedSpecies = () => ($shareMakesGif.get() ? $analyseTaxon.get() : null
  */
 export async function shareWords(basemap: BasemapId = $basemap.get()): Promise<ShareWords> {
   const speciesKey = analysedSpecies();
+  const recordKey = $shareRecord.get();
   let words: CaptionWords;
   if (speciesKey !== null) words = await analyseWords(speciesKey);
-  else if ($mode.get() === 'near') words = await nearWords();
-  else words = await exploreOrRecordWords();
+  // A record that can't be looked up now leaves the view's own words.
+  else if (recordKey !== null) words = await recordWords(recordKey).catch(viewWords);
+  else words = await viewWords();
   return { ...words, credit: BASEMAP_CREDITS[basemap] };
 }
 
-/** Explore's words, or the open record's; a record that can't be looked up now leaves Explore's. */
-async function exploreOrRecordWords(): Promise<CaptionWords> {
-  const recordKey = $openRecord.get();
-  if (recordKey === null) return exploreWords();
-  return recordWords(recordKey).catch(exploreWords);
-}
+/** The words for Near me's area or Explore's filters. */
+const viewWords = (): Promise<CaptionWords> => ($mode.get() === 'near' ? nearWords() : Promise.resolve(exploreWords()));
 
 /**
  * The words with the viewer's own title, which is plain text: only the map's own title is a scientific name.

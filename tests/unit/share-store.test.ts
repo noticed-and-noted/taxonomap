@@ -123,8 +123,9 @@ describe('shareWords in Explore', () => {
     expect(await stores.shareWords()).toMatchObject({ title: 'Hirundo neoxena', italicTitle: true });
   });
 
-  it("titles an open record by its species' name, or keeps Explore's words when it can't be looked up", async () => {
+  it("titles a shared record by its species' name, or keeps Explore's words when it can't be looked up", async () => {
     const stores = await loadAt('?record=42');
+    stores.openShare(42);
     expect(await stores.shareWords()).toMatchObject({ title: 'Barn swallow record', subtitle: '' });
     lookup.taxon = null;
     expect((await stores.shareWords()).title).toBe('Hirundo rustica record');
@@ -133,11 +134,20 @@ describe('shareWords in Explore', () => {
     openRecord.fails = false;
   });
 
-  it('titles an open record named to no taxon plainly', async () => {
+  it('titles a shared record named to no taxon plainly', async () => {
     const stores = await loadAt('?record=42');
+    stores.openShare(42);
     openRecord.isUnnamed = true;
     expect((await stores.shareWords()).title).toBe('Record');
     openRecord.isUnnamed = false;
+  });
+
+  it("keeps the view's words for a record open on the page when the map's share opened the card", async () => {
+    const stores = await loadAt('?record=42');
+    stores.openShare(42);
+    stores.closeShare();
+    stores.openShare();
+    expect((await stores.shareWords()).title).toBe('All recorded life');
   });
 
   it('adds "in this hex" to the title for a hex picked, upright', async () => {
