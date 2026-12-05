@@ -113,3 +113,20 @@ test("Analyse makes a GIF of the species' months without moving the page's month
   await page.mouse.click(5, 5);
   await expect(dialog).toBeHidden();
 });
+
+test('an expanded record’s Share opens the share card on that record, and closing it goes back to the button', async ({
+  page,
+}) => {
+  await page.goto('/?taxon=212&view=-1.50,52.50,5.0&hex=-1.5000,52.5000&panel=hex');
+  await page.getByRole('tab', { name: 'Records' }).click();
+  await page.getByRole('table', { name: 'Records' }).locator('tbody tr').first().getByRole('button').click();
+  const shareRecord = page.getByRole('button', { name: 'Share this record' });
+  await shareRecord.click();
+  const dialog = page.getByRole('dialog', { name: 'Share this view' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: /^Settings/ }).click();
+  await expect(dialog.getByRole('checkbox', { name: 'Record details' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(shareRecord).toBeFocused();
+});

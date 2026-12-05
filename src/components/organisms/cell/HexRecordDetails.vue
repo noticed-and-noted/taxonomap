@@ -2,8 +2,10 @@
 /**
  * An expanded record's details: its photo (opening the lightbox of all its photos), who recorded it,
  * how precise it is, who published it, its source, its sound, and links to the species and to GBIF.
- * Clicking a recorder or the publisher filters the map to their records.
+ * Clicking a recorder or the publisher filters the map to their records. In Explore, Share opens the share card,
+ * which shows the open record.
  */
+import { useStore } from '@nanostores/vue';
 import { computed, ref, watch, type StyleValue } from 'vue';
 import LicenceBadge from '~/components/atoms/LicenceBadge.vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
@@ -15,8 +17,11 @@ import { getOrganization, type Occurrence, type UsableImage } from '~/lib/gbif';
 import { usableSounds } from '~/lib/gbif/licence';
 import { initials } from '~/lib/format';
 import { accuracy, recordRecorders } from '~/lib/record-fields';
+import { $mapUnsupported } from '~/stores/map-messages';
+import { $mode } from '~/stores/mode';
 import { $publisherKeys } from '~/stores/publisher';
 import { $recorders } from '~/stores/recorder';
+import { $shareOpen } from '~/stores/share';
 
 const props = defineProps<{
   occurrence: Occurrence;
@@ -44,6 +49,13 @@ const sound = computed(() => usableSounds(props.occurrence)[0]);
 const publisher = ref<string>();
 
 const recorders = computed(() => recordRecorders(props.occurrence));
+
+const mode = useStore($mode);
+const mapUnsupported = useStore($mapUnsupported);
+/** Only Explore's share card shows the open record; Near me's shares its area, so the button would mislead there. */
+const canShare = computed(() => mode.value === 'explore' && !mapUnsupported.value);
+
+const openShare = () => $shareOpen.set(true);
 
 /** Filter the map to a recorder's records from this record's publisher. */
 function filterToRecorder(recorder: string): void {
@@ -204,6 +216,16 @@ watch(
             </svg>
             GBIF<span class="sr-only"> record (opens in a new tab)</span>
           </a>
+          <button
+            v-if="canShare"
+            type="button"
+            class="record-action record-action-icon"
+            aria-label="Share this record"
+            title="Share this record"
+            @click="openShare"
+          >
+            <UiIcon name="share" />
+          </button>
         </div>
       </div>
     </div>
