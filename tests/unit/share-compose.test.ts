@@ -13,7 +13,7 @@ import {
   type ShareCaption,
   type ShareTheme,
 } from '~/lib/share/compose';
-import { LOADING_SPECIES } from '~/lib/share/speciesPanel';
+import { draggedFocus, LOADING_SPECIES } from '~/lib/share/speciesPanel';
 
 const THEME: ShareTheme = {
   bg: 'bg',
@@ -166,7 +166,7 @@ describe('drawShareImage', () => {
 
   it('says where the title is, beside the logo, in hundredths of the width, for the field the preview lays over it', () => {
     const { drawn } = fakeContext(10);
-    const box = drawCaption(drawn, { ...CAPTION, scientificName: undefined, subtitle: '' }, THEME, LANDSCAPE)!;
+    const box = drawCaption(drawn, { ...CAPTION, scientificName: undefined, subtitle: '' }, THEME, LANDSCAPE).title!;
     expect(box).toMatchObject({ top: 2.5, right: 2.5, pad: 1.7, textSize: 3.2 });
     expect(box.left).toBeCloseTo(22.9);
     expect(box.width).toBeCloseTo(13.4);
@@ -175,7 +175,7 @@ describe('drawShareImage', () => {
 
   it('scales what floats over the map, keeping it within the image', () => {
     const { context, texts, drawn } = fakeContext();
-    const box = drawCaption(drawn, { ...CAPTION, uiScale: 'large' }, THEME, LANDSCAPE);
+    const box = drawCaption(drawn, { ...CAPTION, uiScale: 'large' }, THEME, LANDSCAPE).title;
     const titleFont = texts.find(({ text }) => text === 'Barn swallow')!.font;
     expect(parseFloat(titleFont.replace('600 ', ''))).toBeCloseTo(46.08);
     expect(box!.textSize).toBeCloseTo(3.84);
@@ -281,8 +281,7 @@ describe('drawShareImage', () => {
       isYearOnly: false,
     };
     const caption = { ...CAPTION, subtitle: '', featured, timeline, stepLabel: 'April' };
-    const box = drawCaption(drawn, caption, THEME, LANDSCAPE);
-    expect(box).toBeNull();
+    expect(drawCaption(drawn, caption, THEME, LANDSCAPE)).toEqual({ title: null, recordPhoto: null });
     const written = texts.map((drawnText) => drawnText.text);
     expect(written).toEqual(
       expect.arrayContaining(['Barn swallow', 'Hirundo rustica', '2001–2010', 'April', 'J', 'F']),
@@ -442,7 +441,7 @@ describe('the species panel', () => {
   it('stands down the right in landscape and along the bottom otherwise, the legend kept clear above it', () => {
     const { context, drawn } = fakeContext();
     const caption = { ...CAPTION, species: SPECIES };
-    const landscapeBox = drawCaption(drawn, caption, THEME, LANDSCAPE);
+    const landscapeBox = drawCaption(drawn, caption, THEME, LANDSCAPE).title;
     expect(landscapeBox!.right).toBeCloseTo(30.5);
     expect(context.translate.mock.calls.at(-1)).toEqual([858, 30]);
     drawCaption(drawn, caption, THEME, SHARE_SHAPES.square);
@@ -514,7 +513,7 @@ describe('the species panel', () => {
     ];
     const record = { name: 'Herring gull', isScientific: false, scientificName: 'Larus argentatus', photo, details };
     // The card holds the logo alone: the record names the image, so there's no title to draw or edit.
-    expect(drawCaption(drawn, { ...CAPTION, record }, THEME, SHARE_SHAPES.square)).toBeNull();
+    expect(drawCaption(drawn, { ...CAPTION, record }, THEME, SHARE_SHAPES.square).title).toBeNull();
     const written = texts.map((drawnText) => drawnText.text);
     expect(written).not.toContain(CAPTION.title);
     expect(written).toEqual(expect.arrayContaining(['Herring gull', 'Larus argentatus', 'Date', '2024-05-06', 'Ann']));
@@ -532,6 +531,24 @@ describe('the species panel', () => {
     texts.length = 0;
     drawCaption(drawn, { ...CAPTION, record: { ...record, photo: null } }, THEME, LANDSCAPE);
     expect(texts.map((drawnText) => drawnText.text)).not.toContain('© Sam · CC-BY');
+  });
+
+  it("says where the record's photo is, and crops it at the viewer's focus", () => {
+    const { context, drawn } = fakeContext();
+    const panorama = { naturalWidth: 1000, naturalHeight: 100 } as HTMLImageElement;
+    const photo = { element: panorama, licence: 'CC-BY', focus: { across: 0, down: 0.5 } };
+    const record = { name: 'Herring gull', isScientific: false, photo, details: [] };
+    const square = SHARE_SHAPES.square;
+    const { recordPhoto } = drawCaption(drawn, { ...CAPTION, record }, THEME, square);
+    const toPx = (share: number) => (share * square.width) / 100;
+    // Cropped from its left edge, the spare hanging off the box's right.
+    const [, drawnLeft, , drawnWidth] = context.drawImage.mock.calls.at(-1)!;
+    // Drawn from the panel's top left.
+    const [panelLeft] = context.translate.mock.calls.at(-1)!;
+    expect(panelLeft + drawnLeft).toBeCloseTo(toPx(recordPhoto!.left));
+    expect(drawnWidth).toBeGreaterThan(toPx(recordPhoto!.width));
+    const noPhoto = { ...record, photo: null };
+    expect(drawCaption(drawn, { ...CAPTION, record: noPhoto }, THEME, LANDSCAPE).recordPhoto).toBeNull();
   });
 
   it('draws a skeleton in place of species still loading', () => {
@@ -552,5 +569,21 @@ describe('the species panel', () => {
     expect(written.some((text) => text.startsWith('No species'))).toBe(true);
     expect(written).not.toContain(`GBIF.org · ${credit}`);
     expect(written).toContainEqual(expect.stringMatching(/OpenFreeMap$/));
+  });
+});
+
+describe('draggedFocus', () => {
+  const wide = { naturalWidth: 200, naturalHeight: 100 } as HTMLImageElement;
+  const box = { width: 50, height: 50 };
+  const centred = { across: 0.5, down: 0.5 };
+
+  it('moves the crop against the drag, by the share of the spare width dragged', () => {
+    // Scaled to 100 by 50, it has 50 spare across and none down.
+    expect(draggedFocus(centred, wide, box, { across: 10, down: 10 })).toEqual({ across: 0.3, down: 0.5 });
+  });
+
+  it("stops at the photo's edges", () => {
+    expect(draggedFocus(centred, wide, box, { across: -100, down: 0 }).across).toBe(1);
+    expect(draggedFocus(centred, wide, box, { across: 100, down: 0 }).across).toBe(0);
   });
 });

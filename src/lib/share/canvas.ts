@@ -1,5 +1,6 @@
 /** What the share image's parts are drawn with: fonts, text cut to fit, and the surface behind each card. */
 import type { ShareCaption, ShareLayout, ShareTheme } from './compose';
+import type { Box } from './speciesPanel';
 
 export type Context = CanvasRenderingContext2D;
 
@@ -10,6 +11,8 @@ export interface Drawing {
   theme: ShareTheme;
   unit: number;
   layout: ShareLayout;
+  /** Where the lead photo was last drawn, from the panel's top left; set as the panel draws. */
+  leadPhoto?: Box;
 }
 
 /** A hairline's width, in hundredths of the image's. */

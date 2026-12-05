@@ -7,7 +7,7 @@
 import { compact, initials } from '~/lib/format';
 import { drawSurface, fitText, font, HAIRLINE, type Drawing } from './canvas';
 import type { ShareRecord, RecordDetail } from './record';
-import type { ShareSpecies } from './topSpecies';
+import { CENTRED_FOCUS, type PhotoFocus, type ShareSpecies } from './topSpecies';
 
 /** The panel's sizes; `lead` is the top species' text and `row` the others'. */
 export interface SpeciesPanelLayout {
@@ -65,7 +65,36 @@ function creditText({ context }: Drawing, { photo }: PanelSubject, maxWidth: num
   return fitText(context, `© ${photo.creator}`, maxWidth - context.measureText(licence).width) + licence;
 }
 
-/** The photo, cropped to cover a rounded box; the name's initials when there is none, or a plain block while loading. */
+/** How much of a photo scaled to cover a box hangs outside it, across and down, in the box's units. */
+function spareCover(
+  photo: Pick<HTMLImageElement, 'naturalWidth' | 'naturalHeight'>,
+  box: Pick<Box, 'width' | 'height'>,
+) {
+  const scale = Math.max(box.width / photo.naturalWidth, box.height / photo.naturalHeight);
+  return { spareWidth: photo.naturalWidth * scale - box.width, spareHeight: photo.naturalHeight * scale - box.height };
+}
+
+/** Clamps a focus to the photo's edges. */
+const clampFocus = (value: number) => Math.min(1, Math.max(0, value));
+
+/**
+ * Where the crop of a photo covering a box sits once dragged: the photo follows the drag until its edge meets the box's.
+ * @param drag How far the drag has gone, across and down, in the box's units.
+ */
+export function draggedFocus(
+  start: PhotoFocus,
+  photo: Pick<HTMLImageElement, 'naturalWidth' | 'naturalHeight'>,
+  box: Pick<Box, 'width' | 'height'>,
+  drag: { across: number; down: number },
+): PhotoFocus {
+  const { spareWidth, spareHeight } = spareCover(photo, box);
+  return {
+    across: spareWidth > 0 ? clampFocus(start.across - drag.across / spareWidth) : start.across,
+    down: spareHeight > 0 ? clampFocus(start.down - drag.down / spareHeight) : start.down,
+  };
+}
+
+/** The photo, cropped to cover a rounded box at its focus; the name's initials when there is none, or a plain block while loading. */
 function drawPhoto({ context, theme, unit }: Drawing, species: PanelSubject | null, box: Box) {
   const { left, top, width, height } = box;
   context.save();
@@ -76,11 +105,15 @@ function drawPhoto({ context, theme, unit }: Drawing, species: PanelSubject | nu
   const photo = species?.photo;
   if (photo) {
     context.clip();
-    const { naturalWidth, naturalHeight } = photo.element;
-    const scale = Math.max(width / naturalWidth, height / naturalHeight);
-    const [drawnWidth, drawnHeight] = [naturalWidth * scale, naturalHeight * scale];
-    const [drawnLeft, drawnTop] = [left + (width - drawnWidth) / 2, top + (height - drawnHeight) / 2];
-    context.drawImage(photo.element, drawnLeft, drawnTop, drawnWidth, drawnHeight);
+    const { across, down } = photo.focus ?? CENTRED_FOCUS;
+    const { spareWidth, spareHeight } = spareCover(photo.element, box);
+    context.drawImage(
+      photo.element,
+      left - spareWidth * across,
+      top - spareHeight * down,
+      width + spareWidth,
+      height + spareHeight,
+    );
   } else if (species) {
     context.fillStyle = theme.muted;
     context.font = font(theme.serif, Math.min(width, height) / 3, '600');
@@ -149,6 +182,7 @@ function drawLead(drawing: Drawing, species: PanelSubject | null, subline: Subli
   const { textHeight, name, records, credit } = panel.lead;
   const photoBox = { ...box, height: box.height - textHeight * unit };
   drawPhoto(drawing, species, photoBox);
+  drawing.leadPhoto = photoBox;
   const nameBaseline = photoBox.top + photoBox.height + name * 1.4 * unit;
   const recordsBaseline = nameBaseline + records * 1.5 * unit;
   if (!species) {

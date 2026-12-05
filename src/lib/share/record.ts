@@ -2,7 +2,7 @@
 import { capitalise } from '~/lib/format';
 import type { Occurrence } from '~/lib/gbif';
 import { accuracy, recordDateInWords, recordRecorders, recordScientificName, typeLabel } from '~/lib/record-fields';
-import type { SharePhoto } from './topSpecies';
+import type { PhotoFocus, SharePhoto } from './topSpecies';
 
 /** One line of the record's details, under a small label. */
 export interface RecordDetail {
@@ -21,6 +21,11 @@ export interface ShareRecord {
 }
 
 const UNNAMED = 'Unnamed record';
+
+/** The record with its photo cropped at `focus`, as the viewer framed it. */
+export function withPhotoFocus(record: ShareRecord, focus: PhotoFocus): ShareRecord {
+  return record.photo ? { ...record, photo: { ...record.photo, focus } } : record;
+}
 
 /** What the panel names a record by, beside the record itself and its photo. */
 export interface RecordNames {

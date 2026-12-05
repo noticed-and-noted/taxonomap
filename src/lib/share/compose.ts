@@ -742,16 +742,16 @@ function titleBox({ layout, unit }: Drawing, card: TitleCard, imageWidth: number
   };
 }
 
-/**
- * Draws what floats over the map in an image of `size` (the share card's preview too).
- * @returns Where the title is, for a field over it; null when the card holds the logo alone.
- */
-export function drawCaption(
-  context: Context,
-  caption: ShareCaption,
-  theme: ShareTheme,
-  size: ImageSize,
-): TitleCardBox | null {
+/** Where the preview lays its controls over the drawn caption, in hundredths of the image's width. */
+export interface CaptionBoxes {
+  /** The title, for a field over it; null when the card holds the logo alone. */
+  title: TitleCardBox | null;
+  /** The record's photo, to drag its crop; null without one. */
+  recordPhoto: Box | null;
+}
+
+/** Draws what floats over the map in an image of `size` (the share card's preview too). */
+export function drawCaption(context: Context, caption: ShareCaption, theme: ShareTheme, size: ImageSize): CaptionBoxes {
   const scale = SHARE_UI_SCALES[caption.uiScale ?? 'medium'];
   const unit = (size.width / 100) * scale;
   const panelLayout = layoutFor(size, hasPanel(caption), scale);
@@ -771,16 +771,28 @@ export function drawCaption(
 
   drawFoot(drawing, size);
 
-  if (hasPanel(caption)) {
-    context.save();
-    const isRecordBeside = caption.record && !layout.panel.isAlongBottom;
-    const foot = isRecordBeside ? creditsTop(drawing, size) - GAP * unit : size.height - layout.bottomInset * unit;
-    const height = layout.panel.isAlongBottom ? bottomPanelHeight(caption) * unit : foot - inset;
-    context.translate(size.width - inset - layout.panel.width * unit, foot - height);
-    drawPanel(drawing, height);
-    context.restore();
-  }
-  return titleCard && titleBox(drawing, titleCard, size.width);
+  const title = titleCard && titleBox(drawing, titleCard, size.width);
+  if (!hasPanel(caption)) return { title, recordPhoto: null };
+  context.save();
+  const isRecordBeside = caption.record && !layout.panel.isAlongBottom;
+  const foot = isRecordBeside ? creditsTop(drawing, size) - GAP * unit : size.height - layout.bottomInset * unit;
+  const height = layout.panel.isAlongBottom ? bottomPanelHeight(caption) * unit : foot - inset;
+  const panelLeft = size.width - inset - layout.panel.width * unit;
+  context.translate(panelLeft, foot - height);
+  drawPanel(drawing, height);
+  context.restore();
+  const photo = caption.record?.photo && drawing.leadPhoto;
+  if (!photo) return { title, recordPhoto: null };
+  const toShare = (px: number) => (px * 100) / size.width;
+  return {
+    title,
+    recordPhoto: {
+      left: toShare(panelLeft + photo.left),
+      top: toShare(foot - height + photo.top),
+      width: toShare(photo.width),
+      height: toShare(photo.height),
+    },
+  };
 }
 
 /**

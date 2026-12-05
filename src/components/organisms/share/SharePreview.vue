@@ -29,6 +29,8 @@ import {
   type ShareUiScale,
   type TitleCardBox,
 } from '~/lib/share/compose';
+import { draggedFocus, type Box } from '~/lib/share/speciesPanel';
+import type { PhotoFocus } from '~/lib/share/topSpecies';
 import {
   $hexGeometry,
   $mapMode,
@@ -70,6 +72,8 @@ const title = defineModel<string>('title', { required: true });
 const hex = defineModel<HexGeometry | null>('hex', { required: true });
 /** The GIF's step showing, counted on (or back) from its first and looping round. */
 const stepIndex = defineModel<number>('stepIndex', { required: true });
+/** Where the record's photo is cropped, dragged on the photo itself. */
+const photoFocus = defineModel<PhotoFocus>('photoFocus', { required: true });
 /**
  * `framed` fires once the preview has loaded and after each move, with the map whose framing the image follows and
  * its hexes' grid level; `restyled` once it has another basemap or theme.
@@ -127,6 +131,55 @@ const titleStyle = computed(() => {
     '--title-size': `${textSize}cqw`,
   };
 });
+
+/** Where the record's photo was last drawn, in hundredths of the preview's width; its handle lies over it. */
+const recordPhoto = ref<Box | null>(null);
+const photoStyle = computed(() => {
+  if (!recordPhoto.value) return undefined;
+  const { left, top, width, height } = recordPhoto.value;
+  return { left: `${left}cqw`, top: `${top}cqw`, width: `${width}cqw`, height: `${height}cqw` };
+});
+
+/** How far an arrow key moves the photo, in hundredths of the preview's width. */
+const PHOTO_KEY_STEP = 2;
+
+/** Moves the photo's crop by a drag from where it started, in hundredths of the preview's width. */
+function movePhoto(start: PhotoFocus, across: number, down: number) {
+  const photo = props.caption?.record?.photo?.element;
+  if (!photo || !recordPhoto.value) return;
+  photoFocus.value = draggedFocus(start, photo, recordPhoto.value, { across, down });
+}
+
+/** Drags the photo's crop with the pointer, held on the photo until it lets go. */
+function dragPhoto(down: PointerEvent) {
+  const handle = down.currentTarget as HTMLElement;
+  const start = photoFocus.value;
+  // The preview's width in px, as the photo's box is in hundredths of it.
+  const toShare = 100 / handle.parentElement!.clientWidth;
+  const follow = (move: PointerEvent) =>
+    movePhoto(start, (move.clientX - down.clientX) * toShare, (move.clientY - down.clientY) * toShare);
+  handle.setPointerCapture(down.pointerId);
+  handle.addEventListener('pointermove', follow);
+  handle.addEventListener('lostpointercapture', () => handle.removeEventListener('pointermove', follow), {
+    once: true,
+  });
+}
+
+/** The arrow keys' moves, across and down. */
+const ARROW_MOVES: Record<string, [number, number]> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+};
+
+/** Moves the photo's crop a step with an arrow key, as a drag would. */
+function nudgePhoto(event: KeyboardEvent) {
+  const move = ARROW_MOVES[event.key];
+  if (!move) return;
+  event.preventDefault();
+  movePhoto(photoFocus.value, move[0] * PHOTO_KEY_STEP, move[1] * PHOTO_KEY_STEP);
+}
 
 /** Ends editing the title. */
 const finishTitle = (event: Event) => (event.target as HTMLInputElement).blur();
@@ -199,7 +252,9 @@ function drawCaptionStrip() {
   if (!context || !props.caption || !props.theme) return;
   // The last caption would show beside a shorter one.
   context.clearRect(0, 0, size.value.width, size.value.height);
-  titleCard.value = drawCaption(context, { ...props.caption, ...stepWords.value }, props.theme, size.value);
+  const drawn = drawCaption(context, { ...props.caption, ...stepWords.value }, props.theme, size.value);
+  titleCard.value = drawn.title;
+  recordPhoto.value = drawn.recordPhoto;
 }
 
 /** The hex drawn at a place on the preview, if one can be picked. */
@@ -456,6 +511,15 @@ onBeforeUnmount(() => {
       @keydown.enter="finishTitle"
       @keydown.esc.prevent.stop="finishTitle"
     />
+    <button
+      v-if="photoStyle"
+      type="button"
+      class="photo-handle"
+      aria-label="Frame the photo. Drag it, or use the arrow keys, to move it in its frame."
+      :style="photoStyle"
+      @pointerdown.prevent="dragPhoto"
+      @keydown="nudgePhoto"
+    />
     <span v-if="progress !== null" class="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-border">
       <span class="block h-full bg-accent" :style="{ width: `${progress * 100}%` }" />
     </span>
@@ -500,6 +564,23 @@ onBeforeUnmount(() => {
 .title-field:focus::placeholder {
   color: var(--text-subtle);
 }
+/* Over the drawn photo, which it drags in its frame; the map under it stays put. */
+.photo-handle {
+  position: absolute;
+  border-radius: 0.8cqw;
+  cursor: grab;
+  touch-action: none;
+}
+.photo-handle:active {
+  cursor: grabbing;
+}
+.photo-handle:hover {
+  outline: 1px solid var(--text-muted);
+}
+.photo-handle:focus-visible {
+  outline: 2px solid var(--focus);
+}
+
 /* A full touch target to tap, dropped once editing. */
 @media (pointer: coarse) {
   .title-field:not(:focus) {

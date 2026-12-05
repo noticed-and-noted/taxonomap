@@ -26,7 +26,17 @@ export interface SharePhoto {
   element: HTMLImageElement;
   licence: string;
   creator?: string | undefined;
+  /** Where its crop sits; centred if left out. */
+  focus?: PhotoFocus | undefined;
 }
+
+/** Where a cropped photo's crop sits, each way from 0 (its left or top edge) to 1 (its right or bottom). */
+export interface PhotoFocus {
+  across: number;
+  down: number;
+}
+
+export const CENTRED_FOCUS: PhotoFocus = { across: 0.5, down: 0.5 };
 
 export interface ShareSpecies {
   name: string;

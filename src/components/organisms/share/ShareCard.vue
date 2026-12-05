@@ -33,8 +33,9 @@ import {
   type ShareTheme,
   type ShareUiScale,
 } from '~/lib/share/compose';
+import { withPhotoFocus } from '~/lib/share/record';
 import { LOADING_SPECIES } from '~/lib/share/speciesPanel';
-import { loadTopSpecies, shownArea, shownBounds } from '~/lib/share/topSpecies';
+import { CENTRED_FOCUS, loadTopSpecies, shownArea, shownBounds, type PhotoFocus } from '~/lib/share/topSpecies';
 import { currentTheme, readThemeStyle } from '~/lib/theme';
 import { debounce } from '~/lib/util/debounce';
 import { $analysePlayback, $analyseView } from '~/stores/analyse';
@@ -168,6 +169,13 @@ watch(
   },
 );
 
+/** Where the record's photo is cropped, as the viewer dragged it in the preview. */
+const photoFocus = ref<PhotoFocus>(CENTRED_FOCUS);
+/** The panel as the image shows it, the record's photo cropped where the viewer put it. */
+const focusedPanel = computed<SharePanel | undefined>(() =>
+  panel.value?.record ? { record: withPhotoFocus(panel.value.record, photoFocus.value) } : panel.value,
+);
+
 /** The preview's caption, its legend following the preview's hexes. */
 const caption = computed<ShareCaption | null>(
   () =>
@@ -176,7 +184,7 @@ const caption = computed<ShareCaption | null>(
       credit: BASEMAP_CREDITS[basemap.value],
       legend: shareLegend(gridLevel.value),
       uiScale: uiScale.value,
-      ...(showsSpecies.value && (panel.value ?? { species: LOADING_SPECIES })),
+      ...(showsSpecies.value && (focusedPanel.value ?? { species: LOADING_SPECIES })),
     },
 );
 
@@ -204,7 +212,7 @@ async function loadPanel(map: MlMap): Promise<SharePanel> {
   const loaded =
     openRecord === null
       ? { species: await loadTopSpecies(topSpeciesFilter(area), signal) }
-      : { record: await loadShareRecord(openRecord) };
+      : { record: withPhotoFocus(await loadShareRecord(openRecord), photoFocus.value) };
   signal.throwIfAborted();
   panel.value = loaded;
   return loaded;
@@ -385,6 +393,7 @@ onBeforeUnmount(() => {
         v-model:title="title"
         v-model:hex="hex"
         v-model:step-index="stepIndex"
+        v-model:photo-focus="photoFocus"
         :playing="isPlaying && !isMaking"
         :shape="shape"
         :basemap="basemap"
@@ -398,12 +407,16 @@ onBeforeUnmount(() => {
         @framed="onFramed"
         @restyled="reframe"
         @update:title="reframe"
+        @update:photo-focus="reframe"
       />
 
       <div v-if="mode !== 'near'" class="flex min-h-11 items-center justify-between gap-3 text-xs">
         <span ref="hexHint" tabindex="-1" class="text-subtle">
           <template v-if="picksHex && hex">The map stays on the selected hexagon.</template>
-          <template v-else-if="openRecord !== null">Drag up or down to zoom the map. It stays on the record.</template>
+          <template v-else-if="openRecord !== null">
+            Drag up or down to zoom the map. It stays on the record.
+            <template v-if="panel?.record?.photo">Drag the photo to frame it.</template>
+          </template>
           <template v-else>
             Drag and zoom the map to frame the image.
             <template v-if="picksHex">Select a hexagon to show its species.</template>
