@@ -483,6 +483,8 @@ describe('iNaturalist photos', () => {
     const inat = await import('~/lib/inat/client');
     const photoWithAttribution = { ...photo(1), attribution_name: 'Ann' };
     expect(inat.toImage(photoWithAttribution)).toMatchObject({ creator: 'Ann' });
+    const escaped = { ...photo(1), attribution_name: 'Jan &amp; Ivana &lt;3 &amp;amp;' };
+    expect(inat.toImage(escaped)).toMatchObject({ creator: 'Jan & Ivana <3 &amp;' });
     expect(inat.toImage({ ...photo(2), attribution: 'odd' })).not.toHaveProperty('creator');
     expect(inat.curatedImages({ id: 1, name: 'x', rank_level: 10 })).toEqual([]);
     expect(inat.observationImages([{ id: 1 }, { id: 2, photos: [photo(3, null)] }])).toEqual([]);

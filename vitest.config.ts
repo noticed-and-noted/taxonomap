@@ -14,7 +14,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       // Vue and Astro files are covered by the Playwright journeys, not measured here.
-      include: ['src/**/*.ts', 'integrations/**/*.ts'],
+      include: ['src/**/*.ts', 'functions/**/*.ts', 'integrations/**/*.ts'],
       // Type-only and re-export files hold no logic of their own to measure.
       exclude: [
         'src/**/*.d.ts',

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Desktop/tablet filters: a vertical icon rail on the map's left edge. Each
+ * Desktop filters: a vertical icon rail on the map's left edge. Each
  * icon opens its group in a flyout beside the rail, which stays open while
  * you use the map (and alongside the cell panel on the right). Escape, the
  * close button or the same icon hides it. Phones use the Filters sheet.
@@ -10,11 +10,18 @@ import { useStore } from '@nanostores/vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import BuildInfo from '~/components/atoms/BuildInfo.vue';
 import LegalLinks from '~/components/atoms/LegalLinks.vue';
+import HexOpacitySetting from '~/components/organisms/settings/HexOpacitySetting.vue';
 import MapSettings from '~/components/organisms/settings/MapSettings.vue';
 import OnboardingSettings from '~/components/organisms/settings/OnboardingSettings.vue';
 import ReadingSettings from '~/components/organisms/settings/ReadingSettings.vue';
 import SearchFitSetting from '~/components/organisms/settings/SearchFitSetting.vue';
-import { $activeFilterCount, $groupCounts, FILTER_GROUPS, SETTINGS, type FilterGroupId } from '~/lib/filter-groups';
+import {
+  $activeFilterCount,
+  $groupCounts,
+  $visibleFilterGroups,
+  SETTINGS,
+  type FilterGroupId,
+} from '~/lib/filter-groups';
 import { clearFilters } from '~/stores/filters';
 import { $railOpen } from '~/stores/map-messages';
 import { $tourOpen } from '~/stores/onboarding';
@@ -26,8 +33,10 @@ const counts = useStore($groupCounts);
 const total = useStore($activeFilterCount);
 // Shared, so the legend can open a group and a resize can hand it to the phone sheet.
 const open = useStore($railOpen);
+// Analyse offers fewer groups than Explore and Near me.
+const groups = useStore($visibleFilterGroups);
 const current = computed(() =>
-  open.value === 'settings' ? SETTINGS : (FILTER_GROUPS.find((group) => group.id === open.value) ?? null),
+  open.value === 'settings' ? SETTINGS : (groups.value.find((group) => group.id === open.value) ?? null),
 );
 const buttons = ref<Record<string, HTMLButtonElement>>({});
 
@@ -74,7 +83,7 @@ function label(name: string, count: number) {
   <div class="filter-rail-wrap" :style="{ '--rail-height': `${railHeight}px` }" @keydown="onKey">
     <nav ref="rail" class="rail" aria-label="Filters" data-tour="filters">
       <button
-        v-for="group in FILTER_GROUPS"
+        v-for="group in groups"
         :key="group.id"
         :ref="(element) => element && (buttons[group.id] = element as HTMLButtonElement)"
         :data-tour="`rail-${group.id}`"
@@ -145,6 +154,7 @@ function label(name: string, count: number) {
         </header>
         <div v-if="current.id === 'settings'" class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-3">
           <MapSettings />
+          <HexOpacitySetting class="-mx-4 border-t border-border px-4 py-3" />
           <section class="-mx-4 border-t border-border px-4 py-3" aria-labelledby="reading-settings-title">
             <h3 id="reading-settings-title" class="mb-2 font-sans text-sm font-medium">Reading and display</h3>
             <ReadingSettings in-settings />
@@ -183,8 +193,7 @@ function label(name: string, count: number) {
 .rail {
   display: flex;
   flex-direction: column;
-  gap: 0.125rem;
-  padding: 0.25rem;
+  overflow: hidden;
   border-radius: var(--radius-lg);
   border: 1px solid var(--border);
   background: var(--surface);
@@ -197,9 +206,8 @@ function label(name: string, count: number) {
   flex-direction: column;
   align-items: center;
   gap: 0.125rem;
-  width: 3.25rem;
-  padding: 0.4375rem 0 0.3125rem;
-  border-radius: var(--radius);
+  width: 3.75rem;
+  padding: 0.5rem 0 0.375rem;
   color: var(--text-muted);
   transition:
     color var(--dur-fast) var(--ease),
@@ -240,17 +248,16 @@ function label(name: string, count: number) {
 }
 
 .rail-settings {
-  margin-top: 0.25rem;
   border-top: 1px solid var(--border);
-  border-radius: 0 0 var(--radius) var(--radius);
-  padding-top: 0.5rem;
+}
+
+/* Alone on the rail (Spread takes no filters), there is nothing to divide it from. */
+.rail-settings:first-child {
+  border-top: 0;
 }
 
 .rail-clear {
-  margin-top: 0.25rem;
   border-top: 1px solid var(--border);
-  border-radius: 0 0 var(--radius) var(--radius);
-  padding-top: 0.5rem;
 }
 
 /* The date pill and record count need the extra room to share a line. */

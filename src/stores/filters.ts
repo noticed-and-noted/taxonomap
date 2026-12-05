@@ -3,11 +3,13 @@
  * every query uses, the pills, the rail's badge counts and "clear all".
  */
 import { computed, type ReadableAtom, type WritableAtom } from 'nanostores';
+import { CITIZEN_SCIENCE_KEYS } from '~/lib/analyse/citizen-science';
 import { rangeFilter, rangeLabel } from '~/lib/dates';
 import { BASIS_LABELS, CONTINENT_LABELS, distance, IUCN_LABELS, MONTHS } from '~/lib/format';
 import type { OccurrenceFilter } from '~/lib/gbif';
 import {
   $basisOfRecord,
+  $citizenScience,
   clearHexSelection,
   $continents,
   $dateRange,
@@ -54,6 +56,8 @@ export interface Filter {
   isSet: (value: unknown) => boolean;
   apply: (value: unknown) => OccurrenceFilter;
   pills?: ((value: unknown) => FilterPill[]) | undefined;
+  /** Puts back a value read from `store`. */
+  set: (value: unknown) => void;
   clear: () => void;
 }
 
@@ -64,6 +68,7 @@ function filter<T>(definition: FilterDef<T>): Filter {
     isSet: (value) => definition.isSet(value as T),
     apply: (value) => definition.apply(value as T),
     pills: definition.pills && ((value) => definition.pills!(value as T)),
+    set: (value) => definition.store.set(value as T),
     clear: () => definition.store.set(definition.cleared),
   };
 }
@@ -165,6 +170,7 @@ export const FILTERS: readonly Filter[] = [
   ),
   flag($hasPhoto, 'how', { hasImage: true }, 'Has photo'),
   flag($hasSound, 'how', { hasSound: true }, 'Has sound'),
+  flag($citizenScience, 'how', { datasets: CITIZEN_SCIENCE_KEYS }, 'Citizen science'),
 ];
 
 const filterValues = computed(
@@ -172,14 +178,48 @@ const filterValues = computed(
   (...values: unknown[]) => values,
 );
 
-/** The URL filters as one OccurrenceFilter (only the ones that are set). */
-export const $occurrenceFilter = computed(filterValues, (values): OccurrenceFilter => {
-  const out: OccurrenceFilter = {};
+/** The set filters among `included` as one OccurrenceFilter. */
+function combineFilters(values: readonly unknown[], included: (filterDef: Filter) => boolean): OccurrenceFilter {
+  const combined: OccurrenceFilter = {};
   FILTERS.forEach((filterDef, index) => {
-    if (filterDef.isSet(values[index])) Object.assign(out, filterDef.apply(values[index]));
+    if (included(filterDef) && filterDef.isSet(values[index])) Object.assign(combined, filterDef.apply(values[index]));
   });
-  return out;
-});
+  return combined;
+}
+
+/** The URL filters as one OccurrenceFilter (only the ones that are set). */
+export const $occurrenceFilter = computed(filterValues, (values) => combineFilters(values, () => true));
+
+/**
+ * The filters Analyse offers: How less Citizen science only (its own Sources setting replaces it), and Where's
+ * location accuracy.
+ */
+const ANALYSE_FILTER_STORES: ReadonlySet<ReadableAtom<unknown>> = new Set([
+  $maxUncertainty,
+  $basisOfRecord,
+  $publisherKeys,
+  $recorders,
+  $hasPhoto,
+  $hasSound,
+]);
+
+/** Whether Analyse offers a filter. */
+export function isAnalyseFilter(filterDef: Filter): boolean {
+  return ANALYSE_FILTER_STORES.has(filterDef.store);
+}
+
+/** The set filters Analyse offers, as one OccurrenceFilter: a link's other filters never narrow an analysis. */
+export const $analyseKeptFilter = computed(filterValues, (values) => combineFilters(values, isAnalyseFilter));
+
+/** Every filter's value, to put back later with `restoreFilters`. */
+export function saveFilters(): unknown[] {
+  return FILTERS.map((filterDef) => filterDef.store.get());
+}
+
+/** Puts back filter values `saveFilters` kept. */
+export function restoreFilters(saved: readonly unknown[]): void {
+  FILTERS.forEach((filterDef, index) => filterDef.set(saved[index]));
+}
 
 /**
  * What the results panel lists: the selected cell under the filters, or everything the filters match when no
@@ -224,4 +264,9 @@ export const $groupCounts = computed(filterValues, (values) => {
 export function clearFilters(): void {
   clearHexSelection();
   for (const filterDef of FILTERS) filterDef.clear();
+}
+
+/** Clears the filters Analyse doesn't offer, leaving the ones it does. */
+export function clearFiltersAnalyseLacks(): void {
+  for (const filterDef of FILTERS) if (!isAnalyseFilter(filterDef)) filterDef.clear();
 }

@@ -4,6 +4,8 @@
  */
 import { atom } from 'nanostores';
 import type { RecordPlace } from '~/lib/map/recordPlace';
+import type { Map as MlMap } from 'maplibre-gl';
+import type { MapConstructor } from '~/lib/map/flatRender';
 import type { ScreenBox } from '~/lib/tour';
 import type { FilterGroupId } from './filters';
 
@@ -71,3 +73,12 @@ export const $busiestHexRequest = atom<'select' | 'locate' | null>(null);
 
 /** Where the hex picked for $busiestHexRequest sits on screen; null when no cell was loaded. */
 export const $busiestHexBox = atom<ScreenBox | null>(null);
+
+/** What the share card copies its preview from: the page's map, and MapLibre's Map to make more. */
+export interface ShareSource {
+  MapClass: MapConstructor;
+  page: MlMap;
+}
+
+/** The page's map for the share card to copy (lib/map/sharePreview.ts); published by MapCanvas once its style is in. */
+export const $shareSource = atom<ShareSource | null>(null);

@@ -3,7 +3,7 @@ import type { NameRow } from '~/lib/data/types';
 import type { NameHit } from '~/lib/gbif';
 import { json, snapshots, stubNetwork } from './helpers/network';
 
-const NAMES: NameRow[] = [[212, 'C', 'Aves', 'Birds', 10]];
+const NAMES: NameRow[] = [[797, 'O', 'Lepidoptera', 'Butterflies and moths', 10]];
 
 async function load() {
   vi.resetModules();
@@ -19,51 +19,51 @@ afterEach(() => vi.unstubAllGlobals());
 describe('lookupTaxon', () => {
   it('uses the name index, then GBIF, then gives up', async () => {
     stubNetwork((url) => {
-      if (url.pathname === '/v1/species/359')
-        return { key: 359, scientificName: 'Mammalia', rank: 'CLASS', vernacularName: 'Mammal class' };
+      if (url.pathname === '/v1/species/358')
+        return { key: 358, scientificName: 'Reptilia', rank: 'CLASS', vernacularName: 'Reptile class' };
       // Named by englishName(), like everywhere else, not by GBIF's own vernacularName.
-      if (url.pathname === '/v1/species/359/vernacularNames') {
+      if (url.pathname === '/v1/species/358/vernacularNames') {
         return {
           results: [
-            { vernacularName: 'Mammals', language: 'eng' },
-            { vernacularName: 'Mammals', language: 'eng' },
-            { vernacularName: 'Mammifères', language: 'fra' },
+            { vernacularName: 'Reptiles', language: 'eng' },
+            { vernacularName: 'Reptiles', language: 'eng' },
+            { vernacularName: 'Reptiles', language: 'fra' },
           ],
         };
       }
       return snapshots({ names: NAMES })(url);
     });
     const { lookupTaxon } = await load();
-    await expect(lookupTaxon(212)).resolves.toEqual({
-      key: 212,
-      scientificName: 'Aves',
-      rank: 'CLASS',
-      commonName: 'Birds',
+    await expect(lookupTaxon(797)).resolves.toEqual({
+      key: 797,
+      scientificName: 'Lepidoptera',
+      rank: 'ORDER',
+      commonName: 'Butterflies and moths',
     });
-    await expect(lookupTaxon(359)).resolves.toEqual({
-      key: 359,
-      scientificName: 'Mammalia',
+    await expect(lookupTaxon(358)).resolves.toEqual({
+      key: 358,
+      scientificName: 'Reptilia',
       rank: 'CLASS',
-      commonName: 'Mammals',
+      commonName: 'Reptiles',
     });
     await expect(lookupTaxon(1)).resolves.toBeNull();
   });
 
   it('names a taxon as iNaturalist does, without asking GBIF for its names', async () => {
     const calls = stubNetwork((url) => {
-      if (url.pathname === '/v1/species/359') return { key: 359, scientificName: 'Mammalia', rank: 'CLASS' };
+      if (url.pathname === '/v1/species/358') return { key: 358, scientificName: 'Reptilia', rank: 'CLASS' };
       if (url.pathname === '/v1/occurrence/search' && url.searchParams.get('datasetKey'))
         return { results: [{ key: 1, taxonID: '40151' }], count: 1, endOfRecords: true };
       if (url.host === 'api.inaturalist.org' && url.pathname === '/v2/taxa/40151')
-        return { results: [{ id: 40151, name: 'Mammalia', rank_level: 50, preferred_common_name: 'Mammals' }] };
+        return { results: [{ id: 40151, name: 'Reptilia', rank_level: 50, preferred_common_name: 'Reptiles' }] };
       return snapshots({ names: NAMES })(url);
     });
     const { lookupTaxon } = await load();
-    await expect(lookupTaxon(359)).resolves.toEqual({
-      key: 359,
-      scientificName: 'Mammalia',
+    await expect(lookupTaxon(358)).resolves.toEqual({
+      key: 358,
+      scientificName: 'Reptilia',
       rank: 'CLASS',
-      commonName: 'Mammals',
+      commonName: 'Reptiles',
     });
     expect(calls.some((url) => url.pathname.endsWith('/vernacularNames'))).toBe(false);
   });
@@ -77,6 +77,13 @@ describe('lookupTaxon', () => {
     const { lookupTaxon } = await load();
     await expect(lookupTaxon(44)).resolves.toEqual({ key: 44, scientificName: 'Chordata', rank: 'PHYLUM' });
   });
+
+  it('keeps a one-tap group’s own name, so a reload names Fungi as the button did', async () => {
+    const calls = stubNetwork(snapshots({ names: NAMES }));
+    const { lookupTaxon } = await load();
+    await expect(lookupTaxon(5)).resolves.toMatchObject({ scientificName: 'Fungi', commonName: 'Fungi' });
+    expect(calls).toHaveLength(0);
+  });
 });
 
 describe('lookupTaxon when iNaturalist fails', () => {
@@ -88,13 +95,13 @@ describe('lookupTaxon when iNaturalist fails', () => {
       inatNames: () => Promise.reject(new Error('down')),
     }));
     stubNetwork((url) => {
-      if (url.pathname === '/v1/species/359') return { key: 359, scientificName: 'Mammalia', rank: 'CLASS' };
-      if (url.pathname === '/v1/species/359/vernacularNames')
-        return { results: [{ vernacularName: 'Mammals', language: 'eng' }] };
+      if (url.pathname === '/v1/species/358') return { key: 358, scientificName: 'Reptilia', rank: 'CLASS' };
+      if (url.pathname === '/v1/species/358/vernacularNames')
+        return { results: [{ vernacularName: 'Reptiles', language: 'eng' }] };
       return snapshots({ names: NAMES })(url);
     });
     const { lookupTaxon } = await load();
-    await expect(lookupTaxon(359)).resolves.toMatchObject({ commonName: 'Mammals' });
+    await expect(lookupTaxon(358)).resolves.toMatchObject({ commonName: 'Reptiles' });
   });
 });
 

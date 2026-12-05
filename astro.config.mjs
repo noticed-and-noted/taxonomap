@@ -50,6 +50,16 @@ export default defineConfig({
   prefetch: { prefetchAll: false, defaultStrategy: 'hover' },
   vite: {
     plugins: [tailwindcss(), speciesViewRewrite],
+    // functions/gbif-image serves GBIF's cached photos from our own domain on Pages; dev passes them on the same way.
+    server: {
+      proxy: {
+        '/gbif-image/': {
+          target: 'https://api.gbif.org',
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/gbif-image\//, '/v1/image/cache/'),
+        },
+      },
+    },
     // Only the e2e build ships sourcemaps, for the journeys' coverage.
     build: { sourcemap: process.env.E2E_SOURCEMAP === '1' },
     // Native/WASM build-time renderers for Open Graph images stay external.

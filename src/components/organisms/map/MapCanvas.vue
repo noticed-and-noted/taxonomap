@@ -10,29 +10,37 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useStore } from '@nanostores/vue';
 import type { GeoJSONSource, Map as MlMap, MapMouseEvent } from 'maplibre-gl';
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { createChangeCounter, knownChange, type CellChange } from '~/lib/analyse/cellChange';
 import { PHONE_QUERY } from '~/lib/breakpoints';
-import { compact, full } from '~/lib/format';
+import { compact, full, MONTHS } from '~/lib/format';
 import { createHoverCounter, hasKnownEmpty, knownCount } from '~/lib/map/cellCounts';
 import { busiestInView, coveredEdges, ringBox } from '~/lib/map/chrome';
 import { keepGlobeTilesOnWrapJumps } from '~/lib/map/globeWrap';
 import { hexCentre, zoomPastLevel, type Hex } from '~/lib/map/occGrid';
+import { SPREAD_GRID_LEVEL } from '~/lib/analyse/spread';
 import { tameAttribution } from '~/lib/map/attribution';
 import { flyMap, flyToBounds } from '~/lib/map/camera';
 import { createOccLayer, type OccLayer, type OccLayerOptions } from '~/lib/map/occLayer';
+import { readMapColors } from '~/lib/map/mapColors';
 import { PIN_CURSOR } from '~/lib/map/pinCursors';
 import { createRecordFit } from '~/lib/map/recordFit';
+import { createShareControl } from '~/lib/map/shareControl';
 import { sizeRecordLayers } from '~/lib/map/recordZoom';
 import { hasCellInView, viewBounds } from '~/lib/map/screen';
 import {
   buildStyle,
   EMPTY,
-  fillColor,
   geometryOf,
+  HEX_LAYER,
   nearGeoJson,
+  occOpacityPaint,
+  paintHexLayer,
   selectedGeoJson,
-  type MapColors,
+  SPREAD_LAYER,
+  spreadFillColor,
 } from '~/lib/map/style';
+import { currentTheme } from '~/lib/theme';
 import type { ScreenBox } from '~/lib/tour';
 import {
   $basemap,
@@ -43,13 +51,22 @@ import {
   sameView,
   $selectedHex,
 } from '~/stores/explorer';
-import { $occurrenceFilter } from '~/stores/filters';
+import { formatFineShare, formatRate, formatShare } from '~/lib/analyse/effort';
+import { $analyseFilter, $mapBaseline, $mapFilter, $mapPrevious, $mapUpcoming } from '~/stores/map-filter';
+import { $migrationMinRecords, $migrationRecordScale } from '~/stores/migration';
+import { $spreadCells, $spreadDrawsMap, $spreadMap, $spreadViewTiles, $spreadYear } from '~/stores/spread';
+import { $analyseGroup, $analyseMinRecords, $analysePlaying, $analyseYears, yearsIncluded } from '~/stores/analyse';
+import { createSpreadCellCounter, liveChange, liveTipProperties } from '~/stores/spread-cell';
+import { exploreAnalyseCell } from '~/stores/analyse-explore';
+import { $mode } from '~/stores/mode';
 import {
   $busiestHexBox,
   $busiestHexRequest,
+  $shareSource,
   $flyTo,
   $gridLevel,
   $hexGeometry,
+  type HexGeometry,
   $mapBounds,
   $mapLoad,
   $mapMode,
@@ -61,15 +78,61 @@ import {
 import { flyToLinkedTaxa } from '~/stores/fly-to-taxa';
 import { $nearAt, $nearRadius, setNearLocation } from '~/stores/near';
 import { $lightboxOpen } from '~/stores/lightbox';
+import { $shareBlockedReason, $shareOpen } from '~/stores/share';
+import { $shareHint, closeShareHint, startShareHint } from '~/stores/share-hint';
+import { $hexOpacity } from '~/stores/hex-opacity';
 import { $ramp } from '~/stores/ramp';
 import { $reading, mapPixelRatio, prefersReducedMotion } from '~/stores/reading';
+import UiIcon from '~/components/atoms/UiIcon.vue';
+import RecordChange from '~/components/molecules/RecordChange.vue';
+import AnalyseCellTip from './AnalyseCellTip.vue';
 import WebglNotice from './WebglNotice.vue';
 
 const container = ref<HTMLDivElement>();
 const unsupported = useStore($mapUnsupported);
 /** Hidden, the canvas drops out of the page's drawing, so zooming a photo doesn't redraw it too. */
 const isLightboxOpen = useStore($lightboxOpen);
-const tooltip = ref<{ x: number; y: number; text: string; wkt: string } | null>(null);
+/** A species is being analysed, so a click on a cell pins its details. */
+const analyseFilter = useStore($analyseFilter);
+
+/** A point on the map canvas, in CSS pixels. */
+type ScreenPoint = { x: number; y: number };
+/** A place on the globe. */
+type LngLatPoint = { lng: number; lat: number };
+
+/** Where a pinned Analyse tip's cell opens in Explore. */
+interface ExploreTarget {
+  geometry: HexGeometry;
+  point: HexPoint;
+}
+
+/** The tip for the cell under the pointer. */
+interface CellTip {
+  x: number;
+  y: number;
+  text: string;
+  /** The cell's WKT; a Spread cell's id. */
+  wkt: string;
+  /** Analyse: how the cell's records changed since the step before; null where there is no step before. */
+  change?: CellChange | null;
+  /** Analyse: set once a click pins the tip, which then offers the cell in Explore. */
+  pinned?: ExploreTarget;
+}
+
+const tooltip = ref<CellTip | null>(null);
+
+/** Room kept from the map's sides for a pinned tip's centre: half its width and a margin. */
+const PINNED_EDGE_PX = 136;
+
+/** A pinned tip opens below its cell in the map's top half, so its full height fits. */
+const isPinnedBelow = computed(() => !!tooltip.value && tooltip.value.y < (container.value?.clientHeight ?? 0) / 2);
+
+/** A pinned tip's centre, kept clear of the map's sides. */
+const pinnedLeft = computed(() => {
+  const width = container.value?.clientWidth ?? 0;
+  const pointerX = tooltip.value?.x ?? 0;
+  return Math.min(Math.max(pointerX, PINNED_EDGE_PX), Math.max(width - PINNED_EDGE_PX, PINNED_EDGE_PX));
+});
 
 let map: MlMap | undefined;
 let occurrenceLayer: OccLayer | undefined;
@@ -80,19 +143,6 @@ const hasWebgl2 = () => Boolean(document.createElement('canvas').getContext('web
 
 const isPhone = () => window.matchMedia(PHONE_QUERY).matches;
 const theme = (): 'dark' | 'light' => (document.documentElement.dataset['theme'] === 'light' ? 'light' : 'dark');
-const css = (name: string, fallback: string) =>
-  getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
-
-/** Theme colours from the CSS custom properties (fallbacks match the dark theme). */
-function colors(): MapColors {
-  return {
-    accent: css('--accent', '#e89141'),
-    accentContrast: css('--accent-contrast', '#1d1404'),
-    bg: css('--bg', '#0e1813'),
-    land: css('--map-land', '#2c4437'),
-    text: css('--text', '#f2ede2'),
-  };
-}
 
 /** The "near me" pin and circle, shown only while the map is in pin mode. */
 const nearData = () => nearGeoJson($mapMode.get() === 'pin' ? $nearAt.get() : null, $nearRadius.get());
@@ -102,14 +152,31 @@ function setData(source: string, data: GeoJSON.GeoJSON) {
   (map?.getSource(source) as GeoJSONSource | undefined)?.setData(data);
 }
 
-/** The map's hex layer. */
-const HEX_LAYER = 'occ-fill';
 /** Below this the grid drops to level 0, whose single tile wraps onto itself and GBIF's cells overlap at the antimeridian. */
 const MIN_ZOOM = 1;
 
-/** Colour the hexes with the bins for this grid level. */
+/** Colour the hexes with the bins for this grid level at the viewer's opacity, hiding those below Migration's minimum. */
 function paintHexes(level = $gridLevel.get()) {
-  if (map?.getLayer(HEX_LAYER)) map.setPaintProperty(HEX_LAYER, 'fill-color', fillColor(level));
+  if (!map) return;
+  paintHexLayer(map, {
+    level,
+    // Compared with a baseline, cells are coloured by their share of its records rather than their own count.
+    isShare: $mapBaseline.get() !== null,
+    recordScale: $migrationRecordScale.get(),
+    minRecords: $migrationMinRecords.get(),
+  });
+  const opacity = occOpacityPaint($hexOpacity.get());
+  if (map.getLayer(HEX_LAYER)) map.setPaintProperty(HEX_LAYER, 'fill-opacity', opacity);
+  if (!map.getLayer(SPREAD_LAYER)) return;
+  map.setPaintProperty(SPREAD_LAYER, 'fill-color', spreadFillColor(currentTheme()));
+  map.setPaintProperty(SPREAD_LAYER, 'fill-opacity', opacity);
+}
+
+/** Spread's cells in place of the occurrence hexes while Analyse's Spread view has them; the hexes otherwise. */
+function drawSpread(collection = $spreadMap.get()) {
+  setData('spread', collection ?? EMPTY);
+  if (map?.getLayer(HEX_LAYER)) map.setLayoutProperty(HEX_LAYER, 'visibility', collection ? 'none' : 'visible');
+  clearHover();
 }
 
 /** Cells arriving or leaving as you pan, sent to MapLibre's worker as one diff (no fade-in: that sent each cell twice). */
@@ -133,6 +200,7 @@ function syncOverlays() {
   paintHexes();
   setData('selected', selectedGeoJson($hexGeometry.get(), $recordPlace.get()));
   setData('near', nearData());
+  drawSpread();
   sizeRecordPlace();
 }
 
@@ -140,7 +208,7 @@ function syncOverlays() {
 const currentStyleChoice = () => `${$basemap.get()} ${theme()}`;
 
 function styleFor() {
-  return buildStyle($basemap.get(), theme(), colors(), {
+  return buildStyle($basemap.get(), theme(), readMapColors(), {
     hexes: occurrenceLayer?.collection() ?? EMPTY,
     level: $gridLevel.get(),
     selected: selectedGeoJson($hexGeometry.get(), $recordPlace.get()),
@@ -152,20 +220,22 @@ function styleFor() {
  * Whether a screen point misses the globe (space around it at low zoom).
  * There, unproject snaps to the horizon, so the point does not round-trip.
  */
-function offGlobe(point: { x: number; y: number }): boolean {
+function offGlobe(point: ScreenPoint): boolean {
   if (!map) return true;
   const back = map.project(map.unproject([point.x, point.y]));
   return Math.hypot(back.x - point.x, back.y - point.y) > 1;
 }
 
-/** The hex cell under a screen point, if any. */
-function hexAt(point: { x: number; y: number }): Hex | undefined {
+/** The drawn hex cell under a screen point, if any: Migration's hidden cells (see `paintHexLayer`) don't count. */
+function hexAt(point: ScreenPoint): Hex | undefined {
   if (!map || !occurrenceLayer || offGlobe(point)) return undefined;
   const lngLat = map.unproject([point.x, point.y]);
-  return occurrenceLayer.cellAt([lngLat.lng, lngLat.lat]);
+  const hex = occurrenceLayer.cellAt([lngLat.lng, lngLat.lat]);
+  const minRecords = $migrationMinRecords.get();
+  return hex && minRecords !== null && hex.properties.total < minRecords ? undefined : hex;
 }
 
-function selectAt(point: { x: number; y: number }, lngLat: { lng: number; lat: number }) {
+function selectAt(point: ScreenPoint, lngLat: LngLatPoint) {
   const feature = hexAt(point);
   const geometry = feature && geometryOf(feature);
   if (!geometry) {
@@ -177,9 +247,9 @@ function selectAt(point: { x: number; y: number }, lngLat: { lng: number; lat: n
   $panel.set('hex');
 }
 
-/** A selected hex for the URL: the point, rounded, and the grid level its cell is from. */
-function hexPoint(lng: number, lat: number): HexPoint {
-  return [Number(lng.toFixed(4)), Number(lat.toFixed(4)), $gridLevel.get()];
+/** A selected hex for the URL: the point, rounded, and the grid level its cell is from (the map's, unless told). */
+function hexPoint(lng: number, lat: number, level = $gridLevel.get()): HexPoint {
+  return [Number(lng.toFixed(4)), Number(lat.toFixed(4)), level];
 }
 
 /** Re-resolve a hex selected via the URL at its level, wherever it is; a link to a cell with no records drops it. */
@@ -234,53 +304,216 @@ const hoverCounter = createHoverCounter((wkt, count) => {
 
 /** A cell whose exact count is known to be 0. */
 function knownEmpty(hex: Hex): boolean {
-  const filter = $occurrenceFilter.get();
+  const filter = $mapFilter.get();
   // Asked of every cell on every draw: skip building its WKT when no cell is known to be empty.
   if (!hasKnownEmpty(filter)) return false;
   const geometry = geometryOf(hex);
   return !!geometry && knownCount(filter, geometry.wkt) === 0;
 }
 
+/** Migration's change for the hovered cell, loading until both months' exact counts arrive. */
+const changeCounter = createChangeCounter((wkt) => {
+  if (tooltip.value?.wkt === wkt) tooltip.value = { ...tooltip.value, change: migrationChange(wkt) };
+});
+
+/** Migration's change for a cell since the month before, its delta null until both months' counts are known. */
+function migrationChange(wkt: string): CellChange | null {
+  const previous = $mapPrevious.get();
+  if (!previous) return null;
+  return { delta: knownChange($mapFilter.get(), previous.filter, wkt), since: MONTHS[previous.month - 1]! };
+}
+
+/** The hovered Spread cell's live counts, which replace the tile's estimates in its tip. */
+const spreadCellCounter = createSpreadCellCounter((cell) => {
+  if (tooltip.value?.wkt !== cell.id) return;
+  const text = spreadTipText(liveTipProperties(cell)) ?? tooltip.value.text;
+  tooltip.value = { ...tooltip.value, text, change: spreadChange(liveChange(cell)) };
+});
+
+/** Spread's change since the year before: loading (a null delta) until counted, null when there's no year before. */
+function spreadChange(delta: number | null | undefined): CellChange | null {
+  if (delta === null) return null;
+  return { delta: delta ?? null, since: String($spreadYear.get() - 1) };
+}
+
 function clearHover() {
   hoverCounter.cancel();
+  spreadCellCounter.cancel();
+  changeCounter.cancel();
   tooltip.value = null;
   setData('hover', EMPTY);
 }
 
-function onMove(event: MapMouseEvent) {
+function onMove(event: { point: ScreenPoint }) {
   // Pin mode: no cell hover, the cursor says a click drops the pin.
   // Dragging: the tooltip stays hidden until the drag ends (dragstart clears it).
-  if ($mapMode.get() === 'pin' || map!.dragPan.isActive()) return;
+  // Pinned: the tip stays on its cell until a click elsewhere.
+  if ($mapMode.get() === 'pin' || map!.dragPan.isActive() || tooltip.value?.pinned) return;
+  if ($spreadMap.get()) {
+    showSpreadTip(event.point);
+    return;
+  }
   const feature = hexAt(event.point);
   const geometry = feature && geometryOf(feature);
-  if (!geometry) {
+  // A cell counted at 0 stays drawn until the map's next draw drops it; until then it is no cell to tip.
+  if (!geometry || knownCount($mapFilter.get(), geometry.wkt) === 0) {
     clearHover();
     map!.getCanvas().style.cursor = '';
     return;
   }
-  // Moving within the same cell only moves the tooltip; skip resending the outline to the map worker.
-  if (tooltip.value?.wkt !== geometry.wkt)
-    setData('hover', {
-      type: 'FeatureCollection',
-      features: [{ type: 'Feature', properties: {}, geometry: feature.geometry }],
-    });
+  outlineHover(geometry.wkt, feature.geometry);
+  showHexTip(event.point, feature, geometry);
+  map!.getCanvas().style.cursor = 'pointer';
+}
+
+/** Outlines the hovered cell, keyed by `key` so moving within the same cell skips resending it to the map worker. */
+function outlineHover(key: string, geometry: GeoJSON.Geometry) {
+  if (tooltip.value?.wkt === key) return;
+  setData('hover', { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry }] });
+}
+
+/** A hex's tip: its share of the group's records on Migration's share map, else its records; in Migration, its change. */
+function showHexTip(point: ScreenPoint, feature: Hex, geometry: HexGeometry) {
+  const filter = $mapFilter.get();
+  const previous = $mapPrevious.get();
+  if (previous) changeCounter.hover(filter, previous.filter, geometry.wkt);
+  const tip = { x: point.x, y: point.y, wkt: geometry.wkt, change: migrationChange(geometry.wkt) };
+  const share = feature.properties.share;
+  const group = $analyseGroup.get();
+  if (share !== undefined && group) {
+    tooltip.value = { ...tip, text: `${formatShare(share)} of ${group.name} records` };
+    return;
+  }
   // The tile's count is an estimate (~) until the exact one is known.
-  const filter = $occurrenceFilter.get();
   const exact = knownCount(filter, geometry.wkt);
   const text =
     exact === undefined ? records(geometry.tileTotal, `~${compact(geometry.tileTotal)}`) : records(exact, full(exact));
-  tooltip.value = { x: event.point.x, y: event.point.y, text, wkt: geometry.wkt };
+  tooltip.value = { ...tip, text };
   hoverCounter.hover(filter, geometry.wkt);
+}
+
+/** Spread's tip: the records in the cell under the pointer on the heat map, else the year it was first recorded. */
+function showSpreadTip(point: ScreenPoint) {
+  const cell = map!.queryRenderedFeatures([point.x, point.y], { layers: [SPREAD_LAYER] })[0];
+  // The tile's values are estimates (~) until the cell's live counts arrive.
+  const text = cell && spreadTipText(cell.properties, '~');
+  if (!cell || !text) {
+    clearHover();
+    map!.getCanvas().style.cursor = '';
+    return;
+  }
+  const id = String(cell.properties['id']);
   map!.getCanvas().style.cursor = 'pointer';
+  if (tooltip.value?.wkt === id) {
+    tooltip.value = { ...tooltip.value, x: point.x, y: point.y };
+    return;
+  }
+  outlineHover(id, cell.geometry);
+  tooltip.value = { x: point.x, y: point.y, text, wkt: id, change: spreadChange(undefined) };
+  spreadCellCounter.hover(id);
+}
+
+/**
+ * What a spread cell's tip says, from its properties; null for a cell without them.
+ * @param approximate Put before the number while it's an estimate.
+ */
+function spreadTipText(properties: Record<string, unknown>, approximate = ''): string | null {
+  const total = Number(properties['total']);
+  if (Number.isFinite(total)) return records(total, `${approximate}${full(total)}`);
+  const share = Number(properties['share']);
+  const group = $analyseGroup.get();
+  if (Number.isFinite(share)) return `${approximate}${formatShare(share)} of ${group?.name ?? 'its group’s'} records`;
+  const speciesShare = Number(properties['speciesShare']);
+  if (Number.isFinite(speciesShare)) return `${approximate}${formatFineShare(speciesShare)} of its records`;
+  const rate = Number(properties['rate']);
+  if (Number.isFinite(rate)) return `${approximate}${formatRate(rate)} per million records`;
+  return firstYearText(properties['firstYear'], approximate);
+}
+
+/** A first-records cell's tip: the year it reached the minimum of records, or (null) that it hasn't. */
+function firstYearText(firstYear: unknown, approximate: string): string | null {
+  if (firstYear === null) return `Fewer than ${$analyseMinRecords.get()} records`;
+  if (firstYear === undefined) return null;
+  const [firstIncluded] = yearsIncluded($analyseYears.get());
+  const year = Number(firstYear);
+  return year < firstIncluded ? `Recorded before ${firstIncluded}` : `First recorded in ${approximate}${year}`;
 }
 
 function onClick(event: MapMouseEvent) {
   if (!map || offGlobe(event.point)) return;
+  pickAt(event.point, event.lngLat);
+}
+
+/** A click or Enter on the map: drops Near me's pin, or acts on the cell there as the mode does. */
+function pickAt(point: ScreenPoint, lngLat: LngLatPoint) {
   if ($mapMode.get() === 'pin') {
-    setNearLocation(event.lngLat.lat, event.lngLat.lng);
+    setNearLocation(lngLat.lat, lngLat.lng);
     return;
   }
-  selectAt(event.point, event.lngLat);
+  // Analyse has no cell panel: with a species, a click (a tap on phones) pins the cell's details; without, the tip.
+  if ($analyseFilter.get()) {
+    pinTip(point, lngLat);
+    return;
+  }
+  if ($mode.get() === 'analyse') {
+    onMove({ point });
+    return;
+  }
+  selectAt(point, lngLat);
+}
+
+/** Pins the picked cell's tip, with its details and a way into Explore; with a tip pinned, a click only closes it. */
+function pinTip(point: ScreenPoint, lngLat: LngLatPoint) {
+  const wasPinned = Boolean(tooltip.value?.pinned);
+  clearHover();
+  if (wasPinned) return;
+  onMove({ point });
+  const target = tooltip.value && exploreTarget(tooltip.value, point, lngLat);
+  if (tooltip.value && target) tooltip.value = { ...tooltip.value, pinned: target };
+}
+
+/** The tip's cell as Explore selects it: Spread's cell by its id (one of Explore's at its level), else the hex at the point. */
+function exploreTarget(tip: CellTip, point: ScreenPoint, lngLat: LngLatPoint): ExploreTarget | null {
+  const isSpread = Boolean($spreadMap.get());
+  const hex = isSpread ? $spreadCells.get()?.hexes.get(tip.wkt) : hexAt(point);
+  const geometry = hex && geometryOf(hex);
+  if (!geometry) return null;
+  const level = isSpread ? SPREAD_GRID_LEVEL : $gridLevel.get();
+  return { geometry, point: hexPoint(lngLat.lng, lngLat.lat, level) };
+}
+
+/** The pinned tip's button: the cell's records in Explore, at the zoom that draws the cell's grid. */
+function viewInExplore() {
+  const target = tooltip.value?.pinned;
+  clearHover();
+  if (!target) return;
+  exploreAnalyseCell(target.geometry, target.point);
+  const [lng, lat, level] = target.point ?? [];
+  if (lng !== undefined && lat !== undefined && level !== undefined) showGridLevel(level, lng, lat);
+}
+
+/** How far inside a grid level's zooms a flight to it lands, so a slightly short flight still draws that level. */
+const LEVEL_EDGE_ZOOM = 0.25;
+
+/** Flies to a point at the nearest zoom where the grid is at `level`; nothing when it already is. */
+function showGridLevel(level: number, lng: number, lat: number) {
+  if (!map || !occurrenceLayer) return;
+  const layer = occurrenceLayer;
+  const levelAt = (zoom: number) => layer.levelAt(zoom, lat);
+  const zoom = map.getZoom();
+  if (levelAt(zoom) === level) return;
+  const maxZoom = map.getMaxZoom();
+  const start = zoomPastLevel(levelAt, level - 1, maxZoom);
+  const end = zoomPastLevel(levelAt, level, maxZoom);
+  // The finest level has no zoom past it.
+  const middle = Number.isFinite(end) ? (start + end) / 2 : start + LEVEL_EDGE_ZOOM;
+  const target = zoom < start ? Math.min(start + LEVEL_EDGE_ZOOM, middle) : Math.max(end - LEVEL_EDGE_ZOOM, middle);
+  flyMap(map, { kind: 'point', lng, lat, zoom: target });
+}
+
+/** The pointer left the map: drop the hover, unless the tip is pinned (the pointer may be on its way to it). */
+function onMouseOut() {
+  if (!tooltip.value?.pinned) clearHover();
 }
 
 function onKey(event: KeyboardEvent) {
@@ -289,10 +522,9 @@ function onKey(event: KeyboardEvent) {
     event.preventDefault();
     const canvas = map.getCanvas();
     const point = { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 };
-    const lngLat = map.unproject([point.x, point.y]);
-    if ($mapMode.get() === 'pin') setNearLocation(lngLat.lat, lngLat.lng);
-    else selectAt(point, lngLat);
+    pickAt(point, map.unproject([point.x, point.y]));
   } else if (event.key === 'Escape') {
+    clearHover();
     clearHexSelection();
   }
 }
@@ -328,8 +560,20 @@ async function loadMapLibre(): Promise<MapLibre> {
 /** How the occurrence layer reads the filter and reports cells, level, progress and failure. */
 function occLayerOptions(): OccLayerOptions {
   return {
-    filter: () => $occurrenceFilter.get(),
-    listenFilter: (onChange) => $occurrenceFilter.listen(onChange),
+    filter: () => $mapFilter.get(),
+    baseline: () => $mapBaseline.get(),
+    upcoming: () => $mapUpcoming.get(),
+    listenFilter: (onChange) => {
+      // Playing starts loading Migration's next months ahead.
+      const stops = [
+        $mapFilter.listen(onChange),
+        $mapBaseline.listen(onChange),
+        $analysePlaying.listen(onChange),
+        $spreadDrawsMap.listen(onChange),
+      ];
+      return () => stops.forEach((stop) => stop());
+    },
+    isIdle: () => $spreadDrawsMap.get(),
     isEmpty: knownEmpty,
     onCells: replaceHexes,
     onChanges: changeHexes,
@@ -342,16 +586,18 @@ function occLayerOptions(): OccLayerOptions {
   };
 }
 
-/** Publish the visible extent. */
+/** Publish the visible extent, and the tiles Spread's cells load for. */
 function publishBounds() {
   if (map) $mapBounds.set(viewBounds(map));
+  if (occurrenceLayer) $spreadViewTiles.set(occurrenceLayer.viewTiles(SPREAD_GRID_LEVEL));
 }
 
-/** Once the map has settled and every hex tile is in: whether any cell is drawn in view. */
+/** Once the map has settled and every hex tile is in: whether any cell is drawn in view, Spread's in its place. */
 function publishEmpty() {
   if (!map || $mapLoad.get().loading) return;
-  const hasLayer = Boolean(map.getLayer(HEX_LAYER));
-  $viewCheck.set({ isEmpty: !$tilesFailed.get() && hasLayer && !hasCellInView(map, HEX_LAYER) });
+  const layer = $spreadMap.get() ? SPREAD_LAYER : HEX_LAYER;
+  const hasLayer = Boolean(map.getLayer(layer));
+  $viewCheck.set({ isEmpty: !$tilesFailed.get() && hasLayer && !hasCellInView(map, layer) });
 }
 
 /** After a move: publish the new extent and view, unless the view is already the stored one. */
@@ -366,10 +612,22 @@ function onMoveEnd() {
 const MAP_ARIA_LABEL =
   'Map of occurrence records. Use arrow keys to pan, plus and minus to zoom, Enter to select the cell under the crosshair, Escape to clear.';
 
+/** Publishes the map for the share card once its style is in, as there is nothing to copy before that. */
+function publishShareSource(MapClass: MapLibre['Map'], page: MlMap) {
+  page.once('style.load', () => $shareSource.set({ MapClass, page }));
+  cleanups.push(() => $shareSource.set(null));
+}
+
 /** Controls, accessibility label, dev hook and size tracking for a freshly created map. */
 function decorateMap(maplibre: MapLibre, element: HTMLElement) {
   if (!map) return;
+  // Each control goes on top of the last: share above the zoom buttons, info below them.
   map.addControl(new maplibre.NavigationControl({ showCompass: false }), 'bottom-right');
+  const shareControl = createShareControl(() => $shareOpen.set(!$shareOpen.get()), closeShareHint);
+  cleanups.push($shareBlockedReason.subscribe(shareControl.setBlockedReason));
+  cleanups.push($shareHint.subscribe(shareControl.setHint), startShareHint());
+  map.addControl(shareControl, 'bottom-right');
+  publishShareSource(maplibre.Map, map);
   if (import.meta.env.DEV) (window as unknown as { __map?: MlMap }).__map = map;
   map.touchZoomRotate.disableRotation();
   map.getCanvas().setAttribute('aria-label', MAP_ARIA_LABEL);
@@ -389,8 +647,12 @@ function listenToMap() {
   map.on('move', followBusiestHex);
   map.on('resize', followBusiestHex);
   map.on('mousemove', onMove);
-  map.on('mouseout', clearHover);
+  map.on('mouseout', onMouseOut);
   map.on('dragstart', clearHover);
+  // A pinned tip stays where it was put, so it goes as the map zooms out from under it.
+  map.on('zoomstart', clearHover);
+  // A new month or filter changes every cell's count, so a tip still up would be stale.
+  cleanups.push($mapFilter.listen(clearHover));
   map.on('click', onClick);
   map.on('style.load', syncOverlays);
   map.getCanvas().addEventListener('keydown', onKey);
@@ -403,6 +665,9 @@ function onLoadChange(load: { loading: boolean }) {
   if (!load.loading) map?.triggerRepaint();
 }
 
+/** A new density ramp or opacity, comparing with a baseline or not, or Migration's minimum only repaints the hexes. */
+const HEX_PAINT_STORES = [$ramp, $hexOpacity, $mapBaseline, $migrationRecordScale, $migrationMinRecords];
+
 /** Store → map: view, basemap, ramp, selection, mode, "near me" and fly requests. */
 function listenToStores() {
   // A flight planned before the first style loads is measured on the flat map and breaks when the globe switches on.
@@ -410,8 +675,8 @@ function listenToStores() {
   cleanups.push(
     $basemap.listen(() => void rebuildStyle()),
     $mapLoad.listen(onLoadChange),
-    // A new density ramp only repaints the hexes.
-    $ramp.listen(() => paintHexes()),
+    ...HEX_PAINT_STORES.map((store) => store.listen(() => paintHexes())),
+    $spreadMap.listen((collection) => drawSpread(collection)),
     $mapView.listen((view) => {
       if (!map) return;
       const center = map.getCenter();
@@ -567,6 +832,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   hoverCounter.cancel();
+  changeCounter.cancel();
   cleanups.forEach((cleanup) => cleanup());
   map?.remove();
   map = undefined;
@@ -584,11 +850,35 @@ onBeforeUnmount(() => {
     ></div>
     <div class="crosshair" aria-hidden="true"></div>
     <div
-      v-if="tooltip"
-      class="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-[130%] rounded-sm bg-surface px-2 py-1 text-xs text-text shadow-panel"
+      v-if="tooltip?.pinned"
+      class="pointer-events-auto absolute z-10 -translate-x-1/2 rounded-lg border border-border bg-surface px-3 py-2.5 text-text shadow-panel"
+      :class="isPinnedBelow ? 'translate-y-2' : '-translate-y-[calc(100%+0.5rem)]'"
+      :style="{ left: `${pinnedLeft}px`, top: `${tooltip.y}px` }"
+      @keydown.esc="clearHover"
+    >
+      <AnalyseCellTip
+        :key="tooltip.wkt"
+        :wkt="tooltip.pinned.geometry.wkt"
+        :cell-id="tooltip.wkt"
+        :text="tooltip.text"
+        :change="tooltip.change ?? null"
+        @explore="viewInExplore"
+        @close="clearHover"
+      />
+    </div>
+    <div
+      v-else-if="tooltip"
+      class="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-[calc(100%+0.5rem)] rounded-md bg-surface px-2.5 py-2 text-xs leading-none text-text shadow-panel"
       :style="{ left: `${tooltip.x}px`, top: `${tooltip.y}px` }"
     >
-      {{ tooltip.text }}
+      <p class="flex h-[1.5em] items-center gap-2 whitespace-nowrap">
+        <span class="font-medium tabular-nums">{{ tooltip.text }}</span>
+        <RecordChange v-if="tooltip.change" v-bind="tooltip.change" />
+      </p>
+      <p v-if="analyseFilter" class="mt-1.5 flex items-center gap-1 text-subtle">
+        <UiIcon name="mouse" aria-hidden="true" />
+        More info
+      </p>
     </div>
     <WebglNotice v-if="unsupported" />
   </div>
@@ -617,18 +907,263 @@ onBeforeUnmount(() => {
 
 <style>
 /* MapLibre's own DOM (controls, attribution), so unscoped. */
+/* Zoom and info match the app's floating buttons: 40px squares, --radius corners, the house stroke icons drawn in
+   the theme's text colours through a mask, 0.75rem in from the edge and 0.5rem apart. */
+.map-canvas .maplibregl-ctrl-bottom-right {
+  bottom: 0.25rem;
+}
+
+/* Desktop: the buttons sit left of an open side panel and slide with it, as the mode and basemap switches do
+   (ExplorerOverlay), so zoom, share and info stay in reach. */
+@media (min-width: 768px) {
+  .map-canvas .maplibregl-ctrl-bottom-right {
+    transition: transform var(--dur-slow) var(--ease);
+  }
+  .app-shell:has(.side-panel:not(.collapsed)) .map-canvas .maplibregl-ctrl-bottom-right {
+    transform: translateX(calc(-1 * (var(--panel-width) + 0.75rem)));
+  }
+}
+.map-canvas .maplibregl-ctrl-bottom-right .maplibregl-ctrl {
+  margin: 0 0.75rem 0.5rem 0;
+}
+
 .map-canvas .maplibregl-ctrl-group {
-  background: var(--surface);
+  overflow: hidden;
   border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
   box-shadow: var(--shadow);
 }
-
+.map-canvas .maplibregl-ctrl-group button {
+  width: 2.5rem;
+  height: 2.5rem;
+}
 .map-canvas .maplibregl-ctrl-group button + button {
-  border-top-color: var(--border);
+  border-top: 1px solid var(--border);
+}
+/* The house focus ring, only for keyboard focus, in place of MapLibre's blue glow on every tap. */
+.map-canvas .maplibregl-ctrl-group button:focus,
+.map-canvas .maplibregl-ctrl-attrib-button:focus {
+  box-shadow: none;
+}
+.map-canvas .maplibregl-ctrl-group button:focus-visible,
+.map-canvas .maplibregl-ctrl-attrib-button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.map-canvas .maplibregl-ctrl-group button:not(:disabled, [aria-disabled='true']):hover {
+  background: var(--surface-2);
+}
+.map-canvas .maplibregl-ctrl-zoom-in .maplibregl-ctrl-icon,
+.map-canvas .maplibregl-ctrl-zoom-out .maplibregl-ctrl-icon,
+.map-canvas .maplibregl-ctrl-share .maplibregl-ctrl-icon {
+  background: var(--text);
+  mask: var(--control-icon) center / 1.125rem no-repeat;
+}
+.map-canvas .maplibregl-ctrl-zoom-in .maplibregl-ctrl-icon {
+  --control-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round'%3E%3Cpath d='M12 6v12M6 12h12'/%3E%3C/svg%3E");
+}
+.map-canvas .maplibregl-ctrl-zoom-out .maplibregl-ctrl-icon {
+  --control-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round'%3E%3Cpath d='M6 12h12'/%3E%3C/svg%3E");
 }
 
-:root:not([data-theme='light']) .map-canvas .maplibregl-ctrl-icon {
-  filter: invert(1) hue-rotate(180deg);
+.map-canvas .maplibregl-ctrl-share .maplibregl-ctrl-icon {
+  display: block;
+  width: 100%;
+  height: 100%;
+  --control-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v11M8 8l4-4 4 4M6 12v6.5A1.5 1.5 0 0 0 7.5 20h9a1.5 1.5 0 0 0 1.5-1.5V12'/%3E%3C/svg%3E");
+}
+
+/* Share is the map's one call to action, so it takes the accent fill, as Play and Download do. */
+.map-canvas .maplibregl-ctrl-group:has(.maplibregl-ctrl-share) {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.map-canvas .maplibregl-ctrl-group .maplibregl-ctrl-share:not(:disabled, [aria-disabled='true']):hover {
+  background: var(--accent-hover);
+}
+.map-canvas .maplibregl-ctrl-share .maplibregl-ctrl-icon {
+  background: var(--accent-contrast);
+}
+
+/* Nothing to share yet: dimmed as MapLibre dims its own disabled buttons, with a tip saying why. */
+.map-canvas .maplibregl-ctrl-share[aria-disabled='true'] {
+  border-radius: calc(var(--radius) - 1px);
+  cursor: not-allowed;
+}
+.map-canvas .maplibregl-ctrl-share[aria-disabled='true'] .maplibregl-ctrl-icon {
+  opacity: 0.4;
+}
+.map-canvas .maplibregl-ctrl-group:has(.share-tip) {
+  position: relative;
+  overflow: visible;
+}
+.map-canvas .share-tip {
+  display: none;
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 0.5rem);
+  transform: translateY(-50%);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  padding: 0.5rem 0.75rem;
+  font: 0.75rem/1.4 var(--font-sans);
+  white-space: nowrap;
+  box-shadow: var(--shadow);
+}
+.map-canvas .maplibregl-ctrl-group:is(:hover, :focus-within) > .share-tip,
+.map-canvas .share-tip.is-hint {
+  display: flex;
+  align-items: center;
+}
+/* The point joining the tip to the button: a square of the tip's own fill and border, turned to show one corner. */
+.map-canvas .share-tip::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: -0.3125rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: solid var(--border);
+  border-width: 1px 1px 0 0;
+  background: inherit;
+  transform: translateY(-50%) rotate(45deg);
+}
+/* A hint was not asked for, so its words are in full text colour, on a slim band level with the button's middle. */
+.map-canvas .share-tip.is-hint {
+  box-sizing: border-box;
+  height: 1.75rem;
+  gap: 0.125rem;
+  padding: 0 0.25rem 0 0.75rem;
+  color: var(--text);
+  font-size: 0.8125rem;
+}
+/* With a picture: the slim row of words and close button over the sample. */
+.map-canvas .share-tip.has-preview {
+  flex-wrap: wrap;
+  width: 12.5rem;
+  height: auto;
+  /* Wide enough at the sides for the close button's hover fill, which reaches past the cross. */
+  padding: 0.25rem 0.75rem 0.75rem;
+  row-gap: 0.25rem;
+}
+.map-canvas .share-tip.has-preview .share-tip-text {
+  flex: 1;
+}
+/* The cross's own strokes line up with the sample's right edge, whatever the button's size. */
+.map-canvas .share-tip.has-preview .share-tip-close {
+  margin-right: calc((var(--close-size) - var(--close-glyph)) / -2);
+}
+/* Phones: the legend dock reaches up beside the buttons, so the card stands above the share button, flush with the
+   button column, its point on its foot over the button's middle (half the 2.5rem button, less half the 0.5rem point). */
+@media (max-width: 767.98px) {
+  .map-canvas .share-tip.has-preview {
+    top: auto;
+    right: 0;
+    bottom: calc(100% + 0.5rem);
+    transform: none;
+  }
+  .map-canvas .share-tip.has-preview::after {
+    top: auto;
+    right: 1rem;
+    bottom: -0.3125rem;
+    border-width: 0 1px 1px 0;
+    transform: rotate(45deg);
+  }
+}
+.map-canvas .share-tip-preview {
+  display: block;
+  flex: 0 0 100%;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: var(--radius-sm);
+}
+.map-canvas .share-tip .share-tip-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  /* As the side panel's close button: a rounded square that fills on hover, a 1rem cross at stroke 2. */
+  --close-size: 1.75rem;
+  /* The cross spans 12 of its icon's 24 units, plus the round ends of its 2-unit stroke: 14 of 1rem. */
+  --close-glyph: calc(14rem / 24);
+  width: var(--close-size);
+  height: var(--close-size);
+  /* Keeps a larger touch target from growing the row. */
+  margin-block: calc((var(--close-size) - 1.75rem) / -2);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+/* A 44px target on touch screens, spilling past the slim tip. */
+@media (pointer: coarse) {
+  .map-canvas .share-tip .share-tip-close {
+    --close-size: 2.75rem;
+    margin-right: -0.25rem;
+  }
+}
+.map-canvas .share-tip .share-tip-close:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+/* Its circle (18 of 24 units, plus the stroke) lines up with the picture's left edge, as the cross does on the right. */
+.map-canvas .share-tip-info {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin: 0 0.25rem 0 calc(-2.15rem / 24);
+  color: var(--text-muted);
+}
+.map-canvas .share-tip-close svg {
+  width: 1rem;
+  height: 1rem;
+  stroke-width: 2;
+}
+.map-canvas .share-tip-info,
+.map-canvas .share-tip-close svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+}
+.map-canvas .share-tip-info {
+  stroke-width: 1.7;
+}
+
+/* The folded attribution is the info button: the same square, a stroke "i" in muted text. */
+.map-canvas .maplibregl-ctrl-attrib.maplibregl-compact {
+  box-sizing: border-box;
+  min-height: 2.5rem;
+  min-width: 2.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.map-canvas .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button {
+  width: calc(2.5rem - 2px);
+  height: calc(2.5rem - 2px);
+  border-radius: calc(var(--radius) - 1px);
+  background: none;
+}
+.map-canvas .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--text-muted);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M12 11v5M12 8h.01'/%3E%3C/svg%3E")
+    center / 1.125rem no-repeat;
+}
+.map-canvas .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button:hover {
+  background: var(--surface-2);
+}
+.map-canvas .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button:hover::before {
+  background: var(--text);
+}
+.map-canvas .maplibregl-ctrl-attrib.maplibregl-compact-show {
+  padding: 0.5rem 2.75rem 0.5rem 0.75rem;
 }
 
 .map-canvas .maplibregl-ctrl-attrib {
@@ -636,12 +1171,27 @@ onBeforeUnmount(() => {
   color: var(--text-muted);
 }
 
-/* Expanded attribution must sit above the records-per-year dock, or it's hidden on mobile.
+/* Expanded attribution and the share tip must sit above the records-per-year dock, or they're hidden on mobile.
    The overlay is one stacking context, so only lift it while no panel or flyout is open. */
 .app-shell:has(.bottom-dock):not(:has(.side-panel, .bottom-sheet, #filter-flyout))
   .map-canvas
-  .maplibregl-ctrl-bottom-right:has(.maplibregl-compact-show) {
+  .maplibregl-ctrl-bottom-right:has(
+    .maplibregl-compact-show,
+    .maplibregl-ctrl-group:is(:hover, :focus-within) > .share-tip,
+    .share-tip.is-hint
+  ) {
   z-index: 20;
+}
+
+/* Phones: the share, zoom and info buttons sit above the bottom row of buttons (ExplorerOverlay), in the
+   desktop's order. */
+@media (max-width: 767.98px) {
+  .app-shell:has(.phone-bottom-row) .map-canvas .maplibregl-ctrl-bottom-right {
+    bottom: 3.5rem;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+  }
 }
 
 .map-canvas .maplibregl-ctrl-attrib.maplibregl-compact-show {

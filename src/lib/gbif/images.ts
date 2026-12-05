@@ -39,6 +39,15 @@ export async function findImages(
 /** Photo hosts that send CORS headers. GBIF's image cache does not, so its photos must load without `crossorigin`. */
 const CORS_PHOTO_HOST = /^https:\/\/inaturalist-open-data\.s3\.amazonaws\.com\//;
 
+/** Where our own domain serves GBIF's image cache (functions/gbif-image), for photos a canvas must read. */
+const SAME_ORIGIN_IMAGE_CACHE = '/gbif-image/';
+
+/** A photo's URL a canvas can read: GBIF's cached photos from our own domain, others (iNaturalist's) as they are. */
+export function canvasPhotoUrl(url: string): string {
+  const imageCache = `${GBIF_API_BASE}/v1/image/cache/`;
+  return url.startsWith(imageCache) ? SAME_ORIGIN_IMAGE_CACHE + url.slice(imageCache.length) : url;
+}
+
 /**
  * `crossorigin` for a photo URL: 'anonymous' where the host allows it, so the
  * service worker stores a readable copy rather than an opaque one, which

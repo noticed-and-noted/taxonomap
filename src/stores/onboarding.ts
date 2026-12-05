@@ -1,5 +1,5 @@
 /**
- * First-visit onboarding: whether the guided tour has been seen, and the
+ * First-visit onboarding: whether the guided tours (the map's, and Analyse's) have been seen, and the
  * "Try this" checklist's progress. Both are remembered per browser. The
  * checklist ticks itself from the stores the real actions change, so a tick
  * always means the viewer did the thing.
@@ -11,6 +11,7 @@ import { $ramp } from './ramp';
 import { $treeFocus } from './tree';
 
 const TOUR_KEY = 'tour-seen';
+const ANALYSE_TOUR_KEY = 'analyse-tour-seen';
 const PROGRESS_KEY = 'try-this';
 const HIDDEN_KEY = 'try-this-hidden';
 const STORED_TRUE = '1';
@@ -67,6 +68,8 @@ function savedProgress(): ChecklistId[] {
 
 /** Whether this browser has finished or skipped the tour. */
 export const $tourSeen = atom(isBrowser && read(TOUR_KEY) === STORED_TRUE);
+/** Whether this browser has finished or skipped Analyse's own tour. */
+export const $analyseTourSeen = atom(isBrowser && read(ANALYSE_TOUR_KEY) === STORED_TRUE);
 /** The checklist item whose help is on screen, pointing at where to click. */
 export const $checklistHint = atom<ChecklistId | null>(null);
 /** True while the tour is on screen; its own map changes don't tick the checklist. */
@@ -106,9 +109,18 @@ export function finishTour(): void {
   write(TOUR_KEY, STORED_TRUE);
 }
 
-/** Show the tour again (from Settings), closing the phone filters sheet it would sit behind. */
+/** Close Analyse's tour for good (finished or skipped). */
+export function finishAnalyseTour(): void {
+  $tourOpen.set(false);
+  $analyseTourSeen.set(true);
+  write(ANALYSE_TOUR_KEY, STORED_TRUE);
+}
+
+/** Show both tours again (from Settings), closing the phone filters sheet they would sit behind. */
 export function restartTour(): void {
   remove(TOUR_KEY);
+  remove(ANALYSE_TOUR_KEY);
+  $analyseTourSeen.set(false);
   if ($panel.get() === 'filters') $panel.set('none');
   $tourSeen.set(false);
 }

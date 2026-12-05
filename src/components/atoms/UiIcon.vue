@@ -8,6 +8,7 @@ const PATHS = {
   'arrow-right': 'M5 12h14m-6-6 6 6-6 6',
   'arrow-left': 'M19 12H5m6-6-6 6 6 6',
   'arrow-up': 'M12 19V5m-6 6 6-6 6 6',
+  'arrow-down': 'M12 5v14m-6-6 6 6 6-6',
   // Double-headed, for swipe hints.
   'arrows-horizontal': 'M4 12h16M8 8l-4 4 4 4m8-8 4 4-4 4',
   'arrows-vertical': 'M12 4v16M8 8l4-4 4 4m-8 8 4 4 4-4',
@@ -17,13 +18,20 @@ const PATHS = {
   'chevron-down': 'm6 9 6 6 6-6',
   calendar: 'M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM16 3v4M8 3v4M4 11h16',
   close: 'M6 6l12 12M18 6 6 18',
+  'map-pin': 'M9 11a3 3 0 1 0 6 0 3 3 0 0 0-6 0M17.66 16.66l-4.25 4.24a2 2 0 0 1-2.82 0l-4.25-4.24a8 8 0 1 1 11.32 0z',
   reset: 'M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4',
   filter: 'M4 7h16M7 12h10M10 17h4',
+  // Two slider tracks with their knobs, for a settings summary.
+  sliders: 'M4 8h9m4 0h3M15 6v4M4 16h3m4 0h9M9 14v4',
   // The header's Tree of Life sprout.
   tree: 'M12 21V11M12 11c0-4 3-6 7-6 0 4-3 6-7 6zM12 14c0-3-2.5-5-6-5 0 3 2.5 5 6 5z',
   info: 'M12 3a9 9 0 1 1 0 18 9 9 0 1 1 0-18zM12 11v5M12 8h.01',
   // A picture frame: mountain and sun.
   photo: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM4 16l5-5 6 6m-1-3 2-2 4 4M15 8h.01',
+  // An arrow up out of a tray, for sharing.
+  share: 'M12 4v11M8 8l4-4 4 4M6 12v6.5A1.5 1.5 0 0 0 7.5 20h9a1.5 1.5 0 0 0 1.5-1.5V12',
+  download: 'M12 4v11m-4-4 4 4 4-4M5 20h14',
+  link: 'M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1',
   play: 'M8 5v14l11-7z',
   pause: 'M8 5v14M16 5v14',
   // Split into buttons; FILLS highlights the left one, for click hints.

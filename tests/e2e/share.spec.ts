@@ -1,0 +1,115 @@
+/** The share card: a PNG of the map, framed by dragging its preview, and a GIF of Analyse's months (see fixtures.ts). */
+import { expect, test } from './fixtures';
+
+/** Drawing waits for every tile, so it can take a while on a slow machine. */
+const MAKING_MS = 30_000;
+
+test(
+  'the share dialog frames a PNG by dragging its preview, leaving the page map be, and Escape closes it',
+  { tag: '@mobile' },
+  async ({ page }) => {
+    await page.goto('/');
+    const shareButton = page.getByRole('button', { name: 'Share this view' });
+    await shareButton.click();
+    const dialog = page.getByRole('dialog', { name: 'Share this view' });
+    await expect(dialog).toBeVisible();
+    const ready = dialog.getByText('Ready', { exact: true });
+    await expect(ready).toBeVisible({ timeout: MAKING_MS });
+
+    const download = page.waitForEvent('download');
+    await dialog.getByRole('button', { name: 'Download PNG' }).click();
+    expect((await download).suggestedFilename()).toBe('taxonomap-all-recorded-life.png');
+
+    // Dragging the preview makes the image again, and the page's own map stays where it was.
+    const pageView = new URL(page.url()).searchParams.get('view');
+    const preview = (await dialog.getByRole('region', { name: /^Image preview map/ }).boundingBox())!;
+    await page.mouse.move(preview.x + preview.width / 2, preview.y + preview.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(preview.x + preview.width / 4, preview.y + preview.height / 2, { steps: 5 });
+    await page.mouse.up();
+    await expect(dialog.getByRole('button', { name: 'Download PNG' })).toBeDisabled();
+    await expect(ready).toBeVisible({ timeout: MAKING_MS });
+    expect(new URL(page.url()).searchParams.get('view')).toBe(pageView);
+
+    // A new title makes the image again too.
+    await dialog.getByLabel('Image title').fill('My patch');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Download PNG' })).toBeDisabled();
+    await expect(ready).toBeVisible({ timeout: MAKING_MS });
+
+    // The shape sits outside Settings, which open for the rest.
+    await dialog.getByText('Square', { exact: true }).click();
+    await dialog.getByRole('button', { name: 'Settings' }).click();
+    await expect(ready).toBeVisible({ timeout: MAKING_MS });
+
+    // High doubles the pixels shown, and a theme of the image's own leaves the page's be.
+    await expect(dialog.getByText('1080 × 1080')).toBeVisible();
+    await dialog.getByText('High', { exact: true }).click();
+    await expect(dialog.getByText('2160 × 2160')).toBeVisible();
+    await dialog.getByText('Large', { exact: true }).click();
+    await dialog.getByText('Light', { exact: true }).click();
+    await expect(dialog.locator('[data-theme="light"]')).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(ready).toBeVisible({ timeout: MAKING_MS });
+
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(shareButton).toBeFocused();
+  },
+);
+
+test('the share button waits for an area in Near me and a species in Analyse', async ({ page }) => {
+  const shareButton = page.getByRole('button', { name: 'Share this view' });
+  for (const [empty, picked, reason] of [
+    ['/?near=1', '/?near=1&at=51.507,-0.128&r=2', 'Choose an area to share this view'],
+    ['/?analyse=1', '/?analyse=1&ak=2490719', 'Choose a species to share this view'],
+  ] as const) {
+    await page.goto(empty);
+    await expect(shareButton).toBeDisabled();
+    await shareButton.focus();
+    await expect(page.getByText(reason)).toBeVisible();
+    await page.goto(picked);
+    await expect(shareButton).toBeEnabled();
+  }
+});
+
+test("Near me's preview stays on the area", async ({ page }) => {
+  await page.goto('/?near=1&at=51.507,-0.128&r=2');
+  await page.getByRole('button', { name: 'Share this view' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Share this view' });
+  const ready = dialog.getByText('Ready', { exact: true });
+  await expect(ready).toBeVisible({ timeout: MAKING_MS });
+
+  // A drag changes nothing, so the image isn't made again.
+  const preview = (await dialog.getByRole('region', { name: /^Image preview map/ }).boundingBox())!;
+  await page.mouse.move(preview.x + preview.width / 2, preview.y + preview.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(preview.x + preview.width / 4, preview.y + preview.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await expect(dialog.getByRole('button', { name: 'Download PNG' })).toBeEnabled();
+});
+
+test("Analyse makes a GIF of the species' months without moving the page's month", async ({ page }) => {
+  await page.goto('/?analyse=1&ak=2490719&am=3');
+  await page.getByRole('button', { name: 'Share this view' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Share this view' });
+  await expect(dialog.getByRole('button', { name: 'Download GIF' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Pause' })).toBeDisabled();
+  await expect(dialog.getByText('GIF · 12 frames, ready')).toBeVisible({ timeout: MAKING_MS });
+  await expect(page).toHaveURL(/am=3/);
+
+  // The preview plays the months until paused, and the page's month stays put throughout.
+  await dialog.getByRole('button', { name: 'Pause' }).click();
+  await expect(dialog.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Next month' }).click();
+  await expect(page).toHaveURL(/am=3/);
+
+  const download = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Download GIF' }).click();
+  expect((await download).suggestedFilename()).toMatch(/^taxonomap-.+-migration\.gif$/);
+
+  // A click on the dimmed backdrop, outside the card, closes it.
+  await page.mouse.click(5, 5);
+  await expect(dialog).toBeHidden();
+});

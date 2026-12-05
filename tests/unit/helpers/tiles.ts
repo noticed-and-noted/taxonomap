@@ -5,13 +5,13 @@ import { fromVectorTileJs } from '@maplibre/vt-pbf';
 export const TILE_EXTENT = 4096;
 export type Px = [number, number];
 
-/** A GBIF-like density tile with one hex ring per entry, in tile pixels. */
-export function mvt(hexes: { ring: Px[]; total: number }[]): ArrayBuffer {
-  const features = hexes.map(({ ring, total }, index) => ({
+/** A GBIF-like density tile with one hex ring per entry, in tile pixels, each with its records by year if given. */
+export function mvt(hexes: { ring: Px[]; total: number; years?: Record<string, number | string> }[]): ArrayBuffer {
+  const features = hexes.map(({ ring, total, years }, index) => ({
     type: 3 as const,
     id: index + 1,
     extent: TILE_EXTENT,
-    properties: { total },
+    properties: { total, ...years },
     loadGeometry: () => [[...ring, ring[0]!].map(([pointX, pointY]) => ({ x: pointX, y: pointY }) as Point)],
   }));
   const bytes = fromVectorTileJs({

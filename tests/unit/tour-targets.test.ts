@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Where the tour and hints point, and the rail's filter groups. */
 import { $activeFilterCount, FILTER_GROUPS, SETTINGS } from '~/lib/filter-groups';
-import { boxOf, HINTS, PANEL_SELECTOR, speciesListBox } from '~/lib/tour-targets';
+import { boxOf, HINTS, PANEL_SELECTOR, panelPartBox, speciesListBox } from '~/lib/tour-targets';
 import { $basisOfRecord, $hasPhoto } from '~/stores/explorer';
 import { $busiestHexBox } from '~/stores/map-messages';
 
@@ -45,12 +45,27 @@ describe('speciesListBox', () => {
   });
 });
 
+describe('panelPartBox', () => {
+  it('scrolls a part of the open panel into view and cuts it to the panel', () => {
+    const scrolled = vi.fn();
+    const panel = addBox('<aside class="side-panel"></aside>', new DOMRect(600, 0, 400, 500));
+    const part = addBox('<div data-tour="part"></div>', new DOMRect(600, 400, 400, 200), panel);
+    part.scrollIntoView = scrolled;
+    expect(panelPartBox('[data-tour="part"]')).toEqual({ left: 600, top: 400, width: 400, height: 100 });
+    expect(scrolled).toHaveBeenCalledWith({ block: 'nearest' });
+  });
+
+  it('is null when the part isn’t shown', () => {
+    expect(panelPartBox('[data-tour="missing"]')).toBeNull();
+  });
+});
+
 describe('HINTS', () => {
   it('points each hint at its control, or the rail’s stand-in on phones', () => {
     const box = new DOMRect(1, 1, 10, 10);
     const expected = { left: 1, top: 1, width: 10, height: 10 };
     addBox('<input data-tour="search">', box);
-    addBox('<a data-tour="near"></a>', box);
+    addBox('<a data-tour="modes"></a>', box);
     const nav = addBox('<nav data-tour="nav"></nav>', box);
     addBox('<a href="/tree/"></a>', box, nav);
     addBox('<button data-theme-toggle></button>', box);

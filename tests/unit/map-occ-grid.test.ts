@@ -242,6 +242,14 @@ describe('decodeHexes', () => {
     expect(hex!.properties.total).toBe(250);
   });
 
+  it('keeps each cell’s records by year when asked, a count it can’t read as none', async () => {
+    const data = mvt([{ ring: hexAt(2048, 2048), total: 6, years: { 2001: 2, 0: 'n/a' } }]);
+    const [plain] = await decodeHexes(data, { x: 0, y: 0 }, 0);
+    const [dated] = await decodeHexes(data, { x: 0, y: 0 }, 0, { withYears: true });
+    expect(plain!.properties.years).toBeUndefined();
+    expect(dated!.properties.years).toEqual({ 2001: 2, 0: 0 });
+  });
+
   it('clips cells off the poles', async () => {
     // A hex straddling the top edge of the top row (85.05°).
     const [hex] = await decodeHexes(mvt([{ ring: hexAt(2048, 0), total: 3 }]), { x: 0, y: 0 }, 0);

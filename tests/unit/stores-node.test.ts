@@ -42,3 +42,13 @@ it('start reading, map-fit and update state at their defaults at build time', as
   ]);
   expect([$reading.get(), $fitOnSearch.get(), $applyUpdate.get()]).toEqual([DEFAULT_READING, true, null]);
 });
+
+it('start the share card landscape at build time', async () => {
+  const { $shareShape } = await import('~/stores/share');
+  expect($shareShape.get()).toBe('landscape');
+});
+
+it('start the share hint hidden at build time', async () => {
+  const { $shareHint } = await import('~/stores/share-hint');
+  expect($shareHint.get()).toBeNull();
+});
