@@ -12,7 +12,6 @@
  * the /species/view fallback calls it in the browser.
  */
 import {
-  getDistributions,
   getRedListCategory,
   getSpecies,
   getSynonyms,
@@ -24,12 +23,12 @@ import {
   type NameUsage,
   type Rank,
 } from '~/lib/gbif';
-import { summariseDistributions, type DistributionSummary } from './distribution';
+import { introducedRange, type IntroducedRange } from './introduced';
 import { englishName, groupByLanguage, slugify, type NamesByLanguage } from './names';
 
 const SYNONYM_LIMIT = 30;
 const SIBLING_LIMIT = 8;
-// Red List and checklist distributions cover species and below; higher ranks only get empty answers.
+// The Red List and GRIIS cover species and below; higher ranks only get empty answers.
 const SPECIES_RANKS: readonly Rank[] = ['SPECIES', 'SUBSPECIES', 'VARIETY'];
 // Not evaluated and data deficient say nothing about threat, so the page shows no chip for them.
 const UNRATED_CODES = new Set(['NE', 'DD']);
@@ -65,8 +64,8 @@ export interface SpeciesData {
   commonName?: string;
   /** IUCN Red List code (LC, NT, … EX) and IUCN's own taxon ID; absent when not evaluated, data deficient or unknown. */
   redList?: RedListStatus;
-  /** Countries checklists say it was introduced to; absent when none say. */
-  distribution?: DistributionSummary;
+  /** Countries GRIIS says it was introduced to; absent when it lists none. */
+  distribution?: IntroducedRange;
   classification: TaxonRef[];
   vernacular: NamesByLanguage[];
   synonyms: string[];
@@ -155,11 +154,10 @@ async function redListOf(usage: NameUsage): Promise<RedListStatus | null> {
   return { code, ...(iucnTaxonId && { iucnTaxonId }) };
 }
 
-/** Introduced countries for a species rank, or null (none listed, or GBIF failed: the section is left out). */
-async function distributionOf(usage: NameUsage): Promise<DistributionSummary | null> {
-  if (!SPECIES_RANKS.includes(usage.rank)) return null;
-  const { results } = await getDistributions(usage.key).catch(() => ({ results: [] }));
-  return summariseDistributions(results);
+/** Introduced countries for a species rank, or null (none listed: the section is left out). */
+function distributionOf(usage: NameUsage): Promise<IntroducedRange | null> {
+  if (!SPECIES_RANKS.includes(usage.rank)) return Promise.resolve(null);
+  return introducedRange(usage.key);
 }
 
 /** A dataset facet value with its title ("Unnamed dataset" when GBIF has none). */

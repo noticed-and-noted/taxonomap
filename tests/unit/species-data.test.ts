@@ -51,8 +51,6 @@ function gbif(usage: Record<string, unknown> = ROBIN, redListCode = 'LC') {
         },
       };
     if (path === '/v1/species/2492462/iucnRedListCategory') return { code: redListCode, iucnTaxonID: '22710_1' };
-    if (path === '/v1/species/2492462/distributions')
-      return { results: [{ country: 'IE', establishmentMeans: 'INTRODUCED', source: 'GRIIS - Ireland' }] };
     return undefined;
   });
 }
@@ -80,7 +78,6 @@ describe('loadSpeciesData', () => {
       status: 'ACCEPTED',
       commonName: 'European Robin',
       redList: { code: 'LC', iucnTaxonId: '22710' },
-      distribution: { introduced: ['IE'], invasive: [], sources: 1 },
       classification: [
         { key: 1, name: 'Animalia', rank: 'KINGDOM' },
         { key: 212, name: 'Aves', rank: 'CLASS' },
@@ -123,7 +120,19 @@ describe('loadSpeciesData', () => {
     const data = await loadSpeciesData(2492462);
     expect(data.redList).toBeUndefined();
     expect(data.distribution).toBeUndefined();
-    expect(calls.some((call) => /iucnRedListCategory|distributions/.test(call.pathname))).toBe(false);
+    expect(calls.some((call) => /iucnRedListCategory/.test(call.pathname))).toBe(false);
+  });
+
+  it('takes the introduced range from the baked GRIIS table, with no request', async () => {
+    const calls = gbif();
+    const { introducedRange } = await import('~/lib/species/introduced');
+    const caneToad = await introducedRange(5216933);
+    expect(caneToad?.introduced).toEqual(expect.arrayContaining(['AU', 'JP']));
+    expect(caneToad?.invasive).toContain('AU');
+    expect(caneToad?.introduced).toEqual(expect.arrayContaining(caneToad?.invasive ?? []));
+    // GRIIS lists the robin as introduced nowhere.
+    expect(await introducedRange(2492462)).toBeNull();
+    expect(calls).toHaveLength(0);
   });
 });
 

@@ -51,7 +51,6 @@ const range = computed(() => {
     introduced: introduced.slice(0, INTRODUCED_SHOWN),
     moreIntroduced: introduced.slice(INTRODUCED_SHOWN),
     invasive: countryNames(distribution.invasive),
-    sources: distribution.sources === 1 ? 'one checklist' : `${distribution.sources} checklists`,
   };
 });
 const intro = computed(() => {
@@ -195,7 +194,14 @@ const englishNames = computed(
               <span>Invasive in {{ range.invasive.join(' · ') }}</span>
             </p>
           </div>
-          <p class="mt-2 text-xs text-subtle">From {{ range.sources }} published to GBIF.</p>
+          <p class="mt-2 text-xs text-subtle">
+            Adapted from the Global Register of Introduced and Invasive Species: the
+            <a href="https://doi.org/10.5281/zenodo.6348164">Country Compendium</a> (Pagad et al. 2022) and the
+            <a href="https://www.gbif.org/publisher/cdef28b1-db4e-4c58-aa71-3c5238c2d0b5"
+              >country checklists published since by ISSG</a
+            >
+            on GBIF, matched to GBIF species. <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+          </p>
         </section>
         <section v-if="englishNames.length || speciesData.vernacular.length" aria-labelledby="names-h">
           <h2 id="names-h" class="mb-2 font-display text-xl">Common names</h2>

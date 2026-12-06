@@ -90,18 +90,6 @@ test('a client-rendered species shows its Red List status and introduced range',
   await page.route('**/v1/species/2492462/iucnRedListCategory', (route) =>
     route.fulfill({ json: { code: 'VU', iucnTaxonID: '22710_1' } }),
   );
-  const introduced = ['IE', 'FR', 'DE', 'ES', 'IT', 'PT', 'NL'];
-  await page.route('**/v1/species/2492462/distributions*', (route) =>
-    route.fulfill({
-      json: {
-        endOfRecords: true,
-        results: [
-          ...introduced.map((country) => ({ country, establishmentMeans: 'INTRODUCED', source: 'GRIIS' })),
-          { country: 'NZ', establishmentMeans: 'INVASIVE', source: 'GRIIS' },
-        ],
-      },
-    }),
-  );
   await page.route('**/v1/species/2492462/vernacularNames*', (route) =>
     route.fulfill({
       json: {
