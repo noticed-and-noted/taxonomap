@@ -55,7 +55,14 @@ import { formatFineShare, formatRate, formatShare } from '~/lib/analyse/effort';
 import { $analyseFilter, $mapBaseline, $mapFilter, $mapPrevious, $mapUpcoming } from '~/stores/map-filter';
 import { $migrationMinRecords, $migrationRecordScale } from '~/stores/migration';
 import { $spreadCells, $spreadDrawsMap, $spreadMap, $spreadViewTiles, $spreadYear } from '~/stores/spread';
-import { $analyseGroup, $analyseMinRecords, $analysePlaying, $analyseYears, yearsIncluded } from '~/stores/analyse';
+import {
+  $analyseGroup,
+  $analyseMinRecords,
+  $analysePlaying,
+  $analyseYears,
+  $spreadHeat,
+  yearsIncluded,
+} from '~/stores/analyse';
 import { createSpreadCellCounter, liveChange, liveTipProperties } from '~/stores/spread-cell';
 import { exploreAnalyseCell } from '~/stores/analyse-explore';
 import { $mode } from '~/stores/mode';
@@ -177,6 +184,13 @@ function drawSpread(collection = $spreadMap.get()) {
   setData('spread', collection ?? EMPTY);
   if (map?.getLayer(HEX_LAYER)) map.setLayoutProperty(HEX_LAYER, 'visibility', collection ? 'none' : 'visible');
   clearHover();
+}
+
+/** Shows the map's loading ring while MapLibre's worker re-tiles Spread's cells for a new map type. */
+function showSpreadRedraw() {
+  if (!map || !$spreadDrawsMap.get()) return;
+  $mapLoad.set({ loading: true, done: 0, total: 0 });
+  map.once('idle', () => $mapLoad.set({ loading: false, done: 0, total: 0 }));
 }
 
 /** Cells arriving or leaving as you pan, sent to MapLibre's worker as one diff (no fade-in: that sent each cell twice). */
@@ -652,7 +666,7 @@ function listenToMap() {
   // A pinned tip stays where it was put, so it goes as the map zooms out from under it.
   map.on('zoomstart', clearHover);
   // A new month or filter changes every cell's count, so a tip still up would be stale.
-  cleanups.push($mapFilter.listen(clearHover));
+  cleanups.push($mapFilter.listen(clearHover), $spreadHeat.listen(showSpreadRedraw));
   map.on('click', onClick);
   map.on('style.load', syncOverlays);
   map.getCanvas().addEventListener('keydown', onKey);
