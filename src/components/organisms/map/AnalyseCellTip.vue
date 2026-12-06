@@ -13,13 +13,14 @@ import SkeletonLine from '~/components/molecules/SkeletonLine.vue';
 import { cellListKind, useAnalyseCell, type CellListKind } from '~/composables/useAnalyseCell';
 import type { CellChange } from '~/lib/analyse/cellChange';
 import { full } from '~/lib/format';
+import { $analyseMonth, $analyseYear } from '~/stores/analyse';
 
 const { wkt, cellId, text, change } = defineProps<{
   /** The cell's geometry. */
   wkt: string;
   /** Spread's id for the cell; its geometry in Migration. */
   cellId: string;
-  /** Its records (or share), as the hover tip says them. */
+  /** Its records (or share), as the hover tip says them; empty while a new step's count loads. */
   text: string;
   change: CellChange | null;
 }>();
@@ -30,7 +31,16 @@ const LIST_KINDS: readonly CellListKind[] = ['sources', 'recorders'];
 
 const { loading, error, country, total, lists, series } = useAnalyseCell(wkt, cellId);
 
+/** Skeletons only while the tip first opens; on a new step the last step's details stay until the new ones arrive. */
+const isFirstLoad = computed(() => loading.value && !series.value);
+
 const rows = computed(() => lists.value[cellListKind.value]);
+
+/** Moves the whole map to a bar's year or month; this tip stays open and follows it. */
+function showStep(index: number) {
+  if (series.value?.unit === 'year') $analyseYear.set(Number(series.value.labels[index]));
+  else $analyseMonth.set(index + 1);
+}
 
 /** A row's bar: its share of the cell's records. */
 const barWidth = (count: number) => `${total.value ? (count / total.value) * 100 : 0}%`;
@@ -40,7 +50,7 @@ const barWidth = (count: number) => `${total.value ? (count / total.value) * 100
   <div class="w-60 text-xs" role="dialog" aria-label="Cell details">
     <div class="flex items-center gap-1.5">
       <UiIcon name="map-pin" class="shrink-0 text-subtle" aria-hidden="true" />
-      <SkeletonLine v-if="loading" width="6rem" class="grow" />
+      <SkeletonLine v-if="isFirstLoad" width="6rem" class="grow" />
       <p v-else class="grow truncate">{{ country ?? 'Unknown country' }}</p>
       <!-- The hit area reaches past the small icon, to 44 px on phones. -->
       <button
@@ -54,7 +64,8 @@ const barWidth = (count: number) => `${total.value ? (count / total.value) * 100
     </div>
 
     <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-      <span class="text-sm font-medium tabular-nums">{{ text }}</span>
+      <span v-if="text" class="text-sm font-medium tabular-nums">{{ text }}</span>
+      <SkeletonLine v-else width="6rem" />
       <RecordChange v-if="change" v-bind="change" />
     </p>
 
@@ -69,6 +80,7 @@ const barWidth = (count: number) => `${total.value ? (count / total.value) * 100
           :labels="series.labels"
           :selected="series.selected"
           :unit="series.unit"
+          @pick="showStep"
         />
         <SkeletonLine v-else width="100%" class="mt-1 h-14" />
       </div>
@@ -89,7 +101,7 @@ const barWidth = (count: number) => `${total.value ? (count / total.value) * 100
             </select>
           </label>
         </p>
-        <template v-if="loading">
+        <template v-if="isFirstLoad">
           <SkeletonLine v-for="row in 3" :key="row" width="100%" class="mt-1" />
         </template>
         <p v-else-if="!rows.length" class="mt-1 text-muted">None named.</p>

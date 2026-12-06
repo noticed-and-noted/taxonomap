@@ -14,6 +14,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { createChangeCounter, knownChange, type CellChange } from '~/lib/analyse/cellChange';
 import { PHONE_QUERY } from '~/lib/breakpoints';
 import { compact, full, MONTHS } from '~/lib/format';
+import type { OccurrenceFilter } from '~/lib/gbif';
 import { createHoverCounter, hasKnownEmpty, knownCount } from '~/lib/map/cellCounts';
 import { busiestInView, coveredEdges, ringBox } from '~/lib/map/chrome';
 import { keepGlobeTilesOnWrapJumps } from '~/lib/map/globeWrap';
@@ -63,7 +64,7 @@ import {
   $spreadHeat,
   yearsIncluded,
 } from '~/stores/analyse';
-import { createSpreadCellCounter, liveChange, liveTipProperties } from '~/stores/spread-cell';
+import { createSpreadCellCounter, liveChange, liveTipProperties, loadLiveSpreadCell } from '~/stores/spread-cell';
 import { exploreAnalyseCell } from '~/stores/analyse-explore';
 import { $mode } from '~/stores/mode';
 import {
@@ -183,7 +184,9 @@ function paintHexes(level = $gridLevel.get()) {
 function drawSpread(collection = $spreadMap.get()) {
   setData('spread', collection ?? EMPTY);
   if (map?.getLayer(HEX_LAYER)) map.setLayoutProperty(HEX_LAYER, 'visibility', collection ? 'none' : 'visible');
-  clearHover();
+  // A new year or setting keeps a pinned Spread tip open, brought up to date.
+  if (collection && tooltip.value?.pinned) refreshPinnedTip(tooltip.value);
+  else clearHover();
 }
 
 /** Shows the map's loading ring while MapLibre's worker re-tiles Spread's cells for a new map type. */
@@ -356,6 +359,61 @@ function clearHover() {
   changeCounter.cancel();
   tooltip.value = null;
   setData('hover', EMPTY);
+}
+
+/** What a pinned tip says when its cell has nothing drawn at the step now on the map. */
+const NO_RECORDS_TEXT = 'No records';
+
+/** Brings the pinned tip up to the step now on the map, so moving through the steps keeps it open on its cell. */
+function refreshPinnedTip(tip: CellTip) {
+  hoverCounter.cancel();
+  spreadCellCounter.cancel();
+  changeCounter.cancel();
+  // No text shows a skeleton in the tip until the new step's count arrives.
+  tooltip.value = { ...tip, text: '', change: null };
+  if ($spreadMap.get()) void refreshSpreadTip(tip.wkt);
+  else map?.once('idle', () => refreshHexTip(tip));
+}
+
+/** A pinned Spread tip's count and change for the year now on the map, from the cell's live counts. */
+async function refreshSpreadTip(id: string) {
+  // A failed count leaves nothing to say for the new year, so the tip closes.
+  const cell = await loadLiveSpreadCell(id).catch(() => null);
+  if (tooltip.value?.wkt !== id) return;
+  if (!cell) {
+    clearHover();
+    return;
+  }
+  const text = spreadTipText(liveTipProperties(cell)) ?? NO_RECORDS_TEXT;
+  tooltip.value = { ...tooltip.value, text, change: spreadChange(liveChange(cell)) };
+}
+
+/** A pinned Migration tip's count and change for the month now drawn, read from the hex under its point. */
+function refreshHexTip(tip: CellTip) {
+  const pinned = tip.pinned;
+  if (!pinned || tooltip.value?.wkt !== tip.wkt || !tooltip.value.pinned) return;
+  const point = { x: tip.x, y: tip.y };
+  const feature = hexAt(point);
+  const geometry = feature && geometryOf(feature);
+  if (!geometry || geometry.wkt !== tip.wkt) {
+    tooltip.value = { ...tooltip.value, text: NO_RECORDS_TEXT, change: null };
+    return;
+  }
+  showHexTip(point, feature, geometry);
+  tooltip.value = { ...tooltip.value, pinned };
+}
+
+/** The map's filter moved only to another month: Migration stepped, with the species and filters as they were. */
+function isMonthStep(filter: OccurrenceFilter, previous: OccurrenceFilter | undefined): boolean {
+  return (
+    Boolean(previous) && JSON.stringify({ ...filter, months: null }) === JSON.stringify({ ...previous, months: null })
+  );
+}
+
+/** A change of map filter closes the tip, unless it only steps Migration's month under a pinned tip. */
+function onMapFilter(filter: OccurrenceFilter, previous: OccurrenceFilter | undefined) {
+  if (tooltip.value?.pinned && !$spreadMap.get() && isMonthStep(filter, previous)) refreshPinnedTip(tooltip.value);
+  else clearHover();
 }
 
 function onMove(event: { point: ScreenPoint }) {
@@ -666,7 +724,7 @@ function listenToMap() {
   // A pinned tip stays where it was put, so it goes as the map zooms out from under it.
   map.on('zoomstart', clearHover);
   // A new month or filter changes every cell's count, so a tip still up would be stale.
-  cleanups.push($mapFilter.listen(clearHover), $spreadHeat.listen(showSpreadRedraw));
+  cleanups.push($mapFilter.listen(onMapFilter), $spreadHeat.listen(showSpreadRedraw));
   map.on('click', onClick);
   map.on('style.load', syncOverlays);
   map.getCanvas().addEventListener('keydown', onKey);

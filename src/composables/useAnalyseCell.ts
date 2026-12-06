@@ -3,7 +3,7 @@
  * over the months (Migration) or years (Spread) as a sparkline, and its top sources and recorders. One facet request
  * gives the step's lists, and a second the cell's months (Migration) or years (Spread, shared with its hover tip).
  */
-import { ref, shallowRef } from 'vue';
+import { onScopeDispose, ref, shallowRef } from 'vue';
 import { countryName, MONTHS } from '~/lib/format';
 import { monthCounts, namedOccurrenceFacets, type NamedFacetCount, type OccurrenceFilter } from '~/lib/gbif';
 import { $analyseMonth } from '~/stores/analyse';
@@ -79,7 +79,7 @@ async function fetchStepFacets(filter: OccurrenceFilter, signal: AbortSignal) {
 }
 
 /**
- * Loads a pinned cell's details once, as the tip opens; the tip closes before the step or filters change.
+ * Loads a pinned cell's details as the tip opens, and again for each new step, as the tip stays open through them.
  * @param wkt The cell's geometry.
  * @param id Spread's id for the cell (its geometry in Migration).
  */
@@ -90,20 +90,26 @@ export function useAnalyseCell(wkt: string, id: string) {
   const lists = shallowRef<Record<CellListKind, CellRow[]>>({ sources: [], recorders: [] });
   const series = shallowRef<CellSeries | null>(null);
 
-  void run(async (signal) => {
-    const stepFilter = analyseCellFilter(wkt);
-    const monthsFilter = analyseCellAllMonths(wkt);
-    if (!stepFilter || !monthsFilter) return;
-    const [step, steps] = await Promise.all([
-      fetchStepFacets(stepFilter, signal),
-      $spreadMap.get() ? fetchYearSeries(id) : fetchMonthSeries(monthsFilter, signal),
-    ]);
-    if (signal.aborted) return;
-    country.value = step.country;
-    total.value = step.total;
-    lists.value = step.lists;
-    series.value = steps;
-  });
+  /** The cell's details for the step on the map; the last step's stay up until they arrive. */
+  const load = () =>
+    run(async (signal) => {
+      const stepFilter = analyseCellFilter(wkt);
+      const monthsFilter = analyseCellAllMonths(wkt);
+      if (!stepFilter || !monthsFilter) return;
+      const [step, steps] = await Promise.all([
+        fetchStepFacets(stepFilter, signal),
+        $spreadMap.get() ? fetchYearSeries(id) : fetchMonthSeries(monthsFilter, signal),
+      ]);
+      if (signal.aborted) return;
+      country.value = step.country;
+      total.value = step.total;
+      lists.value = step.lists;
+      series.value = steps;
+    });
+
+  void load();
+  const stopListening = [$analyseMonth, $spreadYear].map((step) => step.listen(() => void load()));
+  onScopeDispose(() => stopListening.forEach((stop) => stop()));
 
   return { loading, error, country, total, lists, series };
 }
