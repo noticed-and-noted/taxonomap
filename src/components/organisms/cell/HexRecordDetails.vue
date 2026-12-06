@@ -94,7 +94,7 @@ watch(
 
 <template>
   <div class="grid grid-cols-2 items-start gap-3">
-    <div class="relative aspect-square overflow-hidden rounded bg-photo" :style="photoStyle">
+    <div class="photo-box relative aspect-square overflow-hidden rounded bg-photo" :style="photoStyle">
       <template v-if="photo">
         <!-- The row's 200x thumbnail is already cached: show it at once, and fade the sharper 400x in over it. -->
         <SkeletonBlock v-if="!isPhotoLoaded" class="absolute inset-0" height="100%" rounded="sm" aria-hidden="true" />
@@ -305,6 +305,19 @@ watch(
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+/* The species table's photo hover: a frame and a slight zoom. The images are the button's siblings, hence :has. */
+.photo-box :deep(img) {
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+.photo-box:has(.enlarge:hover) {
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+
+.photo-box:has(.enlarge:hover) :deep(img) {
+  transform: scale(1.1);
+}
+
 .details:focus-visible,
 .enlarge:focus-visible {
   outline: 2px solid var(--focus);
