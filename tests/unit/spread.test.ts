@@ -871,6 +871,20 @@ describe('a taxon whose tiles carry no years', () => {
     expect(Object.fromEntries(cells.firstYears)).toEqual({ near: 1999, west: 2000, far: 2001 });
   });
 
+  it('gives the page a turn between years once a frame of sharing has run, counting the same', async () => {
+    const { loadSpreadCells } = await import('~/lib/analyse/spread');
+    let clock = 0;
+    const now = vi.spyOn(performance, 'now').mockImplementation(() => (clock += 20));
+    const load = () =>
+      loadSpreadCells({ taxonKey: Number(COMMON_TAXON) }, [2000, 2001], RECORD_TILE, new AbortController().signal);
+    // Twice, as on a zoom, the second sharing the world cells already placed.
+    await load();
+    const cells = await load();
+    now.mockRestore();
+    expect(Object.fromEntries(cells.countsByYear.get(2000)!)).toEqual({ near: 1, west: 2 });
+    expect(Object.fromEntries(cells.countsByYear.get(2001)!)).toEqual({ far: 2 });
+  });
+
   it('sums up the world from a whole-world tile for each year', async () => {
     const { loadSpreadSummary } = await import('~/lib/analyse/spread');
     const filter = { taxonKey: Number(COMMON_TAXON) };

@@ -584,13 +584,6 @@ interface PlacedCell extends NearbyCell {
 /** The key of the cell-sized square holding a grid position. */
 const squareKey = (column: number, row: number) => `${Math.floor(column)}/${Math.floor(row)}`;
 
-/** Adds an item to the list under a key. */
-function addTo<Item>(lists: Map<string, Item[]>, key: string, item: Item): void {
-  const list = lists.get(key);
-  if (list) list.push(item);
-  else lists.set(key, [item]);
-}
-
 /** Each world tile's cells placed by square, worked out once per tile, as every zoom and pan shares them again. */
 const placedWorldCells = new WeakMap<readonly Hex[], Map<string, PlacedWorldCell[]>>();
 
@@ -598,29 +591,23 @@ const placedWorldCells = new WeakMap<readonly Hex[], Map<string, PlacedWorldCell
 function worldSquares(worldCells: readonly Hex[]): Map<string, PlacedWorldCell[]> {
   const known = placedWorldCells.get(worldCells);
   if (known) return known;
-  const squares = new Map<string, PlacedWorldCell[]>();
-  for (const hex of worldCells) {
+  const placed = worldCells.map((hex): PlacedWorldCell => {
     const [column, row] = gridPosition(hexCentre(hex));
-    const placed = { hex, column: (column + PIXEL_SNAP_CELLS) % WORLD_HEX_PER_TILE, row: row + PIXEL_SNAP_CELLS };
-    addTo(squares, squareKey(placed.column, placed.row), placed);
-  }
+    return { hex, column: (column + PIXEL_SNAP_CELLS) % WORLD_HEX_PER_TILE, row: row + PIXEL_SNAP_CELLS };
+  });
+  const squares = Map.groupBy(placed, (cell) => squareKey(cell.column, cell.row));
   placedWorldCells.set(worldCells, squares);
   return squares;
 }
 
 /** Finds the cells near a world cell, looking only in the cell-sized squares around it. */
 function nearbyCellsFinder(cells: readonly Hex[]): NearbyCellsFinder {
-  const squares = new Map<string, PlacedCell[]>();
-  for (const cell of cells) {
+  const placed = cells.map((cell): PlacedCell => {
     const [column, row] = gridPosition(hexCentre(cell));
     // At least 1, so a cell's share is defined even if the tile gave it no records.
-    addTo(squares, squareKey(column, row), {
-      id: cell.properties.id,
-      column,
-      row,
-      weight: Math.max(cell.properties.total, 1),
-    });
-  }
+    return { id: cell.properties.id, column, row, weight: Math.max(cell.properties.total, 1) };
+  });
+  const squares = Map.groupBy(placed, (cell) => squareKey(cell.column, cell.row));
   // The same world cells, by id, come back in every year's tile, so each is looked up once.
   const found = new Map<string, NearbyCell[]>();
   const near = (worldCell: PlacedWorldCell) => {
