@@ -312,12 +312,16 @@ const isMaking = computed(() => status.value === 'working');
 
 /**
  * Hands the file to the device's share sheet.
+ * @param isTitled Whether to send the image's title too, for apps that take one (a message's subject, say).
  * @returns Whether the sheet opened, or was closed by the viewer; false when the device refused it.
  */
-async function openShareSheet(): Promise<boolean> {
+async function openShareSheet(isTitled: boolean): Promise<boolean> {
   if (!imageFile.value || !image.value) return true;
   try {
-    await navigator.share({ files: [imageFile.value], title: image.value.title });
+    // Safari heads the sheet with a plain file card when a title comes with the file; the image alone gets a preview.
+    await navigator.share(
+      isTitled ? { files: [imageFile.value], title: image.value.title } : { files: [imageFile.value] },
+    );
     return true;
   } catch (error) {
     // Closing the share sheet rejects with AbortError: the viewer changed their mind, which needs no message.
@@ -327,14 +331,14 @@ async function openShareSheet(): Promise<boolean> {
 
 /** Shares the file, saying so when the device won't. */
 async function shareFile() {
-  if (!(await openShareSheet())) announce('Sharing didn’t work. Download it instead.');
+  if (!(await openShareSheet(true))) announce('Sharing didn’t work. Download it instead.');
 }
 
 /** Saves the file where the viewer keeps pictures: Photos through the share sheet on iPhone and iPad, else a download. */
 async function save() {
   if (!isSavedToPhotos.value) return download();
   // The sheet refused (it can, if the tap's activation lapsed): a download still saves the file, in Files.
-  if (!(await openShareSheet())) download();
+  if (!(await openShareSheet(false))) download();
 }
 
 /** Copies the page's address, which holds the whole view. */

@@ -158,7 +158,8 @@ test.describe('on an iPhone', () => {
       Object.assign(window, { shared });
       Object.assign(navigator, {
         canShare: () => true,
-        share: async ({ files }: { files: File[] }) => void shared.push(...files.map((file) => file.name)),
+        share: async ({ files, title }: { files: File[]; title?: string }) =>
+          void shared.push(...files.map((file) => file.name), ...(title === undefined ? [] : [title])),
       });
     });
     await page.goto('/');
