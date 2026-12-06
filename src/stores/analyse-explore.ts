@@ -5,15 +5,7 @@
  */
 import { MIN_YEAR, yearsRange, type DateRange } from '~/lib/dates';
 import type { OccurrenceFilter } from '~/lib/gbif';
-import {
-  $analyseCitizenScience,
-  $analyseMonth,
-  $analyseTaxon,
-  $analyseView,
-  $analyseYears,
-  $spreadYearOnly,
-  yearsIncluded,
-} from './analyse';
+import { $analyseMonth, $analyseTaxon, $analyseView, $analyseYears, $spreadYearOnly, yearsIncluded } from './analyse';
 import { $citizenScience, $dateRange, $months, $panel, $selectedHex, $taxonKeys, type HexPoint } from './explorer';
 import { restoreFilters, saveFilters } from './filters';
 import { $analyseFilter, $mapFilter } from './map-filter';
@@ -60,8 +52,6 @@ export function exploreAnalyseCell(geometry: HexGeometry, point: HexPoint): void
   const dateRange = analyseDateRange();
   const isMigration = $analyseView.get() === 'migration';
   const months = isMigration ? [$analyseMonth.get()] : [];
-  // Spread takes every record, whichever sources Migration is set to.
-  const isCitizenScience = isMigration && $analyseCitizenScience.get();
   // The cell's records are under Analyse's filters, not the ones leaving Analyse puts back.
   const analyseFilters = saveFilters();
   setMapMode('explore');
@@ -69,7 +59,8 @@ export function exploreAnalyseCell(geometry: HexGeometry, point: HexPoint): void
   $taxonKeys.set([taxonKey]);
   $dateRange.set(dateRange);
   $months.set(months);
-  $citizenScience.set(isCitizenScience);
+  // Analyse counts every source, so Explore's Citizen science filter, put back on leaving, would hide some.
+  $citizenScience.set(false);
   // Geometry first, so the map doesn't look the cell up again at the point.
   $hexGeometry.set(geometry);
   $selectedHex.set(point);

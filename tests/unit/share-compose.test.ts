@@ -477,6 +477,20 @@ describe('the species panel', () => {
     expect(coveredByCaption('square', 'large', true).bottom).toBeCloseTo(48);
   });
 
+  it('gives a lone species a card of its own: in the corner in landscape and square, covering only the foot', () => {
+    const { texts, drawn } = fakeContext();
+    drawCaption(drawn, { ...CAPTION, species: SPECIES.slice(0, 1), isLoneSpecies: true }, THEME, SHARE_SHAPES.square);
+    expect(texts.map(({ text }) => text)).toContain('Great tit');
+    expect(shownBesideSpecies('landscape', 'medium', { isLoneSpecies: true })).toEqual({ across: 1, down: 1 });
+    expect(shownBesideSpecies('portrait', 'medium', { isLoneSpecies: true }).down).toBeLessThan(1);
+    // Square: the inset and the card, its 4:3 photo 28.8 wide and its names under it.
+    const square = coveredByCaption('square', 'medium', true, true);
+    expect(square.right).toBe(0);
+    expect(square.bottom).toBeCloseTo(35.8);
+    // Landscape has too little height to keep the card clear as well.
+    expect(coveredByCaption('landscape', 'medium', true, true)).toMatchObject({ right: 0, bottom: 0 });
+  });
+
   it('keeps the rows beside the map at their medium size at the large scale, so they never run into each other', () => {
     const rowFont = (uiScale: 'medium' | 'large') => {
       const { texts, drawn } = fakeContext();

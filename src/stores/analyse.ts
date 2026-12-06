@@ -98,8 +98,6 @@ export const $analyseYears = urlAtom(yearsCodec);
 export const $analyseMonth = urlAtom(monthCodec);
 /** Spread's year; null is the last year included. */
 export const $analyseYear = urlAtom(yearCodec);
-/** Only records from citizen science datasets (`acs`), in both views (see lib/analyse/citizen-science.ts). */
-export const $analyseCitizenScience = urlAtom(codecs.bool('acs', { scope: 'map', history: 'replace' }));
 /** How fast both views play through their bars (`apl`; see lib/analyse/timeline.ts). */
 export const $analysePlayback = urlAtom(
   codecs.enumOf('apl', PLAYBACK_SPEED_NAMES, 'normal', { scope: 'map', history: 'replace' }),
@@ -162,7 +160,6 @@ const ANALYSE_CHOICES: readonly AnalyseChoice[] = [
   choice($spreadHeat, false),
   choice($spreadYearOnly, false),
   choice($analyseMeasure, 'none'),
-  choice($analyseCitizenScience, false),
   choice($analysePlayback, 'normal'),
   choice($analyseMinRecords, MIN_RECORDS),
 ];

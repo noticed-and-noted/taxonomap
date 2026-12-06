@@ -78,6 +78,7 @@ async function loadAt(search: string) {
     ...messages,
     ...(await import('~/stores/analyse')),
     ...(await import('~/stores/spread')),
+    ...(await import('~/stores/share')),
   };
 }
 
@@ -210,8 +211,9 @@ describe('useShareImage', () => {
     expect(remove).toHaveBeenCalledTimes(2);
   });
 
-  it("makes a GIF of Migration's months at the Playback speed, each frame its own month, the page's untouched", async () => {
-    const { share, capture, $analyseMonth } = await loadAt('?analyse=1&ak=5&am=4&apl=fast');
+  it("makes a GIF of Migration's months at the card's speed, each frame its own month, the page's untouched", async () => {
+    const { share, capture, $analyseMonth, $shareSpeed } = await loadAt('?analyse=1&ak=5&am=4');
+    $shareSpeed.set('fast');
     const loadBars = vi.fn(async () => undefined);
     await share.make({
       shape: 'landscape',

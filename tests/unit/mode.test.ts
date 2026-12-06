@@ -104,9 +104,7 @@ describe('map mode', () => {
   });
 
   it('comes back to Analyse as it was left: its choices, kept filters, map view and panel', async () => {
-    const loaded = await loadModeStores(
-      '?analyse=1&ak=9515886&av=spread&ay=2012&acs=1&uncert=100&view=-1.50,52.50,4.0',
-    );
+    const loaded = await loadModeStores('?analyse=1&ak=9515886&av=spread&ay=2012&uncert=100&view=-1.50,52.50,4.0');
     loaded.$analysePanelOpen.set(false);
     loaded.setMapMode('explore');
     expect(loaded.$analyseTaxon.get()).toBeNull();
@@ -118,7 +116,6 @@ describe('map mode', () => {
     expect(loaded.$analyseTaxon.get()).toBe(9515886);
     expect(loaded.$analyseView.get()).toBe('spread');
     expect(loaded.$analyseYear.get()).toBe(2012);
-    expect(loaded.$analyseCitizenScience.get()).toBe(true);
     expect(loaded.$taxonKeys.get()).toEqual([]);
     expect(loaded.$maxUncertainty.get()).toBe(100);
     expect(loaded.$mapView.get()).toEqual({ lng: -1.5, lat: 52.5, zoom: 4 });
@@ -194,8 +191,11 @@ describe('map mode', () => {
     expect(loaded.$occurrenceFilter.get()).toEqual({ datasets: CITIZEN_SCIENCE_KEYS });
   });
 
-  it('opens a pinned Analyse cell in Explore with its species, month and sources', async () => {
-    const loaded = await loadModeStores('?analyse=1&ak=9515886&am=5&acs=1');
+  it('opens a pinned Analyse cell in Explore with its species and month, from every source', async () => {
+    const loaded = await loadModeStores('?cs=1');
+    loaded.setMapMode('analyse');
+    loaded.$analyseTaxon.set(9515886);
+    loaded.$analyseMonth.set(5);
     const { exploreAnalyseCell } = await import('~/stores/analyse-explore');
     const ring: [number, number][] = [
       [0, 0],
@@ -208,8 +208,7 @@ describe('map mode', () => {
     expect(loaded.$mode.get()).toBe('explore');
     expect(loaded.$taxonKeys.get()).toEqual([9515886]);
     expect(loaded.$months.get()).toEqual([5]);
-    expect(loaded.$citizenScience.get()).toBe(true);
-    expect(loaded.$analyseCitizenScience.get()).toBe(false);
+    expect(loaded.$citizenScience.get()).toBe(false);
     expect(loaded.$panel.get()).toBe('hex');
   });
 });

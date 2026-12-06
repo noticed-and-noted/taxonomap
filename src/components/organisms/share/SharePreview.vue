@@ -40,11 +40,11 @@ import {
   type ShareSource,
 } from '~/stores/map-messages';
 import { currentTheme } from '~/lib/theme';
-import { $analysePlayback, $analyseView } from '~/stores/analyse';
+import { $analyseView } from '~/stores/analyse';
 import { $basemap, $selectedHex } from '~/stores/explorer';
 import { $nearAt, $nearRadius } from '~/stores/near';
 import { prefersReducedMotion } from '~/stores/reading';
-import { $shareRecord, currentShareFrame, shareTimeline, stepCaption } from '~/stores/share';
+import { $shareRecord, $shareSpeed, currentShareFrame, shareTimeline, stepCaption } from '~/stores/share';
 import { $shareBars } from '~/stores/share-bars';
 import { $spreadCells, $spreadTilesLoading } from '~/stores/spread';
 import { showSpreadTiles } from '~/stores/spread-tiles';
@@ -235,7 +235,7 @@ const hasDrawnStep = () =>
 const player = usePlayback(
   () => stepIndex.value++,
   hasDrawnStep,
-  () => PLAYBACK_SPEEDS[$analysePlayback.get()].intervalMs,
+  () => PLAYBACK_SPEEDS[$shareSpeed.get()].intervalMs,
 );
 watch(
   () => props.playing,
@@ -300,7 +300,12 @@ function clearMiddle(box: HTMLElement): [number, number] {
 
 /** Fits Near me's area in the middle of the map clear of what floats over it. */
 function centreArea(map: MlMap, box: HTMLElement, at: { lat: number; lng: number }, duration: number) {
-  const { top, right, bottom, left } = coveredByCaption(props.shape, props.uiScale, props.hasSpecies);
+  const { top, right, bottom, left } = coveredByCaption(
+    props.shape,
+    props.uiScale,
+    props.hasSpecies,
+    props.caption?.isLoneSpecies,
+  );
   const toPx = (covered: number) => ((covered + AREA_PADDING) * box.clientWidth) / 100;
   const padding = { top: toPx(top), right: toPx(right), bottom: toPx(bottom), left: toPx(left) };
   const camera = map.cameraForBounds(boundsOf(circleRing(at.lat, at.lng, $nearRadius.get())), { padding });
@@ -462,9 +467,17 @@ watch([hex, isHeld], () => {
     hold(preview, mapBox.value, frameLayers, prefersReducedMotion() ? 0 : CENTRE_MS);
 });
 // A record's details, once loaded, set how tall its panel is along the bottom.
-watch([() => props.uiScale, () => props.hasSpecies, () => props.caption?.record?.details.length], () => {
-  if (preview && mapBox.value) centre(preview, mapBox.value, { duration: prefersReducedMotion() ? 0 : CENTRE_MS });
-});
+watch(
+  [
+    () => props.uiScale,
+    () => props.hasSpecies,
+    () => props.caption?.isLoneSpecies,
+    () => props.caption?.record?.details.length,
+  ],
+  () => {
+    if (preview && mapBox.value) centre(preview, mapBox.value, { duration: prefersReducedMotion() ? 0 : CENTRE_MS });
+  },
+);
 watch(
   () => props.shape,
   async () => {

@@ -10,9 +10,10 @@ import type { Theme } from '~/lib/basemaps';
 import { readThemeStyle } from '~/lib/theme';
 import { LOCKUP } from '~/lib/wordmark';
 import { cellsLegend } from './cellsLegend';
-import { drawSurface, fitText, font, HAIRLINE, wrapText, type Context, type Drawing } from './canvas';
+import { drawSurface, fitText, fittedSize, font, HAIRLINE, wrapText, type Context, type Drawing } from './canvas';
 import type { ShareRecord } from './record';
 import {
+  drawLoneSpecies,
   drawRecordPanel,
   recordTrayHeight,
   drawSpeciesPanel,
@@ -85,6 +86,13 @@ export interface ShareCaption {
   species?: readonly PanelSpecies[] | undefined;
   /** The record open in Explore's list, drawn in the species panel's place. */
   record?: ShareRecord | undefined;
+  /** A record is still loading into the panel: the card holds the logo alone already, so its title doesn't flash up. */
+  isRecordLoading?: boolean | undefined;
+  /**
+   * The filter picks one species, so the panel holds it alone, on a card its photo and names fill: in the bottom right corner
+   * in landscape and square, along the bottom in portrait.
+   */
+  isLoneSpecies?: boolean | undefined;
   /** How large it is all drawn; medium if left out. */
   uiScale?: ShareUiScale | undefined;
   /** The basemap's credit; GBIF's and the site's are always added. */
@@ -112,7 +120,7 @@ export interface ShareTimelineBars {
 }
 
 /** What the panel beside the map shows: the top species, or a record. */
-export type SharePanel = Pick<ShareCaption, 'species' | 'record'>;
+export type SharePanel = Pick<ShareCaption, 'species' | 'record' | 'isLoneSpecies'>;
 
 /** What the panel draws in the top species' place: Explore's open record, or Analyse's species. */
 const panelSubject = (caption: ShareCaption) => caption.record ?? caption.featured;
@@ -255,6 +263,25 @@ const WIDE_SPECIES_LAYOUT: ShareLayout = {
   contentWidth: WIDE_LAYOUT.contentWidth - WIDE_LAYOUT.panel.width - PANEL_GAP,
 };
 
+/** The lone species' card in landscape and square, in the bottom right corner. */
+const LONE_CARD_WIDTH = { wide: 26, square: 32 };
+/** The lone species' card along the bottom in portrait: the top species' column of the full panel. */
+const LONE_BOTTOM_WIDTH = TALL_LAYOUT.panel.width / 2;
+/** A photo's width for its height on the lone species' card, as most photos are. */
+const LONE_PHOTO_ASPECT = 4 / 3;
+
+/** Whether the lone species' card stands in the bottom right corner (landscape and square) rather than along the bottom. */
+const isLoneInCorner = (caption: Pick<ShareCaption, 'isLoneSpecies'>, size: ImageSize) =>
+  Boolean(caption.isLoneSpecies) && size.width >= size.height;
+
+/** The lone species' card: in landscape and square as tall as its photo and names need, in portrait the panel's height. */
+function loneCardSize(size: ImageSize, layout: ShareLayout): ImageSize {
+  if (size.width < size.height) return { width: LONE_BOTTOM_WIDTH, height: BOTTOM_PANEL_HEIGHT };
+  const width = size.width > size.height ? LONE_CARD_WIDTH.wide : LONE_CARD_WIDTH.square;
+  const { pad, lead } = layout.panel;
+  return { width, height: (width - pad * 2) / LONE_PHOTO_ASPECT + lead.textHeight + pad * 2 };
+}
+
 /** The layout for an image of `size`, at its own scale. */
 function baseLayout(size: ImageSize, hasSpecies: boolean): ShareLayout {
   if (size.width <= size.height) return TALL_LAYOUT;
@@ -294,6 +321,7 @@ export function shownBesideSpecies(
   content: BottomPanelContent = {},
 ): { across: number; down: number } {
   const { width, height } = SHARE_SHAPES[shape];
+  if (isLoneInCorner(content, { width, height })) return { across: 1, down: 1 };
   const scale = SHARE_UI_SCALES[uiScale];
   const { inset, panel } = layoutFor({ width, height }, true, scale);
   if (!panel.isAlongBottom) return { across: 1 - ((inset + panel.width) * scale) / 100, down: 1 };
@@ -303,10 +331,14 @@ export function shownBesideSpecies(
 /** The least space to leave for the map's subject, above which the legend is kept clear of it too. */
 const MIN_CLEAR_HEIGHT = 25;
 
-/** What the title card, the legend and the species panel cover at each edge of the image, in hundredths of its width. */
-export function coveredByCaption(shape: ShareShape, uiScale: ShareUiScale, hasSpecies: boolean) {
+/**
+ * What the title card, the legend and the species panel cover at each edge of the image, in hundredths of its width.
+ * @param isLoneSpecies Whether the panel holds one species alone, which in the corner covers the foot alone.
+ */
+export function coveredByCaption(shape: ShareShape, uiScale: ShareUiScale, hasSpecies: boolean, isLoneSpecies = false) {
   const size = SHARE_SHAPES[shape];
   const scale = SHARE_UI_SCALES[uiScale];
+  if (hasSpecies && isLoneInCorner({ isLoneSpecies }, size)) return coveredByLoneCorner(size, scale);
   const { inset, bottomInset, card, legendHeight, panel } = layoutFor(size, hasSpecies, scale);
   const top = (inset + card.meta.baseline + card.pad) * scale;
   const hasBottomPanel = hasSpecies && panel.isAlongBottom;
@@ -319,6 +351,15 @@ export function coveredByCaption(shape: ShareShape, uiScale: ShareUiScale, hasSp
     bottom: (hasRoomForLegend ? legendTop : panelTop) * scale,
     left: 0,
   };
+}
+
+/** What the title card and the lone species' card in the corner cover, as `coveredByCaption` gives it. */
+function coveredByLoneCorner(size: ImageSize, scale: number) {
+  const layout = layoutFor(size, false, scale);
+  const top = (layout.inset + layout.card.meta.baseline + layout.card.pad) * scale;
+  const cardTop = (layout.bottomInset + loneCardSize(size, layout).height) * scale;
+  const hasRoomForCard = (100 * size.height) / size.width - top - cardTop >= MIN_CLEAR_HEIGHT;
+  return { top, right: 0, bottom: hasRoomForCard ? cardTop : 0, left: 0 };
 }
 
 /** The space between the legend's card and the credits. */
@@ -438,11 +479,11 @@ const MIN_TITLE_SCALE = 0.6;
 
 /** The title's text size, in the layout's units: smaller for a long title, down to a floor, so more of it fits. */
 function fittedTitleSize({ context, caption, theme, unit, layout }: Drawing, maxWidth: number): number {
-  const fullSize = layout.card.title.size;
-  context.font = font(theme.serif, fullSize * unit, caption.italicTitle ? 'italic 600' : '600');
-  const fullWidth = context.measureText(caption.title).width;
-  if (fullWidth <= maxWidth) return fullSize;
-  return Math.max(fullSize * MIN_TITLE_SCALE, (fullSize * maxWidth) / fullWidth);
+  return fittedSize(context, caption.title, maxWidth, {
+    size: layout.card.title.size,
+    minScale: MIN_TITLE_SCALE,
+    fontAt: (size) => font(theme.serif, size * unit, caption.italicTitle ? 'italic 600' : '600'),
+  });
 }
 
 /** How far below where the logo centres its letters stand, in its own units: the T's foot is at y 175.6, 37.6 below. */
@@ -490,19 +531,25 @@ function drawTitleCard(drawing: Drawing): TitleCard {
 const legendCardWidth = ({ legend, card }: ShareLayout) => legend.width + card.pad * 2;
 
 /** The credits' lines, wrapped to the space beside the legend's card unless they go below it; sets their font. */
-function creditLines(drawing: Drawing, imageWidth: number): string[] {
+function creditLines(drawing: Drawing, size: ImageSize): string[] {
   const { context, caption, theme, unit, layout } = drawing;
   const credit = [SITE_CREDIT, caption.credit].filter(Boolean).join(' · ');
   context.font = font(theme.sans, layout.credit.size * unit);
   const isBelow = layout.credit.bottom < layout.bottomInset;
   const legendWidth = caption.legend && !isBelow ? legendCardWidth(layout) + GAP : 0;
-  return wrapText(context, credit, imageWidth - (layout.inset * 2 + legendWidth) * unit);
+  const loneWidth = loneCornerWidth(drawing, size);
+  return wrapText(context, credit, size.width - (layout.inset * 2 + legendWidth + loneWidth) * unit);
+}
+
+/** The width the lone species' card and the gap before it take in the corner; 0 when it isn't there. */
+function loneCornerWidth({ caption, layout }: Drawing, size: ImageSize): number {
+  return isLoneInCorner(caption, size) ? loneCardSize(size, layout).width + GAP : 0;
 }
 
 /** The credits, outlined on the map, right-aligned to its origin: below the legend's card, or beside it and clear of it. */
-function drawCredit(drawing: Drawing, imageWidth: number) {
+function drawCredit(drawing: Drawing, size: ImageSize) {
   const { context, theme, unit, layout } = drawing;
-  const lines = creditLines(drawing, imageWidth);
+  const lines = creditLines(drawing, size);
   context.textAlign = 'right';
   context.lineJoin = 'round';
   context.lineWidth = HALO * unit;
@@ -531,14 +578,20 @@ function drawLegendLabels({ context, theme, unit, layout }: Drawing, legend: Sha
   });
 }
 
+/** The least a long legend title shrinks to, as a share of its size, before it is cut short instead. */
+const MIN_LEGEND_TITLE_SCALE = 0.8;
+
 /** The legend's title, its colour bar and the labels under it, up to `right` px. */
 function drawLegend(drawing: Drawing, legend: ShareLegend, right: number) {
   const { context, theme, unit, layout } = drawing;
   const { top, textSize, swatchTop, swatchHeight } = layout.legend;
   const width = layout.legend.width * unit;
   const left = right - width;
+  const fontAt = (size: number) => font(theme.sans, size * unit, '500');
   context.fillStyle = theme.muted;
-  context.font = font(theme.sans, textSize * unit, '500');
+  context.font = fontAt(
+    fittedSize(context, legend.title, width, { size: textSize, minScale: MIN_LEGEND_TITLE_SCALE, fontAt }),
+  );
   context.fillText(fitText(context, legend.title, width), left, (top + textSize) * unit);
   let swatchLeft = left;
   legend.colours.forEach((colour, index) => {
@@ -570,7 +623,7 @@ function frameLegend({ caption, theme }: Drawing): ShareLegend | null {
 /** The legend's card at the image's bottom left, and the credits at its bottom right, above a panel along the bottom. */
 function drawFoot(drawing: Drawing, size: ImageSize) {
   const { context, caption, unit, layout } = drawing;
-  const hasBottomPanel = hasPanel(caption) && layout.panel.isAlongBottom;
+  const hasBottomPanel = hasPanel(caption) && layout.panel.isAlongBottom && !isLoneInCorner(caption, size);
   const bottom = size.height - (hasBottomPanel ? bottomPanelHeight(caption) + PANEL_GAP : 0) * unit;
   const legend = frameLegend(drawing);
   if (legend) {
@@ -582,15 +635,17 @@ function drawFoot(drawing: Drawing, size: ImageSize) {
     context.restore();
   }
   context.save();
-  context.translate(size.width - layout.inset * unit, bottom - layout.credit.bottom * unit);
-  drawCredit(drawing, size.width);
+  // Clear of the lone species' card in the corner.
+  const creditsRight = size.width - (layout.inset + loneCornerWidth(drawing, size)) * unit;
+  context.translate(creditsRight, bottom - layout.credit.bottom * unit);
+  drawCredit(drawing, size);
   context.restore();
 }
 
 /** How far down the image the credits' first line starts, in px. */
 function creditsTop(drawing: Drawing, size: ImageSize): number {
   const { unit, layout } = drawing;
-  const lineCount = creditLines(drawing, size.width).length;
+  const lineCount = creditLines(drawing, size).length;
   const creditsHeight = ((lineCount - 1) * CREDIT_LINE_HEIGHT + 1) * layout.credit.size;
   return size.height - (layout.credit.bottom + creditsHeight) * unit;
 }
@@ -608,7 +663,7 @@ function recordLayout(layout: ShareLayout): ShareLayout {
 const hasPanel = (caption: ShareCaption) => Boolean(caption.species ?? panelSubject(caption));
 
 /** What says how tall the panel along the bottom is. */
-export type BottomPanelContent = Pick<ShareCaption, 'featured' | 'record'>;
+export type BottomPanelContent = Pick<ShareCaption, 'featured' | 'record' | 'isLoneSpecies'>;
 
 /** The panel's height along the bottom: Analyse's species takes a shorter tray, and a record as much as its details need. */
 function bottomPanelHeight({ featured, record }: BottomPanelContent): number {
@@ -713,6 +768,27 @@ function drawPanel(drawing: Drawing, height: number) {
   else drawSpeciesPanel(drawing, caption.species!, height);
 }
 
+/** Where the panel goes, in px: down the right side, or along the bottom; a record's down the side ends above the credits. */
+function panelPlace(drawing: Drawing, size: ImageSize): Pick<Box, 'left' | 'top' | 'height'> {
+  const { caption, unit, layout } = drawing;
+  const inset = layout.inset * unit;
+  const isRecordBeside = caption.record && !layout.panel.isAlongBottom;
+  const foot = isRecordBeside ? creditsTop(drawing, size) - GAP * unit : size.height - layout.bottomInset * unit;
+  const height = layout.panel.isAlongBottom ? bottomPanelHeight(caption) * unit : foot - inset;
+  return { left: size.width - inset - layout.panel.width * unit, top: foot - height, height };
+}
+
+/** The lone species' card at the image's foot: in the bottom right corner in landscape and square, at the left in portrait. */
+function drawLoneCard(drawing: Drawing, species: readonly PanelSpecies[], size: ImageSize) {
+  const { context, caption, unit, layout } = drawing;
+  const card = loneCardSize(size, layout);
+  const left = isLoneInCorner(caption, size) ? size.width / unit - layout.inset - card.width : layout.inset;
+  context.save();
+  context.translate(left * unit, size.height - (layout.bottomInset + card.height) * unit);
+  drawLoneSpecies(drawing, species, card.width * unit, card.height * unit);
+  context.restore();
+}
+
 /** Where the title was drawn, in hundredths of the image's width, so the preview can lay a field over it. */
 export interface TitleCardBox {
   /** Where the card's part that holds the title starts. */
@@ -754,13 +830,14 @@ export interface CaptionBoxes {
 export function drawCaption(context: Context, caption: ShareCaption, theme: ShareTheme, size: ImageSize): CaptionBoxes {
   const scale = SHARE_UI_SCALES[caption.uiScale ?? 'medium'];
   const unit = (size.width / 100) * scale;
-  const panelLayout = layoutFor(size, hasPanel(caption), scale);
+  // In the corner, the lone species' card leaves the title and credits where they are with no panel.
+  const panelLayout = layoutFor(size, hasPanel(caption) && !isLoneInCorner(caption, size), scale);
   const layout = caption.record ? recordLayout(panelLayout) : panelLayout;
   const drawing: Drawing = { context, caption, theme, unit, layout };
   const inset = layout.inset * unit;
   context.save();
   context.translate(inset, inset);
-  const titleCard = panelSubject(caption) ? null : drawTitleCard(drawing);
+  const titleCard = panelSubject(caption) || caption.isRecordLoading ? null : drawTitleCard(drawing);
   const card = titleCard ?? drawLogoCard(drawing);
   if (caption.stepLabel) {
     // Level with the logo, at the right of the space the species panel leaves.
@@ -772,14 +849,12 @@ export function drawCaption(context: Context, caption: ShareCaption, theme: Shar
   drawFoot(drawing, size);
 
   const title = titleCard && titleBox(drawing, titleCard, size.width);
-  if (!hasPanel(caption)) return { title, recordPhoto: null };
+  if (caption.isLoneSpecies && caption.species) drawLoneCard(drawing, caption.species, size);
+  if (!hasPanel(caption) || caption.isLoneSpecies) return { title, recordPhoto: null };
+  const place = panelPlace(drawing, size);
   context.save();
-  const isRecordBeside = caption.record && !layout.panel.isAlongBottom;
-  const foot = isRecordBeside ? creditsTop(drawing, size) - GAP * unit : size.height - layout.bottomInset * unit;
-  const height = layout.panel.isAlongBottom ? bottomPanelHeight(caption) * unit : foot - inset;
-  const panelLeft = size.width - inset - layout.panel.width * unit;
-  context.translate(panelLeft, foot - height);
-  drawPanel(drawing, height);
+  context.translate(place.left, place.top);
+  drawPanel(drawing, place.height);
   context.restore();
   const photo = caption.record?.photo && drawing.leadPhoto;
   if (!photo) return { title, recordPhoto: null };
@@ -787,8 +862,8 @@ export function drawCaption(context: Context, caption: ShareCaption, theme: Shar
   return {
     title,
     recordPhoto: {
-      left: toShare(panelLeft + photo.left),
-      top: toShare(foot - height + photo.top),
+      left: toShare(place.left + photo.left),
+      top: toShare(place.top + photo.top),
       width: toShare(photo.width),
       height: toShare(photo.height),
     },

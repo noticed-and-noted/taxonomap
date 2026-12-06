@@ -26,9 +26,10 @@ import {
   type ShareUiScale,
 } from '~/lib/share/compose';
 import { startGif } from '~/lib/share/gif';
-import { $analysePlayback, $analyseView } from '~/stores/analyse';
+import { $analyseView } from '~/stores/analyse';
 import { $shareSource } from '~/stores/map-messages';
 import {
+  $shareSpeed,
   currentShareFrame,
   shareFileName,
   shareTimeline,
@@ -119,7 +120,7 @@ async function readyTimeline(framing: FramingMap, loadBars?: () => Promise<void>
 
 /** A GIF with a frame for each step of the timeline, the page map untouched; null if cancelled. */
 async function makeGif(timeline: ShareTimeline, job: FrameJob, hooks: RunHooks): Promise<Blob | null> {
-  const gif = startGif(PLAYBACK_SPEEDS[$analysePlayback.get()].intervalMs);
+  const gif = startGif(PLAYBACK_SPEEDS[$shareSpeed.get()].intervalMs);
   let done = 0;
   for (const step of timeline.steps) {
     if (!hooks.isCurrent()) return null;

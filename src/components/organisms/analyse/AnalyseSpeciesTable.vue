@@ -97,10 +97,10 @@ function displayName(row: PickerRow): string {
       and when people look, not counts of the species itself.
     </p>
 
-    <h3 class="step"><span class="text-accent">1</span> Choose a view</h3>
+    <h3 class="step"><span class="text-accent">1.</span> Choose a view</h3>
     <AnalyseViewChoice class="-mt-1" data-tour="analyse-views" />
 
-    <h3 class="step mt-1"><span class="text-accent">2</span> Pick a species</h3>
+    <h3 class="step mt-1"><span class="text-accent">2.</span> Pick a species</h3>
 
     <SearchInput
       v-model="query"

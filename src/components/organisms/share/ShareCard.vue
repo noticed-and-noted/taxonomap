@@ -15,6 +15,7 @@ import { useShareImage } from '~/composables/useShareImage';
 import { useTimedNotice } from '~/composables/useTimedNotice';
 import { BASEMAPS, BASEMAP_IDS, type BasemapId, type Theme } from '~/lib/basemaps';
 import { capitalise } from '~/lib/format';
+import { HOME_URL } from '~/lib/home';
 import { PLAYBACK_SPEED_NAMES, PLAYBACK_SPEEDS, type PlaybackSpeed } from '~/lib/analyse/timeline';
 import { rampColors } from '~/lib/ramp';
 import {
@@ -39,7 +40,7 @@ import { LOADING_SPECIES } from '~/lib/share/speciesPanel';
 import { CENTRED_FOCUS, loadTopSpecies, shownArea, shownBounds, type PhotoFocus } from '~/lib/share/topSpecies';
 import { currentTheme, readThemeStyle } from '~/lib/theme';
 import { debounce } from '~/lib/util/debounce';
-import { $analysePlayback, $analyseView } from '~/stores/analyse';
+import { $analyseView } from '~/stores/analyse';
 import { $basemap } from '~/stores/explorer';
 import { legendScaleAt } from '~/stores/legend';
 import { $gridLevel, $hexGeometry, type HexGeometry } from '~/stores/map-messages';
@@ -52,9 +53,11 @@ import {
   $shareMakesGif,
   $shareRecord,
   $shareShape,
+  $shareSpeed,
   closeShare,
   setShareShape,
   shareWords,
+  filtersOneSpecies,
   topSpeciesFilter,
   withTitle,
   type ShareWords,
@@ -118,9 +121,9 @@ const playback = {
   step: (delta: number) => (stepIndex.value += delta),
   unit: computed(() => (view.value === 'migration' ? ('month' as const) : ('year' as const))),
 };
-const storedSpeed = useStore($analysePlayback);
-/** How fast the GIF steps through its frames: Analyse's Playback setting, so the two stay as one. */
-const speed = computed<PlaybackSpeed>({ get: () => storedSpeed.value, set: (name) => $analysePlayback.set(name) });
+const storedSpeed = useStore($shareSpeed);
+/** How fast the GIF steps through its frames. */
+const speed = computed<PlaybackSpeed>({ get: () => storedSpeed.value, set: (name) => $shareSpeed.set(name) });
 const resolution = ref<ShareResolution>('standard');
 /** How large the image's title, legend, credits and species panel are. */
 const uiScale = ref<ShareUiScale>('medium');
@@ -133,6 +136,8 @@ const sizeText = computed(() => {
 const showsSpecies = ref(!isGif.value);
 /** The record whose own Share opened the card, which the panel shows in place of the top species. */
 const openRecord = $shareRecord.get();
+/** The filter picks one species, so the panel holds it alone. */
+const isLoneSpecies = openRecord === null && filtersOneSpecies();
 /** Whether a hex can be picked for the panel: Near me's counts its radius, and a record is the record. */
 const picksHex = computed(() => showsSpecies.value && mode.value !== 'near' && openRecord === null);
 const hexHint = ref<HTMLElement>();
@@ -186,7 +191,8 @@ const caption = computed<ShareCaption | null>(
       credit: BASEMAP_CREDITS[basemap.value],
       legend: shareLegend(gridLevel.value),
       uiScale: uiScale.value,
-      ...(showsSpecies.value && (focusedPanel.value ?? { species: LOADING_SPECIES })),
+      ...(showsSpecies.value &&
+        (focusedPanel.value ?? { species: LOADING_SPECIES, isLoneSpecies, isRecordLoading: openRecord !== null })),
     },
 );
 
@@ -210,10 +216,10 @@ function loadBars(map: MlMap) {
 async function loadPanel(map: MlMap): Promise<SharePanel> {
   panelLoad = new AbortController();
   const { signal } = panelLoad;
-  const area = hex.value?.wkt ?? shownArea(map, shownBesideSpecies(shape.value, uiScale.value));
+  const area = hex.value?.wkt ?? shownArea(map, shownBesideSpecies(shape.value, uiScale.value, { isLoneSpecies }));
   const loaded =
     openRecord === null
-      ? { species: await loadTopSpecies(topSpeciesFilter(area), signal) }
+      ? { species: await loadTopSpecies(topSpeciesFilter(area), signal), isLoneSpecies }
       : { record: withPhotoFocus(await loadShareRecord(openRecord), photoFocus.value) };
   signal.throwIfAborted();
   panel.value = loaded;
@@ -310,9 +316,13 @@ const isSavedToPhotos = computed(
 /** The image is being made, so there is nothing to save or share yet. */
 const isMaking = computed(() => status.value === 'working');
 
+/** The caption posted with the image: its title and a link back. Near me links home, as its view's address holds where the viewer is. */
+const postText = (title: string) =>
+  `${title}, mapped on Taxonomap ${mode.value === 'near' ? HOME_URL : window.location.href}`;
+
 /**
  * Hands the file to the device's share sheet.
- * @param isTitled Whether to send the image's title too, for apps that take one (a message's subject, say).
+ * @param isTitled Whether to send the image's title and a caption too, for apps that take them (a post's text, say).
  * @returns Whether the sheet opened, or was closed by the viewer; false when the device refused it.
  */
 async function openShareSheet(isTitled: boolean): Promise<boolean> {
@@ -320,7 +330,9 @@ async function openShareSheet(isTitled: boolean): Promise<boolean> {
   try {
     // Safari heads the sheet with a plain file card when a title comes with the file; the image alone gets a preview.
     await navigator.share(
-      isTitled ? { files: [imageFile.value], title: image.value.title } : { files: [imageFile.value] },
+      isTitled
+        ? { files: [imageFile.value], title: image.value.title, text: postText(image.value.title) }
+        : { files: [imageFile.value] },
     );
     return true;
   } catch (error) {

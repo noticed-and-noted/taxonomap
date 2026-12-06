@@ -142,6 +142,17 @@ describe('shareWords in Explore', () => {
     openRecord.isUnnamed = false;
   });
 
+  it("starts the card's speed at Analyse's Playback each time it opens, and never changes Playback", async () => {
+    const stores = await loadAt('?apl=fast');
+    stores.openShare();
+    expect(stores.$shareSpeed.get()).toBe('fast');
+    stores.$shareSpeed.set('slow');
+    expect(stores.$analysePlayback.get()).toBe('fast');
+    stores.closeShare();
+    stores.openShare();
+    expect(stores.$shareSpeed.get()).toBe('fast');
+  });
+
   it("keeps the view's words for a record open on the page when the map's share opened the card", async () => {
     const stores = await loadAt('?record=42');
     stores.openShare(42);
@@ -201,8 +212,8 @@ describe('shareWords in Near me', () => {
 });
 
 describe('shareWords in Analyse', () => {
-  it('names the species for the panel, with its years and a citizen-science filter', async () => {
-    const stores = await loadAt('?analyse=1&ak=5&ayr=2001-2010&acs=1');
+  it('names the species for the panel, with its years', async () => {
+    const stores = await loadAt('?analyse=1&ak=5&ayr=2001-2010');
     expect(await stores.shareWords()).toMatchObject({
       title: 'Barn swallow',
       scientificName: 'Hirundo rustica',
@@ -212,10 +223,7 @@ describe('shareWords in Analyse', () => {
         isScientific: false,
         scientificName: 'Hirundo rustica',
         photo: null,
-        details: [
-          { label: 'Years', value: '2001–2010' },
-          { label: 'Sources', value: 'Citizen science' },
-        ],
+        details: [{ label: 'Years', value: '2001–2010' }],
       },
     });
   });

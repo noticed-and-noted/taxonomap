@@ -2,9 +2,8 @@
 /**
  * Analyse's settings, for both views: a closed row that opens to one card, a row per setting. The years included,
  * the measure (records, or adjusted for recording effort) and the fewest records a hexagon needs to be drawn apply to
- * Migration and Spread, as does how fast Play steps through the bars. On Migration, the sources (every record, or
- * citizen science alone); on Spread, which takes every record, the map draws first records or a heat map, and counts
- * every year up to the one picked or each year alone. The bars follow the same settings as the map.
+ * Migration and Spread, as does how fast Play steps through the bars. On Spread, the map draws first records or a
+ * heat map, and counts every year up to the one picked or each year alone. The bars follow the same settings as the map.
  */
 import { useStore } from '@nanostores/vue';
 import { computed, useId } from 'vue';
@@ -13,10 +12,8 @@ import UiIcon from '~/components/atoms/UiIcon.vue';
 import InfoTip from '~/components/molecules/InfoTip.vue';
 import SettingsCard from '~/components/molecules/SettingsCard.vue';
 import { RECORD_MEASURES, type RecordMeasure } from '~/lib/analyse/effort';
-import { CITIZEN_SCIENCE_NAMES } from '~/lib/analyse/citizen-science';
 import { PLAYBACK_SPEED_NAMES, PLAYBACK_SPEEDS, type PlaybackSpeed } from '~/lib/analyse/timeline';
 import {
-  $analyseCitizenScience,
   $analyseGroup,
   $analyseMeasure,
   $analyseMinRecords,
@@ -35,11 +32,6 @@ const YEAR_OPTIONS = [
 
 const PLAYBACK_OPTIONS = PLAYBACK_SPEED_NAMES.map((speed) => ({ value: speed, label: PLAYBACK_SPEEDS[speed].label }));
 
-const SOURCE_OPTIONS = [
-  { value: 'all', label: 'All records' },
-  { value: 'citizen', label: 'Citizen science' },
-] as const;
-
 const MAP_OPTIONS = [
   { value: 'first', label: 'First records' },
   { value: 'heat', label: 'Heat map' },
@@ -52,12 +44,6 @@ const view = useStore($analyseView);
 const isMeasureOff = computed(() => view.value === 'spread' && !isHeat.value);
 const isYearOnly = useStore($spreadYearOnly);
 const group = useStore($analyseGroup);
-
-const isCitizenScience = useStore($analyseCitizenScience);
-const sources = computed({
-  get: () => (isCitizenScience.value ? 'citizen' : 'all'),
-  set: (value: 'all' | 'citizen') => $analyseCitizenScience.set(value === 'citizen'),
-});
 
 const playback = useStore($analysePlayback);
 const playbackModel = computed({
@@ -105,18 +91,6 @@ const minRecordsId = useId();
 <template>
   <SettingsCard>
     <AnalyseYearsRange class="px-3 pt-2.5 pb-3" />
-
-    <div v-if="view === 'migration'" class="setting-row">
-      <span class="setting-label">
-        Sources
-        <InfoTip label="About the sources">
-          Citizen science keeps only records the public shared through {{ CITIZEN_SCIENCE_NAMES }}, leaving out museum
-          collections, surveys and other projects. GBIF doesn't mark records as citizen science, so these are the
-          biggest such platforms it holds.
-        </InfoTip>
-      </span>
-      <SegmentedControl v-model="sources" legend="Sources" :options="SOURCE_OPTIONS" class="setting-toggle" />
-    </div>
 
     <div v-if="view === 'spread'" class="setting-row">
       <span class="setting-label">

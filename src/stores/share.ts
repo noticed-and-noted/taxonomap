@@ -10,6 +10,7 @@ import {
   occurrenceFacets,
   usableImages,
   type OccurrenceFilter,
+  type Rank,
 } from '~/lib/gbif';
 import { aboutKey, recordScientificName } from '~/lib/record-fields';
 import { shareRecord, type ShareRecord } from '~/lib/share/record';
@@ -25,13 +26,14 @@ import {
   type TimelineBar,
 } from '~/lib/share/compose';
 import { STARTING_SPECIES } from '~/lib/analyse/starting-species';
+import type { PlaybackSpeed } from '~/lib/analyse/timeline';
 import type { PhotoTaxon } from '~/lib/photos/taxon-photos';
 import { slugify } from '~/lib/species/names';
 import { nearFilter } from '~/lib/near/data';
 import type { MapFrame } from '~/lib/map/frameLayers';
 import { EMPTY } from '~/lib/map/style';
 import {
-  $analyseCitizenScience,
+  $analysePlayback,
   $analyseTaxon,
   $analyseView,
   $analyseYears,
@@ -77,12 +79,16 @@ export const $shareOpen = atom(false);
 /** The record the share card shows in place of the map's own view: set only by a record's own Share button. */
 export const $shareRecord = atom<number | null>(null);
 
+/** How fast a GIF steps through its frames: starts as Analyse's Playback each time the card opens, but never changes it. */
+export const $shareSpeed = atom<PlaybackSpeed>('normal');
+
 /**
  * Opens the share card, on a record when one is given, or on the map's view.
  * @param recordKey The GBIF key of the record to share, from a record's own Share button.
  */
 export function openShare(recordKey: number | null = null): void {
   $shareRecord.set(recordKey);
+  $shareSpeed.set($analysePlayback.get());
   $shareOpen.set(true);
 }
 
@@ -181,8 +187,7 @@ async function taxonPhoto(taxon: PhotoTaxon): Promise<SharePhoto | null> {
 }
 
 /**
- * Analyse's words: the species, which names the file, and for the panel its photo, names, years and whether it keeps to
- * citizen science.
+ * Analyse's words: the species, which names the file, and for the panel its photo, names and years.
  */
 async function analyseWords(speciesKey: number): Promise<CaptionWords> {
   const taxon = await lookupTaxon(speciesKey);
@@ -191,7 +196,6 @@ async function analyseWords(speciesKey: number): Promise<CaptionWords> {
   const names = analyseTitle(speciesKey, taxon);
   const [first, last] = yearsIncluded($analyseYears.get());
   const details = [{ label: 'Years', value: `${first}–${last}` }];
-  if ($analyseCitizenScience.get()) details.push({ label: 'Sources', value: 'Citizen science' });
   const featured = {
     name: names.title,
     isScientific: Boolean(names.italicTitle),
@@ -262,6 +266,15 @@ export function inThisHex(words: ShareWords): ShareWords {
 export function shareFileName(title: string, extension: 'png' | 'gif'): string {
   const view = analysedSpecies() === null ? '' : `-${$analyseView.get()}`;
   return `taxonomap-${slugify(title)}${view}.${extension}`;
+}
+
+/** Ranks that hold one species: a species, or a form of one. */
+const ONE_SPECIES_RANKS: readonly Rank[] = ['SPECIES', 'SUBSPECIES', 'VARIETY', 'FORM'];
+
+/** Whether the What filter picks one species, so the image's panel holds it alone. */
+export function filtersOneSpecies(): boolean {
+  const taxa = $taxa.get();
+  return taxa.length === 1 && ONE_SPECIES_RANKS.includes(taxa[0]!.rank);
 }
 
 /**

@@ -76,7 +76,7 @@ const STEPS: TourStep[] = [
   },
   {
     title: 'Settings',
-    body: 'Pick the years, keep to citizen science, or set the records against a baseline: more records can mean more people looking rather than more of the species.',
+    body: 'Pick the years, or set the records against a baseline: more records can mean more people looking rather than more of the species.',
     targets: () => [panelPartBox('[data-tour="analyse-settings"]')],
   },
   {

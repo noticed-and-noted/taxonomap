@@ -22,6 +22,22 @@ const CARD_RADIUS = 1.33;
 /** A canvas font string. */
 export const font = (family: string, sizePx: number, style = '') => `${style} ${sizePx}px ${family}`.trim();
 
+/**
+ * The size, in `fontAt`'s units, at which `text` fits `maxWidth`: smaller for long text, down to `minScale` of `size`,
+ * past which it is left to be cut short.
+ */
+export function fittedSize(
+  context: Context,
+  text: string,
+  maxWidth: number,
+  { size, minScale, fontAt }: { size: number; minScale: number; fontAt: (size: number) => string },
+): number {
+  context.font = fontAt(size);
+  const fullWidth = context.measureText(text).width;
+  if (fullWidth <= maxWidth) return size;
+  return Math.max(size * minScale, (size * maxWidth) / fullWidth);
+}
+
 /** The text, cut short with an ellipsis if it is wider than `maxWidth`. */
 export function fitText(context: Context, text: string, maxWidth: number): string {
   if (context.measureText(text).width <= maxWidth) return text;

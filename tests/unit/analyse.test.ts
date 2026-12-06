@@ -122,14 +122,6 @@ describe('what the map draws', () => {
     stores.$analyseView.set('spread');
     expect(stores.$mapFilter.get()).toEqual({ taxonKey: 5, year: [2010, 2020] });
   });
-
-  it('keeps to the citizen science datasets when asked, until Analyse is left', async () => {
-    const { CITIZEN_SCIENCE_KEYS } = await import('~/lib/analyse/citizen-science');
-    const stores = await loadAnalyseStores('?analyse=1&ak=5&acs=1');
-    expect(stores.$analyseFilter.get()?.datasets).toEqual(CITIZEN_SCIENCE_KEYS);
-    stores.resetAnalyse();
-    expect(stores.$analyseCitizenScience.get()).toBe(false);
-  });
 });
 
 describe('the starting species', () => {

@@ -5,7 +5,7 @@
  * its details. Sizes are in hundredths of the image's width, as the rest of the image's.
  */
 import { compact, initials } from '~/lib/format';
-import { drawSurface, fitText, font, HAIRLINE, type Drawing } from './canvas';
+import { drawSurface, fitText, fittedSize, font, HAIRLINE, type Drawing } from './canvas';
 import type { ShareRecord, RecordDetail } from './record';
 import { CENTRED_FOCUS, type PhotoFocus, type ShareSpecies } from './topSpecies';
 
@@ -144,11 +144,18 @@ function drawInsetCredit(drawing: Drawing, species: PanelSubject, size: number, 
   context.textBaseline = 'alphabetic';
 }
 
-/** A species' name, in italic when it is the scientific one, from `left` with its baseline at `baseline`. */
+/** The least a long name shrinks to, as a share of its size, before it is cut short instead. */
+const MIN_NAME_SCALE = 0.8;
+
+/**
+ * A species' name, in italic when it is the scientific one, from `left` with its baseline at `baseline`: a long one
+ * shrinks a little to fit, then is cut short.
+ */
 function drawName(drawing: Drawing, species: PanelSubject, size: number, at: Omit<Box, 'height'>) {
   const { context, theme, unit } = drawing;
+  const fontAt = (textSize: number) => font(theme.serif, textSize * unit, species.isScientific ? 'italic 600' : '600');
   context.fillStyle = theme.text;
-  context.font = font(theme.serif, size * unit, species.isScientific ? 'italic 600' : '600');
+  context.font = fontAt(fittedSize(context, species.name, at.width, { size, minScale: MIN_NAME_SCALE, fontAt }));
   return drawFitted(context, species.name, at);
 }
 
@@ -434,25 +441,47 @@ export function drawSpeciesTray(drawing: Drawing, subject: ShareRecord, height: 
   return { ...inner, left: asideLeft, width: width - pad * unit - asideLeft };
 }
 
+/** Says in the middle of a panel `width` by `height` px that the area has no species. */
+function drawNoSpecies({ context, theme, unit, layout }: Drawing, width: number, height: number) {
+  const pad = layout.panel.pad * unit;
+  context.save();
+  context.fillStyle = theme.muted;
+  context.font = font(theme.sans, layout.panel.row.name * unit);
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.fillText(fitText(context, 'No species recorded here', width - pad * 2), width / 2, height / 2);
+  context.restore();
+}
+
+/**
+ * The one species the filter picks, alone on a card `width` by `height` px, its top left at the origin: its photo,
+ * then its name and records.
+ * @param species The area's species, of which only the first is drawn; a null while it loads.
+ */
+export function drawLoneSpecies(drawing: Drawing, species: readonly PanelSpecies[], width: number, height: number) {
+  drawSurface(drawing, width, height);
+  const [lead] = species;
+  if (lead === undefined) {
+    drawNoSpecies(drawing, width, height);
+    return;
+  }
+  const pad = drawing.layout.panel.pad * drawing.unit;
+  const box = { left: pad, top: pad, width: width - pad * 2, height: height - pad * 2 };
+  drawLead(drawing, lead, lead && { text: recordsText(lead), isScientific: false }, box);
+}
+
 /**
  * The panel, `height` px tall, its top left at the origin.
  * @param species The area's top species, most-recorded first; nulls while they load.
  */
 export function drawSpeciesPanel(drawing: Drawing, species: readonly PanelSpecies[], height: number) {
-  const { context, theme, unit, layout } = drawing;
+  const { unit, layout } = drawing;
   const { panel } = layout;
   const width = panel.width * unit;
   drawSurface(drawing, width, height);
   const [lead, ...others] = species;
   if (lead === undefined) {
-    const pad = panel.pad * unit;
-    context.save();
-    context.fillStyle = theme.muted;
-    context.font = font(theme.sans, panel.row.name * unit);
-    context.textAlign = 'center';
-    context.textBaseline = 'middle';
-    context.fillText(fitText(context, 'No species recorded here', width - pad * 2), width / 2, height / 2);
-    context.restore();
+    drawNoSpecies(drawing, width, height);
     return;
   }
   const boxes = panelBoxes(drawing, width, height);

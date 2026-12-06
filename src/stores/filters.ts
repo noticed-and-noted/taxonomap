@@ -191,8 +191,7 @@ function combineFilters(values: readonly unknown[], included: (filterDef: Filter
 export const $occurrenceFilter = computed(filterValues, (values) => combineFilters(values, () => true));
 
 /**
- * The filters Analyse offers: How less Citizen science only (its own Sources setting replaces it), and Where's
- * location accuracy.
+ * The filters Analyse offers: How less Citizen science only, and Where's location accuracy.
  */
 const ANALYSE_FILTER_STORES: ReadonlySet<ReadableAtom<unknown>> = new Set([
   $maxUncertainty,

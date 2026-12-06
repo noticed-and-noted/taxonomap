@@ -1,14 +1,12 @@
 /**
  * What the map draws. In Analyse with a species picked, that species' records in Analyse's years; in Migration, its
- * month, from citizen science datasets alone when asked, narrowed by the filters Analyse keeps. Everywhere else, the
+ * month, narrowed by the filters Analyse keeps. Everywhere else, the
  * filters.
  */
 import { computed } from 'nanostores';
 import { MONTHS_IN_YEAR, type OccurrenceFilter } from '~/lib/gbif';
-import { CITIZEN_SCIENCE_KEYS } from '~/lib/analyse/citizen-science';
 import { wrapStep } from '~/lib/analyse/timeline';
 import {
-  $analyseCitizenScience,
   $analyseGroup,
   $analyseMonth,
   $analysePlaying,
@@ -27,12 +25,11 @@ import { $mode } from './mode';
  * apply the other filters.
  */
 export const $analyseFilter = computed(
-  [$mode, $analyseView, $analyseTaxon, $analyseYears, $analyseCitizenScience, $analyseKeptFilter],
-  (mode, view, taxonKey, years, isCitizenScience, kept): OccurrenceFilter | null => {
+  [$mode, $analyseView, $analyseTaxon, $analyseYears, $analyseKeptFilter],
+  (mode, view, taxonKey, years, kept): OccurrenceFilter | null => {
     if (mode !== 'analyse' || taxonKey === null) return null;
     if (view === 'spread') return { taxonKey, year: yearsIncluded(years) };
-    const datasets = isCitizenScience ? CITIZEN_SCIENCE_KEYS : undefined;
-    return { ...kept, taxonKey, year: yearsIncluded(years), ...(datasets && { datasets }) };
+    return { ...kept, taxonKey, year: yearsIncluded(years) };
   },
 );
 
