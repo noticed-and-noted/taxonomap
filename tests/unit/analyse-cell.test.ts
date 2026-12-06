@@ -108,6 +108,19 @@ describe('useAnalyseCell', () => {
     expect(facetCalls[1]!.filter).toMatchObject({ taxonKey: 5, georeferenced: true, geometry: CELL });
   });
 
+  it('loads again for a new month, as the tip stays open through steps', async () => {
+    const { useAnalyseCell } = await loadCell('?analyse=1&ak=5&am=5');
+    const { $analyseMonth } = await import('~/stores/analyse');
+    const scope = effectScope();
+    const cell = scope.run(() => useAnalyseCell(CELL, CELL))!;
+    await flush();
+    $analyseMonth.set(6);
+    await flush();
+    expect(cell.series.value).toMatchObject({ unit: 'month', selected: 5 });
+    expect(facetCalls).toHaveLength(4);
+    scope.stop();
+  });
+
   it('has no series for a Spread cell that isn’t loaded', async () => {
     const { useAnalyseCell, $loadedSpreadCells } = await loadCell('?analyse=1&ak=5&av=spread&ayr=2019-2020');
     $loadedSpreadCells.set({

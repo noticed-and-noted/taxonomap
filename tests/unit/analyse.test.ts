@@ -303,6 +303,12 @@ describe('migration tags', () => {
     expect(introducedTag(null)).toBeUndefined();
   });
 
+  it('leave out a species GRIIS lists nowhere', async () => {
+    const { introducedTags } = await import('~/lib/analyse/introduced');
+    // The robin is introduced nowhere; the cane toad is invasive.
+    expect(Object.fromEntries(await introducedTags([2492462, 5216933]))).toEqual({ 5216933: 'Invasive' });
+  });
+
   it("match the EOL table's tag on every example species", async () => {
     const { migrationTags } = await import('~/lib/analyse/migration');
     const { STARTING_SPECIES } = await import('~/lib/analyse/starting-species');

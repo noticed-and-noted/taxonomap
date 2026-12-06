@@ -491,6 +491,35 @@ describe('the species panel', () => {
     expect(coveredByCaption('landscape', 'medium', true, true)).toMatchObject({ right: 0, bottom: 0 });
   });
 
+  it("sets a lone species' card at the left in portrait, and says so when it has no records", () => {
+    const portrait = fakeContext();
+    drawCaption(
+      portrait.drawn,
+      { ...CAPTION, species: SPECIES.slice(0, 1), isLoneSpecies: true },
+      THEME,
+      SHARE_SHAPES.portrait,
+    );
+    expect(portrait.texts.map(({ text }) => text)).toContain('Great tit');
+    // The card, drawn last, sits at the 32.4 px inset along the foot rather than in the right-hand corner.
+    expect(portrait.context.translate.mock.calls.at(-1)).toEqual([expect.closeTo(32.4), expect.closeTo(918)]);
+
+    const empty = fakeContext();
+    drawCaption(empty.drawn, { ...CAPTION, species: [], isLoneSpecies: true }, THEME, SHARE_SHAPES.square);
+    expect(empty.texts.map(({ text }) => text)).toContain('No species recorded here');
+  });
+
+  it('writes a lone legend label at the start of the bar', () => {
+    const { texts, drawn } = fakeContext();
+    drawCaption(
+      drawn,
+      { ...CAPTION, legend: { title: 'Records per cell', colours: ['one', 'two', 'three'], labels: ['1'] } },
+      THEME,
+      LANDSCAPE,
+    );
+    const legendLabels = texts.filter(({ text }) => text === '1');
+    expect(legendLabels).toHaveLength(1);
+  });
+
   it('keeps the rows beside the map at their medium size at the large scale, so they never run into each other', () => {
     const rowFont = (uiScale: 'medium' | 'large') => {
       const { texts, drawn } = fakeContext();

@@ -130,9 +130,19 @@ describe('loadSpeciesData', () => {
     expect(caneToad?.introduced).toEqual(expect.arrayContaining(['AU', 'JP']));
     expect(caneToad?.invasive).toContain('AU');
     expect(caneToad?.introduced).toEqual(expect.arrayContaining(caneToad?.invasive ?? []));
-    // GRIIS lists the robin as introduced nowhere.
+    // GRIIS lists the robin as introduced nowhere, and species 1001263 as invasive nowhere.
     expect(await introducedRange(2492462)).toBeNull();
+    expect(await introducedRange(1001263)).toEqual({ introduced: ['NO'], invasive: [] });
     expect(calls).toHaveLength(0);
+  });
+
+  it('gives a species page its introduced range', async () => {
+    gbif();
+    const range = { introduced: ['NZ'], invasive: [] };
+    vi.doMock('~/lib/species/introduced', () => ({ introducedRange: async () => range }));
+    const { loadSpeciesData } = await load();
+    expect((await loadSpeciesData(2492462)).distribution).toEqual(range);
+    vi.doUnmock('~/lib/species/introduced');
   });
 });
 

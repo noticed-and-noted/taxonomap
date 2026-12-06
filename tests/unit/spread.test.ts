@@ -729,6 +729,15 @@ describe('showSpreadTiles', () => {
     expect(Object.fromEntries(stores.$loadedSpreadCells.get()!.firstYears)).toEqual({ old: 1999, mid: 2000 });
   });
 
+  it('asks for no records before the earliest year GBIF dates, stepping from it', async () => {
+    Object.assign(TILE_CELLS, { '6/32/28 in 1500': [cellAt('first', 2, [10, 10])] });
+    const { loadSpreadStep } = await import('~/lib/analyse/spread');
+    const tiles = [{ x: 32, y: 28 }];
+    const cells = await loadSpreadStep({ taxonKey: 5 }, [1500, 1501], 1501, tiles, new AbortController().signal, 6);
+    expect(gbif.tilesAsked).toEqual(['6/32/28 in 1500', '6/32/28 in 1500,1501']);
+    expect(Object.fromEntries(cells.firstYears)).toEqual({ first: 1500 });
+  });
+
   it('forgets the tiles shown on reset', async () => {
     const stores = await storesWithSummary();
     await stores.showSpreadTiles(RECORD_TILE);

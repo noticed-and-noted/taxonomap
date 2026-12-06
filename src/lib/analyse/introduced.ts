@@ -10,11 +10,8 @@ export function introducedTag(range: IntroducedRange | null): AnalyseTag | undef
 
 /** The introduced tags for those of `keys` GRIIS lists. */
 export async function introducedTags(keys: readonly number[]): Promise<Map<number, AnalyseTag>> {
-  const ranges = await Promise.all(keys.map((key) => introducedRange(key)));
+  const tagged = await Promise.all(keys.map(async (key) => ({ key, tag: introducedTag(await introducedRange(key)) })));
   const tags = new Map<number, AnalyseTag>();
-  keys.forEach((key, index) => {
-    const tag = introducedTag(ranges[index] ?? null);
-    if (tag) tags.set(key, tag);
-  });
+  for (const { key, tag } of tagged) if (tag) tags.set(key, tag);
   return tags;
 }

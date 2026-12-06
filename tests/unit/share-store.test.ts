@@ -175,6 +175,21 @@ describe('shareWords in Explore', () => {
   });
 });
 
+describe('filtersOneSpecies', () => {
+  it('is true for a lone species or a form of one, not for a higher rank or several taxa', async () => {
+    const stores = await loadAt('');
+    expect(stores.filtersOneSpecies()).toBe(false);
+    stores.$taxa.set([SWALLOW]);
+    expect(stores.filtersOneSpecies()).toBe(true);
+    stores.$taxa.set([{ ...SWALLOW, rank: 'SUBSPECIES' }]);
+    expect(stores.filtersOneSpecies()).toBe(true);
+    stores.$taxa.set([{ ...SWALLOW, rank: 'GENUS' }]);
+    expect(stores.filtersOneSpecies()).toBe(false);
+    stores.$taxa.set([SWALLOW, NO_COMMON_NAME]);
+    expect(stores.filtersOneSpecies()).toBe(false);
+  });
+});
+
 describe("shareWords on the image's own basemap", () => {
   it("credits it in place of the page's", async () => {
     const stores = await loadAt('');
