@@ -4,6 +4,7 @@ import { $legendScale, legendScale, legendScaleAt, type LegendInputs } from '~/s
 
 const PLAIN: LegendInputs = {
   gridLevel: 2,
+  spreadLevel: 4,
   isMigrationShare: false,
   isMonthScaled: false,
   isSpreadHeat: false,
@@ -37,7 +38,8 @@ describe('legendScale', () => {
     expect(legendScale({ ...heat, measure: 'group' }).title).toBe('Share of bird records');
     expect(legendScale({ ...heat, measure: 'species' }).title).toBe('Share of its records');
     expect(legendScale({ ...heat, measure: 'world' })).toMatchObject({ title: 'Per million records', isFixed: true });
-    expect(legendScale(heat)).toMatchObject({ title: 'Records per cell', isFixed: true });
+    expect(legendScale(heat)).toEqual({ title: 'Records per cell', labels: binLabels(4), isFixed: false });
+    expect(legendScale({ ...heat, spreadLevel: 6 }).labels).toEqual(binLabels(6));
   });
 });
 

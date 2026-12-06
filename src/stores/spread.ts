@@ -6,6 +6,7 @@ import { atom, computed } from 'nanostores';
 import {
   cellTotals,
   heatCollection,
+  SPREAD_GRID_LEVEL,
   spreadCollection,
   totalsBaseline,
   totalsOver,
@@ -57,8 +58,14 @@ export const $spreadSummaryCells = computed([$spreadSummary, $analyseMinRecords]
   summary ? withMinRecords(summary.cells, minRecords) : null,
 );
 
-/** The tiles at `SPREAD_GRID_LEVEL` the page map shows, published by the map as it moves. */
-export const $spreadViewTiles = atom<readonly TileId[]>([]);
+/** The tiles the page map shows at Spread's grid level for its zoom (see `spreadLevel`), published as it moves. */
+export const $spreadViewTiles = atom<{ level: number; tiles: readonly TileId[] }>({
+  level: SPREAD_GRID_LEVEL,
+  tiles: [],
+});
+
+/** The grid level of Spread's loaded cells, which their colours' bins and Explore's cell follow. */
+export const $spreadLevel = atom(SPREAD_GRID_LEVEL);
 
 /** Whether Spread's cells are loading for tiles newly shown. */
 export const $spreadTilesLoading = atom(false);

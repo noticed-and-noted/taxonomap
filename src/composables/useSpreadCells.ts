@@ -9,7 +9,8 @@ import { loadSpreadSummary } from '~/lib/analyse/spread';
 import { classifyError, type UiErrorKind } from '~/lib/gbif';
 import { $analyseView, $analyseYears, yearsIncluded } from '~/stores/analyse';
 import { $analyseFilter } from '~/stores/map-filter';
-import { $spreadSummary, $spreadViewTiles } from '~/stores/spread';
+import { $shareOpen } from '~/stores/share';
+import { $spreadSummary, $spreadViewTiles, $spreadYear } from '~/stores/spread';
 import { resetSpreadTiles, showSpreadTiles } from '~/stores/spread-tiles';
 import { useLatestLoad } from './useLatestLoad';
 
@@ -19,6 +20,8 @@ export function useSpreadCells() {
   const view = useStore($analyseView);
   const years = useStore($analyseYears);
   const viewTiles = useStore($spreadViewTiles);
+  const isShareOpen = useStore($shareOpen);
+  const spreadYear = useStore($spreadYear);
   const { loading, error: summaryError, run, cancel } = useLatestLoad();
   const tilesError = ref<UiErrorKind | null>(null);
 
@@ -33,7 +36,8 @@ export function useSpreadCells() {
   async function showViewTiles() {
     try {
       // The store's own tiles, as useStore hands back read-only copies, which can't be posted to the tile decoder.
-      await showSpreadTiles($spreadViewTiles.get());
+      const { tiles, level } = $spreadViewTiles.get();
+      await showSpreadTiles(tiles, level);
       tilesError.value = null;
     } catch (failure) {
       tilesError.value = classifyError(failure);
@@ -58,8 +62,10 @@ export function useSpreadCells() {
     },
     { immediate: true },
   );
-  watch(viewTiles, () => {
-    if ($spreadSummary.get()) void showViewTiles();
+  // The share card loads its own framing, at Spread's coarsest level, until it closes and the map's comes back. A new
+  // year asks for nothing unless the cells load by step (see `loadsByStep`).
+  watch([viewTiles, isShareOpen, spreadYear], () => {
+    if ($spreadSummary.get() && !isShareOpen.value) void showViewTiles();
   });
   onScopeDispose(() => {
     $spreadSummary.set(null);

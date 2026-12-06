@@ -530,7 +530,7 @@ describe('Spread on the map', () => {
     const { $spreadHeatNearest } = await import('~/stores/spread-nearest');
     const { $viewCheck } = await import('~/stores/map-messages');
     stores.$loadedSpreadCells.set(cells);
-    stores.$spreadSummary.set({ cells, recordTiles: [] });
+    stores.$spreadSummary.set({ cells, hasYearCounts: true, recordTiles: [] });
     expect($spreadHeatNearest.get()).toBeNull();
     $viewCheck.set({ isEmpty: true });
     expect($spreadHeatNearest.get()).toMatchObject({
@@ -543,21 +543,29 @@ describe('Spread on the map', () => {
 
   it('draws the first-records bars whatever measure the heat map keeps', async () => {
     const stores = await loadSpreadStores('?analyse=1&ak=1&av=spread&ayr=2001-2010&asa=group');
-    stores.$spreadSummary.set({ cells, recordTiles: [] });
+    stores.$spreadSummary.set({ cells, hasYearCounts: true, recordTiles: [] });
     expect(stores.$spreadBars.get()?.measure).toBe('cells');
   });
 
   it('starts at the first year a cell appears, leaving off empty years before it', async () => {
     const stores = await loadSpreadStores('?analyse=1&ak=1&av=spread&ayr=1990-2010&ay=1995');
     expect(stores.$spreadRange.get()).toEqual([1990, 2010]);
-    stores.$spreadSummary.set({ cells, recordTiles: [] });
+    stores.$spreadSummary.set({ cells, hasYearCounts: true, recordTiles: [] });
     expect(stores.$spreadRange.get()).toEqual([2005, 2010]);
     expect(stores.$spreadYear.get()).toBe(2005);
     // A cell recorded before the range means Spread starts with the range.
-    stores.$spreadSummary.set({ cells: { ...cells, firstYears: new Map([['a', 1989]]) }, recordTiles: [] });
+    stores.$spreadSummary.set({
+      cells: { ...cells, firstYears: new Map([['a', 1989]]) },
+      hasYearCounts: true,
+      recordTiles: [],
+    });
     expect(stores.$spreadRange.get()).toEqual([1990, 2010]);
     // A cell later than the range still leaves the last year to show.
-    stores.$spreadSummary.set({ cells: { ...cells, firstYears: new Map([['a', 2020]]) }, recordTiles: [] });
+    stores.$spreadSummary.set({
+      cells: { ...cells, firstYears: new Map([['a', 2020]]) },
+      hasYearCounts: true,
+      recordTiles: [],
+    });
     expect(stores.$spreadRange.get()).toEqual([2010, 2010]);
   });
 
@@ -594,7 +602,7 @@ describe('useSpreadCells', () => {
     await flush();
     expect($spreadSummary.get()).not.toBeNull();
     expect($spreadCells.get()!.firstYears.size).toBe(0);
-    $spreadViewTiles.set(RECORD_TILE);
+    $spreadViewTiles.set({ level: 4, tiles: RECORD_TILE });
     await flush();
     expect(Object.fromEntries($spreadCells.get()!.firstYears)).toEqual({ b: 1999, a: 2001 });
 
@@ -619,12 +627,12 @@ describe('useSpreadCells', () => {
     const scope = effectScope();
     const load = scope.run(() => useSpreadCells())!;
     // Moved before the picture is in: the tiles wait for it.
-    $spreadViewTiles.set(RECORD_TILE);
+    $spreadViewTiles.set({ level: 4, tiles: RECORD_TILE });
     expect(gbif.tilesAsked).toEqual(['0/0/0']);
     await flush();
     expect(load.error.value).toBeNull();
     gbif.tileStatus = 503;
-    $spreadViewTiles.set([{ x: 7, y: 7 }]);
+    $spreadViewTiles.set({ level: 4, tiles: [{ x: 7, y: 7 }] });
     await flush();
     expect(load.error.value).not.toBeNull();
     scope.stop();
@@ -660,7 +668,7 @@ describe('showSpreadTiles', () => {
       countsBefore: new Map(),
       countsByYear: new Map(),
     };
-    stores.$spreadSummary.set({ cells, recordTiles: [...RECORD_TILE, { x: 7, y: 7 }] });
+    stores.$spreadSummary.set({ cells, hasYearCounts: true, recordTiles: [...RECORD_TILE, { x: 7, y: 7 }] });
     return stores;
   }
 
@@ -678,6 +686,47 @@ describe('showSpreadTiles', () => {
     expect(stores.$loadedSpreadCells.get()!.tiles).toHaveLength(2);
     expect(stores.$spreadCells.get()!.firstYears.has('a')).toBe(true);
     expect(stores.$spreadTilesLoading.get()).toBe(false);
+  });
+
+  it("loads the map's finer tiles where the records are, and goes back to coarser ones", async () => {
+    const stores = await storesWithSummary();
+    await stores.showSpreadTiles(
+      [
+        { x: 32, y: 28 },
+        { x: 0, y: 0 },
+      ],
+      6,
+    );
+    expect(gbif.tilesAsked).toEqual(['6/32/28']);
+    expect(stores.$spreadLevel.get()).toBe(6);
+
+    await stores.showSpreadTiles(RECORD_TILE, 4);
+    expect(gbif.tilesAsked).toEqual(['6/32/28', '4/8/7']);
+    expect(stores.$spreadLevel.get()).toBe(4);
+    expect(stores.$loadedSpreadCells.get()!.tiles).toEqual(RECORD_TILE);
+  });
+
+  it('loads a taxon without yearly counts a year at a time when finer, reusing tiles as it steps', async () => {
+    Object.assign(TILE_CELLS, {
+      '6/32/28 in 1500,1999': [cellAt('old', 3, [10, 10])],
+      '6/32/28 in 1500,2000': [cellAt('old', 3, [10, 10]), cellAt('mid', 2, [11, 10])],
+      '6/32/28 in 1500,2001': [cellAt('old', 4, [10, 10]), cellAt('mid', 2, [11, 10]), cellAt('fresh', 2, [12, 10])],
+    });
+    const stores = await storesWithSummary();
+    const { $analyseYear } = await import('~/stores/analyse');
+    stores.$spreadSummary.set({ ...stores.$spreadSummary.get()!, hasYearCounts: false });
+
+    await stores.showSpreadTiles([{ x: 32, y: 28 }], 6);
+    expect(gbif.tilesAsked).toEqual(['6/32/28 in 1500,1999', '6/32/28 in 1500,2000', '6/32/28 in 1500,2001']);
+    const cells = stores.$loadedSpreadCells.get()!;
+    expect(Object.fromEntries(cells.firstYears)).toEqual({ old: 1999, mid: 2000, fresh: 2001 });
+    expect(Object.fromEntries(cells.countsByYear.get(2001)!)).toEqual({ old: 1, fresh: 2 });
+    expect(stores.$spreadLevel.get()).toBe(6);
+
+    $analyseYear.set(2000);
+    await stores.showSpreadTiles([{ x: 32, y: 28 }], 6);
+    expect(gbif.tilesAsked).toHaveLength(3);
+    expect(Object.fromEntries(stores.$loadedSpreadCells.get()!.firstYears)).toEqual({ old: 1999, mid: 2000 });
   });
 
   it('forgets the tiles shown on reset', async () => {
@@ -718,6 +767,15 @@ describe('showSpreadTiles', () => {
     await smaller;
     expect(stores.$loadedSpreadCells.get()!.tiles).toHaveLength(2);
     expect(stores.$spreadTilesLoading.get()).toBe(false);
+  });
+});
+
+describe('spreadLevel', () => {
+  it("follows the map's level between the coarsest and finest", async () => {
+    const { spreadLevel, SPREAD_FINEST_LEVEL, SPREAD_GRID_LEVEL } = await import('~/lib/analyse/spread');
+    expect(spreadLevel(2)).toBe(SPREAD_GRID_LEVEL);
+    expect(spreadLevel(6)).toBe(6);
+    expect(spreadLevel(12)).toBe(SPREAD_FINEST_LEVEL);
   });
 });
 
@@ -861,7 +919,7 @@ describe("the heat map's baseline", () => {
 
   it("shares with the species' own records, drawing its bars as plain records", async () => {
     const stores = await storesAt('?analyse=1&ak=1&av=spread&ayr=2005-2005&ash=1&ame=species');
-    stores.$spreadSummary.set({ cells, recordTiles: [] });
+    stores.$spreadSummary.set({ cells, hasYearCounts: true, recordTiles: [] });
     expect(stores.$spreadHeatBaseline.get()).toBeUndefined();
     expect(stores.$spreadBars.get()).toBeNull();
     stores.$spreadSpeciesTotals.set(new Map([[2005, 3]]));
@@ -872,7 +930,7 @@ describe("the heat map's baseline", () => {
   it("shares with the group's records per cell, once they load", async () => {
     const stores = await storesAt('?analyse=1&ak=1&av=spread&ayr=2005-2005&ash=1&ame=group');
     stores.$loadedSpreadCells.set(cells);
-    stores.$spreadSummary.set({ cells, recordTiles: [] });
+    stores.$spreadSummary.set({ cells, hasYearCounts: true, recordTiles: [] });
     stores.$spreadSpeciesTotals.set(new Map([[2005, 2]]));
     expect(stores.$spreadMap.get()?.features).toEqual([]);
     expect(stores.$spreadBars.get()).toBeNull();
@@ -886,7 +944,7 @@ describe("the heat map's baseline", () => {
 
   it("gives records per million of every species' that year, once they load", async () => {
     const stores = await storesAt('?analyse=1&ak=1&av=spread&ayr=2005-2005&ash=1&ame=world');
-    stores.$spreadSummary.set({ cells, recordTiles: [] });
+    stores.$spreadSummary.set({ cells, hasYearCounts: true, recordTiles: [] });
     stores.$spreadSpeciesTotals.set(new Map([[2005, 2]]));
     expect(stores.$spreadHeatBaseline.get()).toBeUndefined();
     stores.$spreadWorldTotals.set(new Map([[2005, 4_000_000]]));
@@ -1006,10 +1064,10 @@ describe('useSpreadMeasure', () => {
       countsByYear: new Map([[2005, new Map([['a', 1]])]]),
     };
     stores.$loadedSpreadCells.set(cells);
-    stores.$spreadSummary.set({ cells, recordTiles: [] });
+    stores.$spreadSummary.set({ cells, hasYearCounts: true, recordTiles: [] });
     expect(spread.currentText.value).toBe('About 1 new cell');
     const twoNew = new Map([...cells.firstYears, ['b', 2005]]);
-    stores.$spreadSummary.set({ cells: { ...cells, firstYears: twoNew }, recordTiles: [] });
+    stores.$spreadSummary.set({ cells: { ...cells, firstYears: twoNew }, hasYearCounts: true, recordTiles: [] });
     expect(spread.currentText.value).toBe('About 2 new cells');
     expect([spread.valueText(1), spread.valueText(3)]).toEqual(['about 1 cell', 'about 3 cells']);
 
@@ -1083,7 +1141,7 @@ describe('Spread with gaps in its counts', () => {
     vi.resetModules();
     history.replaceState(null, '', '/?analyse=1&av=spread&ayr=2005-2005&asy=1');
     const { $spreadBars, $spreadSummary } = await import('~/stores/spread');
-    $spreadSummary.set({ cells, recordTiles: [] });
+    $spreadSummary.set({ cells, hasYearCounts: true, recordTiles: [] });
     expect($spreadBars.get()).toEqual({ measure: 'cells', bars: [{ year: 2005, value: 1, fresh: 1 }] });
   });
 

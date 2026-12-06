@@ -19,7 +19,13 @@ import {
   yearsIncluded,
 } from '~/stores/analyse';
 import { $analyseFilter } from '~/stores/map-filter';
-import { $loadedSpreadCells, $spreadGroupCounts, $spreadSpeciesTotals, $spreadWorldTotals } from '~/stores/spread';
+import {
+  $loadedSpreadCells,
+  $spreadGroupCounts,
+  $spreadLevel,
+  $spreadSpeciesTotals,
+  $spreadWorldTotals,
+} from '~/stores/spread';
 import { useLatestLoad } from './useLatestLoad';
 
 /** What a baseline is loaded for: the species' records without years, and the years. */
@@ -31,6 +37,8 @@ interface BaselineRequest {
 /** A baseline looked up cell by cell: in the tiles the species' cells came from. */
 interface CellBaselineRequest extends BaselineRequest {
   tiles: readonly TileId[];
+  /** The tiles' grid level, the species' cells'. */
+  level: number;
 }
 
 /**
@@ -69,9 +77,9 @@ export function useSpreadBaselines() {
       if (heatAdjustment.value !== 'group' || !group.value || !request.value || !spreadCells.value) return null;
       const filter = { ...request.value.filter, taxonKey: group.value.key };
       // The store's own tiles, not useStore's read-only copies: they are posted to the tile decoder's worker.
-      return { ...request.value, filter, tiles: toRaw(spreadCells.value).tiles };
+      return { ...request.value, filter, tiles: toRaw(spreadCells.value).tiles, level: $spreadLevel.get() };
     }),
-    (current, signal) => loadCountsByYear(current.filter, current.tiles, current.range, signal),
+    (current, signal) => loadCountsByYear(current.filter, current.tiles, current.range, signal, current.level),
     (found) => $spreadGroupCounts.set(found),
   );
 

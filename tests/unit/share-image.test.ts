@@ -264,7 +264,7 @@ describe('useShareImage', () => {
       countsBefore: new Map(),
       countsByYear: new Map(),
     };
-    $spreadSummary.set({ cells, recordTiles: [] });
+    $spreadSummary.set({ cells, hasYearCounts: true, recordTiles: [] });
     await made;
     expect($loadedSpreadCells.get()).not.toBeNull();
     expect(capture).toHaveBeenCalledTimes(3);

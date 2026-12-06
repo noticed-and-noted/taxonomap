@@ -19,7 +19,7 @@ import { createHoverCounter, hasKnownEmpty, knownCount } from '~/lib/map/cellCou
 import { busiestInView, coveredEdges, ringBox } from '~/lib/map/chrome';
 import { keepGlobeTilesOnWrapJumps } from '~/lib/map/globeWrap';
 import { hexCentre, zoomPastLevel, type Hex } from '~/lib/map/occGrid';
-import { SPREAD_GRID_LEVEL } from '~/lib/analyse/spread';
+import { spreadLevel } from '~/lib/analyse/spread';
 import { tameAttribution } from '~/lib/map/attribution';
 import { flyMap, flyToBounds } from '~/lib/map/camera';
 import { createOccLayer, type OccLayer, type OccLayerOptions } from '~/lib/map/occLayer';
@@ -55,7 +55,14 @@ import {
 import { formatFineShare, formatRate, formatShare } from '~/lib/analyse/effort';
 import { $analyseFilter, $mapBaseline, $mapFilter, $mapPrevious, $mapUpcoming } from '~/stores/map-filter';
 import { $migrationMinRecords, $migrationRecordScale } from '~/stores/migration';
-import { $spreadCells, $spreadDrawsMap, $spreadMap, $spreadViewTiles, $spreadYear } from '~/stores/spread';
+import {
+  $spreadCells,
+  $spreadDrawsMap,
+  $spreadLevel,
+  $spreadMap,
+  $spreadViewTiles,
+  $spreadYear,
+} from '~/stores/spread';
 import {
   $analyseGroup,
   $analyseMinRecords,
@@ -176,7 +183,7 @@ function paintHexes(level = $gridLevel.get()) {
   const opacity = occOpacityPaint($hexOpacity.get());
   if (map.getLayer(HEX_LAYER)) map.setPaintProperty(HEX_LAYER, 'fill-opacity', opacity);
   if (!map.getLayer(SPREAD_LAYER)) return;
-  map.setPaintProperty(SPREAD_LAYER, 'fill-color', spreadFillColor(currentTheme()));
+  map.setPaintProperty(SPREAD_LAYER, 'fill-color', spreadFillColor(currentTheme(), $spreadLevel.get()));
   map.setPaintProperty(SPREAD_LAYER, 'fill-opacity', opacity);
 }
 
@@ -550,7 +557,7 @@ function exploreTarget(tip: CellTip, point: ScreenPoint, lngLat: LngLatPoint): E
   const hex = isSpread ? $spreadCells.get()?.hexes.get(tip.wkt) : hexAt(point);
   const geometry = hex && geometryOf(hex);
   if (!geometry) return null;
-  const level = isSpread ? SPREAD_GRID_LEVEL : $gridLevel.get();
+  const level = isSpread ? $spreadLevel.get() : $gridLevel.get();
   return { geometry, point: hexPoint(lngLat.lng, lngLat.lat, level) };
 }
 
@@ -652,16 +659,20 @@ function occLayerOptions(): OccLayerOptions {
     onLevel: (level) => {
       $gridLevel.set(level);
       paintHexes(level);
+      // The map may publish its bounds before the layer has its new level.
+      publishBounds();
     },
     onProgress: (done, total) => $mapLoad.set({ loading: done < total, done, total }),
     onFailed: () => $tilesFailed.set(true),
   };
 }
 
-/** Publish the visible extent, and the tiles Spread's cells load for. */
+/** Publish the visible extent, and the tiles Spread's cells load for, at its level for the map's. */
 function publishBounds() {
   if (map) $mapBounds.set(viewBounds(map));
-  if (occurrenceLayer) $spreadViewTiles.set(occurrenceLayer.viewTiles(SPREAD_GRID_LEVEL));
+  if (!occurrenceLayer) return;
+  const level = spreadLevel($gridLevel.get());
+  $spreadViewTiles.set({ level, tiles: occurrenceLayer.viewTiles(level) });
 }
 
 /** Once the map has settled and every hex tile is in: whether any cell is drawn in view, Spread's in its place. */
@@ -737,8 +748,8 @@ function onLoadChange(load: { loading: boolean }) {
   if (!load.loading) map?.triggerRepaint();
 }
 
-/** A new density ramp or opacity, comparing with a baseline or not, or Migration's minimum only repaints the hexes. */
-const HEX_PAINT_STORES = [$ramp, $hexOpacity, $mapBaseline, $migrationRecordScale, $migrationMinRecords];
+/** A new density ramp or opacity, comparing with a baseline or not, Migration's minimum or Spread's level only repaints. */
+const HEX_PAINT_STORES = [$ramp, $hexOpacity, $mapBaseline, $migrationRecordScale, $migrationMinRecords, $spreadLevel];
 
 /** Store → map: view, basemap, ramp, selection, mode, "near me" and fly requests. */
 function listenToStores() {
