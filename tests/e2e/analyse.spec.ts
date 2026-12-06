@@ -129,6 +129,14 @@ test('the years reach back to 1900', async ({ page }) => {
   await expect(page).not.toHaveURL(/ayr=/);
 });
 
+test('a year handle dragged past the other swaps with it', async ({ page }) => {
+  await page.goto('/?analyse=1&ak=2490719');
+  await page.getByRole('button', { name: 'Settings Change' }).click();
+  await page.getByRole('slider', { name: 'Last year included' }).fill('1990');
+  await expect(page).toHaveURL(/ayr=1990-2000/);
+  await expect(page.getByRole('slider', { name: 'First year included' })).toHaveValue('1990');
+});
+
 test('both views can adjust for recording effort', { tag: '@mobile' }, async ({ page }) => {
   await page.goto('/?analyse=1&ak=2490719');
   // Migration: the blackbird as a share of all birds' records, on the bars and the map's legend.

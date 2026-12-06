@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Analyse's years, in its Settings: the range as words, the species' mapped records each year as bars (as the When
- * filter has), a two-handle slider along their foot. A press or drag on the chart moves the nearer
+ * filter has), a two-handle slider along their foot (a handle dragged past the other swaps with it). A press or drag on the chart moves the nearer
  * handle, as the When filter does. It is Analyse's own range, apart from the When filter, from 1900 to this year.
  */
 import { useStore } from '@nanostores/vue';
@@ -26,16 +26,22 @@ const MIN_YEAR = ANALYSE_EARLIEST_YEAR;
 /** The chart's drawing units: one per year across, its height up. */
 const CHART_HEIGHT = 48;
 
+/** Which of the two handles: the first input or the second, whichever end of the range it is on. */
+type HandleIndex = 0 | 1;
+
 const years = useStore($analyseYears);
 const span = LAST_YEAR - MIN_YEAR;
 
-/** The range as shown: it follows a drag as it goes, and is stored when the drag ends. */
-const low = ref(years.value?.[0] ?? ANALYSE_FIRST_YEAR);
-const high = ref(years.value?.[1] ?? LAST_YEAR);
+/**
+ * The two handles' years as shown, in either order, so a handle dragged past the other swaps places with it. They
+ * follow a drag as it goes, and the range is stored when the drag ends.
+ */
+const handles = ref<[number, number]>([years.value?.[0] ?? ANALYSE_FIRST_YEAR, years.value?.[1] ?? LAST_YEAR]);
 watch(years, (stored) => {
-  low.value = stored?.[0] ?? ANALYSE_FIRST_YEAR;
-  high.value = stored?.[1] ?? LAST_YEAR;
+  handles.value = [stored?.[0] ?? ANALYSE_FIRST_YEAR, stored?.[1] ?? LAST_YEAR];
 });
+const low = computed(() => Math.min(...handles.value));
+const high = computed(() => Math.max(...handles.value));
 
 const analyseFilter = useStore($analyseFilter);
 /** The species' mapped records each year, for the bars; empty until loaded. */
@@ -101,24 +107,26 @@ const isLongRange = computed(() => high.value - low.value + 1 > LAST_YEAR - ANAL
 /** Stores the range shown (null when it is the default, so it stays out of the URL). */
 const commit = () => $analyseYears.set(clampYears(low.value, high.value));
 
-/** Moves the first year, pulling the last along so the range stays within the longest span. */
-function setLow(year: number) {
-  low.value = Math.min(year, high.value);
-  high.value = Math.min(high.value, low.value + ANALYSE_MAX_YEARS - 1);
+/** Moves one handle to a year, pulling the other along so the range stays within the longest span. */
+function moveHandle(handle: HandleIndex, year: number) {
+  const reach = ANALYSE_MAX_YEARS - 1;
+  const other = handles.value[1 - handle]!;
+  const pulled = Math.min(Math.max(other, year - reach), year + reach);
+  handles.value = handle === 0 ? [year, pulled] : [pulled, year];
 }
 
-/** Moves the last year, pulling the first along so the range stays within the longest span. */
-function setHigh(year: number) {
-  high.value = Math.max(year, low.value);
-  low.value = Math.max(low.value, high.value - ANALYSE_MAX_YEARS + 1);
-}
+const onHandleInput = (handle: HandleIndex, event: Event) =>
+  moveHandle(handle, Number((event.target as HTMLInputElement).value));
 
-const onLowInput = (event: Event) => setLow(Number((event.target as HTMLInputElement).value));
-const onHighInput = (event: Event) => setHigh(Number((event.target as HTMLInputElement).value));
+/** A handle's label follows which end of the range it is on now. */
+function handleLabel(handle: HandleIndex): string {
+  const isFirst = handles.value[handle] < handles.value[1 - handle]! || (handle === 0 && low.value === high.value);
+  return isFirst ? 'First year included' : 'Last year included';
+}
 
 const chart = ref<HTMLElement>();
 /** The handle a press on the chart took, while it drags; null otherwise. */
-const draggedHandle = ref<'low' | 'high' | null>(null);
+const draggedHandle = ref<HandleIndex | null>(null);
 
 /** The year of the bar under a pointer, the end years for anywhere past them. */
 function yearAt(event: PointerEvent): number {
@@ -127,31 +135,25 @@ function yearAt(event: PointerEvent): number {
   return MIN_YEAR + Math.min(span, Math.max(0, index));
 }
 
-/** Moves the dragged handle to a year, keeping the range the right way round and within the longest span. */
-function moveHandle(year: number) {
-  if (draggedHandle.value === 'low') setLow(year);
-  else setHigh(year);
-}
-
 /** A press on the chart takes the nearer handle to the year pressed, as the When filter does, and drags it. */
 function startDrag(event: PointerEvent) {
   if (event.button !== 0) return;
   const year = yearAt(event);
-  const isNearerLow = year < low.value || (year <= high.value && year - low.value <= high.value - year);
-  draggedHandle.value = isNearerLow ? 'low' : 'high';
+  const [first, second] = handles.value;
+  draggedHandle.value = Math.abs(year - first) <= Math.abs(year - second) ? 0 : 1;
   chart.value!.setPointerCapture(event.pointerId);
-  moveHandle(year);
+  moveHandle(draggedHandle.value, year);
 }
 
 /** Drags the handle along the chart, or shows the hovered year's records. */
 function onChartMove(event: PointerEvent) {
-  if (draggedHandle.value) moveHandle(yearAt(event));
+  if (draggedHandle.value !== null) moveHandle(draggedHandle.value, yearAt(event));
   onHover(event);
 }
 
 /** Lets go of the handle and stores the range. */
 function endDrag() {
-  if (!draggedHandle.value) return;
+  if (draggedHandle.value === null) return;
   draggedHandle.value = null;
   commit();
 }
@@ -192,7 +194,7 @@ function endDrag() {
         />
       </svg>
       <ChartTip
-        v-if="hover && !draggedHandle"
+        v-if="hover && draggedHandle === null"
         :x="hover.x"
         :y="hover.y"
         class="whitespace-nowrap"
@@ -212,9 +214,9 @@ function endDrag() {
         :min="MIN_YEAR"
         :max="LAST_YEAR"
         step="1"
-        :value="low"
-        aria-label="First year included"
-        @input="onLowInput"
+        :value="handles[0]"
+        :aria-label="handleLabel(0)"
+        @input="onHandleInput(0, $event)"
         @change="commit"
       />
       <input
@@ -222,9 +224,9 @@ function endDrag() {
         :min="MIN_YEAR"
         :max="LAST_YEAR"
         step="1"
-        :value="high"
-        aria-label="Last year included"
-        @input="onHighInput"
+        :value="handles[1]"
+        :aria-label="handleLabel(1)"
+        @input="onHandleInput(1, $event)"
         @change="commit"
       />
     </div>
