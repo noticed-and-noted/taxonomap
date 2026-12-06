@@ -77,7 +77,7 @@ describe('a live Spread cell', () => {
   it("shares the cell's records with its group's records there, counted live too", async () => {
     const stores = await storesAt('?analyse=1&ak=5&av=spread&ayr=2005-2005&ash=1&ame=group');
     stores.$analyseGroup.set({ key: 212, name: 'bird' });
-    stores.$spreadGroupCounts.set({ byYear: new Map([[2005, new Map([['cell', 1]])]]), totals: new Map() });
+    stores.$spreadGroupCounts.set({ byYear: new Map([[2005, new Map([['cell', 1]])]]), totals: new Map(), level: 4 });
     const cell = (await stores.loadLiveSpreadCell('cell'))!;
     expect(stores.liveTipProperties(cell)).toEqual({ id: 'cell', share: 0.05 });
     expect(facetCalls.map((filter) => filter['taxonKey'])).toEqual([5, 212]);
@@ -85,7 +85,7 @@ describe('a live Spread cell', () => {
 
   it('keeps the map’s share when the group isn’t known, so its counts can’t be fetched', async () => {
     const stores = await storesAt('?analyse=1&ak=5&av=spread&ayr=2005-2005&ash=1&ame=group');
-    stores.$spreadGroupCounts.set({ byYear: new Map([[2005, new Map([['cell', 1]])]]), totals: new Map() });
+    stores.$spreadGroupCounts.set({ byYear: new Map([[2005, new Map([['cell', 1]])]]), totals: new Map(), level: 4 });
     const cell = (await stores.loadLiveSpreadCell('cell'))!;
     expect(cell.baseline?.at(2005, 'cell')).toBe(1);
     expect(facetCalls.map((filter) => filter['taxonKey'])).toEqual([5]);
@@ -94,7 +94,7 @@ describe('a live Spread cell', () => {
   it('gives plain records where the baseline has none, and none in a year without records', async () => {
     const stores = await storesAt('?analyse=1&ak=5&av=spread&ayr=2005-2005&ash=1&ame=group');
     stores.$analyseGroup.set({ key: 212, name: 'bird' });
-    stores.$spreadGroupCounts.set({ byYear: new Map(), totals: new Map() });
+    stores.$spreadGroupCounts.set({ byYear: new Map(), totals: new Map(), level: 4 });
     // The group's live count in the cell is 40 in 2005 only: in 2004 there is nothing to divide by.
     stores.$analyseYears.set([2004, 2005]);
     stores.$analyseYear.set(2004);

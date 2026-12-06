@@ -934,7 +934,7 @@ describe("the heat map's baseline", () => {
     stores.$spreadSpeciesTotals.set(new Map([[2005, 2]]));
     expect(stores.$spreadMap.get()?.features).toEqual([]);
     expect(stores.$spreadBars.get()).toBeNull();
-    stores.$spreadGroupCounts.set({ byYear: new Map([[2005, new Map([['a', 8]])]]), totals: new Map([[2005, 80]]) });
+    stores.$spreadGroupCounts.set({ byYear: new Map([[2005, new Map([['a', 8]])]]), totals: new Map([[2005, 80]]), level: 4 });
     const baseline = stores.$spreadHeatBaseline.get()!;
     expect([baseline.at(2005, 'a'), baseline.at(2006, 'a'), baseline.totalAt(2005), baseline.totalAt(2006)]).toEqual([
       8, 0, 80, 0,
@@ -1079,7 +1079,7 @@ describe('useSpreadMeasure', () => {
     expect(spread.heatKey.value).toBe('Records');
 
     stores.$analyseMeasure.set('group');
-    stores.$spreadGroupCounts.set({ byYear: new Map([[2005, new Map([['a', 4]])]]), totals: new Map([[2005, 4]]) });
+    stores.$spreadGroupCounts.set({ byYear: new Map([[2005, new Map([['a', 4]])]]), totals: new Map([[2005, 4]]), level: 4 });
     expect(spread.currentText.value).toBe('25% of group records');
     stores.$analyseGroup.set({ key: 212, name: 'bird' });
     expect(spread.heatKey.value).toBe('Share of bird records');

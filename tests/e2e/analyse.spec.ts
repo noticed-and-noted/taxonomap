@@ -110,6 +110,7 @@ test(
       .getByRole('listitem')
       .filter({ hasText: 'Turdus merula' });
     await expect(row).toContainText('Migrates');
+    await page.getByRole('button', { name: 'Where the tags come from' }).click();
     await expect(page.getByText(/Encyclopedia of Life/)).toBeVisible();
   },
 );

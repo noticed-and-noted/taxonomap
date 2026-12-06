@@ -95,12 +95,13 @@ export const $spreadWorldTotals = atom<ReadonlyMap<number, number> | null>(null)
  * needs loads.
  */
 export const $spreadHeatBaseline = computed(
-  [$spreadHeat, $analyseMeasure, $spreadSpeciesTotals, $spreadGroupCounts, $spreadWorldTotals],
-  (isHeat, adjustment, speciesTotals, groupCounts, worldTotals): HeatBaseline | null | undefined => {
+  [$spreadHeat, $analyseMeasure, $spreadSpeciesTotals, $spreadGroupCounts, $spreadWorldTotals, $spreadLevel],
+  (isHeat, adjustment, speciesTotals, groupCounts, worldTotals, level): HeatBaseline | null | undefined => {
     // The first-records map never loads a baseline, so waiting for one would leave its bars loading.
     if (!isHeat || adjustment === 'none') return null;
     if (adjustment === 'species') return speciesTotals ? totalsBaseline('speciesShare', speciesTotals) : undefined;
-    if (adjustment === 'group') return groupCounts ? groupBaseline(groupCounts) : undefined;
+    // Counts for another level's cells match none of these, so they would draw an empty map until the new ones land.
+    if (adjustment === 'group') return groupCounts?.level === level ? groupBaseline(groupCounts) : undefined;
     return worldTotals ? totalsBaseline('rate', worldTotals) : undefined;
   },
 );

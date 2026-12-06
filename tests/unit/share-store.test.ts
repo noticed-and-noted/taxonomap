@@ -275,6 +275,19 @@ describe('topSpeciesFilter', () => {
   });
 });
 
+describe('filtersOneSpecies', () => {
+  it('is true for one taxon at species rank or below, and false for a genus or several', async () => {
+    const stores = await loadAt('');
+    expect(stores.filtersOneSpecies()).toBe(false);
+    stores.$taxa.set([{ ...SWALLOW, rank: 'SUBSPECIES' }]);
+    expect(stores.filtersOneSpecies()).toBe(true);
+    stores.$taxa.set([{ ...SWALLOW, rank: 'GENUS' }]);
+    expect(stores.filtersOneSpecies()).toBe(false);
+    stores.$taxa.set([SWALLOW, NO_COMMON_NAME]);
+    expect(stores.filtersOneSpecies()).toBe(false);
+  });
+});
+
 describe('shareFileName', () => {
   it("slugs the title, adding Analyse's view", async () => {
     let stores = await loadAt('');

@@ -132,7 +132,15 @@ describe('loadSpeciesData', () => {
     expect(caneToad?.introduced).toEqual(expect.arrayContaining(caneToad?.invasive ?? []));
     // GRIIS lists the robin as introduced nowhere.
     expect(await introducedRange(2492462)).toBeNull();
+    expect((await introducedRange(1001263))?.invasive).toEqual([]);
     expect(calls).toHaveLength(0);
+  });
+
+  it("puts a listed species' introduced range on its page", async () => {
+    // The range is looked up by the usage's own key, here the cane toad's.
+    gbif({ ...ROBIN, key: 5216933 });
+    const { loadSpeciesData } = await load();
+    expect((await loadSpeciesData(2492462)).distribution?.invasive).toContain('AU');
   });
 });
 

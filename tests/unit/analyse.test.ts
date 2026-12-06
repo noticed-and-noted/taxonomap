@@ -303,6 +303,12 @@ describe('migration tags', () => {
     expect(introducedTag(null)).toBeUndefined();
   });
 
+  it('leave out species GRIIS lists nowhere', async () => {
+    const { introducedTags } = await import('~/lib/analyse/introduced');
+    // The robin, introduced nowhere.
+    expect((await introducedTags([2492462])).size).toBe(0);
+  });
+
   it("match the EOL table's tag on every example species", async () => {
     const { migrationTags } = await import('~/lib/analyse/migration');
     const { STARTING_SPECIES } = await import('~/lib/analyse/starting-species');

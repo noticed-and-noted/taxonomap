@@ -491,6 +491,24 @@ describe('the species panel', () => {
     expect(coveredByCaption('landscape', 'medium', true, true)).toMatchObject({ right: 0, bottom: 0 });
   });
 
+  it("sets a lone species' card along the bottom in portrait, and says so while it has none", () => {
+    const { texts, drawn } = fakeContext();
+    drawCaption(drawn, { ...CAPTION, species: [], isLoneSpecies: true }, THEME, SHARE_SHAPES.portrait);
+    expect(texts.some(({ text }) => text.startsWith('No species'))).toBe(true);
+  });
+
+  it('writes a lone legend label at the bar’s left', () => {
+    const { texts, drawn } = fakeContext();
+    drawShareImage(
+      drawn,
+      MAP,
+      { ...CAPTION, legend: { title: 'Records', colours: ['a'], labels: ['1'] } },
+      THEME,
+      LANDSCAPE,
+    );
+    expect(texts.find(({ text }) => text === '1')!.left).toBeCloseTo(20.4);
+  });
+
   it('keeps the rows beside the map at their medium size at the large scale, so they never run into each other', () => {
     const rowFont = (uiScale: 'medium' | 'large') => {
       const { texts, drawn } = fakeContext();

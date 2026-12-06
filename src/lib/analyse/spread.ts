@@ -525,32 +525,54 @@ function gridPosition(point: LngLat): [number, number] {
   return [((column % WORLD_HEX_PER_TILE) + WORLD_HEX_PER_TILE) % WORLD_HEX_PER_TILE, tile.y * HEX_PER_TILE];
 }
 
+/** A cell placed at its grid position, weighted by its records over all years. */
+interface PlacedCell extends NearbyCell {
+  column: number;
+  row: number;
+}
+
+/** The key of the cell-sized square holding a grid position. */
+const squareKey = (column: number, row: number) => `${Math.floor(column)}/${Math.floor(row)}`;
+
 /** Finds the cells near a grid position, looking only in the cell-sized squares around it. */
 function nearbyCellsFinder(cells: readonly Hex[]): NearbyCells {
-  const squares = new Map<string, { id: string; column: number; row: number; weight: number }[]>();
-  const squareKey = (column: number, row: number) => `${Math.floor(column)}/${Math.floor(row)}`;
+  const squares = new Map<string, PlacedCell[]>();
   for (const cell of cells) {
     const [column, row] = gridPosition(hexCentre(cell));
     const key = squareKey(column, row);
     // At least 1, so a cell's share is defined even if the tile gave it no records.
     const placed = { id: cell.properties.id, column, row, weight: Math.max(cell.properties.total, 1) };
-    squares.set(key, [...(squares.get(key) ?? []), placed]);
+    const square = squares.get(key);
+    if (square) square.push(placed);
+    else squares.set(key, [placed]);
   }
+  // The same world cells come back in every year's tile, so each position is looked up once.
+  const found = new Map<string, NearbyCell[]>();
   return (column, row) => {
-    const candidates = NEIGHBOUR_STEPS.flatMap(([columnStep, rowStep]) => {
-      const wrapped = (column + columnStep + WORLD_HEX_PER_TILE) % WORLD_HEX_PER_TILE;
-      return (squares.get(squareKey(wrapped, row + rowStep)) ?? []).map((candidate) => {
-        const across = Math.abs(candidate.column - column);
-        return {
-          ...candidate,
-          distance: Math.hypot(Math.min(across, WORLD_HEX_PER_TILE - across), candidate.row - row),
-        };
-      });
-    });
-    const within = candidates.filter((candidate) => candidate.distance <= SHARE_RADIUS_CELLS);
-    const nearest = candidates.sort((left, right) => left.distance - right.distance).slice(0, 1);
-    return within.length ? within : nearest;
+    const key = `${column}/${row}`;
+    const known = found.get(key);
+    if (known) return known;
+    const nearby = cellsNearPosition(squares, column, row);
+    found.set(key, nearby);
+    return nearby;
   };
+}
+
+/** The placed cells within `SHARE_RADIUS_CELLS` of a grid position, or the nearest in the squares around it. */
+function cellsNearPosition(squares: ReadonlyMap<string, PlacedCell[]>, column: number, row: number): NearbyCell[] {
+  const candidates = NEIGHBOUR_STEPS.flatMap(([columnStep, rowStep]) => {
+    const wrapped = (column + columnStep + WORLD_HEX_PER_TILE) % WORLD_HEX_PER_TILE;
+    return (squares.get(squareKey(wrapped, row + rowStep)) ?? []).map((candidate) => {
+      const across = Math.abs(candidate.column - column);
+      return {
+        ...candidate,
+        distance: Math.hypot(Math.min(across, WORLD_HEX_PER_TILE - across), candidate.row - row),
+      };
+    });
+  });
+  const within = candidates.filter((candidate) => candidate.distance <= SHARE_RADIUS_CELLS);
+  const nearest = candidates.sort((left, right) => left.distance - right.distance).slice(0, 1);
+  return within.length ? within : nearest;
 }
 
 /** A cell's records by year, as its tile gives them; none for a tile decoded without them. */
@@ -585,6 +607,8 @@ function withoutYears(hex: Hex): Hex {
 export interface BaselineCounts {
   byYear: ReadonlyMap<number, PlaceCounts>;
   totals: ReadonlyMap<number, number>;
+  /** The grid level of the cells counted, so cells at another level never read them. */
+  level: number;
 }
 
 /**
@@ -604,7 +628,7 @@ export async function loadCountsByYear(
     mappedRecordsByYear(filter, signal),
   ]);
   const { byYear } = await cellCounts(filter, cells, range, signal);
-  return { byYear, totals };
+  return { byYear, totals, level };
 }
 
 /**

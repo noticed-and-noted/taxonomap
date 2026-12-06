@@ -12,9 +12,9 @@ export function introducedTag(range: IntroducedRange | null): AnalyseTag | undef
 export async function introducedTags(keys: readonly number[]): Promise<Map<number, AnalyseTag>> {
   const ranges = await Promise.all(keys.map((key) => introducedRange(key)));
   const tags = new Map<number, AnalyseTag>();
-  keys.forEach((key, index) => {
-    const tag = introducedTag(ranges[index] ?? null);
-    if (tag) tags.set(key, tag);
+  ranges.forEach((range, index) => {
+    const tag = introducedTag(range);
+    if (tag) tags.set(keys[index]!, tag);
   });
   return tags;
 }

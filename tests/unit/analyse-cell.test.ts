@@ -71,6 +71,17 @@ describe('useAnalyseCell', () => {
     expect(facetCalls).toHaveLength(2);
   });
 
+  it('loads again on a new step', async () => {
+    const { useAnalyseCell } = await loadCell('?analyse=1&ak=5&am=5');
+    const { $analyseMonth } = await import('~/stores/analyse');
+    const cell = effectScope().run(() => useAnalyseCell(CELL, CELL))!;
+    await flush();
+    $analyseMonth.set(6);
+    await flush();
+    expect(facetCalls).toHaveLength(4);
+    expect(cell.series.value).toMatchObject({ selected: 5 });
+  });
+
   it('counts Spread’s series live over the cell, each year up to it', async () => {
     const { useAnalyseCell, $loadedSpreadCells } = await loadCell('?analyse=1&ak=5&av=spread&ayr=2019-2020');
     const outline: GeoJSON.Polygon = {
