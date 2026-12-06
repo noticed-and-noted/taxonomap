@@ -141,7 +141,7 @@ test('both views can adjust for recording effort', { tag: '@mobile' }, async ({ 
   await page.goto('/?analyse=1&ak=2490719');
   // Migration: the blackbird as a share of all birds' records, on the bars and the map's legend.
   await page.getByRole('button', { name: 'Settings Change' }).click();
-  await page.getByLabel('Measure', { exact: true }).selectOption('group');
+  await page.getByLabel('Heat map strategy', { exact: true }).selectOption('group');
   await expect(page).toHaveURL(/ame=group/);
   await expect(page.getByRole('group', { name: 'Share of records by month' })).toBeVisible();
   await expect(page.getByText(/% of bird records/).first()).toBeVisible();
@@ -149,7 +149,7 @@ test('both views can adjust for recording effort', { tag: '@mobile' }, async ({ 
   // Spread: the heat map, and its bars, per million records of everything that year.
   await page.getByRole('tab', { name: 'Spread' }).click();
   await page.getByText('Heat map', { exact: true }).click();
-  await page.getByLabel('Measure', { exact: true }).selectOption('world');
+  await page.getByLabel('Heat map strategy', { exact: true }).selectOption('world');
   await expect(page).toHaveURL(/ame=world/);
   await expect(page.getByRole('group', { name: 'Per million records, by year' })).toBeVisible();
 });

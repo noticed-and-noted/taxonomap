@@ -9,6 +9,9 @@ import { $analyseTaxon } from '~/stores/analyse';
 
 const props = defineProps<{ speciesKey: number }>();
 
+/** The name the species goes by, common where it has one, so other parts of the panel can say it. */
+const shownName = defineModel<string | undefined>('name');
+
 const fromList = computed(() => STARTING_SPECIES.find((species) => species.key === props.speciesKey));
 /** GBIF's name usage for a taxon opened from search or a link; null until it arrives, or if the lookup fails. */
 const looked = ref<NameUsage | null>(null);
@@ -70,6 +73,12 @@ const scientificName = computed(
     `Species ${props.speciesKey}`,
 );
 const commonName = computed(() => fromList.value?.commonName ?? inatCommonName.value ?? looked.value?.vernacularName);
+
+watch(
+  () => commonName.value ?? scientificName.value,
+  (name) => (shownName.value = name),
+  { immediate: true },
+);
 </script>
 
 <template>

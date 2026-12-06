@@ -35,6 +35,8 @@ const colors = ref<string[]>(rampColors());
 const scale = useStore($legendScale);
 const labels = computed(() => scale.value.labels);
 const title = computed(() => scale.value.title);
+/** Every other bin boundary's label, so labels never collide at narrow widths. */
+const shownLabels = computed(() => labels.value.filter((_label, index) => index % 2 === 0));
 
 /** The nearest records once looked up; null when nothing matches anywhere. */
 const nearest = ref<NearestRecords | null>();
@@ -135,19 +137,12 @@ onBeforeUnmount(() => {
           :style="{ background: isEmpty ? 'var(--border)' : colour }"
         ></span>
       </div>
-      <!-- Every other bin boundary, so labels never collide at narrow widths. -->
       <Transition name="fold">
         <div v-if="!isEmpty" class="fold" aria-hidden="true">
           <div>
-            <div class="relative mt-0.5 h-3.5 text-xs text-subtle tabular-nums">
-              <span
-                v-for="(label, index) in labels"
-                v-show="index % 2 === 0"
-                :key="index"
-                class="absolute top-0"
-                :style="{ left: `${(index / labels.length) * 100}%` }"
-                >{{ label }}</span
-              >
+            <!-- Spread evenly from edge to edge, the first and last flush with the bar's ends. -->
+            <div class="mt-0.5 flex h-3.5 justify-between text-xs text-subtle tabular-nums">
+              <span v-for="label in shownLabels" :key="label" class="whitespace-nowrap">{{ label }}</span>
             </div>
           </div>
         </div>

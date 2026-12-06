@@ -569,12 +569,34 @@ function drawLegendLabels({ context, theme, unit, layout }: Drawing, legend: Sha
   const width = barWidth * unit;
   context.fillStyle = theme.subtle;
   context.font = font(theme.sans, textSize * unit);
-  legend.labels.forEach((label, index) => {
-    if (!legend.hasEndLabels && index % 2 === 1) return;
-    const start = legend.hasEndLabels ? index * width : (index / legend.labels.length) * width;
-    // The last label stays within the bar.
-    const offset = Math.min(start, width - context.measureText(label).width);
-    context.fillText(label, left + offset, (top + labelTop) * unit);
+  const textTop = (top + labelTop) * unit;
+  if (legend.hasEndLabels) {
+    drawEndLabels(context, legend.labels, left, width, textTop);
+    return;
+  }
+  // Every other boundary's label, spread evenly from edge to edge as the page's legend does.
+  const shown = legend.labels.filter((_label, index) => index % 2 === 0);
+  const widths = shown.map((label) => context.measureText(label).width);
+  const totalWidth = widths.reduce((sum, labelWidth) => sum + labelWidth, 0);
+  const gap = shown.length > 1 ? (width - totalWidth) / (shown.length - 1) : 0;
+  let offset = 0;
+  shown.forEach((label, index) => {
+    context.fillText(label, left + offset, textTop);
+    offset += widths[index]! + gap;
+  });
+}
+
+/** Words at the bar's two ends, the last ending at its right edge. */
+function drawEndLabels(
+  context: CanvasRenderingContext2D,
+  labels: readonly string[],
+  left: number,
+  width: number,
+  textTop: number,
+) {
+  labels.forEach((label, index) => {
+    const offset = Math.min(index * width, width - context.measureText(label).width);
+    context.fillText(label, left + offset, textTop);
   });
 }
 

@@ -30,6 +30,8 @@ const YEAR_OPTIONS = [
   { value: 'only', label: 'Year by year' },
 ] as const;
 
+const props = defineProps<{ speciesName?: string | undefined }>();
+
 const PLAYBACK_OPTIONS = PLAYBACK_SPEED_NAMES.map((speed) => ({ value: speed, label: PLAYBACK_SPEEDS[speed].label }));
 
 const MAP_OPTIONS = [
@@ -62,10 +64,10 @@ const yearsShown = computed({
 
 /** Each measure's name in the list. */
 const measureLabels = computed((): Record<RecordMeasure, string> => ({
-  none: 'Records',
+  none: 'Number of records',
   group: `Share of ${group.value?.name ?? 'group'} records`,
-  world: 'Per million records',
-  species: 'Share of its records',
+  world: 'Per million of all records',
+  species: props.speciesName ? `Share of ${props.speciesName} records` : 'Share of its records',
 }));
 
 /** Sets the measure from the list. */
@@ -94,19 +96,19 @@ const minRecordsId = useId();
 
     <div v-if="view === 'spread'" class="setting-row">
       <span class="setting-label">
-        Map
-        <InfoTip label="About the map">
+        Hex strategy
+        <InfoTip label="About the hex strategy">
           First records shades each cell by whether it was first recorded in the year or before. The heat map shades
           each cell by its records.
         </InfoTip>
       </span>
-      <SegmentedControl v-model="mapShows" legend="Map shows" :options="MAP_OPTIONS" class="setting-toggle" />
+      <SegmentedControl v-model="mapShows" legend="Hex strategy" :options="MAP_OPTIONS" class="setting-toggle" />
     </div>
 
     <div class="setting-row" :class="{ 'is-off': isMeasureOff }">
       <span class="setting-label">
-        <label :for="measureId">Measure</label>
-        <InfoTip label="About the measure">
+        <label :for="measureId">Heat map strategy</label>
+        <InfoTip label="About the heat map strategy">
           What the map and the bars show. More records can mean more people looking rather than more of the species, so
           the shares and the rate set its records against a baseline: its group's records, every species' records, or
           its own records, in each year on Spread and each month on Migration.

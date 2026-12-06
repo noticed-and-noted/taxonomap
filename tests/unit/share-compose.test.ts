@@ -223,11 +223,11 @@ describe('drawShareImage', () => {
     const labels = ['1', '2', '3', '4', '5', '6', '7'];
     const legend = { title: 'Records per cell', colours: labels, labels };
     drawShareImage(drawn, MAP, { ...CAPTION, legend }, THEME, LANDSCAPE);
-    // A 228 px bar of seven colours, from 20.4 px inside the card.
+    // A 228 px bar of seven colours, from 20.4 px inside the card; the fake measures a character as 1 px.
     const numbers = texts.filter((drawnText) => labels.includes(drawnText.text));
     expect(numbers.map((drawnText) => drawnText.text)).toEqual(['1', '3', '5', '7']);
     expect(numbers.map((drawnText) => drawnText.left)).toEqual(
-      [0, 2, 4, 6].map((index) => expect.closeTo(20.4 + (228 * index) / 7)),
+      [0, 1, 2, 3].map((index) => expect.closeTo(20.4 + index * (1 + (228 - 4) / 3))),
     );
     const words = { title: 'Cells', colours: ['a', 'b'], labels: ['Before', 'New'], hasEndLabels: true };
     drawShareImage(drawn, MAP, { ...CAPTION, legend: words }, THEME, LANDSCAPE);

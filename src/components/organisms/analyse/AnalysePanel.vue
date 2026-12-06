@@ -28,6 +28,8 @@ const VIEW_LABELS = { migration: 'Migration', spread: 'Spread' } as const;
 const isOpen = useStore($analysePanelOpen);
 const taxon = useStore($analyseTaxon);
 const view = useStore($analyseView);
+/** The analysed species' name, as its card shows it, for the settings' share of its records. */
+const speciesName = ref<string>();
 
 // The group Migration's and Spread's effort settings compare the species with (its class, as GBIF files it).
 watch(
@@ -81,8 +83,8 @@ const closePanel = () => $analysePanelOpen.set(false);
 
       <!-- Fills the panel, so the country table takes the height the rest leaves. -->
       <div v-else class="flex min-h-full flex-col gap-4">
-        <AnalyseSpeciesCard :species-key="taxon" />
-        <AnalyseSettings data-tour="analyse-settings" />
+        <AnalyseSpeciesCard v-model:name="speciesName" :species-key="taxon" />
+        <AnalyseSettings :species-name="speciesName" data-tour="analyse-settings" />
 
         <div role="tablist" aria-label="Analysis" class="flex gap-1 border-b border-border text-sm">
           <button
