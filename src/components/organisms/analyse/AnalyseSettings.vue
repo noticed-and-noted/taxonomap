@@ -158,8 +158,8 @@ const minRecordsId = useId();
 
     <div class="setting-row">
       <span class="setting-label">
-        Playback
-        <InfoTip label="About playback">
+        Playback speed
+        <InfoTip label="About playback speed">
           How fast Play moves to the next bar: every 2 seconds, every second or every half second. It still waits for
           the map to draw each step, so a slow connection can hold it back.
         </InfoTip>
@@ -189,6 +189,10 @@ const minRecordsId = useId();
   background: var(--surface);
   color: var(--text);
   font-size: 0.75rem;
+  /* A long option (a species' name) ends in an ellipsis rather than running under the chevron. */
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   /* The native arrow ignores padding in Safari, so it is drawn by .measure-chevron instead. */
   appearance: none;
 }

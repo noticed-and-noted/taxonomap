@@ -4,10 +4,9 @@
  * The photo, when there is one, is its own button over the row's, opening the lightbox.
  */
 import { useStore } from '@nanostores/vue';
-import { ref } from 'vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import SpeciesThumb from '~/components/molecules/SpeciesThumb.vue';
-import PhotoLightbox from '~/components/organisms/photos/PhotoLightbox.vue';
+import EnlargeablePhoto from '~/components/organisms/photos/EnlargeablePhoto.vue';
 import type { AnalyseTag } from '~/lib/analyse/starting-species';
 import type { UsableImage } from '~/lib/gbif';
 import { $analyseView, analyseSpecies } from '~/stores/analyse';
@@ -30,7 +29,6 @@ const TAG_DOTS: Record<AnalyseTag, string> = {
 };
 
 const view = useStore($analyseView);
-const lightbox = ref<InstanceType<typeof PhotoLightbox>>();
 </script>
 
 <template>
@@ -60,36 +58,11 @@ const lightbox = ref<InstanceType<typeof PhotoLightbox>>();
       <UiIcon name="chevron-right" size="1rem" class="flex-none text-subtle" />
     </button>
 
-    <template v-if="image && !isPhotoPending">
-      <button
-        type="button"
-        class="thumb absolute top-1/2 left-3 size-11 -translate-y-1/2 cursor-zoom-in rounded-sm"
-        :aria-label="`Enlarge photo of ${name}`"
-        @click="lightbox?.open(0)"
-      >
-        <SpeciesThumb :image="image" :pending="false" :name="name" class="block size-full" />
-      </button>
-      <PhotoLightbox ref="lightbox" :images="[image]" :name="name" />
-    </template>
+    <EnlargeablePhoto
+      v-if="image && !isPhotoPending"
+      :image="image"
+      :name="name"
+      class="absolute top-1/2 left-3 size-11 -translate-y-1/2"
+    />
   </li>
 </template>
-
-<style scoped>
-/* The photo's own hover, as in the species tables: a frame and a slight zoom. */
-.thumb :deep(img) {
-  transition: transform var(--dur-fast) var(--ease);
-}
-
-.thumb:hover {
-  box-shadow: 0 0 0 1px var(--border-strong);
-}
-
-.thumb:hover :deep(img) {
-  transform: scale(1.1);
-}
-
-.thumb:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-</style>

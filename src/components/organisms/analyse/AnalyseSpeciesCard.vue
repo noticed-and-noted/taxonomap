@@ -1,7 +1,8 @@
 <script setup lang="ts">
-/** The species being analysed: its photo and names, with Change to pick another. */
+/** The species being analysed: its photo (a button to see it bigger) and names, with Change to pick another. */
 import { computed, ref, watch } from 'vue';
 import SpeciesThumb from '~/components/molecules/SpeciesThumb.vue';
+import EnlargeablePhoto from '~/components/organisms/photos/EnlargeablePhoto.vue';
 import { STARTING_SPECIES } from '~/lib/analyse/starting-species';
 import { getSpecies, GbifNotFoundError, type NameUsage, type Rank, type UsableImage } from '~/lib/gbif';
 import { photosForTaxon } from '~/lib/species/groups';
@@ -83,7 +84,19 @@ watch(
 
 <template>
   <div class="flex items-center gap-3 rounded-md border border-border p-2">
-    <SpeciesThumb :image="photo" :pending="isPhotoPending" :name="commonName ?? scientificName" class="size-12" />
+    <EnlargeablePhoto
+      v-if="photo && !isPhotoPending"
+      :image="photo"
+      :name="commonName ?? scientificName"
+      class="size-12 shrink-0"
+    />
+    <SpeciesThumb
+      v-else
+      :image="photo"
+      :pending="isPhotoPending"
+      :name="commonName ?? scientificName"
+      class="size-12"
+    />
     <span class="min-w-0 flex-1">
       <span class="block truncate">{{ commonName ?? scientificName }}</span>
       <span v-if="isMissing" class="block truncate text-[0.8125rem] text-muted">Not found in GBIF</span>
