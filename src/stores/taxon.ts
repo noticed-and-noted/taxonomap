@@ -8,7 +8,7 @@ import { nameIndexWithin } from '~/lib/data/name-index';
 import { getSpecies, getVernacularNames, type NameHit, type Rank } from '~/lib/gbif';
 import { inatNames } from '~/lib/photos/taxon-photos';
 import { englishName } from '~/lib/species/names';
-import { clearHexSelection, MAX_TAXA, $taxonKeys } from './explorer';
+import { MAX_TAXA, $taxonKeys } from './explorer';
 
 export interface TaxonInfo {
   key: number;
@@ -104,14 +104,12 @@ export function addTaxon(taxon: TaxonInfo): AddTaxonResult {
   if (keys.length >= MAX_TAXA) return 'full';
   // A taxon still awaiting its name is looked up by the selection instead, so it can't stick with the wrong one.
   if (!taxon.loading) primeTaxonInfo(taxon);
-  clearHexSelection();
   $taxonKeys.set([...keys, taxon.key].sort((left, right) => left - right));
   return 'added';
 }
 
 /** Takes a taxon out of the selection. */
 export function removeTaxon(key: number): void {
-  clearHexSelection();
   $taxonKeys.set($taxonKeys.get().filter((existing) => existing !== key));
 }
 
@@ -199,14 +197,12 @@ export function toggleTaxa(taxa: readonly TaxonInfo[]): AddTaxonResult | 'remove
   const keys = $taxonKeys.get();
   const mine = new Set(taxa.map((taxon) => taxon.key));
   if (taxa.every((taxon) => keys.includes(taxon.key))) {
-    clearHexSelection();
     $taxonKeys.set(keys.filter((key) => !mine.has(key)));
     return 'removed';
   }
   const next = new Set([...keys, ...mine]);
   if (next.size > MAX_TAXA) return 'full';
   for (const taxon of taxa) primeTaxonInfo(taxon);
-  clearHexSelection();
   $taxonKeys.set([...next].sort((left, right) => left - right));
   return 'added';
 }

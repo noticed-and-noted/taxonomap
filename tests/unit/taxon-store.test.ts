@@ -128,19 +128,16 @@ describe('taxon selection', () => {
     expect(store.addTaxon(robin)).toBe('full');
   });
 
-  it('clears the selected cell whenever the taxa change', async () => {
+  it('keeps the selected cell and its panel open when the taxa change', async () => {
     const store = await load();
-    const select = () => {
-      store.$selectedHex.set([1, 2]);
-      store.$panel.set('hex');
-    };
-    select();
+    store.$selectedHex.set([1, 2]);
+    store.$panel.set('hex');
     store.addTaxon(robin);
-    expect(store.$selectedHex.get()).toBeNull();
-    expect(store.$panel.get()).toBe('none');
-    select();
+    expect(store.$selectedHex.get()).toEqual([1, 2]);
+    expect(store.$panel.get()).toBe('hex');
     store.removeTaxon(robin.key);
-    expect(store.$selectedHex.get()).toBeNull();
+    expect(store.$selectedHex.get()).toEqual([1, 2]);
+    expect(store.$panel.get()).toBe('hex');
     expect(store.$taxonKeys.get()).toEqual([]);
   });
 
