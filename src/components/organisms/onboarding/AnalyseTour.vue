@@ -1,8 +1,10 @@
 <script setup lang="ts">
 /**
- * Analyse's own tour, the first time a viewer opens Analyse. It points at the picker's two steps, then opens the
+ * Analyse's own tour, the first time a viewer opens Analyse. A centred card says what Analyse is, then it points at
+ * the picker's two steps, then opens the
  * first starting species itself so it can show the timeline, the view tabs, Settings and the countries, and goes back
- * to the picker when it ends. A species already open (from a link) is kept, and the picker steps are skipped.
+ * to the picker when it ends. A species already open (from a link) is put away while the tour runs, so it always
+ * starts at the picker, and comes back when it ends.
  */
 import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue';
 import Spotlight from '~/components/atoms/Spotlight.vue';
@@ -16,7 +18,7 @@ import { $tourOpen, finishAnalyseTour } from '~/stores/onboarding';
 interface TourStep {
   title: string;
   body: string;
-  /** What to spotlight; the first box anchors the tip. A step with none is skipped. */
+  /** What to spotlight; the first box anchors the tip. None at all centres the card; none found skips the step. */
   targets: () => (ScreenBox | null)[];
   enter?: () => void;
 }
@@ -44,6 +46,11 @@ function unpickSpecies() {
 }
 
 const STEPS: TourStep[] = [
+  {
+    title: 'Analyse a species',
+    body: 'See how one species moves through the year, or how it has spread across the world, from the records sent to GBIF.',
+    targets: () => [],
+  },
   {
     title: 'Two views',
     body: 'Migration follows a species through the months of the year. Spread follows it across the years, as it turns up in new places.',
@@ -79,6 +86,11 @@ const STEPS: TourStep[] = [
   },
 ];
 
+// The species open when the tour began (from a link), put back when it ends.
+const linkedTaxon = $analyseTaxon.get();
+const linkedView = $analyseView.get();
+$analyseTaxon.set(null);
+
 const titleId = useId();
 const stepIndex = ref(0);
 
@@ -86,9 +98,13 @@ const step = computed(() => STEPS[stepIndex.value]!);
 const isLast = computed(() => stepIndex.value === STEPS.length - 1);
 const currentTargets = () => step.value.targets();
 
-/** Closes the tour for good, back at the picker if the tour opened the species. */
+/** Closes the tour for good, back at the picker, or at the species that was open before it. */
 function end() {
   unpickSpecies();
+  if (linkedTaxon !== null) {
+    $analyseView.set(linkedView);
+    $analyseTaxon.set(linkedTaxon);
+  }
   finishAnalyseTour();
 }
 
@@ -100,9 +116,9 @@ function go(index: number) {
   stepIndex.value = index;
 }
 
-/** Skips a step with nothing on screen, in the direction the viewer was going (forward from the first). */
+/** Skips a step whose targets aren't on screen, in the direction the viewer was going (forward from the first). */
 function onSettled(count: number) {
-  if (count) return;
+  if (count || !step.value.targets().length) return;
   go(stepIndex.value === 0 ? 1 : stepIndex.value + direction);
 }
 

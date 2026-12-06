@@ -175,7 +175,15 @@ test('Analyse has its own tour, which opens a species to show around and puts th
   await page.goto('/');
   await chooseMode(page, 'Analyse');
 
-  const titles = ['Two views', 'Pick a species', 'Play it through', 'Switch views', 'Settings', 'Country by country'];
+  const titles = [
+    'Analyse a species',
+    'Two views',
+    'Pick a species',
+    'Play it through',
+    'Switch views',
+    'Settings',
+    'Country by country',
+  ];
   for (const title of titles) {
     const step = page.getByRole('dialog', { name: title });
     await expect(step).toBeVisible();
@@ -191,4 +199,18 @@ test('Analyse has its own tour, which opens a species to show around and puts th
   await page.reload();
   await expect(page.getByRole('searchbox', { name: 'Search species' })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('the Analyse tour starts at the picker over a linked species, and puts the species back', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('tour-seen', '1'));
+  await page.goto('/?analyse=1&ak=2490719&av=spread');
+
+  const intro = page.getByRole('dialog', { name: 'Analyse a species' });
+  await expect(intro).toBeVisible();
+  await expect(intro).toContainText('1 of 7');
+  await expect(page).not.toHaveURL(/ak=/);
+
+  await intro.getByRole('button', { name: 'Skip' }).click();
+  await expect(page).toHaveURL(/ak=2490719/);
+  await expect(page).toHaveURL(/av=spread/);
 });

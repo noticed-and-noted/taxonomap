@@ -95,6 +95,17 @@ describe('startShareHint', () => {
     stores.stop();
   });
 
+  it('shows as on a first visit when storage is unavailable', async () => {
+    vi.stubGlobal('localStorage', {
+      getItem: () => {
+        throw new Error('blocked');
+      },
+    });
+    const stores = await hintAt('?analyse=1&ak=5');
+    expect(stores.$shareHint.get()).not.toBeNull();
+    stores.stop();
+  });
+
   it('stays away on later visits once closed, for that kind only', async () => {
     const firstVisit = await hintAt('?analyse=1&ak=5');
     firstVisit.closeShareHint();
