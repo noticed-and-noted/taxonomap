@@ -38,7 +38,7 @@ When a species has several values, a fish pattern wins, then "migratory" plus "n
 ## Before shipping it
 
 - **Licences**: the export doesn't carry them per record. Animal Diversity Web's rows (published for non-commercial use) are kept, by decision on 2026-11-27. The terms of Sibly et al. 2012, Polytraits and EOL's unsourced fish set are still to be confirmed. Analyse credits the sources under its search results.
-- **Gaps**: the monarch, painted lady and Arctic tern aren't in it. AVONET (every bird) can be matched the same way and merged in; species with no entry get no tag.
+- **Gaps**: the monarch and painted lady aren't in it, so Analyse's examples leave them out (a unit test keeps the examples' Migrates tags in step with this table). AVONET (every bird) can be matched the same way and merged in; species with no entry get no tag.
 - Nothing a visitor does is sent to EOL or Zenodo; GBIF's matcher was called once, while preparing the file.
 
 ## Redoing it

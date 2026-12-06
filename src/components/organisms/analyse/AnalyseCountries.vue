@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * Analyse's country table, under Migration and Spread alike: every country with records of the species, over all
- * years whatever Analyse's range, with its first year and its records, sortable by each. Picking a country moves the map to its
- * records there.
+ * years whatever Analyse's range, with its first year and its records, sortable by each, each country marked where
+ * GRIIS lists the species as introduced or invasive there. Picking a country moves the map to its records there.
  */
 import { useStore } from '@nanostores/vue';
 import { computed, nextTick, ref, watch } from 'vue';
@@ -13,6 +13,8 @@ import { useScrollFade } from '~/composables/useScrollFade';
 import { loadCountryRecords, type CountryRecords } from '~/lib/analyse/spread';
 import { SIDE_PANEL_QUERY } from '~/lib/breakpoints';
 import { compact, countryName, full } from '~/lib/format';
+import { introducedRange, type IntroducedRange } from '~/lib/species/introduced';
+import { $analyseTaxon } from '~/stores/analyse';
 import { flyToRecords } from '~/stores/fly-to-taxa';
 import { $analyseFilter } from '~/stores/map-filter';
 import { $analysePanelOpen } from '~/stores/mode';
@@ -40,6 +42,18 @@ const allYears = computed(() => {
 });
 
 const records = ref<CountryRecords[]>([]);
+const range = ref<IntroducedRange | null>(null);
+
+type Status = 'invasive' | 'introduced' | undefined;
+
+/** The key's entries, in the order shown. */
+const STATUSES = [
+  { status: 'introduced', label: 'Introduced' },
+  { status: 'invasive', label: 'Invasive' },
+] as const;
+
+/** The status the table is narrowed to by the key, or null for every country. */
+const statusFilter = ref<Exclude<Status, undefined> | null>(null);
 const isShowingAll = ref(false);
 const scroller = ref<HTMLElement>();
 // Only the bottom fades: the header stays put at the top, and a fade there would cover it.
@@ -61,8 +75,40 @@ watch(
   { immediate: true },
 );
 
+const taxon = useStore($analyseTaxon);
+watch(
+  taxon,
+  async (key) => {
+    range.value = null;
+    statusFilter.value = null;
+    if (key === null) return;
+    // Without the table the list still works, just unmarked.
+    const found = await introducedRange(key).catch(() => null);
+    if (key === taxon.value) range.value = found;
+  },
+  { immediate: true },
+);
+
+/** How GRIIS lists the species in a country, if it does. */
+function statusIn(code: string): Status {
+  const upper = code.toUpperCase();
+  if (range.value?.invasive.includes(upper)) return 'invasive';
+  if (range.value?.introduced.includes(upper)) return 'introduced';
+  return undefined;
+}
+
+/** The key's entries for the statuses some country in the table has, so it only explains marks that show. */
+const keyEntries = computed(() =>
+  STATUSES.filter((entry) => records.value.some((row) => statusIn(row.code) === entry.status)),
+);
+
+/** Narrows the table to one status, or back to every country when it already is. */
+function toggleStatus(status: Exclude<Status, undefined>) {
+  statusFilter.value = statusFilter.value === status ? null : status;
+}
+
 const countries = computed(() => {
-  const rows = records.value.map((row) => ({ ...row, name: countryName(row.code) }));
+  const rows = records.value.map((row) => ({ ...row, name: countryName(row.code), status: statusIn(row.code) }));
   const direction = isDescending.value ? -1 : 1;
   const byName = (left: (typeof rows)[number], right: (typeof rows)[number]) => left.name.localeCompare(right.name);
   // Countries with no dated record sort after the rest either way.
@@ -74,7 +120,10 @@ const countries = computed(() => {
   };
   return rows.sort(compare[sortKey.value]);
 });
-const shown = computed(() => (isShowingAll.value ? countries.value : countries.value.slice(0, SHORT_LIST)));
+const filtered = computed(() =>
+  statusFilter.value ? countries.value.filter((row) => row.status === statusFilter.value) : countries.value,
+);
+const shown = computed(() => (isShowingAll.value ? filtered.value : filtered.value.slice(0, SHORT_LIST)));
 watch(shown, () => nextTick(updateFades));
 
 /** Sorts by a column, or turns the order round when it already is; records start with the most. */
@@ -103,6 +152,20 @@ function showCountry(code: string) {
     <SkeletonBlock v-else-if="loading && !countries.length" height="6rem" label="Loading countries" />
     <p v-else-if="!countries.length" class="text-xs text-muted">No records in any country.</p>
     <template v-else>
+      <!-- Shape as well as colour tells the two apart: introduced is a ring, invasive a filled dot. Each entry narrows the table to it. -->
+      <div v-if="keyEntries.length" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-subtle">
+        <button
+          v-for="entry in keyEntries"
+          :key="entry.status"
+          type="button"
+          class="key-link flex items-center gap-1.5"
+          :aria-pressed="statusFilter === entry.status"
+          @click="toggleStatus(entry.status)"
+        >
+          <span class="mark" :class="entry.status" aria-hidden="true" /><span class="label">{{ entry.label }}</span>
+        </button>
+        <span>From <a href="https://griis.org" target="_blank" rel="noopener">GRIIS</a></span>
+      </div>
       <!-- Scrolls on its own, under a header that stays put, so a long list doesn't push the panel on. -->
       <div
         ref="scroller"
@@ -146,10 +209,11 @@ function showCountry(code: string) {
                   v-else
                   type="button"
                   class="country flex w-full min-w-0 items-center text-left"
-                  :aria-label="`Show ${country.name} on the map`"
+                  :aria-label="`Show ${country.name} on the map${country.status ? `, ${country.status} there` : ''}`"
                   @click="showCountry(country.code)"
                 >
                   <span class="truncate">{{ country.name }}</span>
+                  <span v-if="country.status" class="mark ml-1.5 shrink-0" :class="country.status" aria-hidden="true" />
                 </button>
               </td>
               <td class="py-1.5 text-right text-[0.8125rem] tabular-nums">{{ country.firstYear ?? '—' }}</td>
@@ -160,12 +224,12 @@ function showCountry(code: string) {
           </tbody>
         </table>
         <button
-          v-if="!isShowingAll && countries.length > SHORT_LIST"
+          v-if="!isShowingAll && filtered.length > SHORT_LIST"
           type="button"
           class="load-all mt-2 w-full rounded-sm border border-border py-1.5 text-xs text-muted hover:bg-surface-2 hover:text-text"
           @click="isShowingAll = true"
         >
-          Load all {{ countries.length }}
+          Load all {{ filtered.length }}
         </button>
       </div>
       <!-- Outside the scroller, so it shows however far the list is scrolled. "Pick" reads for a tap or a click. -->
@@ -189,9 +253,38 @@ function showCountry(code: string) {
 .country:hover {
   color: var(--accent);
 }
+/* Underlined on hover only, and on the label alone, so the marks stay as drawn. */
+.key-link {
+  transition: color var(--dur-fast) var(--ease);
+}
+.key-link:hover {
+  color: var(--accent);
+}
+.key-link:hover .label {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+/* On, the label takes the accent and a heavier weight, so the state isn't colour alone. */
+.key-link[aria-pressed='true'] {
+  color: var(--accent);
+  font-weight: 500;
+}
+.mark {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 9999px;
+}
+.mark.introduced {
+  border: 1.5px solid var(--range-introduced);
+}
+.mark.invasive {
+  background: var(--range-invasive);
+}
 /* Only the button grows for touch: the rows stay compact, as the species tables' do. */
 @media (pointer: coarse) {
-  .load-all {
+  .load-all,
+  .key-link {
     min-height: 2.75rem;
   }
 }

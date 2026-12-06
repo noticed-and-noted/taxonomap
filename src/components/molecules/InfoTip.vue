@@ -1,12 +1,16 @@
 <script setup lang="ts">
 /**
  * A small "i" button that shows a short explanation beside it: on hover or focus, or a tap on phones, and gone on
- * Escape, a tap elsewhere or moving away. The explanation is the default slot.
+ * Escape, a tap elsewhere or moving away. The explanation is the default slot. It opens below the button and runs right
+ * from it, unless `above` or `alignEnd` says otherwise (near a panel's foot or right edge, so it isn't cut off).
  */
 import { onBeforeUnmount, ref, useId } from 'vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 
-defineProps<{ label: string }>();
+withDefaults(defineProps<{ label: string; above?: boolean; alignEnd?: boolean }>(), {
+  above: false,
+  alignEnd: false,
+});
 
 const isOpen = ref(false);
 const tipId = useId();
@@ -57,7 +61,8 @@ onBeforeUnmount(close);
       v-show="isOpen"
       :id="tipId"
       role="tooltip"
-      class="absolute top-full -left-2 z-10 mt-1 w-64 max-w-[calc(100vw-2rem)] rounded-md border border-border bg-surface-2 px-3 py-2 text-xs font-normal whitespace-normal text-muted shadow-panel"
+      class="tip absolute z-10 w-64 max-w-[calc(100vw-2rem)] rounded-md border border-border bg-surface-2 px-3 py-2 text-xs font-normal whitespace-normal text-muted shadow-panel"
+      :class="[above ? 'bottom-full mb-1' : 'top-full mt-1', alignEnd ? '-right-2' : '-left-2']"
     >
       <slot />
     </span>
@@ -68,6 +73,14 @@ onBeforeUnmount(close);
 .info-button:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
+}
+/* Spans the gap to the button, so the pointer can reach a link in the tip without leaving and closing it. */
+.tip::before {
+  content: '';
+  position: absolute;
+  inset: -0.375rem 0;
+  /* Under the tip's own text, so it never covers a link in it. */
+  z-index: -1;
 }
 @media (pointer: coarse) {
   .info-button {

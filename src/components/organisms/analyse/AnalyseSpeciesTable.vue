@@ -2,15 +2,22 @@
 /**
  * Analyse's picker, in two steps: Migration or Spread, then a species. Empty, the search suggests the hand-picked
  * starting list; typing narrows that list and, through the shared name search, finds more species in GBIF below it.
- * With nothing typed, the species that suit the chosen view lead the list. Each row opens its species in that view.
+ * With nothing typed, only the species that suit the chosen view show. Each row opens its species in that view.
  */
 import { useStore } from '@nanostores/vue';
 import { computed, ref, watch } from 'vue';
+import InfoTip from '~/components/molecules/InfoTip.vue';
 import SearchInput from '~/components/molecules/SearchInput.vue';
 import { useLeadPhotos } from '~/composables/useLeadPhotos';
 import { useNameSearch } from '~/composables/useNameSearch';
+import { introducedTags } from '~/lib/analyse/introduced';
 import { migrationTags } from '~/lib/analyse/migration';
-import { filterStartingSpecies, leadWithView, STARTING_SPECIES, type AnalyseTag } from '~/lib/analyse/starting-species';
+import {
+  filterStartingSpecies,
+  speciesForView,
+  STARTING_SPECIES,
+  type AnalyseTag,
+} from '~/lib/analyse/starting-species';
 import { $analyseView } from '~/stores/analyse';
 import AnalyseSpeciesRow from './AnalyseSpeciesRow.vue';
 import AnalyseViewChoice from './AnalyseViewChoice.vue';
@@ -33,13 +40,13 @@ watch(query, (text) => search(text));
 
 const view = useStore($analyseView);
 const isTyping = computed(() => query.value.trim() !== '');
-/** With nothing typed, the species that suit the chosen view lead the list; typed, the matches keep their order. */
+/** With nothing typed, the species that suit the chosen view; typed, matches from the whole list, so both views'. */
 const pickedRows = computed<readonly PickerRow[]>(() =>
-  isTyping.value ? filterStartingSpecies(query.value) : leadWithView(STARTING_SPECIES, view.value),
+  isTyping.value ? filterStartingSpecies(query.value) : speciesForView(STARTING_SPECIES, view.value),
 );
 
-/** Migration tags for search hits, from the EOL table (the starting list's tags are picked by hand). */
-const searchTags = ref(new Map<number, AnalyseTag>());
+/** Tags for search hits: Migrates from the EOL table, Introduced or Invasive from the GRIIS one. */
+const searchTags = ref(new Map<number, readonly AnalyseTag[]>());
 /** GBIF's hits for the typed text, less the species the starting list already shows. */
 const gbifRows = computed<PickerRow[]>(() => {
   if (!isTyping.value) return [];
@@ -47,8 +54,8 @@ const gbifRows = computed<PickerRow[]>(() => {
   return hits.value
     .filter((hit) => ANALYSABLE_RANKS.has(hit.rank) && !picked.has(hit.key))
     .map((hit) => {
-      const tag = searchTags.value.get(hit.key);
-      return { key: hit.key, commonName: hit.commonName, scientificName: hit.scientificName, tags: tag ? [tag] : [] };
+      const tags = searchTags.value.get(hit.key) ?? [];
+      return { key: hit.key, commonName: hit.commonName, scientificName: hit.scientificName, tags };
     });
 });
 
@@ -60,19 +67,27 @@ watch(
     const keys = hits.value.map((hit) => hit.key).filter((key) => !taggedKeys.has(key));
     if (!keys.length) return;
     for (const key of keys) taggedKeys.add(key);
-    // Without the table the rows still work, just untagged.
-    const found = await migrationTags(keys).catch(() => undefined);
-    if (found?.size) searchTags.value = new Map([...searchTags.value, ...found]);
+    // Without a table the rows still work, just without its tags.
+    const [migrants, introduced] = await Promise.all([
+      migrationTags(keys).catch(() => undefined),
+      introducedTags(keys).catch(() => undefined),
+    ]);
+    const found = new Map(searchTags.value);
+    for (const key of keys) {
+      const tags = [migrants?.get(key), introduced?.get(key)].filter((tag) => tag !== undefined);
+      if (tags.length) found.set(key, tags);
+    }
+    searchTags.value = found;
   },
 );
 
 const allRows = computed(() => [...pickedRows.value, ...gbifRows.value]);
 const { images, commonNames, isPending } = useLeadPhotos(() => allRows.value.map((row) => row.key));
 
+/** Only while typing: with nothing typed, the list is the view's examples and needs no count. */
 const countLabel = computed(() => {
-  const picked = pickedRows.value.length;
-  if (!isTyping.value) return `${picked} picked species`;
-  const pickedText = `${picked} of ${STARTING_SPECIES.length} picked`;
+  if (!isTyping.value) return '';
+  const pickedText = `${pickedRows.value.length} of ${STARTING_SPECIES.length} examples`;
   return gbifRows.value.length ? `${pickedText} · ${gbifRows.value.length} more in GBIF` : pickedText;
 });
 /** GBIF is searched from this many letters (as the shared name search does). */
@@ -92,11 +107,6 @@ function displayName(row: PickerRow): string {
 <template>
   <!-- The panel's height on wider screens, so the list scrolls inside it; most of the screen in the phone sheet. -->
   <div class="flex flex-col gap-3 sm:h-full">
-    <p class="text-sm text-muted">
-      Watch a species through the seasons, or across the decades. The numbers are records sent to GBIF, shaped by where
-      and when people look, not counts of the species itself.
-    </p>
-
     <h3 class="step"><span class="text-accent">1.</span> Choose a view</h3>
     <AnalyseViewChoice class="-mt-1" data-tour="analyse-views" />
 
@@ -110,7 +120,7 @@ function displayName(row: PickerRow): string {
       @keydown.enter.prevent="settle"
     />
 
-    <p class="-mt-1 text-xs text-subtle tabular-nums" aria-live="polite">{{ countLabel }}</p>
+    <p v-if="countLabel" class="-mt-1 text-xs text-subtle tabular-nums" aria-live="polite">{{ countLabel }}</p>
 
     <div data-tour="analyse-species" class="species-box flex min-h-0 flex-1 flex-col rounded-md border border-border">
       <div v-if="allRows.length" class="min-h-48 flex-1 overflow-y-auto overscroll-contain">
@@ -152,16 +162,29 @@ function displayName(row: PickerRow): string {
       <p v-else-if="isSettled" class="flex-1 px-3 py-4 text-[0.8125rem]">No species match “{{ query }}”.</p>
       <p v-else class="flex-1 px-3 py-4 text-[0.8125rem] text-subtle">Searching GBIF…</p>
 
-      <p class="border-t border-border px-3 py-2.5 text-[0.6875rem] text-subtle">
-        <template v-if="gbifRows.length">
-          Migrates for species from GBIF comes from trait data gathered by the
-          <a href="https://eol.org" target="_blank" rel="noopener">Encyclopedia of Life</a>: Animal Diversity Web, Sibly
-          et al. (2012) and Polytraits.
-        </template>
-        <template v-else
-          >Picked to show a migration or a spread. Type any name to search every species in GBIF.</template
-        >
-      </p>
+      <div class="flex items-start gap-1 border-t border-border py-1.5 pr-1 pl-3 text-[0.6875rem] text-subtle">
+        <p class="grow py-1">
+          Example species are picked to best show the analyse features. Search to find any species recorded in GBIF.
+        </p>
+        <!-- The sources run long, so they wait in a tip; it opens up and to the left, clear of the panel's foot and edge. -->
+        <InfoTip label="Where the tags come from" above align-end>
+          <span class="block">
+            Migrate tags come from trait data gathered by the
+            <a href="https://eol.org" target="_blank" rel="noopener">Encyclopedia of Life</a>: Animal Diversity Web,
+            Sibly et al. (2012) and Polytraits.
+          </span>
+          <span class="mt-1.5 block">
+            Introduced and invasive tags are adapted from the Global Register of Introduced and Invasive Species: the
+            <a href="https://doi.org/10.5281/zenodo.6348164" target="_blank" rel="noopener">Country Compendium</a>
+            (Pagad et al. 2022) and the
+            <a href="https://www.gbif.org/publisher/cdef28b1-db4e-4c58-aa71-3c5238c2d0b5" target="_blank" rel="noopener"
+              >country checklists published since by ISSG</a
+            >
+            on GBIF, matched to GBIF species.
+            <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.
+          </span>
+        </InfoTip>
+      </div>
     </div>
   </div>
 </template>

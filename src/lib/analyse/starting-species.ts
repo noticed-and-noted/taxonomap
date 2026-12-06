@@ -1,7 +1,10 @@
 /**
  * The species Analyse's picker opens with: well-known migrants, and species that were introduced or have spread.
- * Keys were matched once with GBIF's `species/match`. The tags are picked by hand: GBIF's checklists mark natives
- * as introduced somewhere (the white stork) and EOL's trait data misses insect migrants (the monarch).
+ * Keys were matched once with GBIF's `species/match`. Each tag is backed by data, and unit tests keep them in step:
+ * Migrates by the EOL table (`src/data/migration/`), Introduced and Invasive by the GRIIS one (`src/data/griis/`),
+ * Invasive where at least one country lists it as such. Migrants GRIIS lists somewhere (the crane, in the UAE) keep
+ * only Migrates, so they don't join Spread's examples. Migrants EOL doesn't cover (the monarch, painted lady) are
+ * left out.
  */
 import { normalise } from '~/lib/data/name-index';
 import type { AnalyseView } from '~/stores/analyse';
@@ -55,20 +58,6 @@ export const STARTING_SPECIES: readonly AnalyseSpecies[] = [
     tags: ['Migrates'],
   },
   {
-    key: 4299368,
-    commonName: 'Painted lady',
-    scientificName: 'Vanessa cardui',
-    group: 'Insect butterfly',
-    tags: ['Migrates'],
-  },
-  {
-    key: 5133088,
-    commonName: 'Monarch',
-    scientificName: 'Danaus plexippus',
-    group: 'Insect butterfly',
-    tags: ['Migrates', 'Introduced'],
-  },
-  {
     key: 2479226,
     commonName: 'Rose-ringed parakeet',
     scientificName: 'Psittacula krameri',
@@ -87,7 +76,7 @@ export const STARTING_SPECIES: readonly AnalyseSpecies[] = [
     commonName: 'Eurasian collared dove',
     scientificName: 'Streptopelia decaocto',
     group: 'Bird',
-    tags: ['Introduced'],
+    tags: ['Invasive'],
   },
   {
     key: 4989904,
@@ -175,17 +164,13 @@ export function filterStartingSpecies(query: string): readonly AnalyseSpecies[] 
   );
 }
 
-/** The tags that suit each view, so its species lead the list: migrants for Migration, invaders for Spread. */
-const LEADING_TAGS: Record<AnalyseView, readonly AnalyseTag[]> = {
+/** The tags that suit each view: migrants for Migration, introduced and invasive species for Spread. */
+const VIEW_TAGS: Record<AnalyseView, readonly AnalyseTag[]> = {
   migration: ['Migrates', 'Partly migrates'],
-  spread: ['Invasive'],
+  spread: ['Introduced', 'Invasive'],
 };
 
-/**
- * The species with the view's tags first, each part keeping its own order.
- * @returns A new list; the one given is left as it is.
- */
-export function leadWithView(speciesList: readonly AnalyseSpecies[], view: AnalyseView): AnalyseSpecies[] {
-  const suitsView = (species: AnalyseSpecies) => species.tags.some((tag) => LEADING_TAGS[view].includes(tag));
-  return [...speciesList.filter(suitsView), ...speciesList.filter((species) => !suitsView(species))];
+/** The species with one of the view's tags, in their own order. */
+export function speciesForView(speciesList: readonly AnalyseSpecies[], view: AnalyseView): AnalyseSpecies[] {
+  return speciesList.filter((species) => species.tags.some((tag) => VIEW_TAGS[view].includes(tag)));
 }

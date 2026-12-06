@@ -136,15 +136,17 @@ describe('the starting species', () => {
     expect(filterStartingSpecies('platypus')).toEqual([]);
   });
 
-  it("lead with the species that suit the view, keeping each part's order", async () => {
-    const { leadWithView, STARTING_SPECIES } = await import('~/lib/analyse/starting-species');
+  it('keep only the species that suit the view', async () => {
+    const { speciesForView, STARTING_SPECIES } = await import('~/lib/analyse/starting-species');
     const migrates = (tags: readonly string[]) => tags.includes('Migrates') || tags.includes('Partly migrates');
-    const invasive = (tags: readonly string[]) => tags.includes('Invasive');
-    const forMigration = leadWithView(STARTING_SPECIES, 'migration').map((species) => migrates(species.tags));
-    const forSpread = leadWithView(STARTING_SPECIES, 'spread').map((species) => invasive(species.tags));
-    expect(forMigration).toEqual([...forMigration].sort((first, second) => Number(second) - Number(first)));
-    expect(forSpread).toEqual([...forSpread].sort((first, second) => Number(second) - Number(first)));
-    expect(leadWithView(STARTING_SPECIES, 'spread')).toHaveLength(STARTING_SPECIES.length);
+    const spreads = (tags: readonly string[]) => tags.includes('Introduced') || tags.includes('Invasive');
+    const forMigration = speciesForView(STARTING_SPECIES, 'migration');
+    const forSpread = speciesForView(STARTING_SPECIES, 'spread');
+    expect(forMigration.length).toBeGreaterThan(0);
+    expect(forSpread.length).toBeGreaterThan(0);
+    expect(forMigration.every((species) => migrates(species.tags))).toBe(true);
+    expect(forSpread.every((species) => spreads(species.tags))).toBe(true);
+    expect(new Set([...forMigration, ...forSpread]).size).toBe(STARTING_SPECIES.length);
   });
 });
 
@@ -281,5 +283,33 @@ describe('migration tags', () => {
     const tags = await migrationTags([9515886, 2480726, 5219681, 1]);
     expect(Object.fromEntries(tags)).toEqual({ 9515886: 'Migrates', 2480726: 'Partly migrates' });
     expect((await migrationTags([9515886])).get(9515886)).toBe('Migrates');
+  });
+
+  it("match the GRIIS table's tag on every Spread example", async () => {
+    const { introducedTags } = await import('~/lib/analyse/introduced');
+    const { speciesForView, STARTING_SPECIES } = await import('~/lib/analyse/starting-species');
+    const spreadExamples = speciesForView(STARTING_SPECIES, 'spread');
+    const fromGriis = await introducedTags(spreadExamples.map((species) => species.key));
+    for (const species of spreadExamples) {
+      const handTag = species.tags.find((tag) => tag === 'Introduced' || tag === 'Invasive');
+      expect([species.commonName, handTag]).toEqual([species.commonName, fromGriis.get(species.key)]);
+    }
+  });
+
+  it('tag a range Invasive if any country lists it so, otherwise Introduced', async () => {
+    const { introducedTag } = await import('~/lib/analyse/introduced');
+    expect(introducedTag({ introduced: ['GB', 'US'], invasive: ['US'] })).toBe('Invasive');
+    expect(introducedTag({ introduced: ['GB'], invasive: [] })).toBe('Introduced');
+    expect(introducedTag(null)).toBeUndefined();
+  });
+
+  it("match the EOL table's tag on every example species", async () => {
+    const { migrationTags } = await import('~/lib/analyse/migration');
+    const { STARTING_SPECIES } = await import('~/lib/analyse/starting-species');
+    const fromEol = await migrationTags(STARTING_SPECIES.map((species) => species.key));
+    for (const species of STARTING_SPECIES) {
+      const handTag = species.tags.find((tag) => tag === 'Migrates' || tag === 'Partly migrates');
+      expect([species.commonName, handTag]).toEqual([species.commonName, fromEol.get(species.key)]);
+    }
   });
 });
