@@ -179,16 +179,17 @@ test('Analyse has its own tour, which opens a species to show around and puts th
     'Analyse a species',
     'Two views',
     'Pick a species',
-    'Play it through',
-    'Switch views',
+    'Spread over time',
+    'Migration through the months',
     'Settings',
-    'Country by country',
+    'Countries',
+    'More room for the map',
   ];
   for (const title of titles) {
     const step = page.getByRole('dialog', { name: title });
     await expect(step).toBeVisible();
-    if (title === 'Play it through') await expect(page).toHaveURL(/ak=\d+/);
-    await step.getByRole('button', { name: title === 'Country by country' ? 'Done' : 'Next' }).click();
+    if (title === 'Spread over time') await expect(page).toHaveURL(/ak=\d+/);
+    await step.getByRole('button', { name: title === 'More room for the map' ? 'Done' : 'Next' }).click();
   }
 
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -207,7 +208,7 @@ test('the Analyse tour starts at the picker over a linked species, and puts the 
 
   const intro = page.getByRole('dialog', { name: 'Analyse a species' });
   await expect(intro).toBeVisible();
-  await expect(intro).toContainText('1 of 7');
+  await expect(intro).toContainText('1 of 8');
   await expect(page).not.toHaveURL(/ak=/);
 
   await intro.getByRole('button', { name: 'Skip' }).click();

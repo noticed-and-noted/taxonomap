@@ -29,6 +29,7 @@ const hasBars = computed(() => (isMigration.value ? !!migration.months.value : !
     <div
       role="group"
       aria-label="Timeline"
+      data-tour="analyse-player"
       class="pointer-events-auto flex min-w-0 max-w-full items-center"
       :class="docked ? 'gap-2' : 'gap-3 rounded-lg border border-border bg-surface p-1.5 pr-4 shadow-panel'"
     >

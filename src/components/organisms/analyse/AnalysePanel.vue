@@ -84,12 +84,7 @@ const closePanel = () => $analysePanelOpen.set(false);
         <AnalyseSpeciesCard :species-key="taxon" />
         <AnalyseSettings data-tour="analyse-settings" />
 
-        <div
-          role="tablist"
-          aria-label="Analysis"
-          data-tour="analyse-tabs"
-          class="flex gap-1 border-b border-border text-sm"
-        >
+        <div role="tablist" aria-label="Analysis" class="flex gap-1 border-b border-border text-sm">
           <button
             v-for="viewName in ANALYSE_VIEWS"
             :key="viewName"

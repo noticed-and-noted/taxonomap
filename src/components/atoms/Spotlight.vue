@@ -19,6 +19,8 @@ const props = defineProps<{
   clickThrough?: boolean;
   /** A wider centred card, for content laid out in columns. */
   wide?: boolean;
+  /** Centres the card even when there are targets, rather than beside the first. */
+  centred?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -50,7 +52,7 @@ const dimPath = computed(() => spotlightPath(isSettling.value ? [] : boxes.value
 const tipWidth = computed(() => Math.min(TIP_MAX_WIDTH, viewport.value.width - VIEWPORT_EDGE * 2));
 const tipStyle = computed(() => {
   const anchor = boxes.value[0];
-  if (!anchor) return {};
+  if (!anchor || props.centred) return {};
   const tip = { width: tipWidth.value, height: tipHeight.value };
   const position = tipPosition(anchor, viewport.value, tip, boxes.value.slice(1));
   const vertical = 'top' in position ? { top: `${position.top}px` } : { bottom: `${position.bottom}px` };
@@ -174,7 +176,13 @@ defineExpose({ measure });
       </svg>
       <div v-for="(box, index) in boxes" :key="index" class="spotlight-ring" :style="px(box)" aria-hidden="true"></div>
 
-      <div ref="card" tabindex="-1" class="spotlight-card" :class="{ centred: !boxes.length, wide }" :style="tipStyle">
+      <div
+        ref="card"
+        tabindex="-1"
+        class="spotlight-card"
+        :class="{ centred: centred || !boxes.length, wide }"
+        :style="tipStyle"
+      >
         <slot />
       </div>
     </div>
