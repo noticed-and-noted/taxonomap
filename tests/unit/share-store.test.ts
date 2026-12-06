@@ -43,6 +43,8 @@ const NO_COMMON_NAME: TaxonInfo = { key: 6, scientificName: 'Hirundo neoxena', r
 
 /** Fresh stores for a URL, as a page load would give. */
 async function loadAt(search: string) {
+  // The last stores may still have a URL write pending, which would land on this address as the fresh stores load.
+  (await import('~/stores/url-sync')).__resetUrlSync();
   vi.resetModules();
   history.replaceState(null, '', `/${search}`);
   // The mocked module outlives the reset, so its taxa carry over unless cleared.

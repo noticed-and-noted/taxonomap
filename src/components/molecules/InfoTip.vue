@@ -32,7 +32,23 @@ function close() {
   document.removeEventListener('pointerdown', onDocumentPointer);
 }
 
-const toggle = () => (isOpen.value ? close() : open());
+/** How the press on the button began: its pointer, and whether the tip was open then. */
+let press = { isMouse: false, wasOpen: false };
+
+function onPointerDown(event: PointerEvent) {
+  press = { isMouse: event.pointerType === 'mouse', wasOpen: isOpen.value };
+}
+
+/**
+ * A mouse click only opens, as the hover before it has opened the tip already; a tap toggles from how the tip stood
+ * before it, as its own hover and focus open it before its click lands; a keyboard press toggles.
+ */
+function onClick(event: MouseEvent) {
+  const isKeyboard = event.detail === 0;
+  if (!isKeyboard && press.isMouse) return open();
+  if (isKeyboard ? isOpen.value : press.wasOpen) close();
+  else open();
+}
 
 onBeforeUnmount(close);
 </script>
@@ -53,7 +69,8 @@ onBeforeUnmount(close);
       :aria-label="label"
       :aria-describedby="isOpen ? tipId : undefined"
       :aria-expanded="isOpen"
-      @click="toggle"
+      @pointerdown="onPointerDown"
+      @click="onClick"
     >
       <UiIcon name="info" />
     </button>
