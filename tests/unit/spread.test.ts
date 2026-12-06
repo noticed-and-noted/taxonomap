@@ -105,7 +105,10 @@ vi.mock('~/lib/gbif', async (importOriginal) => ({
   },
 }));
 
-beforeEach(() => {
+beforeEach(async () => {
+  // The last test's stores may still have a URL write pending, which would land on the next test's address as its
+  // fresh stores load: cancel it first.
+  (await import('~/stores/url-sync')).__resetUrlSync();
   // Spread keeps the tiles it loads: each test starts with none.
   vi.resetModules();
   gbif.tileStatus = 200;
