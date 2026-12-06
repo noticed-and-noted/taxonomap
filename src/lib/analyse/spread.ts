@@ -104,6 +104,8 @@ export interface SpreadCells {
   countsBefore: PlaceCounts;
   /** Records per cell in each year of the range, for the heat map. */
   countsByYear: ReadonlyMap<number, PlaceCounts>;
+  /** The one year the cells are right for, when loaded a year at a time (see `loadSpreadStep`); absent otherwise. */
+  stepYear?: number;
 }
 
 /**
@@ -347,11 +349,18 @@ async function tileHexes(url: string, tile: TileId, level: number, signal: Abort
   return cells;
 }
 
+/** Each world tile's own cells, by the tile's cells as cached, so a tile read again gives the same array. */
+const homeCells = new WeakMap<readonly Hex[], Hex[]>();
+
 /** The whole world's cells for `filter`, each counted once. */
 async function worldHexes(filter: OccurrenceFilter, signal: AbortSignal): Promise<Hex[]> {
   const hexes = await tileHexes(worldTileUrl(filter, WORLD_HEX_PER_TILE), { x: 0, y: 0 }, 0, signal);
+  const known = homeCells.get(hexes);
+  if (known) return known;
   // Copies past the antimeridian, in the tile's padding, would count twice.
-  return hexes.filter((hex) => hex.properties.home);
+  const home = hexes.filter((hex) => hex.properties.home);
+  homeCells.set(hexes, home);
+  return home;
 }
 
 /** Spread's grid level for the map's: the map's own, kept between `SPREAD_GRID_LEVEL` and `SPREAD_FINEST_LEVEL`. */
@@ -470,10 +479,36 @@ async function worldYearCounts(
   range: readonly [number, number],
   signal: AbortSignal,
 ): Promise<YearlyCounts> {
-  const cellsNear = nearbyCellsFinder(cells);
+  const finder = nearbyCellsFinder(cells);
   const world = await worldCellsByYear(filter, range, signal);
-  const byYear = new Map([...world.byYear].map(([year, hexes]) => [year, sharedCounts(hexes, cellsNear)]));
-  return { before: sharedCounts(world.before, cellsNear), byYear };
+  const share = ([year, hexes]: [number, Hex[]]) => [year, sharedCounts(hexes, finder)] as const;
+  const byYear = new Map(await mapYielding([...world.byYear], share, signal));
+  return { before: sharedCounts(world.before, finder), byYear };
+}
+
+/** A frame's worth of work, after which a long loop gives the page a turn, so zooming and panning stay smooth. */
+const WORK_BUDGET_MS = 16;
+
+/**
+ * Maps over items, giving the page a turn whenever a frame's worth of work has run.
+ * @throws When the signal aborts while the page has its turn.
+ */
+async function mapYielding<Item, Result>(
+  items: readonly Item[],
+  work: (item: Item) => Result,
+  signal: AbortSignal,
+): Promise<Result[]> {
+  const results: Result[] = [];
+  let turnStart = performance.now();
+  for (const item of items) {
+    if (performance.now() - turnStart > WORK_BUDGET_MS) {
+      await new Promise((resolve) => setTimeout(resolve));
+      signal.throwIfAborted();
+      turnStart = performance.now();
+    }
+    results.push(work(item));
+  }
+  return results;
 }
 
 /** The whole world's cells from a whole-world tile for each year of the range, and one for the years before it. */
@@ -493,17 +528,20 @@ async function worldCellsByYear(
 
 /**
  * A world tile's records shared among the cells near each of its cells, in proportion to the cells' records over all
- * years, so a year's records fall where the species is recorded most; those with no cell near are left out.
+ * years, so a year's records fall where the species is recorded most; those with no cell near are left out. Only the
+ * world cells in the squares around the cells are visited: a group's tiles hold far more cells than a species has.
  */
-function sharedCounts(worldCells: readonly Hex[], cellsNear: NearbyCells): Map<string, number> {
+function sharedCounts(worldCells: readonly Hex[], finder: NearbyCellsFinder): Map<string, number> {
   const counts = new Map<string, number>();
-  for (const worldCell of worldCells) {
-    const [column, row] = gridPosition(hexCentre(worldCell));
-    const nearby = cellsNear(column + PIXEL_SNAP_CELLS, row + PIXEL_SNAP_CELLS);
-    const weightTotal = nearby.reduce((sum, cell) => sum + cell.weight, 0);
-    for (const { id, weight } of nearby) {
-      const share = weight / weightTotal;
-      counts.set(id, (counts.get(id) ?? 0) + worldCell.properties.total * share);
+  const bySquare = worldSquares(worldCells);
+  for (const key of finder.squares) {
+    for (const worldCell of bySquare.get(key) ?? []) {
+      const nearby = finder.near(worldCell);
+      const weightTotal = nearby.reduce((sum, cell) => sum + cell.weight, 0);
+      for (const { id, weight } of nearby) {
+        const share = weight / weightTotal;
+        counts.set(id, (counts.get(id) ?? 0) + worldCell.hex.properties.total * share);
+      }
     }
   }
   return counts;
@@ -515,8 +553,20 @@ interface NearbyCell {
   weight: number;
 }
 
-/** The cells within `SHARE_RADIUS_CELLS` of a grid position, or the nearest within a cell's square around it. */
-type NearbyCells = (column: number, row: number) => NearbyCell[];
+/** A world cell at its grid position, nudged to the middle of the tile pixel it was snapped to. */
+interface PlacedWorldCell {
+  hex: Hex;
+  column: number;
+  row: number;
+}
+
+/** Finds the cells near world cells: the squares holding any, and those within reach of a world cell. */
+interface NearbyCellsFinder {
+  /** The keys of the cell-sized squares a world cell must be in to have any cell near it. */
+  squares: ReadonlySet<string>;
+  /** The cells within `SHARE_RADIUS_CELLS` of a world cell, or the nearest within a cell's square around it. */
+  near: (worldCell: PlacedWorldCell) => NearbyCell[];
+}
 
 /** A point's position in Spread's cells across the world, from its top-left corner. */
 function gridPosition(point: LngLat): [number, number] {
@@ -534,28 +584,66 @@ interface PlacedCell extends NearbyCell {
 /** The key of the cell-sized square holding a grid position. */
 const squareKey = (column: number, row: number) => `${Math.floor(column)}/${Math.floor(row)}`;
 
-/** Finds the cells near a grid position, looking only in the cell-sized squares around it. */
-function nearbyCellsFinder(cells: readonly Hex[]): NearbyCells {
+/** Adds an item to the list under a key. */
+function addTo<Item>(lists: Map<string, Item[]>, key: string, item: Item): void {
+  const list = lists.get(key);
+  if (list) list.push(item);
+  else lists.set(key, [item]);
+}
+
+/** Each world tile's cells placed by square, worked out once per tile, as every zoom and pan shares them again. */
+const placedWorldCells = new WeakMap<readonly Hex[], Map<string, PlacedWorldCell[]>>();
+
+/** A world tile's cells by the cell-sized square their nudged position falls in. */
+function worldSquares(worldCells: readonly Hex[]): Map<string, PlacedWorldCell[]> {
+  const known = placedWorldCells.get(worldCells);
+  if (known) return known;
+  const squares = new Map<string, PlacedWorldCell[]>();
+  for (const hex of worldCells) {
+    const [column, row] = gridPosition(hexCentre(hex));
+    const placed = { hex, column: (column + PIXEL_SNAP_CELLS) % WORLD_HEX_PER_TILE, row: row + PIXEL_SNAP_CELLS };
+    addTo(squares, squareKey(placed.column, placed.row), placed);
+  }
+  placedWorldCells.set(worldCells, squares);
+  return squares;
+}
+
+/** Finds the cells near a world cell, looking only in the cell-sized squares around it. */
+function nearbyCellsFinder(cells: readonly Hex[]): NearbyCellsFinder {
   const squares = new Map<string, PlacedCell[]>();
   for (const cell of cells) {
     const [column, row] = gridPosition(hexCentre(cell));
-    const key = squareKey(column, row);
     // At least 1, so a cell's share is defined even if the tile gave it no records.
-    const placed = { id: cell.properties.id, column, row, weight: Math.max(cell.properties.total, 1) };
-    const square = squares.get(key);
-    if (square) square.push(placed);
-    else squares.set(key, [placed]);
+    addTo(squares, squareKey(column, row), {
+      id: cell.properties.id,
+      column,
+      row,
+      weight: Math.max(cell.properties.total, 1),
+    });
   }
-  // The same world cells come back in every year's tile, so each position is looked up once.
+  // The same world cells, by id, come back in every year's tile, so each is looked up once.
   const found = new Map<string, NearbyCell[]>();
-  return (column, row) => {
-    const key = `${column}/${row}`;
-    const known = found.get(key);
+  const near = (worldCell: PlacedWorldCell) => {
+    const id = worldCell.hex.properties.id;
+    const known = found.get(id);
     if (known) return known;
-    const nearby = cellsNearPosition(squares, column, row);
-    found.set(key, nearby);
+    const nearby = cellsNearPosition(squares, worldCell.column, worldCell.row);
+    found.set(id, nearby);
     return nearby;
   };
+  return { squares: squaresAround(squares.keys()), near };
+}
+
+/** The squares beside and including these, wrapping round the world, where a world cell can find a cell near. */
+function squaresAround(keys: Iterable<string>): Set<string> {
+  const around = new Set<string>();
+  for (const key of keys) {
+    const [column, row] = key.split('/').map(Number) as [number, number];
+    for (const [columnStep, rowStep] of NEIGHBOUR_STEPS) {
+      around.add(squareKey((column + columnStep + WORLD_HEX_PER_TILE) % WORLD_HEX_PER_TILE, row + rowStep));
+    }
+  }
+  return around;
 }
 
 /** The placed cells within `SHARE_RADIUS_CELLS` of a grid position, or the nearest in the squares around it. */
@@ -719,7 +807,8 @@ export async function loadSpreadStep(
   const countsByYear = new Map(yearsFrom(first, last).map((rangeYear) => [rangeYear, new Map<string, number>()]));
   cuts.slice(1).forEach((cut, index) => countsByYear.set(cut, gained(totals[index]!, totals[index + 1]!)));
   const hexes = new Map(recorded.at(-1)!.map((hex) => [hex.properties.id, withoutYears(hex)]));
-  return { tiles, hexes, firstYears: firstYears(countsBefore, countsByYear, first), countsBefore, countsByYear };
+  const found = firstYears(countsBefore, countsByYear, first);
+  return { tiles, hexes, firstYears: found, countsBefore, countsByYear, stepYear: year };
 }
 
 /** The cells in these tiles with their records up to and including `year`; none before any year is trusted. */

@@ -412,6 +412,16 @@ describe('loading the spread', () => {
     expect(gbif.tilesAsked).toEqual([]);
   });
 
+  it('asks for no records before the earliest year when stepping from its start', async () => {
+    TILE_CELLS['6/32/28 in 1500'] = [cellAt('first', 2, [10, 10])];
+    const { loadSpreadStep } = await import('~/lib/analyse/spread');
+    const signal = new AbortController().signal;
+    const cells = await loadSpreadStep({ taxonKey: 5 }, [1500, 1501], 1500, [{ x: 32, y: 28 }], signal, 6);
+    expect(gbif.tilesAsked).toEqual(['6/32/28 in 1500']);
+    expect(cells.countsBefore.size).toBe(0);
+    expect(Object.fromEntries(cells.firstYears)).toEqual({ first: 1500 });
+  });
+
   it('treats a missing tile as no records', async () => {
     gbif.tileStatus = 404;
     const { loadSpreadCells } = await import('~/lib/analyse/spread');
@@ -516,6 +526,16 @@ describe('Spread on the map', () => {
     expect(stores.$spreadMap.get()?.features).toHaveLength(1);
     stores.$analyseTaxon.set(2);
     expect(stores.$spreadMap.get()?.features).toEqual([]);
+  });
+
+  it("holds the last drawing on a new year until cells loaded by step are for it, so new cells don't blink", async () => {
+    const stores = await loadSpreadStores('?analyse=1&ak=1&av=spread&ayr=2001-2010&ay=2005');
+    stores.$loadedSpreadCells.set({ ...cells, stepYear: 2005 });
+    expect(stores.$spreadMap.get()?.features[0]?.properties).toMatchObject({ state: 'new' });
+    stores.$analyseYear.set(2006);
+    expect(stores.$spreadMap.get()?.features[0]?.properties).toMatchObject({ state: 'new' });
+    stores.$loadedSpreadCells.set({ ...cells, stepYear: 2006 });
+    expect(stores.$spreadMap.get()?.features[0]?.properties).toMatchObject({ state: 'before' });
   });
 
   it('draws a heat map in place of the first records when asked', async () => {
@@ -934,7 +954,11 @@ describe("the heat map's baseline", () => {
     stores.$spreadSpeciesTotals.set(new Map([[2005, 2]]));
     expect(stores.$spreadMap.get()?.features).toEqual([]);
     expect(stores.$spreadBars.get()).toBeNull();
-    stores.$spreadGroupCounts.set({ byYear: new Map([[2005, new Map([['a', 8]])]]), totals: new Map([[2005, 80]]), level: 4 });
+    stores.$spreadGroupCounts.set({
+      byYear: new Map([[2005, new Map([['a', 8]])]]),
+      totals: new Map([[2005, 80]]),
+      level: 4,
+    });
     const baseline = stores.$spreadHeatBaseline.get()!;
     expect([baseline.at(2005, 'a'), baseline.at(2006, 'a'), baseline.totalAt(2005), baseline.totalAt(2006)]).toEqual([
       8, 0, 80, 0,
@@ -1079,7 +1103,11 @@ describe('useSpreadMeasure', () => {
     expect(spread.heatKey.value).toBe('Records');
 
     stores.$analyseMeasure.set('group');
-    stores.$spreadGroupCounts.set({ byYear: new Map([[2005, new Map([['a', 4]])]]), totals: new Map([[2005, 4]]), level: 4 });
+    stores.$spreadGroupCounts.set({
+      byYear: new Map([[2005, new Map([['a', 4]])]]),
+      totals: new Map([[2005, 4]]),
+      level: 4,
+    });
     expect(spread.currentText.value).toBe('25% of group records');
     stores.$analyseGroup.set({ key: 212, name: 'bird' });
     expect(spread.heatKey.value).toBe('Share of bird records');

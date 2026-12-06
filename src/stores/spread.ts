@@ -178,9 +178,10 @@ interface SpreadDrawing {
   minRecords: number;
 }
 
-/** The cells Spread draws for a year, or null with no cells loaded. */
+/** The cells Spread draws for a year, or null with none loaded for it. */
 function spreadDrawn({ cells, year, isHeat, isYearOnly, baseline, minRecords }: SpreadDrawing) {
-  if (!cells) return null;
+  // Another step's cells lack this year's new ones, so drawing them would blink those out until the step's land.
+  if (!cells || (cells.stepYear !== undefined && cells.stepYear !== year)) return null;
   if (!isHeat) return spreadCollection(cells, year, isYearOnly);
   // Nothing rather than unadjusted counts while the baseline loads, so the map never shows the wrong measure.
   return baseline === undefined ? EMPTY_COLLECTION : heatCollection(cells, year, isYearOnly, baseline, minRecords);
