@@ -2,7 +2,7 @@
 /**
  * The share card, opened by the map's share button: a modal dialog in the middle of the page over a dimmed backdrop.
  * Its preview is a flat map to drag and zoom; the image (a still, or a GIF of Analyse's timeline) is made from that
- * framing once it stops moving, ready for Download, Share (where the device can share files) and Copy link.
+ * framing once it stops moving, ready for Download (Save to Photos on iPhone and iPad), Share (where the device can share files) and Copy link.
  */
 import { useStore } from '@nanostores/vue';
 import type { Map as MlMap } from 'maplibre-gl';
@@ -34,6 +34,7 @@ import {
   type ShareUiScale,
 } from '~/lib/share/compose';
 import { withPhotoFocus } from '~/lib/share/record';
+import { savesToPhotos } from '~/lib/share/savesToPhotos';
 import { LOADING_SPECIES } from '~/lib/share/speciesPanel';
 import { CENTRED_FOCUS, loadTopSpecies, shownArea, shownBounds, type PhotoFocus } from '~/lib/share/topSpecies';
 import { currentTheme, readThemeStyle } from '~/lib/theme';
@@ -302,19 +303,38 @@ const canShareFiles = computed(() => {
   const probe = new File([], `image.${isGif.value ? 'gif' : 'png'}`, { type });
   return typeof navigator.canShare === 'function' && navigator.canShare({ files: [probe] });
 });
+/** On iPhone and iPad, saving goes through the share sheet, whose Save Image puts it in Photos rather than Files. */
+const isSavedToPhotos = computed(
+  () => canShareFiles.value && savesToPhotos(navigator.userAgent, navigator.maxTouchPoints),
+);
 /** The image is being made, so there is nothing to save or share yet. */
 const isMaking = computed(() => status.value === 'working');
 
-/** Hands the file to the device's share sheet. */
-async function shareFile() {
-  if (!imageFile.value || !image.value) return;
+/**
+ * Hands the file to the device's share sheet.
+ * @returns Whether the sheet opened, or was closed by the viewer; false when the device refused it.
+ */
+async function openShareSheet(): Promise<boolean> {
+  if (!imageFile.value || !image.value) return true;
   try {
     await navigator.share({ files: [imageFile.value], title: image.value.title });
+    return true;
   } catch (error) {
     // Closing the share sheet rejects with AbortError: the viewer changed their mind, which needs no message.
-    if (!(error instanceof DOMException && error.name === 'AbortError'))
-      announce('Sharing didn’t work. Download it instead.');
+    return error instanceof DOMException && error.name === 'AbortError';
   }
+}
+
+/** Shares the file, saying so when the device won't. */
+async function shareFile() {
+  if (!(await openShareSheet())) announce('Sharing didn’t work. Download it instead.');
+}
+
+/** Saves the file where the viewer keeps pictures: Photos through the share sheet on iPhone and iPad, else a download. */
+async function save() {
+  if (!isSavedToPhotos.value) return download();
+  // The sheet refused (it can, if the tap's activation lapsed): a download still saves the file, in Files.
+  if (!(await openShareSheet())) download();
 }
 
 /** Copies the page's address, which holds the whole view. */
@@ -476,9 +496,10 @@ onBeforeUnmount(() => {
       </SettingsCard>
 
       <div class="flex gap-2">
-        <button type="button" class="action primary" :disabled="!image" :aria-busy="isMaking" @click="download">
+        <button type="button" class="action primary" :disabled="!image" :aria-busy="isMaking" @click="save">
           <span v-if="isMaking" class="action-spinner animate-spin motion-reduce:animate-none" aria-hidden="true" />
-          <UiIcon v-else name="download" class="size-4" /> Download {{ isGif ? 'GIF' : 'PNG' }}
+          <UiIcon v-else name="download" class="size-4" />
+          {{ isSavedToPhotos ? 'Save to Photos' : `Download ${isGif ? 'GIF' : 'PNG'}` }}
         </button>
         <button
           v-if="canShareFiles"

@@ -147,3 +147,28 @@ for (const [mode, url] of [
     await expect(dialog.getByRole('checkbox', { name: 'Top 5 species' })).toBeVisible();
   });
 }
+
+test.describe('on an iPhone', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148' });
+
+  test('Save to Photos hands the image to the share sheet, whose Save Image puts it in Photos', async ({ page }) => {
+    // Headless Chromium has no share sheet: stand one in that records what it was given.
+    await page.addInitScript(() => {
+      const shared: string[] = [];
+      Object.assign(window, { shared });
+      Object.assign(navigator, {
+        canShare: () => true,
+        share: async ({ files }: { files: File[] }) => void shared.push(...files.map((file) => file.name)),
+      });
+    });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Share this view' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Share this view' });
+    await expect(dialog.getByText('Ready', { exact: true })).toBeVisible({ timeout: MAKING_MS });
+    await expect(dialog.getByRole('button', { name: /^Download/ })).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Save to Photos' }).click();
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { shared: string[] }).shared))
+      .toEqual(['taxonomap-all-recorded-life.png']);
+  });
+});
