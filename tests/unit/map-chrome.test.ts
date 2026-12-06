@@ -4,7 +4,7 @@ import type { Map as MlMap } from 'maplibre-gl';
 import { busiestInView, coveredEdges, ringBox } from '~/lib/map/chrome';
 import type { Hex, LngLat } from '~/lib/map/occGrid';
 import { PIN_CURSOR } from '~/lib/map/pinCursors';
-import { fillsCanvas, hasCellInView, isOnScreen, placeAt, viewBounds } from '~/lib/map/screen';
+import { hasCellInView, isOnScreen, placeAt, viewBounds } from '~/lib/map/screen';
 
 const WIDTH = 1000;
 const HEIGHT = 800;
@@ -142,11 +142,6 @@ describe('screen', () => {
     expect(isOnScreen(wrongLat, [0, 0])).toBe(false);
   });
 
-  it('says whether the map covers the whole canvas', () => {
-    expect(fillsCanvas(flatMap())).toBe(true);
-    const globe = Object.assign({}, flatMap(), { unproject: () => ({ lng: 0, lat: 0 }) }) as MlMap;
-    expect(fillsCanvas(globe)).toBe(false);
-  });
   it('takes the view’s extent from the canvas edges, clamped to the Mercator latitudes', () => {
     const at = (zoom: number, map = flatMap()) => Object.assign({}, map, { getZoom: () => zoom }) as MlMap;
     expect(viewBounds(at(4))).toEqual([-50, -40, 50, 40]);
@@ -184,8 +179,9 @@ describe('screen', () => {
       expect(hasCellInView(withCells([{}], []), 'occ-fill')).toBe(true);
     });
 
-    it('finds none when the map fills the canvas and nothing rendered', () => {
-      expect(hasCellInView(withCells([], [polygon([[0, 0]])]), 'occ-fill')).toBe(false);
+    it('looks for a cell corner on screen when the map fills the canvas and nothing rendered', () => {
+      expect(hasCellInView(withCells([], [polygon([[0, 0]])]), 'occ-fill')).toBe(true);
+      expect(hasCellInView(withCells([], [polygon([[170, 0]])]), 'occ-fill')).toBe(false);
     });
 
     it('looks for a cell corner on screen when the globe leaves canvas uncovered', () => {

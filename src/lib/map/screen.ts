@@ -39,18 +39,6 @@ export function isOnNearSide(map: MlMap, [lng, lat]: LngLat): boolean {
   return Math.abs(back.lat - lat) < ROUND_TRIP_DEGREES && lngDrift < ROUND_TRIP_DEGREES;
 }
 
-/** Whether the globe (or the flat map) covers the whole canvas, corner to corner. */
-export function fillsCanvas(map: MlMap): boolean {
-  const { clientWidth: width, clientHeight: height } = map.getCanvas();
-  const corners = [
-    [0, 0],
-    [width, 0],
-    [0, height],
-    [width, height],
-  ] as const;
-  return corners.every(([pixelX, pixelY]) => placeAt(map, pixelX, pixelY) !== null);
-}
-
 /** Below this zoom the canvas corners miss the globe, so the extent is the whole world. */
 const WORLD_BOUNDS_MAX_ZOOM = 2.5;
 const MAX_MERCATOR_LAT = 85;
@@ -83,12 +71,11 @@ export function viewBounds(map: Pick<MlMap, 'getCanvas' | 'getZoom' | 'unproject
 }
 
 /**
- * Whether any cell of a layer is drawn in view. A whole-canvas query finds nothing under the globe once the
- * canvas reaches past its rim, so only then look for a cell corner on screen.
+ * Whether any cell of a layer is drawn in view. A whole-canvas query can find nothing under the globe even with
+ * cells on screen (past the rim, or on a wide canvas the globe fills), so then look for a cell corner on screen.
  */
 export function hasCellInView(map: MlMap, layerId: string): boolean {
   if (map.queryRenderedFeatures({ layers: [layerId] }).length) return true;
-  if (fillsCanvas(map)) return false;
   const source = map.getLayer(layerId)!.source;
   return map.querySourceFeatures(source).some((feature) => {
     const { geometry } = feature;
