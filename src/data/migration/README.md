@@ -32,13 +32,24 @@ When a species has several values, a fish pattern wins, then "migratory" plus "n
 | ------------ | ------------ | ------- | ------------------------------------------------------------------ |
 | `ADW`        | 427          | 1,918   | Animal Diversity Web, University of Michigan (animaldiversity.org) |
 | `Sibly2012`  | 482          | 823     | Sibly et al. 2012, PNAS supplementary data (birds)                 |
-| `EOL-fish`   | 754          | 668     | Fish records with no source given in the export                    |
+| `EOL-fish`   | 754          | 668     | MADtraits, mostly fish from FishMed (Albouy et al. 2015)           |
 | `Polytraits` | 406          | 56      | Polytraits, marine bristle worms (polytraits.lifewatchgreece.eu)   |
 
-## Before shipping it
+## Licences
 
-- **Licences**: the export doesn't carry them per record. Animal Diversity Web's rows (published for non-commercial use) are kept, by decision on 2026-11-27. The terms of Sibly et al. 2012, Polytraits and EOL's unsourced fish set are still to be confirmed. Analyse credits the sources under its search results.
-- **Gaps**: the monarch and painted lady aren't in it, so Analyse's examples leave them out (a unit test keeps the examples' Migrates tags in step with this table). AVONET (every bird) can be matched the same way and merged in; species with no entry get no tag.
+The export carries no licence per record. Checked on 2026-12-07:
+
+- **EOL**: its [copyright policy](https://eol.org/docs/what-is-eol/copyright-and-linking-policy) says a data record with no re-use information attached has no re-use restrictions. None of the migration records used here has one, from any of the four sources.
+- **Animal Diversity Web**: published for non-commercial use, which Taxonomap is (kept by decision on 2026-11-27).
+- **Sibly et al. 2012**: EOL attaches no licence; the records are single facts from the paper's supplementary data.
+- **Polytraits**: Open Data Commons Attribution: "all data can be freely used", citing Faulwetter et al. 2014, _Biodiversity Data Journal_ 2: e1024 (https://doi.org/10.3897/BDJ.2.e1024).
+- **MADtraits** (`EOL-fish`): a compilation; the fish records cite FishMed (Albouy et al. 2015, https://doi.org/10.1890/14-2279.1), whose data are CC0 on figshare, and a few birds cite Brown 2015 (_Journal of Applied Ecology_).
+
+Analyse credits every source under its search results, and the terms page on taxonomap.com lists them.
+
+## Gaps
+
+- The monarch and painted lady aren't in it, so Analyse's examples leave them out (a unit test keeps the examples' Migrates tags in step with this table). AVONET (every bird) can be matched the same way and merged in; species with no entry get no tag.
 - Nothing a visitor does is sent to EOL or Zenodo; GBIF's matcher was called once, while preparing the file.
 
 ## Redoing it

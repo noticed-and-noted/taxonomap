@@ -170,8 +170,11 @@ function displayName(row: PickerRow): string {
         <InfoTip label="Where the tags come from" above align-end>
           <span class="block">
             Migrate tags come from trait data gathered by the
-            <a href="https://eol.org" target="_blank" rel="noopener">Encyclopedia of Life</a>: Animal Diversity Web,
-            Sibly et al. (2012) and Polytraits.
+            <a href="https://eol.org" target="_blank" rel="noopener">Encyclopedia of Life</a> from
+            <a href="https://animaldiversity.org" target="_blank" rel="noopener">Animal Diversity Web</a>, Sibly et al.
+            (2012), MADtraits and FishMed (Albouy et al. 2015), and
+            <a href="https://doi.org/10.3897/BDJ.2.e1024" target="_blank" rel="noopener">Polytraits</a>
+            (Faulwetter et al. 2014).
           </span>
           <span class="mt-1.5 block">
             Introduced and invasive tags are adapted from the Global Register of Introduced and Invasive Species: the
