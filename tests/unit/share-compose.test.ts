@@ -504,6 +504,13 @@ describe('the species panel', () => {
     expect(coveredByCaption('landscape', 'medium', true, true)).toMatchObject({ right: 0, bottom: 0 });
   });
 
+  it('counts a single record in the singular', () => {
+    const { texts, drawn } = fakeContext();
+    const lone = [{ ...SPECIES[0]!, records: 1 }];
+    drawCaption(drawn, { ...CAPTION, species: lone, isLoneSpecies: true }, THEME, SHARE_SHAPES.square);
+    expect(texts.map(({ text }) => text)).toContain('1 record');
+  });
+
   it("sets a lone species' card along the bottom in portrait, and says so while it has none", () => {
     const { texts, drawn } = fakeContext();
     drawCaption(drawn, { ...CAPTION, species: [], isLoneSpecies: true }, THEME, SHARE_SHAPES.portrait);
