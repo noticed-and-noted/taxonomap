@@ -732,7 +732,8 @@ function drawTimeline(drawing: Drawing, timeline: ShareTimelineBars, box: Box) {
     drawNoRecords(drawing, isStacked, box);
     return;
   }
-  const tallest = Math.max(1, ...bars.map((bar) => bar.value));
+  // Not a floor of 1: a share of the group's records is a fraction, and would scale to nothing.
+  const tallest = Math.max(Number.MIN_VALUE, ...bars.map((bar) => bar.value));
   const slot = box.width / bars.length;
   const labelSize = drawing.layout.panel.row.credit * drawing.unit;
   const foot = box.top + box.height - labelSize * 1.5;

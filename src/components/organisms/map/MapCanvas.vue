@@ -992,8 +992,17 @@ onBeforeUnmount(() => {
 /* MapLibre's own DOM (controls, attribution), so unscoped. */
 /* Zoom and info match the app's floating buttons: 40px squares, --radius corners, the house stroke icons drawn in
    the theme's text colours through a mask, 0.75rem in from the edge and 0.5rem apart. */
+.map-canvas {
+  --control-size: 2.5rem;
+}
 .map-canvas .maplibregl-ctrl-bottom-right {
   bottom: 0.25rem;
+}
+/* Phones: 44px for thumbs, the size of the Filters button below them. */
+@media (max-width: 767.98px) {
+  .map-canvas {
+    --control-size: 2.75rem;
+  }
 }
 
 /* Desktop: the buttons sit left of an open side panel and slide with it, as the mode and basemap switches do
@@ -1018,8 +1027,8 @@ onBeforeUnmount(() => {
   box-shadow: var(--shadow);
 }
 .map-canvas .maplibregl-ctrl-group button {
-  width: 2.5rem;
-  height: 2.5rem;
+  width: var(--control-size);
+  height: var(--control-size);
 }
 .map-canvas .maplibregl-ctrl-group button + button {
   border-top: 1px solid var(--border);
@@ -1140,7 +1149,7 @@ onBeforeUnmount(() => {
   margin-right: calc((var(--close-size) - var(--close-glyph)) / -2);
 }
 /* Phones: the legend dock reaches up beside the buttons, so the card stands above the share button, flush with the
-   button column, its point on its foot over the button's middle (half the 2.5rem button, less half the 0.5rem point). */
+   button column, its point on its foot over the button's middle (half the button, less half the 0.5rem point). */
 @media (max-width: 767.98px) {
   .map-canvas .share-tip.has-preview {
     top: auto;
@@ -1150,7 +1159,7 @@ onBeforeUnmount(() => {
   }
   .map-canvas .share-tip.has-preview::after {
     top: auto;
-    right: 1rem;
+    right: calc(var(--control-size) / 2 - 0.25rem);
     bottom: -0.3125rem;
     border-width: 0 1px 1px 0;
     transform: rotate(45deg);
@@ -1218,16 +1227,16 @@ onBeforeUnmount(() => {
 /* The folded attribution is the info button: the same square, a stroke "i" in muted text. */
 .map-canvas .maplibregl-ctrl-attrib.maplibregl-compact {
   box-sizing: border-box;
-  min-height: 2.5rem;
-  min-width: 2.5rem;
+  min-height: var(--control-size);
+  min-width: var(--control-size);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: var(--shadow);
 }
 .map-canvas .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button {
-  width: calc(2.5rem - 2px);
-  height: calc(2.5rem - 2px);
+  width: calc(var(--control-size) - 2px);
+  height: calc(var(--control-size) - 2px);
   border-radius: calc(var(--radius) - 1px);
   background: none;
 }

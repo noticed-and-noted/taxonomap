@@ -479,12 +479,12 @@ onBeforeUnmount(() => {
   transition: transform var(--dur-fast) var(--ease);
 }
 /* Analyse's player joins the dock above the legend. The dock takes a fixed width, so it holds still as the count
-   changes: what fits beside the zoom buttons (their 2.5rem and margins, the stash tab's 1.5rem and a small gap), up
+   changes: what fits beside the zoom buttons (their 2.75rem on phones and margins, the stash tab's 1.5rem and a small gap), up
    to 22rem on wider screens. */
 .bottom-dock:has(.player-region) {
   display: flex;
   flex-direction: column;
-  width: min(calc(100% - 5.75rem), 22rem);
+  width: min(calc(100% - 6rem), 22rem);
 }
 /* Always above the legend, wherever it lands among the dock's children, with a hairline between. */
 .bottom-dock :deep(.player-region) {

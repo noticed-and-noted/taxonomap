@@ -144,6 +144,8 @@ const contentChanges = new MutationObserver(measureSoon);
 
 onMounted(() => {
   window.addEventListener('resize', measure);
+  // A sheet can start sliding in after a step has settled on it still off screen, so place the card again once it lands.
+  document.addEventListener('transitionend', measureSoon);
   document.addEventListener('keydown', onEscape);
   if (props.clickThrough) document.addEventListener('pointerdown', onPointerDown, true);
   const main = document.getElementById('main');
@@ -154,6 +156,7 @@ onBeforeUnmount(() => {
   stepToken++;
   contentChanges.disconnect();
   window.removeEventListener('resize', measure);
+  document.removeEventListener('transitionend', measureSoon);
   document.removeEventListener('keydown', onEscape);
   document.removeEventListener('pointerdown', onPointerDown, true);
 });

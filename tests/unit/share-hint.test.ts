@@ -3,7 +3,7 @@
 import { setTheme } from '~/lib/theme';
 import { memoryStorage } from './helpers/storage';
 
-const HINT_DELAY_MS = 10_000;
+const HINT_DELAY_MS = 20_000;
 const reduceMotion = { matches: false };
 
 /** Fresh stores for a URL, as a page load would give. */
@@ -15,6 +15,7 @@ async function loadAt(search: string) {
     ...(await import('~/stores/share')),
     ...(await import('~/stores/analyse')),
     ...(await import('~/stores/mode')),
+    ...(await import('~/stores/onboarding')),
   };
 }
 
@@ -39,7 +40,21 @@ afterEach(() => {
 });
 
 describe('startShareHint', () => {
-  it('shows the GIF hint after ten seconds of Analyse with a species', async () => {
+  it('waits for a tour to close, then counts its twenty seconds from there', async () => {
+    const stores = await loadAt('?analyse=1&ak=5');
+    stores.$tourOpen.set(true);
+    const stop = stores.startShareHint();
+    vi.advanceTimersByTime(HINT_DELAY_MS);
+    expect(stores.$shareHint.get()).toBeNull();
+    stores.$tourOpen.set(false);
+    vi.advanceTimersByTime(HINT_DELAY_MS - 1);
+    expect(stores.$shareHint.get()).toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(stores.$shareHint.get()?.text).toBe('Generate a GIF');
+    stop();
+  });
+
+  it('shows the GIF hint after twenty seconds of Analyse with a species', async () => {
     const stores = await loadAt('?analyse=1&ak=5');
     const stop = stores.startShareHint();
     vi.advanceTimersByTime(HINT_DELAY_MS - 1);

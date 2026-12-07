@@ -9,6 +9,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue';
 import Spotlight from '~/components/atoms/Spotlight.vue';
 import { speciesForView, STARTING_SPECIES } from '~/lib/analyse/starting-species';
+import { SHEET_QUERY } from '~/lib/breakpoints';
 import type { ScreenBox } from '~/lib/tour';
 import { boxOf, PANEL_SELECTOR, panelPartBox } from '~/lib/tour-targets';
 import { $analyseTaxon, $analyseView, analyseSpecies, type AnalyseView } from '~/stores/analyse';
@@ -20,7 +21,7 @@ interface TourStep {
   body: string;
   /** What to spotlight; the first box anchors the tip. None at all centres the card; none found skips the step. */
   targets: () => (ScreenBox | null)[];
-  /** Centres the card over the page rather than beside its first target. */
+  /** Centres the card over the page rather than beside its first target (not on phones, where it would hide the sheet). */
   centred?: boolean;
   enter?: () => void;
 }
@@ -126,6 +127,9 @@ const step = computed(() => STEPS[stepIndex.value]!);
 const isLast = computed(() => stepIndex.value === STEPS.length - 1);
 const currentTargets = () => step.value.targets();
 
+/** True when the panel is a bottom sheet, where a centred card would cover it, so the card sits above it instead. */
+const isSheet = () => window.matchMedia(SHEET_QUERY).matches;
+
 /** Shows the panel, which every step but the last points into. */
 function openPanel() {
   $analysePanelOpen.set(true);
@@ -169,7 +173,7 @@ onBeforeUnmount(() => $tourOpen.set(false));
     :targets="currentTargets"
     :step-key="stepIndex"
     :labelledby="titleId"
-    :centred="step.centred === true"
+    :centred="step.centred === true && !isSheet()"
     @settled="onSettled"
     @close="end"
   >

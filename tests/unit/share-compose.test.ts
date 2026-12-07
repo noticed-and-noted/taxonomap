@@ -382,6 +382,19 @@ describe('drawShareImage', () => {
     expect(drawTray({ bars: [], current: 0, isStacked: false, isYearOnly: false })).toEqual([]);
   });
 
+  it("scales a heat map's shares of the group's records, all under 1, to the chart's height", () => {
+    const { context, drawn } = fakeContext();
+    const featured = { name: 'Spotted lanternfly', isScientific: false, photo: null, details: [] };
+    const heightsOf = (scale: number) => {
+      context.fillRect.mockClear();
+      const bars = [0.001, 0.003].map((value) => ({ value: value * scale, fresh: 0 }));
+      const timeline = { bars, current: 0, isStacked: false, isYearOnly: false };
+      drawCaption(drawn, { ...CAPTION, subtitle: '', featured, timeline }, THEME, SHARE_SHAPES.square);
+      return context.fillRect.mock.calls.slice(-2).map(([, , , height]) => height as number);
+    };
+    expect(heightsOf(1)).toEqual(heightsOf(1000));
+  });
+
   it("keys a Spread frame's year in the legend card, as the map's legend dock does", () => {
     const { context, texts, drawn } = fakeContext();
     const timeline = { bars: [{ value: 40, fresh: 10 }], current: 0, isStacked: true, isYearOnly: false };

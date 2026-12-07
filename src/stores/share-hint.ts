@@ -8,10 +8,11 @@ import type { Theme } from '~/lib/basemaps';
 import type { ShareHint } from '~/lib/map/shareControl';
 import { currentTheme } from '~/lib/theme';
 import { $mode } from './mode';
+import { $tourOpen } from './onboarding';
 import { prefersReducedMotion } from './reading';
 import { $shareBlockedReason, $shareMakesGif, $shareOpen } from './share';
 
-const HINT_DELAY_MS = 10_000;
+const HINT_DELAY_MS = 20_000;
 
 /** What the share button makes: Analyse's GIF, or a still image. */
 type HintKind = 'gif' | 'image';
@@ -70,12 +71,15 @@ const HINT_SAMPLES: Record<HintSubject, HintSample> = {
 /** Where each kind's closing is remembered. */
 export const HINT_CLOSED_KEYS: Record<HintKind, string> = { gif: 'gif-hint-closed', image: 'image-hint-closed' };
 
-/** The view the hint would speak for now; null while there is nothing to share. */
-const $hintSubject = computed([$mode, $shareBlockedReason, $shareMakesGif], (mode, blockedReason, makesGif) => {
-  if (blockedReason !== null) return null;
-  if (makesGif) return 'gif';
-  return mode === 'near' ? 'near' : 'explore';
-});
+/** The view the hint would speak for now; null while there is nothing to share, or a tour is on screen. */
+const $hintSubject = computed(
+  [$mode, $shareBlockedReason, $shareMakesGif, $tourOpen],
+  (mode, blockedReason, makesGif, isTourOpen) => {
+    if (blockedReason !== null || isTourOpen) return null;
+    if (makesGif) return 'gif';
+    return mode === 'near' ? 'near' : 'explore';
+  },
+);
 
 /** The hint beside the share button, or null. */
 export const $shareHint = atom<ShareHint | null>(null);
