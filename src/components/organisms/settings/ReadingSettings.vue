@@ -55,7 +55,7 @@ const id = useId();
   <div class="flex min-h-0 flex-col @container">
     <div class="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-4 @lg:grid-cols-2 @lg:grid-rows-1">
       <!-- Scrolls on its own in a short card, so the preview above stays in view. -->
-      <div class="fade-list fade-scroll -mx-2 space-y-3 overflow-y-auto px-2">
+      <div class="fade-list fade-scroll -mx-2 space-y-3 overflow-y-auto overscroll-contain px-2">
         <fieldset>
           <legend class="mb-1.5 text-sm font-medium">Text size</legend>
           <div class="flex w-fit rounded-md border border-border bg-surface p-0.5">

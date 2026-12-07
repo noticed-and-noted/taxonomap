@@ -26,7 +26,7 @@ onMounted(revealCurrent);
   <!-- Padded inside the scroller so the thumbnails' focus rings aren't clipped. -->
   <div
     ref="strip"
-    class="filmstrip pointer-events-auto flex max-w-full gap-1.5 self-start overflow-x-auto overflow-y-hidden p-1"
+    class="filmstrip pointer-events-auto flex max-w-full gap-1.5 self-start overflow-x-auto overflow-y-hidden overscroll-contain p-1"
     :class="{ 'fade-left': fadeLeft, 'fade-right': fadeRight }"
     role="group"
     :aria-label="`Photos of ${name}`"

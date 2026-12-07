@@ -140,7 +140,7 @@ watch(
     <div class="relative min-w-0 self-stretch">
       <div class="absolute inset-0 flex flex-col gap-1.5 text-xs">
         <dl
-          class="details fade-list fade-scroll flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto [overflow-wrap:anywhere]"
+          class="details fade-list fade-scroll flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain [overflow-wrap:anywhere]"
           tabindex="0"
           aria-label="Record details"
         >

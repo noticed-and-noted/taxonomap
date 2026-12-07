@@ -440,7 +440,7 @@ onBeforeUnmount(() => {
 <template>
   <dialog
     ref="dialog"
-    class="share-card pointer-events-auto m-auto max-h-[94dvh] w-[min(40rem,94vw)] overflow-y-auto rounded-lg border border-border bg-surface p-0 text-text shadow-panel backdrop:bg-black/55"
+    class="share-card pointer-events-auto m-auto max-h-[94dvh] w-[min(40rem,94vw)] overflow-y-auto overscroll-contain rounded-lg border border-border bg-surface p-0 text-text shadow-panel backdrop:bg-black/55"
     :aria-labelledby="headingId"
     @click="onBackdrop"
     @close="onClosed"

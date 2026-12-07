@@ -105,7 +105,7 @@ onBeforeUnmount(() => (isOpen.value = false));
       </p>
       <div
         ref="groupList"
-        class="fade-list -mx-1 max-h-72 space-y-0.5 overflow-y-auto px-1"
+        class="fade-list -mx-1 max-h-72 space-y-0.5 overflow-y-auto overscroll-contain px-1"
         :class="{ 'fade-top': fadeTop, 'fade-bottom': fadeBottom }"
         @scroll.passive="updateFade"
       >

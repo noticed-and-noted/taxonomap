@@ -98,6 +98,7 @@ onBeforeUnmount(() => resize.disconnect());
   --right-start: 0px;
   --right-end: 0px;
   overflow: auto hidden;
+  overscroll-behavior: contain;
   scrollbar-width: none;
   user-select: none; /* a drag scrolls rather than selecting chip text */
   margin: -1.25rem calc(-1 * var(--pad-right)) -2.25rem calc(-1 * var(--pad-left));
