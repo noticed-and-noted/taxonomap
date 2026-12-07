@@ -1,0 +1,675 @@
+<script setup lang="ts">
+/**
+ * The share card, opened by the map's share button: a modal dialog in the middle of the page over a dimmed backdrop.
+ * Its preview is a flat map to drag and zoom; the image (a still, or a GIF of Analyse's timeline) is made from that
+ * framing once it stops moving, ready for Download (Save to Photos on iPhone and iPad), Share (where the device can share files) and Copy link.
+ */
+import { useStore } from '@nanostores/vue';
+import type { Map as MlMap } from 'maplibre-gl';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue';
+import SegmentedControl from '~/components/atoms/SegmentedControl.vue';
+import UiIcon from '~/components/atoms/UiIcon.vue';
+import SettingsCard from '~/components/molecules/SettingsCard.vue';
+import AnalysePlaybackControls from '~/components/organisms/analyse/AnalysePlaybackControls.vue';
+import { useRememberedChoice } from '~/composables/useRememberedChoice';
+import { useShareImage } from '~/composables/useShareImage';
+import { useTimedNotice } from '~/composables/useTimedNotice';
+import { BASEMAPS, BASEMAP_IDS, type Theme } from '~/lib/basemaps';
+import { capitalise } from '~/lib/format';
+import { PLAYBACK_SPEED_NAMES, PLAYBACK_SPEEDS, type PlaybackSpeed } from '~/lib/analyse/timeline';
+import { rampColors } from '~/lib/ramp';
+import {
+  imageSize,
+  loadShareFonts,
+  readShareTheme,
+  SHARE_RESOLUTION_NAMES,
+  SHARE_SHAPE_NAMES,
+  SHARE_UI_SCALE_NAMES,
+  shownBesideSpecies,
+  type ShareCaption,
+  type ShareLegend,
+  type SharePanel,
+  type ShareShape,
+  type ShareTheme,
+} from '~/lib/share/compose';
+import { encodableFormats, SHARE_FORMATS, type ShareFormat } from '~/lib/share/format';
+import { withPhotoFocus } from '~/lib/share/record';
+import { savesToPhotos } from '~/lib/share/savesToPhotos';
+import { LOADING_SPECIES } from '~/lib/share/speciesPanel';
+import { CENTRED_FOCUS, loadTopSpecies, shownArea, shownBounds, type PhotoFocus } from '~/lib/share/topSpecies';
+import { currentTheme, readThemeStyle } from '~/lib/theme';
+import { debounce } from '~/lib/util/debounce';
+import { $analyseView } from '~/stores/analyse';
+import { $basemap } from '~/stores/explorer';
+import { legendScaleAt } from '~/stores/legend';
+import { $gridLevel, $hexGeometry, type HexGeometry } from '~/stores/map-messages';
+import { $mode } from '~/stores/mode';
+import { prefersReducedMotion } from '~/stores/reading';
+import {
+  BASEMAP_CREDITS,
+  inThisHex,
+  loadShareRecord,
+  $shareMakesGif,
+  $shareRecord,
+  $shareShape,
+  $shareSpeed,
+  closeShare,
+  setShareShape,
+  setShareSpeed,
+  shareBasemapChoice,
+  shareFormatChoice,
+  shareResolutionChoice,
+  shareThemeChoice,
+  shareTopSpeciesChoice,
+  shareUiScaleChoice,
+  shareWords,
+  filtersOneSpecies,
+  topSpeciesFilter,
+  withTitle,
+  type ShareWords,
+} from '~/stores/share';
+import { $shareBars, loadShareBars } from '~/stores/share-bars';
+import { $spreadHeatShowing, $spreadMap } from '~/stores/spread';
+import SharePreview from './SharePreview.vue';
+
+/** How long "Link copied" shows. */
+const NOTICE_MS = 2000;
+
+const LINK_COPIED = 'Link copied';
+/** How long the preview must rest before the image is made, so a drag doesn't start a new one every frame. */
+const SETTLE_MS = 500;
+
+const SHAPE_OPTIONS = SHARE_SHAPE_NAMES.map((shape) => ({ value: shape, label: capitalise(shape) }));
+
+const RESOLUTION_OPTIONS = SHARE_RESOLUTION_NAMES.map((name) => ({ value: name, label: capitalise(name) }));
+
+/** Only the formats this browser can write: AVIF, and WebP in older Safari, often can't be. */
+const ENCODABLE_FORMATS = encodableFormats();
+
+const FORMAT_OPTIONS = ENCODABLE_FORMATS.map((name) => ({ value: name, label: SHARE_FORMATS[name].label }));
+
+const UI_SCALE_OPTIONS = SHARE_UI_SCALE_NAMES.map((name) => ({ value: name, label: capitalise(name) }));
+
+const SPEED_OPTIONS = PLAYBACK_SPEED_NAMES.map((speed) => ({ value: speed, label: PLAYBACK_SPEEDS[speed].label }));
+
+const BASEMAP_OPTIONS = BASEMAP_IDS.map((id) => ({ value: id, label: BASEMAPS[id].label }));
+
+const THEME_OPTIONS: { value: Theme; label: string }[] = [
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+];
+
+const headingId = useId();
+const dialog = ref<HTMLDialogElement>();
+const storedShape = useStore($shareShape);
+const shape = computed<ShareShape>({ get: () => storedShape.value, set: setShareShape });
+const isGif = useStore($shareMakesGif);
+const mode = useStore($mode);
+const { status, progress, image, make, clear } = useShareImage();
+const { notice, announce } = useTimedNotice(NOTICE_MS);
+
+// The copy button says this itself, so it isn't repeated under it.
+const isLinkCopied = computed(() => notice.value === LINK_COPIED);
+const words = ref<ShareWords | null>(null);
+/** The image's title as the viewer has it: the map's own until edited. */
+const title = ref('');
+/** The grid level the preview's hexes are drawn at. */
+const gridLevel = ref($gridLevel.get());
+/** The image's theme: the one last picked, or the page's, which stays as it is. */
+const themeName = useRememberedChoice(shareThemeChoice, currentTheme());
+/** Its colours and fonts, once the fonts are in. */
+const theme = ref<ShareTheme | null>(null);
+/** The image's basemap: the one last picked, or the page's, which stays as it is. */
+const basemap = useRememberedChoice(shareBasemapChoice, $basemap.get());
+/** Whether the preview plays the GIF once it is made, as it does at first unless the viewer asked for less motion. */
+const isPlaying = ref(isGif.value && !prefersReducedMotion());
+const stepIndex = ref(0);
+const view = useStore($analyseView);
+/** Plays the GIF in the preview, or steps through it, as Analyse's own player does. */
+const playback = {
+  isPlaying,
+  toggle: () => (isPlaying.value = !isPlaying.value),
+  step: (delta: number) => (stepIndex.value += delta),
+  unit: computed(() => (view.value === 'migration' ? ('month' as const) : ('year' as const))),
+};
+const storedSpeed = useStore($shareSpeed);
+/** How fast the GIF steps through its frames. */
+const speed = computed<PlaybackSpeed>({ get: () => storedSpeed.value, set: setShareSpeed });
+const resolution = useRememberedChoice(shareResolutionChoice, 'standard');
+const storedFormat = useStore(shareFormatChoice.$choice);
+/** The still's file format: the one last picked, or PNG, as where it was picked in a browser that writes more. */
+const format = computed<ShareFormat>({
+  get: () => (storedFormat.value && ENCODABLE_FORMATS.includes(storedFormat.value) ? storedFormat.value : 'png'),
+  set: shareFormatChoice.choose,
+});
+/** The image file's type and the name it goes by on the Download button. */
+const fileKind = computed(() =>
+  isGif.value ? { type: 'image/gif', extension: 'gif', label: 'GIF' } : SHARE_FORMATS[format.value],
+);
+/** How large the image's title, legend, credits and species panel are. */
+const uiScale = useRememberedChoice(shareUiScaleChoice, 'medium');
+/** The image's size in pixels, as its settings have it. */
+const sizeText = computed(() => {
+  const { width, height } = imageSize(shape.value, resolution.value, isGif.value);
+  return `${width} × ${height}`;
+});
+/** The record whose own Share opened the card, which the panel shows in place of the top species. */
+const openRecord = $shareRecord.get();
+/**
+ * Whether the image has the species panel: never a GIF, whose map is one species already; a record's details always
+ * to start with; the top species as last picked.
+ */
+const showsSpecies = ref(!isGif.value && (openRecord !== null || shareTopSpeciesChoice.$choice.get() !== 'off'));
+/** The filter picks one species, so the panel holds it alone. */
+const isLoneSpecies = openRecord === null && filtersOneSpecies();
+/** Whether a hex can be picked for the panel: Near me's counts its radius, and a record is the record. */
+const picksHex = computed(() => showsSpecies.value && mode.value !== 'near' && openRecord === null);
+const hexHint = ref<HTMLElement>();
+/** The hex whose species the panel lists, starting with the one open on the page; null for the whole view's. */
+/** The page's selected hex, which only Explore carries over: Near me and Analyse share their whole view. */
+const pageHex = () => (mode.value === 'explore' ? $hexGeometry.get() : null);
+const hex = shallowRef<HexGeometry | null>(pageHex());
+/** The panel's species for the hex or the area framed, or the open record, once loaded. */
+const panel = shallowRef<SharePanel>();
+
+/** The legend for hexes of a grid level, as the map's shows it: Spread's first records, or the density ramp. */
+function shareLegend(level: number): ShareLegend {
+  if ($spreadMap.get() && !$spreadHeatShowing.get()) {
+    const colours = readThemeStyle(themeName.value, (style) =>
+      ['--ramp-2', '--spread-new'].map((token) => style.getPropertyValue(token).trim()),
+    );
+    return {
+      title: 'Cells by first record',
+      colours,
+      labels: ['Recorded before', 'New that year'],
+      hasEndLabels: true,
+    };
+  }
+  const { title, labels } = legendScaleAt(level);
+  return { title, colours: rampColors(), labels };
+}
+
+/** The map's words, as for the hex picked once there is one. */
+const shownWords = computed(() => (words.value && picksHex.value && hex.value ? inThisHex(words.value) : words.value));
+
+// The title follows the hex being picked or let go, unless the viewer has typed their own.
+watch(
+  () => shownWords.value?.title,
+  (next, previous) => {
+    if (next && title.value === previous) title.value = next;
+  },
+);
+
+/** Where the record's photo is cropped, as the viewer dragged it in the preview. */
+const photoFocus = ref<PhotoFocus>(CENTRED_FOCUS);
+/** The panel as the image shows it, the record's photo cropped where the viewer put it. */
+const focusedPanel = computed<SharePanel | undefined>(() =>
+  panel.value?.record ? { record: withPhotoFocus(panel.value.record, photoFocus.value) } : panel.value,
+);
+
+/** The preview's caption, its legend following the preview's hexes. */
+const caption = computed<ShareCaption | null>(
+  () =>
+    words.value && {
+      ...withTitle(shownWords.value!, title.value),
+      credit: BASEMAP_CREDITS[basemap.value],
+      legend: shareLegend(gridLevel.value),
+      uiScale: uiScale.value,
+      ...(showsSpecies.value &&
+        (focusedPanel.value ?? { species: LOADING_SPECIES, isLoneSpecies, isRecordLoading: openRecord !== null })),
+    },
+);
+
+/** The preview as last framed; the image follows it. */
+let framing: MlMap | null = null;
+let panelLoad: AbortController | undefined;
+let barsLoad: AbortController | undefined;
+// Bars counted for the last time the card was open are for another framing.
+$shareBars.set(null);
+
+/** Counts the GIF's timeline bars in the area the image shows, clear of the species tray. */
+function loadBars(map: MlMap) {
+  barsLoad = new AbortController();
+  return loadShareBars(
+    shownBounds(map, shownBesideSpecies(shape.value, uiScale.value, caption.value ?? {})),
+    barsLoad.signal,
+  );
+}
+
+/** The open record, or the top species of the hex picked or the area framed, shown in the preview once loaded. */
+/**
+ * The area's top species. A picked hex with one species shows it alone, as its card, rather than a panel of empty
+ * rows; only a held hex, as elsewhere the smaller card would move the map and so load the panel again.
+ */
+async function loadSpeciesPanel(area: string | undefined, signal: AbortSignal): Promise<SharePanel> {
+  const species = await loadTopSpecies(topSpeciesFilter(area), signal);
+  return { species, isLoneSpecies: isLoneSpecies || (hex.value !== null && species.length === 1) };
+}
+
+async function loadPanel(map: MlMap): Promise<SharePanel> {
+  panelLoad = new AbortController();
+  const { signal } = panelLoad;
+  const area = hex.value?.wkt ?? shownArea(map, shownBesideSpecies(shape.value, uiScale.value, { isLoneSpecies }));
+  const loaded =
+    openRecord === null
+      ? await loadSpeciesPanel(area, signal)
+      : { record: withPhotoFocus(await loadShareRecord(openRecord), photoFocus.value) };
+  signal.throwIfAborted();
+  panel.value = loaded;
+  return loaded;
+}
+
+/** Makes the image as the preview is framed now. */
+function remake() {
+  const map = framing;
+  if (!map) return;
+  const panelLoader = showsSpecies.value ? () => loadPanel(map) : undefined;
+  void make({
+    shape: shape.value,
+    resolution: resolution.value,
+    format: format.value,
+    framing: map,
+    legendAt: shareLegend,
+    basemap: basemap.value,
+    themeName: themeName.value,
+    uiScale: uiScale.value,
+    // The hexes stay the size they are in the preview.
+    heldLevel: gridLevel.value,
+    title: title.value || (shownWords.value?.title ?? ''),
+    loadPanel: panelLoader,
+    loadBars: isGif.value ? () => loadBars(map) : undefined,
+  });
+}
+const remakeWhenSettled = debounce(remake, SETTLE_MS);
+
+/** The image no longer matches the preview: drop it at once, so it can't be saved, and make it again once it rests. */
+function reframe() {
+  clear();
+  panelLoad?.abort();
+  barsLoad?.abort();
+  remakeWhenSettled();
+}
+
+/** The preview moved (or loaded). */
+function onFramed(map: MlMap, level: number) {
+  framing = map;
+  // The bars are for the last framing: they load again for this one.
+  $shareBars.set(null);
+  gridLevel.value = level;
+  // A hex's species, or a record, stay the same wherever the preview moves.
+  if (!hex.value && openRecord === null) panel.value = undefined;
+  reframe();
+}
+
+/** How the image is coming along, for screen readers; the buttons' spinners show it. */
+const statusText = computed(() => {
+  if (status.value === 'failed') return '';
+  if (status.value === 'ready') return isGif.value ? `GIF · ${progress.value?.total} frames, ready` : 'Ready';
+  if (showsSpecies.value && !panel.value) return openRecord === null ? 'Finding the top species' : 'Loading the record';
+  return progress.value ? `Making frame ${progress.value.done} of ${progress.value.total}` : 'Making the image';
+});
+
+/** How much of the GIF is made, for the preview's bar; null for a still, or once it is made. */
+const madeShare = computed(() =>
+  status.value === 'working' && progress.value ? progress.value.done / progress.value.total : null,
+);
+
+const close = () => dialog.value?.close();
+
+/** The dialog closed (by a button, the backdrop or Escape): the store follows. */
+const onClosed = () => closeShare();
+
+/** A click on the backdrop, outside the card, closes it. */
+function onBackdrop(event: MouseEvent) {
+  if (event.target === dialog.value) close();
+}
+
+/** Saves the file through a link the browser downloads. */
+function download() {
+  if (!image.value) return;
+  const link = document.createElement('a');
+  link.href = image.value.url;
+  link.download = image.value.fileName;
+  link.click();
+}
+
+/** The image as a file, for the device's share sheet. */
+const imageFile = computed(() =>
+  image.value ? new File([image.value.blob], image.value.fileName, { type: image.value.blob.type }) : null,
+);
+/** Whether the device can share a file of the image's type; asked of an empty one, so Share shows while it is made. */
+const canShareFiles = computed(() => {
+  const { type, extension } = fileKind.value;
+  const probe = new File([], `image.${extension}`, { type });
+  return typeof navigator.canShare === 'function' && navigator.canShare({ files: [probe] });
+});
+/** On iPhone and iPad, saving goes through the share sheet, whose Save Image puts it in Photos rather than Files. */
+const isSavedToPhotos = computed(
+  () => canShareFiles.value && savesToPhotos(navigator.userAgent, navigator.maxTouchPoints),
+);
+/** The image is being made, so there is nothing to save or share yet. */
+const isMaking = computed(() => status.value === 'working');
+
+/** The caption posted with the image: its title and a link back to the view (in Near me that holds the viewer's place, theirs to share). */
+const postText = (title: string) => `${title}, mapped on Taxonomap\n${window.location.href}`;
+
+/**
+ * Hands the file to the device's share sheet.
+ * @param hasCaption Whether to send a caption too, for apps that take one (a post's text, say).
+ * @returns Whether the sheet opened, or was closed by the viewer; false when the device refused it.
+ */
+async function openShareSheet(hasCaption: boolean): Promise<boolean> {
+  if (!imageFile.value || !image.value) return true;
+  try {
+    // No title: Safari heads the sheet with a plain file card when one comes with the file.
+    await navigator.share(
+      hasCaption ? { files: [imageFile.value], text: postText(image.value.title) } : { files: [imageFile.value] },
+    );
+    return true;
+  } catch (error) {
+    // Closing the share sheet rejects with AbortError: the viewer changed their mind, which needs no message.
+    return error instanceof DOMException && error.name === 'AbortError';
+  }
+}
+
+/** Shares the file, saying so when the device won't. */
+async function shareFile() {
+  if (!(await openShareSheet(true))) announce('Sharing didn’t work. Download it instead.');
+}
+
+/** Saves the file where the viewer keeps pictures: Photos through the share sheet on iPhone and iPad, else a download. */
+async function save() {
+  if (!isSavedToPhotos.value) return download();
+  // The sheet refused (it can, if the tap's activation lapsed): a download still saves the file, in Files.
+  if (!(await openShareSheet(false))) download();
+}
+
+/** Copies the page's address, which holds the whole view. */
+async function copyLink() {
+  try {
+    await navigator.clipboard.writeText(window.location.href);
+    announce(LINK_COPIED);
+  } catch {
+    announce('Couldn’t copy the link');
+  }
+}
+
+/** Goes back to the whole view's species, keeping the keyboard's place as its button goes. */
+function unselectHex() {
+  hex.value = null;
+  // The button is about to go, so focus stays on its line.
+  hexHint.value?.focus();
+}
+
+watch(showsSpecies, (isShown) => {
+  if (openRecord === null) shareTopSpeciesChoice.choose(isShown ? 'on' : 'off');
+  // Without the panel, the outline is the page's again.
+  if (!isShown) hex.value = pageHex();
+});
+// The preview says once it has the new basemap or theme, and the image is made again then.
+watch([basemap, themeName], () => {
+  clear();
+  remakeWhenSettled.cancel();
+});
+watch(themeName, (name) => {
+  if (theme.value) theme.value = readShareTheme(name);
+});
+// A GIF's frame delay is written into the file, so a new speed needs a new one.
+watch([resolution, format, speed], reframe);
+watch([shape, showsSpecies, hex, uiScale], () => {
+  panel.value = undefined;
+  reframe();
+});
+
+onMounted(async () => {
+  dialog.value?.showModal();
+  await loadShareFonts(readShareTheme(themeName.value));
+  theme.value = readShareTheme(themeName.value);
+  const mapWords = await shareWords();
+  words.value = mapWords;
+  // Kept if the viewer is already typing.
+  title.value ||= shownWords.value!.title;
+});
+
+onBeforeUnmount(() => {
+  remakeWhenSettled.cancel();
+  panelLoad?.abort();
+});
+</script>
+
+<template>
+  <dialog
+    ref="dialog"
+    class="share-card pointer-events-auto m-auto max-h-[94dvh] w-[min(40rem,94vw)] overflow-y-auto overscroll-contain rounded-lg border border-border bg-surface p-0 text-text shadow-panel backdrop:bg-black/55"
+    :aria-labelledby="headingId"
+    @click="onBackdrop"
+    @close="onClosed"
+  >
+    <div class="flex flex-col gap-3 p-4">
+      <div class="flex items-center justify-between">
+        <h2 :id="headingId" class="text-lg">Share this view</h2>
+        <button
+          type="button"
+          class="grid size-9 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-text"
+          aria-label="Close"
+          @click="close"
+        >
+          <UiIcon name="close" class="size-5" />
+        </button>
+      </div>
+
+      <SharePreview
+        v-model:title="title"
+        v-model:hex="hex"
+        v-model:step-index="stepIndex"
+        v-model:photo-focus="photoFocus"
+        :playing="isPlaying && !isMaking"
+        :shape="shape"
+        :basemap="basemap"
+        :theme-name="themeName"
+        :ui-scale="uiScale"
+        :caption="caption"
+        :theme="theme"
+        :has-species="showsSpecies || isGif"
+        :picks-hex="picksHex"
+        :progress="madeShare"
+        @framed="onFramed"
+        @restyled="reframe"
+        @update:title="reframe"
+        @update:photo-focus="reframe"
+      />
+
+      <div class="flex min-h-11 items-center justify-between gap-3 text-xs">
+        <span ref="hexHint" tabindex="-1" class="text-subtle">
+          <template v-if="picksHex && hex">
+            Drag and zoom the map to frame the image. The selected hexagon stays in view.
+          </template>
+          <template v-else-if="openRecord !== null">
+            Drag and zoom the map to frame the image. The record stays in view.
+            <template v-if="panel?.record?.photo">Drag the photo to frame it.</template>
+          </template>
+          <template v-else-if="mode === 'near'">
+            Drag and zoom the map to frame the image. Your area stays in view.
+          </template>
+          <template v-else>
+            Drag and zoom the map to frame the image.
+            <template v-if="picksHex">Select a hexagon to show its species.</template>
+          </template>
+        </span>
+        <button v-if="picksHex && hex" type="button" class="link-button" @click="unselectHex">Unselect hex</button>
+        <AnalysePlaybackControls v-if="isGif" class="shrink-0" :playback="playback" :disabled="isMaking" />
+      </div>
+      <p class="sr-only" aria-live="polite">{{ statusText }}</p>
+      <div v-if="status === 'failed'" class="flex items-center justify-between gap-3 text-xs" role="alert">
+        Couldn’t make the image.
+        <button type="button" class="retry" @click="remake">Try again</button>
+      </div>
+
+      <div class="flex items-center justify-between gap-3 text-[0.8125rem]">
+        <span class="font-medium">Shape</span>
+        <SegmentedControl v-model="shape" legend="Shape" :options="SHAPE_OPTIONS" class="shape-toggle" />
+      </div>
+
+      <SettingsCard>
+        <div class="setting-row">
+          <span class="flex grow flex-wrap items-center justify-between gap-x-3">
+            <span class="setting-label">Resolution</span>
+            <span class="whitespace-nowrap text-xs tabular-nums text-muted">{{ sizeText }}</span>
+          </span>
+          <SegmentedControl
+            v-model="resolution"
+            legend="Resolution"
+            :options="RESOLUTION_OPTIONS"
+            class="setting-toggle shrink-0"
+          />
+        </div>
+        <div v-if="!isGif && FORMAT_OPTIONS.length > 1" class="setting-row">
+          <span class="setting-label">Format</span>
+          <SegmentedControl v-model="format" legend="Format" :options="FORMAT_OPTIONS" class="setting-toggle" />
+        </div>
+        <div class="setting-row">
+          <span class="setting-label">Basemap</span>
+          <SegmentedControl v-model="basemap" legend="Basemap" :options="BASEMAP_OPTIONS" class="setting-toggle" />
+        </div>
+        <div class="setting-row">
+          <span class="setting-label">Theme</span>
+          <SegmentedControl v-model="themeName" legend="Theme" :options="THEME_OPTIONS" class="setting-toggle" />
+        </div>
+        <div class="setting-row">
+          <span class="setting-label">UI scale</span>
+          <SegmentedControl v-model="uiScale" legend="UI scale" :options="UI_SCALE_OPTIONS" class="setting-toggle" />
+        </div>
+        <div v-if="isGif" class="setting-row">
+          <span class="setting-label">Speed</span>
+          <SegmentedControl v-model="speed" legend="Speed" :options="SPEED_OPTIONS" class="setting-toggle" />
+        </div>
+        <label v-if="!isGif" class="setting-row min-h-11 cursor-pointer">
+          <span class="setting-label">{{ openRecord === null ? 'Top 5 species' : 'Record details' }}</span>
+          <input v-model="showsSpecies" type="checkbox" class="size-4 accent-accent" />
+        </label>
+      </SettingsCard>
+
+      <p v-if="mode === 'near'" class="-mt-1 flex gap-1.5 text-xs text-subtle">
+        <UiIcon name="info" class="mt-px size-3.5 shrink-0" />
+        The image and link both show this location.
+      </p>
+
+      <div class="flex gap-2">
+        <button
+          v-if="canShareFiles"
+          type="button"
+          class="action primary"
+          :disabled="!image"
+          :aria-busy="isMaking"
+          @click="shareFile"
+        >
+          <span v-if="isMaking" class="action-spinner animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          <UiIcon v-else name="share" class="size-4" /> Share
+        </button>
+        <button
+          type="button"
+          class="action"
+          :class="{ primary: !canShareFiles }"
+          :disabled="!image"
+          :aria-busy="isMaking"
+          @click="save"
+        >
+          <span v-if="isMaking" class="action-spinner animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          <UiIcon v-else name="download" class="size-4" />
+          {{ isSavedToPhotos ? 'Save to Photos' : `Download ${fileKind.label}` }}
+        </button>
+      </div>
+
+      <button type="button" class="copy-link text-sm text-muted" @click="copyLink">
+        <UiIcon name="link" class="size-4" /> {{ isLinkCopied ? LINK_COPIED : 'Copy link to this view' }}
+      </button>
+      <p class="sr-only" aria-live="polite">{{ notice }}</p>
+      <p v-if="notice && !isLinkCopied" class="-mt-2 text-center text-xs text-subtle" aria-hidden="true">
+        {{ notice }}
+      </p>
+    </div>
+  </dialog>
+</template>
+
+<style scoped>
+.action {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-height: 2.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  font-size: 0.875rem;
+}
+.action:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+.action.primary {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.action.primary:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--accent-hover);
+}
+.action:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.action[aria-busy='true'] {
+  cursor: progress;
+}
+/* In the button's own text colour, as an accent spinner would vanish on the accent button. */
+.action-spinner {
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-top-color: currentColor;
+  border-radius: 50%;
+}
+
+.shape-toggle {
+  font-size: 0.75rem;
+}
+@media (pointer: coarse) {
+  .shape-toggle :deep(label) {
+    padding-block: 0.625rem;
+  }
+}
+
+.copy-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-height: 2.75rem;
+}
+.copy-link:hover {
+  color: var(--text);
+}
+
+.link-button {
+  flex-shrink: 0;
+  min-height: 2.75rem;
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 2px;
+}
+.link-button:hover {
+  color: var(--accent);
+}
+
+.retry {
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+</style>

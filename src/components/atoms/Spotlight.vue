@@ -19,6 +19,8 @@ const props = defineProps<{
   clickThrough?: boolean;
   /** A wider centred card, for content laid out in columns. */
   wide?: boolean;
+  /** Centres the card even when there are targets, rather than beside the first. */
+  centred?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -50,7 +52,7 @@ const dimPath = computed(() => spotlightPath(isSettling.value ? [] : boxes.value
 const tipWidth = computed(() => Math.min(TIP_MAX_WIDTH, viewport.value.width - VIEWPORT_EDGE * 2));
 const tipStyle = computed(() => {
   const anchor = boxes.value[0];
-  if (!anchor) return {};
+  if (!anchor || props.centred) return {};
   const tip = { width: tipWidth.value, height: tipHeight.value };
   const position = tipPosition(anchor, viewport.value, tip, boxes.value.slice(1));
   const vertical = 'top' in position ? { top: `${position.top}px` } : { bottom: `${position.bottom}px` };
@@ -142,6 +144,8 @@ const contentChanges = new MutationObserver(measureSoon);
 
 onMounted(() => {
   window.addEventListener('resize', measure);
+  // A sheet can start sliding in after a step has settled on it still off screen, so place the card again once it lands.
+  document.addEventListener('transitionend', measureSoon);
   document.addEventListener('keydown', onEscape);
   if (props.clickThrough) document.addEventListener('pointerdown', onPointerDown, true);
   const main = document.getElementById('main');
@@ -152,6 +156,7 @@ onBeforeUnmount(() => {
   stepToken++;
   contentChanges.disconnect();
   window.removeEventListener('resize', measure);
+  document.removeEventListener('transitionend', measureSoon);
   document.removeEventListener('keydown', onEscape);
   document.removeEventListener('pointerdown', onPointerDown, true);
 });
@@ -174,7 +179,13 @@ defineExpose({ measure });
       </svg>
       <div v-for="(box, index) in boxes" :key="index" class="spotlight-ring" :style="px(box)" aria-hidden="true"></div>
 
-      <div ref="card" tabindex="-1" class="spotlight-card" :class="{ centred: !boxes.length, wide }" :style="tipStyle">
+      <div
+        ref="card"
+        tabindex="-1"
+        class="spotlight-card"
+        :class="{ centred: centred || !boxes.length, wide }"
+        :style="tipStyle"
+      >
         <slot />
       </div>
     </div>
@@ -240,6 +251,7 @@ defineExpose({ measure });
   width: min(27rem, calc(100vw - 2rem));
   max-height: calc(100dvh - 2rem);
   overflow-y: auto;
+  overscroll-behavior: contain;
 
   /* A column, so a slotted child with min-height 0 can take the leftover height and scroll on its own. */
   display: flex;
@@ -279,6 +291,11 @@ defineExpose({ measure });
   background: var(--accent);
   color: var(--accent-contrast);
   font-weight: 500;
+}
+
+.spotlight-card :slotted(.tour-btn.primary:hover) {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
 }
 
 @media (min-width: 640px) {

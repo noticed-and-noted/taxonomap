@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** The light/dark theme: what is applied, saved and announced. */
-import { currentTheme, setTheme } from '~/lib/theme';
+import { currentTheme, readThemeStyle, setTheme } from '~/lib/theme';
+import { readMapColors } from '~/lib/map/mapColors';
 import { memoryStorage } from './helpers/storage';
 
 beforeEach(() => {
@@ -16,6 +17,25 @@ describe('theme', () => {
     expect(currentTheme()).toBe('light');
   });
 
+  it("reads either theme's tokens without changing the page's", () => {
+    const style = document.createElement('style');
+    style.textContent = ":root, [data-theme='dark'] { --bg: black } [data-theme='light'] { --bg: white }";
+    document.head.append(style);
+    document.documentElement.dataset['theme'] = 'light';
+    const readBackground = (tokens: CSSStyleDeclaration) => tokens.getPropertyValue('--bg').trim();
+    expect(readThemeStyle('dark', readBackground)).toBe('black');
+    expect(readThemeStyle('light', readBackground)).toBe('white');
+    expect(currentTheme()).toBe('light');
+    expect(document.body.children).toHaveLength(0);
+    style.remove();
+  });
+
+  it("gives the map's colours from the tokens, or the dark theme's where there are none", () => {
+    document.documentElement.style.setProperty('--accent', ' #a45710 ');
+    expect(readMapColors()).toMatchObject({ accent: '#a45710', bg: '#0c120f', land: '#2b3c33' });
+    document.documentElement.style.removeProperty('--accent');
+  });
+
   it('applies, saves and announces a new theme', () => {
     const heard = vi.fn();
     document.addEventListener('themechange', heard);
@@ -29,7 +49,7 @@ describe('theme', () => {
   it('sets the browser bar colour for the theme, keeping it when the theme has none', () => {
     const meta = document.createElement('meta');
     meta.name = 'theme-color';
-    meta.content = '#0e1813';
+    meta.content = '#0c120f';
     meta.dataset['light'] = '#f5efe3';
     document.head.append(meta);
     setTheme('light');

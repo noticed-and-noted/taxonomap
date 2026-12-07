@@ -8,6 +8,7 @@ import type { Map as MlMap } from 'maplibre-gl';
 import { $gbifStale, type TileFilter } from '~/lib/gbif';
 import { tileAt } from '~/lib/map/occGrid';
 import { createOccLayer as create, type OccLayer } from '~/lib/map/occLayer';
+import { WORLD_CELLS_ACROSS } from '~/lib/map/worldCells';
 import { hexAt, mvt } from './helpers/tiles';
 
 const WIDTH = 1024;
@@ -101,6 +102,16 @@ interface Asked {
   signal: AbortSignal;
 }
 
+/**
+ * How the fake GBIF answers a filter's whole-world tile, which the layer asks for to skip tiles far from any records:
+ * by default a refusal, so every tile is asked for. World tiles are left out of the tiles asked for.
+ */
+let worldTile: () => Response | ArrayBuffer = () => new Response('refused', { status: 400 });
+const worldTilesAsked: string[] = [];
+
+/** Whether a tile URL asks for a filter's whole-world tile, rather than a zoom-0 tile of the map's own grid. */
+const isWorldTile = (url: string) => new URL(url).searchParams.get('hexPerTile') === String(WORLD_CELLS_ACROSS);
+
 /** Tile requests, answered by `answer`; a tile with no answer gets one hex at its centre. */
 function network(
   answer: (asked: Asked) => Response | ArrayBuffer | Promise<Response | ArrayBuffer> | undefined = () => undefined,
@@ -115,6 +126,11 @@ function network(
       adhoc: kind === 'adhoc',
       signal: requestInit.signal!,
     };
+    if (isWorldTile(url)) {
+      worldTilesAsked.push(url);
+      const world = worldTile();
+      return world instanceof Response ? world : new Response(world);
+    }
     asked.push(request);
     const out = (await answer(request)) ?? mvt([{ ring: hexAt(2048, 2048), total: 2 * (request.x + 1) }]);
     return out instanceof Response ? out : new Response(out);
@@ -158,6 +174,8 @@ beforeAll(async () => {
   await Promise.all([import('@mapbox/vector-tile'), import('pbf')]);
 });
 beforeEach(() => {
+  worldTile = () => new Response('refused', { status: 400 });
+  worldTilesAsked.length = 0;
   vi.stubGlobal('requestAnimationFrame', (callback: () => void) => setImmediate(callback));
   $gbifStale.set(false);
 });
@@ -168,6 +186,126 @@ afterEach(() => {
 });
 
 describe('occurrence layer', () => {
+  it('draws a held grid level whatever the view, and the view’s own once let go', async () => {
+    const asked = network();
+    const map = fakeMap();
+    const { o } = callbacks();
+    let heldLevel: number | undefined = 5;
+    const layer = createOccLayer(map.map, { ...o, heldLevel: () => heldLevel });
+    await settle();
+    expect(new Set(asked.map((tile) => tile.z))).toEqual(new Set([5]));
+    expect(layer.levelAt(4, 0)).toBe(4);
+    heldLevel = undefined;
+    map.fire('moveend');
+    await settle();
+    expect(o.onLevel).toHaveBeenLastCalledWith(4);
+  });
+
+  it('loads only the view when still, and reuses tiles another layer shares with it', async () => {
+    const asked = network();
+    const tileCache = new Map();
+    const { o } = callbacks();
+    createOccLayer(fakeMap().map, o);
+    await settle();
+    const withRing = asked.length;
+    asked.length = 0;
+    createOccLayer(fakeMap().map, { ...o, isStill: true, tileCache });
+    await settle();
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.length).toBeLessThan(withRing);
+    asked.length = 0;
+    createOccLayer(fakeMap().map, { ...o, isStill: true, tileCache });
+    await settle();
+    expect(asked).toEqual([]);
+  });
+
+  it('stops loading when it goes idle, and lists the tiles in view at any level', async () => {
+    const held = gate();
+    const asked = network((request) => held.hold(request));
+    const { o, listeners } = callbacks();
+    let isIdle = false;
+    const layer = createOccLayer(fakeMap().map, { ...o, isIdle: () => isIdle });
+    await settle();
+    expect(asked.length).toBeGreaterThan(0);
+    isIdle = true;
+    listeners.forEach((callback) => callback());
+    expect(asked.every((request) => request.signal.aborted)).toBe(true);
+    expect(o.onProgress).toHaveBeenLastCalledWith(0, 0);
+    expect(layer.viewTiles(2).map(key)).toEqual(['2/2', '1/2', '2/1', '1/1']);
+  });
+
+  it('loads nothing while idle, and the view once it is shown again', async () => {
+    const asked = network();
+    const { o, listeners } = callbacks();
+    let isIdle = true;
+    createOccLayer(fakeMap().map, { ...o, isIdle: () => isIdle });
+    await settle();
+    expect(asked).toEqual([]);
+    expect(o.onProgress).toHaveBeenLastCalledWith(0, 0);
+    isIdle = false;
+    listeners.forEach((callback) => callback());
+    await settle();
+    expect(asked.length).toBeGreaterThan(0);
+  });
+
+  it('asks nothing for tiles inside a coarser tile of the same records that came back empty', async () => {
+    const isEmptyParent = (request: Asked) => request.z === 4 && key(request) === '8/8';
+    const asked = network((request) => (isEmptyParent(request) ? new Response(null, { status: 404 }) : undefined));
+    const map = fakeMap();
+    const { o } = callbacks();
+    createOccLayer(map.map, o);
+    await settle();
+    expect(asked.some(isEmptyParent)).toBe(true);
+    asked.length = 0;
+    map.moveTo([0, 0], 5);
+    map.fire('moveend');
+    await settle();
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.every((request) => request.z === 5)).toBe(true);
+    expect(asked.filter((request) => request.x >> 1 === 8 && request.y >> 1 === 8)).toEqual([]);
+  });
+
+  it('asks once for the records’ world tile, then nothing for tiles it shows have none near', async () => {
+    // One world cell with records, just north-east of 0°, 0°: tile 8/7 at zoom 4 (and its near neighbours).
+    worldTile = () => mvt([{ ring: hexAt(2049, 2047, 2048 / WORLD_CELLS_ACROSS), total: 5 }]);
+    const asked = network();
+    const map = fakeMap({ center: [120, 40] });
+    const { o } = callbacks({ taxonKeys: [5] });
+    createOccLayer(map.map, o);
+    await settle();
+    expect(worldTilesAsked).toHaveLength(1);
+    asked.length = 0;
+    map.moveTo([-120, 40]);
+    map.fire('moveend');
+    await settle();
+    expect(asked).toEqual([]);
+    map.moveTo([0, 0]);
+    map.fire('moveend');
+    await settle();
+    expect(asked.map(key)).toContain('8/7');
+    expect(asked.every((request) => Math.abs(request.x - 8) <= 1 && Math.abs(request.y - 7) <= 1)).toBe(true);
+    expect(worldTilesAsked).toHaveLength(1);
+  });
+
+  it('asks for no world tile with ad hoc filters, whose world tile places records too coarsely', async () => {
+    worldTile = () => mvt([{ ring: hexAt(2049, 2047, 2048 / WORLD_CELLS_ACROSS), total: 5 }]);
+    const asked = network();
+    const map = fakeMap({ center: [-120, 40] });
+    const { o } = callbacks({ taxonKeys: [5, 6] });
+    createOccLayer(map.map, o);
+    await settle();
+    expect(worldTilesAsked).toEqual([]);
+    expect(asked.length).toBeGreaterThan(0);
+  });
+
+  it('keeps one grid level at every latitude when given one to follow', async () => {
+    network();
+    const { o } = callbacks();
+    const layer = createOccLayer(fakeMap().map, { ...o, latitude: 0 });
+    await settle();
+    expect([layer.levelAt(5.2, 0), layer.levelAt(5.2, 60)]).toEqual([5, 5]);
+  });
+
   it('loads the view’s tiles centre first, then the ring around them, and draws them as one set', async () => {
     const asked = network();
     const map = fakeMap();
@@ -384,6 +522,16 @@ describe('occurrence layer', () => {
     expect(asked.length).toBeGreaterThan(0);
   });
 
+  it('loads at once on a loaded map whose repaint for the level leaves it busy', async () => {
+    const asked = network();
+    const mapState = { loaded: true };
+    const { o } = callbacks();
+    o.onLevel.mockImplementation(() => (mapState.loaded = false));
+    createOccLayer(fakeMap(mapState).map, o);
+    await settle();
+    expect(asked.length).toBeGreaterThan(0);
+  });
+
   it('re-plans during a drag once other tiles are in view, at the level shown', async () => {
     const asked = network(() => new ArrayBuffer(0));
     const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
@@ -591,7 +739,8 @@ describe('occurrence layer', () => {
   it('keeps a flight’s look-ahead loading when the move ends at its level', async () => {
     const held = gate();
     let isHolding = true;
-    const asked = network((request) => (isHolding && request.z === 4 ? held.hold(request) : new ArrayBuffer(0)));
+    // The zoom 3 tiles hold records: were they empty, the zoom 4 tiles inside them would never be asked for.
+    const asked = network((request) => (isHolding && request.z === 4 ? held.hold(request) : undefined));
     const map = fakeMap({ zoom: 3 });
     createOccLayer(map.map, callbacks().o);
     await settle();
@@ -631,6 +780,77 @@ describe('occurrence layer', () => {
     expect(await layer.findCell(point, level)).toBeUndefined();
     await layer.findCell(point, level);
     expect(asked.filter((request) => request.z === level)).toHaveLength(18);
+  });
+
+  it("gives each cell its share of a baseline's records, and leaves a tile unloaded without the baseline's", async () => {
+    let isBaselineDown = false;
+    vi.stubGlobal('fetch', async (url: string) => {
+      const isBaseline = new URL(url).searchParams.get('taxonKey') === '212';
+      if (isBaseline && isBaselineDown) return new Response(null, { status: 500 });
+      // The species has 1 record in the cell (GBIF's hex totals count twice), the baseline 4.
+      return new Response(mvt([{ ring: hexAt(2048, 2048), total: isBaseline ? 8 : 2 }]));
+    });
+    const map = fakeMap();
+    const { o } = callbacks({ taxonKey: 5 });
+    const layer = createOccLayer(map.map, { ...o, baseline: () => ({ taxonKey: 212 }) });
+    await settle();
+    const shares = layer.collection().features.map((feature) => (feature.properties as { share?: number }).share);
+    expect(shares.length).toBeGreaterThan(0);
+    expect(new Set(shares)).toEqual(new Set([0.25]));
+
+    isBaselineDown = true;
+    const unloaded = createOccLayer(fakeMap({ center: [100, 40] }).map, { ...o, baseline: () => ({ taxonKey: 212 }) });
+    await settle();
+    expect(unloaded.collection().features).toHaveLength(0);
+  });
+
+  it('loads the view and ring for what the map shows next last, uncounted, and keeps them loading when current', async () => {
+    const held = gate();
+    const monthOf = (url: string) => new URL(url).searchParams.get('month');
+    const asked: { month: string | null; signal: AbortSignal }[] = [];
+    let isHolding = true;
+    vi.stubGlobal('fetch', async (url: string, requestInit: RequestInit) => {
+      if (isWorldTile(url)) return new Response('refused', { status: 400 });
+      asked.push({ month: monthOf(url), signal: requestInit.signal! });
+      if (isHolding && monthOf(url) === '2')
+        return new Response(await held.hold({ signal: requestInit.signal! } as Asked));
+      return new Response(mvt([{ ring: hexAt(2048, 2048), total: 2 }]));
+    });
+    const callbackSet = callbacks({ taxonKey: 5, months: [1] });
+    const next = { filter: { taxonKey: 5, months: [2] }, baseline: null };
+    createOccLayer(fakeMap().map, { ...callbackSet.o, upcoming: () => [next] });
+    await settle();
+    const current = asked.filter((request) => request.month === '1');
+    const ahead = asked.filter((request) => request.month === '2');
+    expect(ahead.length).toBeGreaterThan(0);
+    expect(asked.findIndex((request) => request.month === '2')).toBeGreaterThanOrEqual(current.length);
+    expect(callbackSet.o.onProgress).toHaveBeenLastCalledWith(current.length, current.length);
+
+    callbackSet.setFilter(next.filter);
+    await settle();
+    expect(ahead.every((request) => !request.signal.aborted)).toBe(true);
+    isHolding = false;
+    held.release();
+    await settle();
+  });
+
+  it('loads the ring for what the map shows next too, so stepping on to it asks for nothing', async () => {
+    const months: (string | null)[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (isWorldTile(url)) return new Response('refused', { status: 400 });
+      months.push(new URL(url).searchParams.get('month'));
+      return new Response(mvt([{ ring: hexAt(2048, 2048), total: 2 }]));
+    });
+    const callbackSet = callbacks({ taxonKey: 5, months: [1] });
+    const next = { filter: { taxonKey: 5, months: [2] }, baseline: null };
+    createOccLayer(fakeMap().map, { ...callbackSet.o, upcoming: () => [next] });
+    await settle();
+    const count = (month: string) => months.filter((asked) => asked === month).length;
+    expect(count('2')).toBe(count('1'));
+    months.length = 0;
+    callbackSet.setFilter(next.filter);
+    await settle();
+    expect(count('2')).toBe(0);
   });
 
   it('lets go of the map when destroyed', async () => {

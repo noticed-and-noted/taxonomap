@@ -1,6 +1,6 @@
 /** Centring a picked taxon's extent on the middle of its records. */
 import type { Hex } from '~/lib/map/occGrid';
-import { distanceAndDirection, middleOf, nearestRecords, recordsView } from '~/lib/map/taxonView';
+import { distanceAndDirection, middleOf, nearestDistanceText, nearestRecords, recordsView } from '~/lib/map/taxonView';
 
 const decodedHexes = vi.hoisted(() => ({ current: [] as Hex[] }));
 vi.mock('~/lib/map/occGrid', async (importOriginal) => ({
@@ -108,6 +108,12 @@ describe('nearestRecords', () => {
     expect(nearest?.extent).toEqual([2.5, 3.5, 3.5, 4.5]);
     expect(nearest?.direction).toBe('north-east');
     expect(nearest?.distanceKm).toBeCloseTo(556, -1);
+    expect(nearest?.isOnlyPlace).toBe(false);
+  });
+
+  it('says when every cell lies close to the nearest, as one place', async () => {
+    decodedHexes.current = [cell([3, 4], 1), cell([4, 4], 2)];
+    expect((await nearestRecords(freshFilter(), [0, 0]))?.isOnlyPlace).toBe(true);
   });
 
   it('keeps the closest cell when farther ones come after it', async () => {
@@ -162,5 +168,12 @@ describe('distanceAndDirection', () => {
       distanceKm: expect.closeTo(222, -1),
       direction: 'east',
     });
+  });
+});
+
+describe('nearestDistanceText', () => {
+  it('says "under 100 km" close by, and rounds to the nearest 100 km further out', () => {
+    expect(nearestDistanceText(40)).toBe('under 100 km');
+    expect(nearestDistanceText(5_678)).toBe('about 5,700 km');
   });
 });

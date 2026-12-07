@@ -10,6 +10,7 @@ describe('format', () => {
   it('names countries, falling back to the code', () => {
     expect(countryName('gb')).toBe('United Kingdom');
     expect(countryName('not a code')).toBe('not a code');
+    expect(countryName('zz')).toBe('Unknown country');
   });
 
   it('shows distances in metres or kilometres', () => {

@@ -105,7 +105,7 @@ async function photoDataUri(image: UsableImage): Promise<string | null> {
 
 /** Satori cannot read CSS variables, so these mirror the dark theme in src/styles/tokens.css. */
 const COLOURS = {
-  bg: '#0e1813',
+  bg: '#0c120f',
   text: '#f2ede2',
   muted: '#a8b8ae',
   subtle: '#93a79b',
@@ -118,11 +118,11 @@ const INITIALS_COUNT = 2;
 /** The wordmark's type size: the logo is drawn at the same em as the header's. */
 const WORDMARK_SIZE = 32;
 /*
- * The logo artwork is 678 × 140 units, 104.78 to the em, with a 12-unit margin
+ * The logo artwork is 648.662 × 140 units, 104.78 to the em, with a 12-unit margin
  * all round. Negative margins pull that margin out so the mark's edge lines up with the names below.
  */
 const ART_UNITS_PER_EM = 104.78;
-const ART_WIDTH = 678;
+const ART_WIDTH = 648.662;
 const ART_HEIGHT = 140;
 const ART_MARGIN = 12;
 const WORDMARK_GAP_BELOW = 24;

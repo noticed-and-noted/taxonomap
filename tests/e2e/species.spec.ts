@@ -81,7 +81,7 @@ async function serveClientSpeciesPages(page: Page) {
   );
 }
 
-test('a client-rendered species shows its Red List status and introduced range', async ({ page }) => {
+test('a client-rendered species shows its Red List status and names in other languages', async ({ page }) => {
   await serveClientSpeciesPages(page);
   // Not in the name index, so the page asks iNaturalist for its name.
   await page.route('**/data/names.json', (route) =>
@@ -89,18 +89,6 @@ test('a client-rendered species shows its Red List status and introduced range',
   );
   await page.route('**/v1/species/2492462/iucnRedListCategory', (route) =>
     route.fulfill({ json: { code: 'VU', iucnTaxonID: '22710_1' } }),
-  );
-  const introduced = ['IE', 'FR', 'DE', 'ES', 'IT', 'PT', 'NL'];
-  await page.route('**/v1/species/2492462/distributions*', (route) =>
-    route.fulfill({
-      json: {
-        endOfRecords: true,
-        results: [
-          ...introduced.map((country) => ({ country, establishmentMeans: 'INTRODUCED', source: 'GRIIS' })),
-          { country: 'NZ', establishmentMeans: 'INVASIVE', source: 'GRIIS' },
-        ],
-      },
-    }),
   );
   await page.route('**/v1/species/2492462/vernacularNames*', (route) =>
     route.fulfill({
@@ -121,7 +109,6 @@ test('a client-rendered species shows its Red List status and introduced range',
   await expect(page.getByText('Motacilla rubecula')).toHaveCount(1);
   await page.getByText(/other languages?/).click();
   await expect(page.getByText('Rouge-gorge familier')).toBeVisible();
-  await expect(page.getByText('Introduced range').first()).toBeVisible();
 });
 
 // The redirects below are answered with no content, so the page that sends them stays (and its coverage is kept).

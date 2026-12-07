@@ -5,16 +5,17 @@
  * picks a group (`v-model:group`) and the parent loads that group's rows. The
  * table's own requests are lazy, for rows scrolled into view: photos, and names
  * the baked index lacked (every row's name once you sort by name). Search matches
- * names already known, plus rows the shared name search finds by other names.
+ * names already known, plus rows the shared name search finds by other names. A row's photo opens the lightbox.
  */
 import { useStore } from '@nanostores/vue';
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import NameSkeleton from '~/components/molecules/NameSkeleton.vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import ThumbImage from '~/components/atoms/ThumbImage.vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import ListSkeleton from '~/components/molecules/ListSkeleton.vue';
 import SearchInput from '~/components/molecules/SearchInput.vue';
+import PhotoLightbox from '~/components/organisms/photos/PhotoLightbox.vue';
 import { useCellNameSearch } from '~/composables/useCellNameSearch';
 import { useRowDetails } from '~/composables/useRowDetails';
 import { useScrollFade } from '~/composables/useScrollFade';
@@ -121,8 +122,22 @@ const maxRecords = computed(() => Math.max(1, ...props.rows.map((row) => row.rec
 
 /** A click anywhere on a row follows its species link (the link itself stays for keyboard and middle-click). */
 function openRow(event: MouseEvent) {
-  if ((event.target as HTMLElement).closest('a')) return;
+  if ((event.target as HTMLElement).closest('a, button')) return;
   (event.currentTarget as HTMLElement).querySelector('a')?.click();
+}
+
+const lightbox = ref<InstanceType<typeof PhotoLightbox>>();
+const lightboxRow = shallowRef<SpeciesRow | null>(null);
+const lightboxPhotos = computed(() => {
+  const photo = lightboxRow.value && photoOf(lightboxRow.value);
+  return photo ? [photo] : [];
+});
+
+/** Opens the lightbox on a row's photo, once it has it as a prop. */
+async function openPhoto(row: SpeciesRow) {
+  lightboxRow.value = row;
+  await nextTick();
+  lightbox.value?.open(0);
 }
 
 function sortBy(key: SortKey) {
@@ -219,7 +234,7 @@ watch([query, group, sortKey, sortDesc], () => {
         <!-- Scrolls on its own so whatever follows (e.g. the seasonality chart) stays close. -->
         <div
           ref="scroller"
-          class="fade-list -mx-4 overflow-y-auto [scrollbar-gutter:stable]"
+          class="fade-list -mx-4 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
           :class="[fill ? 'min-h-48 flex-1' : 'max-h-[min(23rem,65dvh)]', { 'fade-bottom': resultsFade }]"
           tabindex="0"
           aria-label="Species results"
@@ -247,41 +262,50 @@ watch([query, group, sortKey, sortDesc], () => {
                 @click="openRow"
               >
                 <td class="py-1.5 pl-4 pr-2">
-                  <a :href="speciesPath(row.key, manifest)" class="group flex min-w-0 items-center gap-2">
-                    <span class="size-8 shrink-0 overflow-hidden rounded bg-photo">
-                      <SkeletonBlock v-if="pendingPhoto(row)" height="100%" rounded="sm" aria-hidden="true" />
+                  <span class="flex min-w-0 items-center gap-2">
+                    <button
+                      v-if="!pendingPhoto(row) && photoOf(row) && !broken.has(row.key)"
+                      type="button"
+                      class="thumb size-8 shrink-0 cursor-zoom-in overflow-hidden rounded bg-photo"
+                      :aria-label="`Enlarge photo of ${displayName(row)}`"
+                      @click="openPhoto(row)"
+                    >
                       <ThumbImage
-                        v-else-if="photoOf(row) && !broken.has(row.key)"
                         :image="photoOf(row)!"
                         size="200x"
                         alt=""
                         class="size-full object-cover"
                         @broken="broken = new Set(broken).add(row.key)"
                       />
+                    </button>
+                    <span v-else class="size-8 shrink-0 overflow-hidden rounded bg-photo">
+                      <SkeletonBlock v-if="pendingPhoto(row)" height="100%" rounded="sm" aria-hidden="true" />
                       <span v-else class="grid size-full place-items-center font-display text-xs text-subtle">
                         {{ initials(displayName(row)) }}
                       </span>
                     </span>
-                    <!-- Two lines' height (h-9) whether loading, named or scientific only, so rows never change size. -->
-                    <span
-                      v-if="pendingName(row)"
-                      class="flex h-9 min-w-0 flex-1 flex-col justify-center gap-1"
-                      aria-hidden="true"
-                    >
-                      <SkeletonBlock height="0.8rem" width="70%" />
-                      <SkeletonBlock height="0.65rem" width="45%" />
-                    </span>
-                    <span v-if="pendingName(row)" class="sr-only">Loading name</span>
-                    <span v-else class="flex h-9 min-w-0 flex-col justify-center">
-                      <span v-if="pendingCommonName(row)" class="block"><NameSkeleton /></span>
-                      <span v-else class="block truncate group-hover:underline">{{ displayName(row) }}</span>
+                    <a :href="speciesPath(row.key, manifest)" class="group flex min-w-0 flex-1 items-center">
+                      <!-- Two lines' height (h-9) whether loading, named or scientific only, so rows never change size. -->
                       <span
-                        v-if="commonName(row) || pendingCommonName(row)"
-                        class="sci-name block truncate text-xs text-muted"
-                        >{{ sciName(row) }}</span
+                        v-if="pendingName(row)"
+                        class="flex h-9 min-w-0 flex-1 flex-col justify-center gap-1"
+                        aria-hidden="true"
                       >
-                    </span>
-                  </a>
+                        <SkeletonBlock height="0.8rem" width="70%" />
+                        <SkeletonBlock height="0.65rem" width="45%" />
+                      </span>
+                      <span v-if="pendingName(row)" class="sr-only">Loading name</span>
+                      <span v-else class="flex h-9 min-w-0 flex-col justify-center">
+                        <span v-if="pendingCommonName(row)" class="block"><NameSkeleton /></span>
+                        <span v-else class="block truncate group-hover:underline">{{ displayName(row) }}</span>
+                        <span
+                          v-if="commonName(row) || pendingCommonName(row)"
+                          class="sci-name block truncate text-xs text-muted"
+                          >{{ sciName(row) }}</span
+                        >
+                      </span>
+                    </a>
+                  </span>
                 </td>
                 <td class="py-1.5 pr-4 text-right tabular-nums">
                   <span class="flex items-center justify-end gap-1.5">
@@ -319,6 +343,13 @@ watch([query, group, sortKey, sortDesc], () => {
     <p v-else class="rounded-md bg-surface-2 p-3 text-sm text-muted">
       None of these records is identified to species. See the Records tab.
     </p>
+
+    <PhotoLightbox
+      ref="lightbox"
+      :images="lightboxPhotos"
+      :name="lightboxRow ? displayName(lightboxRow) : ''"
+      :href="lightboxRow ? speciesPath(lightboxRow.key, manifest) : undefined"
+    />
   </div>
 </template>
 
@@ -331,6 +362,24 @@ watch([query, group, sortKey, sortDesc], () => {
 }
 .sort {
   color: inherit;
+}
+
+/* The photo's own hover, apart from the name's underline: a frame and a slight zoom. */
+.thumb :deep(img) {
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+.thumb:hover {
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+
+.thumb:hover :deep(img) {
+  transform: scale(1.1);
+}
+
+.thumb:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 .sort:hover,
 .sort.on {

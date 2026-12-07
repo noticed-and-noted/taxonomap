@@ -7,11 +7,13 @@
 import { useStore } from '@nanostores/vue';
 import type { WritableAtom } from 'nanostores';
 import { computed, ref, useId, watch } from 'vue';
+import { CITIZEN_SCIENCE_NAMES } from '~/lib/analyse/citizen-science';
 import type { FilterGroupId } from '~/lib/filter-groups';
 import { BASIS_LABELS, CONTINENT_LABELS, distance, IUCN_LABELS, MONTH_NAMES, MONTHS } from '~/lib/format';
 import {
   BASIS_OF_RECORD,
   $basisOfRecord,
+  $citizenScience,
   $continents,
   CONTINENTS,
   $dateRange,
@@ -27,6 +29,7 @@ import {
   $taxonKeys,
   UNCERTAINTY_STEPS_M,
 } from '~/stores/explorer';
+import { $mode } from '~/stores/mode';
 import { markDone } from '~/stores/onboarding';
 import { TAXON_GROUPS, toggleTaxa, type TaxonGroup } from '~/stores/taxon';
 import PublisherPicker from './PublisherPicker.vue';
@@ -39,6 +42,7 @@ defineProps<{ group: FilterGroupId }>();
 
 // Unique per instance: the rail and the sheet can both render a group.
 const uniqueId = useId();
+const mode = useStore($mode);
 
 const iucn = useStore($iucn);
 const exact = useStore($exactTaxon);
@@ -46,10 +50,13 @@ const dateRange = useStore($dateRange);
 const months = useStore($months);
 const monthsOn = computed(() => monthsAllowed(dateRange.value));
 const continents = useStore($continents);
+// Analyse keeps only Where's location accuracy: its maps already cover the whole world.
+const isAnalyse = computed(() => mode.value === 'analyse');
 const uncert = useStore($maxUncertainty);
 const basis = useStore($basisOfRecord);
 const photo = useStore($hasPhoto);
 const sound = useStore($hasSound);
+const citizenScience = useStore($citizenScience);
 const taxonKeys = useStore($taxonKeys);
 
 const groupOn = (group: TaxonGroup) => group.taxa.every((taxon) => taxonKeys.value.includes(taxon.key));
@@ -77,6 +84,7 @@ const setUncert = (metres: number | null) => $maxUncertainty.set(metres);
 const toggleExact = () => $exactTaxon.set(!exact.value);
 const togglePhoto = () => $hasPhoto.set(!photo.value);
 const toggleSound = () => $hasSound.set(!sound.value);
+const toggleCitizenScience = () => $citizenScience.set(!citizenScience.value);
 const clearMonths = () => $months.set([]);
 
 const clearDates = () => $dateRange.set(null);
@@ -175,7 +183,7 @@ const clearDates = () => $dateRange.set(null);
     </template>
 
     <template v-else-if="group === 'where'">
-      <fieldset>
+      <fieldset v-if="!isAnalyse">
         <legend class="group-label">Continent</legend>
         <label v-for="continent in CONTINENTS" :key="continent" class="check-row">
           <input type="checkbox" :checked="continents.includes(continent)" @change="toggleContinent(continent)" />
@@ -230,6 +238,17 @@ const clearDates = () => $dateRange.set(null);
           <button type="button" class="toggle" :aria-pressed="sound" @click="toggleSound">Has sound</button>
         </div>
         <p class="hint">With both on, records with either are kept.</p>
+      </fieldset>
+
+      <!-- Analyse sets its sources in its own settings. -->
+      <fieldset v-if="!isAnalyse">
+        <legend class="group-label">Sources</legend>
+        <div class="flex flex-wrap gap-1">
+          <button type="button" class="toggle" :aria-pressed="citizenScience" @click="toggleCitizenScience">
+            Citizen science only
+          </button>
+        </div>
+        <p class="hint">Records the public shared through {{ CITIZEN_SCIENCE_NAMES }}.</p>
       </fieldset>
     </template>
   </div>
@@ -288,7 +307,7 @@ const clearDates = () => $dateRange.set(null);
   justify-content: center;
   height: 1.875rem;
   padding: 0 0.625rem;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-muted);

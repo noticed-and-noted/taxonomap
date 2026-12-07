@@ -68,6 +68,34 @@ export function occurrenceTileTemplate(filter: TileFilter, style: TileStyle = {}
   return `${GBIF_TILE_BASE}/v2/map/occurrence/${kind}/{z}/{x}/{y}${suffix(format)}${queryString ? `?${queryString}` : ''}`;
 }
 
+/** One tile as hex cells: tile `x`/`y` at zoom `level`. */
+export function hexTileUrl(
+  filter: TileFilter,
+  hexPerTile: number,
+  level: number,
+  tile: { x: number; y: number },
+): string {
+  return occurrenceTileTemplate(filter, { hexPerTile }, 'mvt').replace('{z}/{x}/{y}', `${level}/${tile.x}/${tile.y}`);
+}
+
+/** One tile covering the whole world (zoom 0) as hex cells, for a whole-world summary such as Analyse's spread. */
+export function worldTileUrl(filter: TileFilter, hexPerTile: number): string {
+  return hexTileUrl(filter, hexPerTile, 0, { x: 0, y: 0 });
+}
+
+/** GBIF's ad hoc tiles answer some empty tiles with a 400 saying so, rather than a 404 or 204. */
+const EMPTY_TILE_MESSAGE = 'missing the expected layer';
+
+/**
+ * Whether a tile response means "no records here": a 404, or the ad hoc endpoint's 400 for an empty tile. Either must
+ * count as loaded, or the map never finishes drawing and Spread's load fails on its first empty year.
+ */
+export async function isEmptyTile(response: Response): Promise<boolean> {
+  if (response.status === 404) return true;
+  if (response.status !== 400) return false;
+  return (await response.clone().text()).includes(EMPTY_TILE_MESSAGE);
+}
+
 /** GBIF's own raster basemap (CORS-enabled), used by the static mini-map. */
 export function gbifBasemapTile(zoom: number, tileX: number, tileY: number, theme: 'dark' | 'light' = 'dark'): string {
   return `https://tile.gbif.org/3857/omt/${zoom}/${tileX}/${tileY}@1x.png?style=gbif-${theme === 'dark' ? 'dark' : 'light'}`;

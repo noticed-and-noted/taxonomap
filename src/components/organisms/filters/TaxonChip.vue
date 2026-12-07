@@ -98,6 +98,7 @@ onBeforeUnmount(() => resize.disconnect());
   --right-start: 0px;
   --right-end: 0px;
   overflow: auto hidden;
+  overscroll-behavior: contain;
   scrollbar-width: none;
   user-select: none; /* a drag scrolls rather than selecting chip text */
   margin: -1.25rem calc(-1 * var(--pad-right)) -2.25rem calc(-1 * var(--pad-left));
@@ -131,7 +132,7 @@ onBeforeUnmount(() => resize.disconnect());
   gap: 0.375rem;
   height: 2rem;
   padding: 0 0.75rem;
-  border-radius: 999px;
+  border-radius: var(--radius);
   border: 1px solid var(--accent);
   background: color-mix(in srgb, var(--accent) 14%, var(--surface));
   color: var(--text);

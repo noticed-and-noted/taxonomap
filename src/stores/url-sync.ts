@@ -125,6 +125,21 @@ export function syncFromUrl(search = isBrowser() ? window.location.search : ''):
   }
 }
 
+/**
+ * Applies `change` and writes every store over the current history entry, adding no back-button step. For tidying a
+ * link as the page opens: what `change` drops, and any value the stores couldn't take as written (out of range,
+ * unreadable), leave the address as it is now shown.
+ */
+export function settleLink(change: () => void): void {
+  applyingFromUrl = true;
+  try {
+    change();
+  } finally {
+    applyingFromUrl = false;
+  }
+  if (isBrowser()) flush();
+}
+
 function listen(): void {
   if (listening || !isBrowser()) return;
   listening = true;

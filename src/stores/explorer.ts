@@ -108,6 +108,8 @@ export const $basisOfRecord = urlAtom(codecs.setOf('basis', BASIS_OF_RECORD, { s
 export const $exactTaxon = urlAtom(codecs.bool('exact', { scope: 'map' }));
 export const $hasPhoto = urlAtom(codecs.bool('photo', { scope: 'map' }));
 export const $hasSound = urlAtom(codecs.bool('sound', { scope: 'map' }));
+/** Only records from the big citizen science platforms (see lib/analyse/citizen-science.ts). */
+export const $citizenScience = urlAtom(codecs.bool('cs', { scope: 'map' }));
 export const $months = urlAtom(codecs.intSet('months', { min: 1, max: 12 }, { scope: 'map' }));
 /** Months only combine with a range in whole years: Any time, "Last N years" or a years range. */
 export const monthsAllowed = (range: DateRange | null): boolean =>

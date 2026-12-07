@@ -33,7 +33,7 @@
   --shadow-panel: var(--shadow);
 
   /* Below this the filter rail gives way to the Filters sheet (NO_RAIL_QUERY in lib/breakpoints.ts). */
-  --breakpoint-rail: 62.5rem;
+  --breakpoint-rail: 48rem;
 }
 
 @layer base {
@@ -321,4 +321,14 @@ html[data-reduce-motion]::view-transition-new(*) {
   animation-iteration-count: 1 !important;
   transition-duration: 0s !important;
   scroll-behavior: auto !important;
+}
+
+/* Accent-filled buttons and links answer a hover, as the quiet ones do; a selected option's fill is a state, not one. */
+@layer utilities {
+  :is(button, a).bg-accent {
+    transition: background-color var(--dur-fast) var(--ease);
+  }
+  :is(button, a).bg-accent:not(:disabled, [aria-disabled='true']):hover {
+    background-color: var(--accent-hover);
+  }
 }

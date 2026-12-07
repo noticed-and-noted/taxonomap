@@ -3,7 +3,9 @@
  * sheet (phones). Counts are per group, so the rail can badge each icon.
  */
 import { computed } from 'nanostores';
+import { $analyseView } from '~/stores/analyse';
 import { type FilterGroupId, $groupCounts } from '~/stores/filters';
+import { $mode, ANALYSE_FILTER_GROUPS } from '~/stores/mode';
 
 export { $groupCounts, type FilterGroupId };
 
@@ -44,6 +46,14 @@ export const FILTER_GROUPS: readonly FilterGroupMeta[] = [
   },
 ];
 
+/** The groups the rail and the phone's Filters sheet offer in the current mode: Analyse keeps only some. */
+export const $visibleFilterGroups = computed([$mode, $analyseView], (mode, view) => {
+  if (mode !== 'analyse') return FILTER_GROUPS;
+  // Spread takes every record of the species (see $analyseFilter), so no filter would change it.
+  if (view === 'spread') return [];
+  return FILTER_GROUPS.filter((group) => ANALYSE_FILTER_GROUPS.includes(group.id));
+});
+
 /** Map settings: the rail's foot button and the phone sheet's last tab. */
 export const SETTINGS = {
   id: 'settings',
@@ -52,6 +62,7 @@ export const SETTINGS = {
   icon: 'M4 6h8M16 6h4M4 12h2M10 12h10M4 18h10M18 18h2M14 4v4M8 10v4M16 16v4',
 } as const;
 
-export const $activeFilterCount = computed($groupCounts, (counts) =>
-  Object.values(counts).reduce((sum, count) => sum + count, 0),
+/** The filters set in the groups on offer: one a mode doesn't offer has no effect there. */
+export const $activeFilterCount = computed([$groupCounts, $visibleFilterGroups], (counts, groups) =>
+  groups.reduce((sum, group) => sum + counts[group.id], 0),
 );

@@ -7,13 +7,17 @@ import type {
   ExpressionSpecification,
   FillLayerSpecification,
   LayerSpecification,
+  Map as MlMap,
   MapGeoJSONFeature,
   StyleSpecification,
 } from 'maplibre-gl';
 import { BASEMAPS, plainStyleUrl, type BasemapId, type RasterDef, type Theme } from '~/lib/basemaps';
 import { polygonToWkt } from '~/lib/gbif';
 import { circleRing } from '~/lib/gbif/params';
+import { RATE_THRESHOLDS, SHARE_THRESHOLDS, SPECIES_SHARE_THRESHOLDS } from '~/lib/analyse/effort';
+import { SPREAD_GRID_LEVEL } from '~/lib/analyse/spread';
 import { rampColors, thresholdsAt } from '~/lib/ramp';
+import { DEFAULT_HEX_OPACITY } from '~/stores/hex-opacity';
 import type { HexGeometry } from '~/stores/map-messages';
 import type { RecordPlace } from './recordPlace';
 
@@ -36,9 +40,32 @@ const IS_RECORD_AREA: ExpressionSpecification = [
 /** Glyphs for raster basemaps, which bring none of their own. */
 const GLYPHS = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
 
-/** The hexes' opacity at a zoom: a touch more see-through closer in, where the basemap matters more. */
-export function occOpacity(zoom: number): number {
-  return 0.78 - 0.12 * Math.min(1, Math.max(0, zoom / 8));
+/** How much of their opacity the hexes lose by zoom 8. */
+const CLOSE_IN_FADE = 0.15;
+const FADE_FULL_ZOOM = 8;
+
+/**
+ * The hexes' opacity at a zoom: a touch more see-through closer in, where the basemap matters more.
+ * @param strength Their opacity zoomed out, the viewer's map setting.
+ */
+export function occOpacity(zoom: number, strength = DEFAULT_HEX_OPACITY): number {
+  return strength * (1 - CLOSE_IN_FADE * Math.min(1, Math.max(0, zoom / FADE_FULL_ZOOM)));
+}
+
+/**
+ * The hexes' fill opacity by zoom, for a style or `setPaintProperty`.
+ * @param strength Their opacity zoomed out, the viewer's map setting.
+ */
+export function occOpacityPaint(strength = DEFAULT_HEX_OPACITY): ExpressionSpecification {
+  return [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    0,
+    occOpacity(0, strength),
+    FADE_FULL_ZOOM,
+    occOpacity(FADE_FULL_ZOOM, strength),
+  ];
 }
 
 /** Theme colours from the CSS custom properties. */
@@ -61,13 +88,94 @@ export interface OverlayData {
   near: GeoJSON.FeatureCollection;
 }
 
-/** Log bins for cells at this grid level (see lib/ramp.ts); matches the legend. */
-export function fillColor(level: number): ExpressionSpecification {
+/**
+ * Log bins for cells at this grid level (see lib/ramp.ts); matches the legend.
+ * @param scale Multiplies each cell's records first, to even out how much a month is recorded (see lib/analyse/months.ts).
+ */
+export function fillColor(level: number, scale = 1): ExpressionSpecification {
   const colors = rampColors();
-  const step: unknown[] = ['step', ['get', 'total'], colors[0]];
+  const total = scale === 1 ? ['get', 'total'] : ['*', ['get', 'total'], scale];
+  const step: unknown[] = ['step', total, colors[0]];
   thresholdsAt(level).forEach((threshold, index) => step.push(threshold, colors[index + 1]));
   return step as ExpressionSpecification;
 }
+
+/** The occurrence hexes' fill layer. */
+export const HEX_LAYER = 'occ-fill';
+
+/** Spread's cells' fill layer. */
+export const SPREAD_LAYER = 'spread-fill';
+
+/** How the hexes are coloured, and which are drawn. */
+export interface HexPaint {
+  /** The grid level, whose bins the counts follow. */
+  level: number;
+  /** Coloured by their share of a baseline's records rather than their own count. */
+  isShare: boolean;
+  /** Multiplies each cell's records first (Migration's average month); null for none. */
+  recordScale: number | null;
+  /** Hexes with fewer records aren't drawn (Analyse's setting on Migration); null draws them all. */
+  minRecords: number | null;
+}
+
+/** Colours the hex layer and hides those below the minimum, on a map whose style has it. */
+export function paintHexLayer(map: Pick<MlMap, 'getLayer' | 'setPaintProperty' | 'setFilter'>, paint: HexPaint): void {
+  if (!map.getLayer(HEX_LAYER)) return;
+  const colour = paint.isShare ? shareFillColor() : fillColor(paint.level, paint.recordScale ?? 1);
+  map.setPaintProperty(HEX_LAYER, 'fill-color', colour);
+  map.setFilter(HEX_LAYER, paint.minRecords === null ? null : ['>=', ['get', 'total'], paint.minRecords]);
+}
+
+/** Bins for cells coloured by their share of a baseline's records (Analyse adjusted for recording effort). */
+export function shareFillColor(): ExpressionSpecification {
+  return binnedFillColor('share', SHARE_THRESHOLDS);
+}
+
+/** Log bins over a cell property, from the ramp's first colour below the first threshold. */
+function binnedFillColor(property: string, thresholds: readonly number[]): ExpressionSpecification {
+  const colors = rampColors();
+  const step: unknown[] = ['step', ['coalesce', ['get', property], 0], colors[0]];
+  thresholds.forEach((threshold, index) => step.push(threshold, colors[index + 1]));
+  return step as ExpressionSpecification;
+}
+
+/** The ramp stop (`--ramp-N`) for Spread's new cells, as `--spread-new` in tokens.css: the lightest fades into paper. */
+const NEW_CELL_STOP = { dark: 7, light: 5 } as const;
+
+/**
+ * Analyse's spread cells: as a heat map, by records per cell (`total`), share of the group's (`share`) or the
+ * species' own records (`speciesShare`) or records per million (`rate`); otherwise those first recorded in the year light and those recorded before it dark.
+ * @param theme The page theme, which sets the new cells' stop; the map repaints with it once a style loads.
+ * @param level The cells' grid level, whose bins colour records per cell.
+ */
+export function spreadFillColor(theme: Theme = 'dark', level = SPREAD_GRID_LEVEL): ExpressionSpecification {
+  const colors = rampColors();
+  const byFirstRecord: ExpressionSpecification = [
+    'match',
+    ['get', 'state'],
+    'new',
+    colors[NEW_CELL_STOP[theme] - 1]!,
+    colors[1]!,
+  ];
+  return [
+    'case',
+    ['has', 'total'],
+    fillColor(level),
+    ['has', 'share'],
+    shareFillColor(),
+    ['has', 'rate'],
+    binnedFillColor('rate', RATE_THRESHOLDS),
+    ['has', 'speciesShare'],
+    binnedFillColor('speciesShare', SPECIES_SHARE_THRESHOLDS),
+    byFirstRecord,
+  ];
+}
+
+/** The sources our layers draw, whatever the basemap. */
+export const OVERLAY_SOURCES: readonly string[] = ['occ', 'spread', 'hover', 'selected', 'near'];
+
+/** GBIF's credit, on each source that draws its records: MapLibre credits only the sources whose layers show. */
+const GBIF_ATTRIBUTION = 'Occurrence data © <a href="https://www.gbif.org">GBIF.org</a> and data publishers';
 
 /** Our data sources, shared by every basemap. */
 function overlaySources(data: OverlayData): StyleSpecification['sources'] {
@@ -77,8 +185,10 @@ function overlaySources(data: OverlayData): StyleSpecification['sources'] {
       data: data.hexes,
       // Cell ids, so arriving tiles update the source instead of replacing it.
       promoteId: 'id',
-      attribution: 'Occurrence data © <a href="https://www.gbif.org">GBIF.org</a> and data publishers',
+      attribution: GBIF_ATTRIBUTION,
     },
+    // Unsimplified: zoomed out, Spread's cells are a few pixels wide, and simplifying each on its own opens gaps between them.
+    spread: { type: 'geojson', data: EMPTY, attribution: GBIF_ATTRIBUTION, tolerance: 0 },
     hover: { type: 'geojson', data: EMPTY },
     selected: { type: 'geojson', data: data.selected },
     near: { type: 'geojson', data: data.near },
@@ -94,8 +204,17 @@ function dataLayers(level: number): LayerSpecification[] {
       source: 'occ',
       paint: {
         'fill-color': fillColor(level),
-        'fill-opacity': ['interpolate', ['linear'], ['zoom'], 0, occOpacity(0), 8, occOpacity(8)],
+        'fill-opacity': occOpacityPaint(),
         'fill-antialias': true,
+      },
+    },
+    {
+      id: SPREAD_LAYER,
+      type: 'fill',
+      source: 'spread',
+      paint: {
+        'fill-color': spreadFillColor(),
+        'fill-opacity': occOpacityPaint(),
       },
     },
   ];
@@ -138,10 +257,13 @@ function recordLayers(accent: string, bg: string): LayerSpecification[] {
   ];
 }
 
+/** The outline of the hex under the pointer. */
+export const HOVER_LAYER = 'hover-line';
+
 /** Hover, selection and "near me" layers, drawn above everything. */
 function topLayers({ accent, bg, text }: MapColors): LayerSpecification[] {
   return [
-    { id: 'hover-line', type: 'line', source: 'hover', paint: { 'line-color': text, 'line-width': 1.5 } },
+    { id: HOVER_LAYER, type: 'line', source: 'hover', paint: { 'line-color': text, 'line-width': 1.5 } },
     {
       id: 'selected-line',
       type: 'line',

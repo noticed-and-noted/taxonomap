@@ -105,7 +105,7 @@ function onInput() {
       v-if="open && places.length"
       :id="listId"
       role="listbox"
-      class="absolute inset-x-0 top-full z-20 mt-1 max-h-72 overflow-y-auto rounded-md border border-border bg-surface text-sm shadow-panel"
+      class="absolute inset-x-0 top-full z-20 mt-1 max-h-72 overflow-y-auto overscroll-contain rounded-md border border-border bg-surface text-sm shadow-panel"
       aria-label="Places"
     >
       <li

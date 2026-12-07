@@ -1,18 +1,20 @@
 <script setup lang="ts">
 /**
  * The map's status column: the new-version and "GBIF is busy" notes, then the tile loading ring
- * ("40 / 60 tiles") below it. The ring fades in only for loads that last, and
+ * ("40 / 60 tiles") below it, also shown while Analyse's Spread loads its cells or the heat map's baseline. The ring fades in only for loads that last, and
  * lingers briefly after the map goes idle, so quick pans don't make it flicker.
  * The notes slide open and shut, so whatever sits below moves smoothly.
  */
 import { useStore } from '@nanostores/vue';
-import { onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import BusyNotice from '~/components/organisms/site/BusyNotice.vue';
 import TilesNotice from '~/components/molecules/TilesNotice.vue';
 import UpdateNotice from '~/components/organisms/site/UpdateNotice.vue';
 import { $gbifStale } from '~/lib/gbif';
 import { $applyUpdate } from '~/stores/app-update';
 import { $mapLoad, $tilesFailed } from '~/stores/map-messages';
+import { $spreadDrawsMap } from '~/stores/spread';
+import { $spreadHeatLoading } from '~/stores/spread-nearest';
 
 /** Loads quicker than this never show the ring. */
 const SHOW_DELAY = 150;
@@ -25,11 +27,16 @@ const load = useStore($mapLoad);
 const stale = useStore($gbifStale);
 const tilesFailed = useStore($tilesFailed);
 const applyUpdate = useStore($applyUpdate);
+const spreadDrawsMap = useStore($spreadDrawsMap);
+const isSpreadLoading = useStore($spreadHeatLoading);
+const hasTileCount = computed(() => load.value.loading && load.value.total > 0);
+// Spread draws its own cells, so the occurrence tiles sit idle while it loads.
+const isLoading = computed(() => load.value.loading || (spreadDrawsMap.value && isSpreadLoading.value));
 const visible = ref(false);
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 watch(
-  () => load.value.loading,
+  isLoading,
   (loading) => {
     clearTimeout(timer);
     if (loading === visible.value) return;
@@ -65,12 +72,12 @@ onBeforeUnmount(() => clearTimeout(timer));
             cy="12"
             r="9"
             class="arc"
-            :class="{ indeterminate: !load.total }"
+            :class="{ indeterminate: !hasTileCount }"
             :stroke-dasharray="RING"
-            :stroke-dashoffset="load.total ? RING * (1 - load.done / load.total) : RING * 0.75"
+            :stroke-dashoffset="hasTileCount ? RING * (1 - load.done / load.total) : RING * 0.75"
           />
         </svg>
-        <span v-if="load.total" class="tabular-nums">{{ load.done }} / {{ load.total }} tiles</span>
+        <span v-if="hasTileCount" class="tabular-nums">{{ load.done }} / {{ load.total }} tiles</span>
         <span v-else>Loading map</span>
       </div>
     </Transition>
@@ -123,7 +130,7 @@ onBeforeUnmount(() => clearTimeout(timer));
   gap: 0.375rem;
   height: 2rem;
   padding: 0 0.75rem 0 0.375rem;
-  border-radius: 999px;
+  border-radius: var(--radius);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-muted);

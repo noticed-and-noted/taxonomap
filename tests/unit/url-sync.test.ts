@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { __resetUrlSync, codecs, hrefWith, linkParams, syncFromUrl, urlAtom } from '~/stores/url-sync';
+import { __resetUrlSync, codecs, hrefWith, linkParams, settleLink, syncFromUrl, urlAtom } from '~/stores/url-sync';
 
 const flushMicrotasks = () => new Promise<void>((resolve) => queueMicrotask(resolve));
 
@@ -83,6 +83,16 @@ describe('codecs', () => {
 });
 
 describe('url-sync edge cases', () => {
+  it('settles a link outside the browser without writing the URL', () => {
+    let isSettled = false;
+    vi.stubGlobal('history', undefined);
+    settleLink(() => {
+      isSettled = true;
+    });
+    vi.unstubAllGlobals();
+    expect(isSettled).toBe(true);
+  });
+
   it('writes nothing when a value changes and changes back before the write', async () => {
     const taxon = urlAtom(codecs.int('t2', null));
     const replace = vi.spyOn(history, 'replaceState');

@@ -13,7 +13,7 @@ it('frames the mark and the lockup with four numbers each', () => {
 
 it('keeps the lockup about one em tall, as Wordmark.astro sizes it', () => {
   const [, , width = 0, height = 0] = boxOf(LOCKUP.viewBox);
-  expect(width / UNITS_PER_EM).toBeCloseTo(6.227, 3);
+  expect(width / UNITS_PER_EM).toBeCloseTo(5.947, 3);
   expect(height / UNITS_PER_EM).toBeCloseTo(1.098, 3);
 });
 

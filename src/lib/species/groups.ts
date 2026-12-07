@@ -27,7 +27,7 @@ import {
   type UsableImage,
   type VernacularName,
 } from '~/lib/gbif';
-import { inatNames, type LeadPhotos, leadPhotos } from '~/lib/photos/taxon-photos';
+import { inatNames, type LeadPhotos, leadPhotos, type PhotoTaxon } from '~/lib/photos/taxon-photos';
 import { englishName } from './names';
 
 export interface ClassGroup {
@@ -189,4 +189,12 @@ export function photosForKeys(
     keys.map((key) => ({ key, rank: 'SPECIES' as const })),
     { ...(signal && { signal }), ...(onCommonNames && { onCommonNames }) },
   );
+}
+
+/**
+ * One taxon's lead photo and names at its own rank, so a genus or class is matched as itself on iNaturalist rather
+ * than taken for a species.
+ */
+export function photosForTaxon(taxon: PhotoTaxon, signal?: AbortSignal): Promise<LeadPhotos> {
+  return leadPhotos([taxon], signal ? { signal } : {});
 }

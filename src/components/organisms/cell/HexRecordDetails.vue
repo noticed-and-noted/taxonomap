@@ -2,8 +2,9 @@
 /**
  * An expanded record's details: its photo (opening the lightbox of all its photos), who recorded it,
  * how precise it is, who published it, its source, its sound, and links to the species and to GBIF.
- * Clicking a recorder or the publisher filters the map to their records.
+ * Clicking a recorder or the publisher filters the map to their records. Share opens the share card on this record.
  */
+import { useStore } from '@nanostores/vue';
 import { computed, ref, watch, type StyleValue } from 'vue';
 import LicenceBadge from '~/components/atoms/LicenceBadge.vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
@@ -14,9 +15,11 @@ import SoundPlayer from '~/components/molecules/SoundPlayer.vue';
 import { getOrganization, type Occurrence, type UsableImage } from '~/lib/gbif';
 import { usableSounds } from '~/lib/gbif/licence';
 import { initials } from '~/lib/format';
-import { accuracy } from '~/lib/record-fields';
+import { accuracy, recordRecorders } from '~/lib/record-fields';
+import { $mapUnsupported } from '~/stores/map-messages';
 import { $publisherKeys } from '~/stores/publisher';
 import { $recorders } from '~/stores/recorder';
+import { openShare } from '~/stores/share';
 
 const props = defineProps<{
   occurrence: Occurrence;
@@ -43,11 +46,12 @@ const source = computed(() => props.occurrence.datasetName ?? props.occurrence.p
 const sound = computed(() => usableSounds(props.occurrence)[0]);
 const publisher = ref<string>();
 
-// GBIF splits a record's recorders on "|", and filters by each name as split. A name listed twice shows once.
-const recorders = computed(() => {
-  const names = (props.occurrence.recordedBy ?? '').split('|').map((recorder) => recorder.trim());
-  return [...new Set(names.filter(Boolean))];
-});
+const recorders = computed(() => recordRecorders(props.occurrence));
+
+/** The share card needs the map, which some browsers can't draw. */
+const mapUnsupported = useStore($mapUnsupported);
+
+const shareRecord = () => openShare(props.occurrence.key);
 
 /** Filter the map to a recorder's records from this record's publisher. */
 function filterToRecorder(recorder: string): void {
@@ -90,7 +94,7 @@ watch(
 
 <template>
   <div class="grid grid-cols-2 items-start gap-3">
-    <div class="relative aspect-square overflow-hidden rounded bg-photo" :style="photoStyle">
+    <div class="photo-box relative aspect-square overflow-hidden rounded bg-photo" :style="photoStyle">
       <template v-if="photo">
         <!-- The row's 200x thumbnail is already cached: show it at once, and fade the sharper 400x in over it. -->
         <SkeletonBlock v-if="!isPhotoLoaded" class="absolute inset-0" height="100%" rounded="sm" aria-hidden="true" />
@@ -136,7 +140,7 @@ watch(
     <div class="relative min-w-0 self-stretch">
       <div class="absolute inset-0 flex flex-col gap-1.5 text-xs">
         <dl
-          class="details fade-list fade-scroll flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto [overflow-wrap:anywhere]"
+          class="details fade-list fade-scroll flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain [overflow-wrap:anywhere]"
           tabindex="0"
           aria-label="Record details"
         >
@@ -197,6 +201,16 @@ watch(
               <path d="M12 11v5M12 8h.01" />
             </svg>
           </a>
+          <button
+            v-if="!mapUnsupported"
+            type="button"
+            class="record-action record-action-icon"
+            aria-label="Share this record"
+            title="Share this record"
+            @click="shareRecord"
+          >
+            <UiIcon name="share" />
+          </button>
           <a
             :href="`https://www.gbif.org/occurrence/${occurrence.key}`"
             target="_blank"
@@ -291,6 +305,19 @@ watch(
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+/* The species table's photo hover: a frame and a slight zoom. The images are the button's siblings, hence :has. */
+.photo-box :deep(img) {
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+.photo-box:has(.enlarge:hover) {
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+
+.photo-box:has(.enlarge:hover) :deep(img) {
+  transform: scale(1.1);
+}
+
 .details:focus-visible,
 .enlarge:focus-visible {
   outline: 2px solid var(--focus);

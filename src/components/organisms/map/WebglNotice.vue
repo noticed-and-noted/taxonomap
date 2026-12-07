@@ -15,7 +15,10 @@ const retry = () => window.location.reload();
 </script>
 
 <template>
-  <div class="webgl-notice absolute inset-0 flex justify-center overflow-y-auto bg-bg px-4" role="alert">
+  <div
+    class="webgl-notice absolute inset-0 flex justify-center overflow-y-auto overscroll-contain bg-bg px-4"
+    role="alert"
+  >
     <!-- my-auto, not items-center, so a notice taller than the screen scrolls instead of losing its top. -->
     <div class="my-auto w-full max-w-md text-center">
       <svg :viewBox="MARK_VIEWBOX" class="mx-auto mb-3 h-14" aria-hidden="true">
