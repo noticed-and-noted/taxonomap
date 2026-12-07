@@ -115,7 +115,7 @@ function displayName(row: PickerRow): string {
     <SearchInput
       v-model="query"
       :loading="loading"
-      placeholder="Search any species, or try “bird”"
+      placeholder="Search any species"
       aria-label="Search species"
       @keydown.enter.prevent="settle"
     />
