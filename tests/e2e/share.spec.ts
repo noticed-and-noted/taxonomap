@@ -1,4 +1,4 @@
-/** The share card: a PNG of the map, framed by dragging its preview, and a GIF of Analyse's months (see fixtures.ts). */
+/** The share card: a still of the map (PNG or another format), framed by dragging its preview, and a GIF of Analyse's months (see fixtures.ts). */
 import type { Page } from '@playwright/test';
 
 import { expect, test } from './fixtures';
@@ -55,6 +55,13 @@ test(
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await expect(ready).toBeVisible({ timeout: MAKING_MS });
 
+    // Every browser writes JPG, which then names the file.
+    await dialog.getByText('JPG', { exact: true }).click();
+    await expect(ready).toBeVisible({ timeout: MAKING_MS });
+    const jpgDownload = page.waitForEvent('download');
+    await dialog.getByRole('button', { name: 'Download JPG' }).click();
+    expect((await jpgDownload).suggestedFilename()).toBe('taxonomap-all-recorded-life.jpg');
+
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
     await expect(shareButton).toBeFocused();
@@ -76,20 +83,32 @@ test('the share button waits for an area in Near me and a species in Analyse', a
   }
 });
 
-test("Near me's preview stays on the area", async ({ page }) => {
+test("Near me's preview moves, keeping the area in view", async ({ page }) => {
   await page.goto('/?near=1&at=51.507,-0.128&r=2');
   await page.getByRole('button', { name: 'Share this view' }).click();
   const dialog = page.getByRole('dialog', { name: 'Share this view' });
   const ready = dialog.getByText('Ready', { exact: true });
   await expect(ready).toBeVisible({ timeout: MAKING_MS });
+  await expect(dialog.getByText('The image and link both show this location.')).toBeVisible();
+  await expect(dialog.getByText('Your area stays in view.')).toBeVisible();
 
-  // A drag changes nothing, so the image isn't made again.
+  // A drag far past the area moves the map only as far as keeps it in view, and makes the image again.
+  const download = dialog.getByRole('button', { name: 'Download PNG' });
+  // The fake tiles make the image again too quickly to catch the button disabled, so note when it is.
+  await download.evaluate((button) => {
+    new MutationObserver(() => {
+      if (button.hasAttribute('disabled')) button.dataset['wasDisabled'] = 'yes';
+    }).observe(button, { attributes: true, attributeFilter: ['disabled'] });
+  });
   const preview = (await dialog.getByRole('region', { name: /^Image preview map/ }).boundingBox())!;
-  await page.mouse.move(preview.x + preview.width / 2, preview.y + preview.height / 2);
+  await page.mouse.move(preview.x + preview.width * 0.4, preview.y + preview.height / 2);
   await page.mouse.down();
-  await page.mouse.move(preview.x + preview.width / 4, preview.y + preview.height / 2, { steps: 5 });
+  await page.mouse.move(preview.x + 2, preview.y + preview.height / 2, { steps: 10 });
   await page.mouse.up();
-  await expect(dialog.getByRole('button', { name: 'Download PNG' })).toBeEnabled();
+  await expect(download).toHaveAttribute('data-was-disabled', 'yes');
+  await expect(ready).toBeVisible({ timeout: MAKING_MS });
+  // The page's own pin stays put.
+  expect(new URL(page.url()).searchParams.get('at')).toBe('51.507,-0.128');
 });
 
 test("Analyse makes a GIF of the species' months without moving the page's month", async ({ page }) => {
@@ -129,22 +148,24 @@ for (const [mode, url] of [
   ['Explore', '/?taxon=212&view=-1.50,52.50,5.0&hex=-1.5000,52.5000&panel=hex'],
   ['Near me', '/?near=1&at=51.507,-0.128&r=2'],
 ] as const) {
-  test(`in ${mode}, a record's Share opens the card on it, and the map's share on the view`, async ({ page }) => {
+  test(`in ${mode}, a record's Share opens the card on it, and so does the map's share while it is open`, async ({
+    page,
+  }) => {
     await page.goto(url);
     const shareRecord = await shareFirstRecord(page);
     const dialog = page.getByRole('dialog', { name: 'Share this view' });
     const settings = dialog.getByRole('button', { name: /^Settings/ });
     await settings.click();
     await expect(dialog.getByRole('checkbox', { name: 'Record details' })).toBeVisible();
-    await expect(dialog.getByText('It stays on the record.')).toBeVisible();
+    await expect(dialog.getByText('The record stays in view.')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
     await expect(shareRecord).toBeFocused();
 
-    // The record is still open on the page, but the map's own share is the view's.
+    // The record is still open on the page, so the map's own share opens on it too.
     await page.getByRole('button', { name: 'Share this view' }).click();
     await settings.click();
-    await expect(dialog.getByRole('checkbox', { name: 'Top 5 species' })).toBeVisible();
+    await expect(dialog.getByRole('checkbox', { name: 'Record details' })).toBeVisible();
   });
 }
 

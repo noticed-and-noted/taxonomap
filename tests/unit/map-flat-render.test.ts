@@ -3,7 +3,7 @@
 import type { Map as MlMap, MapOptions, StyleSpecification } from 'maplibre-gl';
 import { createFlatRenderer, RENDER_TIMEOUT_MS, RenderTimeoutError, type MapConstructor } from '~/lib/map/flatRender';
 import { createShareControl } from '~/lib/map/shareControl';
-import { centreHolding, previewMapOptions, recordCentre, withOverlayOf } from '~/lib/map/sharePreview';
+import { centreKeeping, previewMapOptions, recordCentre, withOverlayOf } from '~/lib/map/sharePreview';
 import { spreadFillColor } from '~/lib/map/style';
 import { EMPTY, HOVER_LAYER } from '~/lib/map/style';
 
@@ -255,19 +255,24 @@ describe('recordCentre', () => {
   });
 });
 
-describe('centreHolding', () => {
-  it('centres on the place with no offset, at any zoom', () => {
-    const [lng, lat] = centreHolding([2, 48], 9, [0, 0]);
-    expect(lng).toBeCloseTo(2, 9);
-    expect(lat).toBeCloseTo(48, 9);
+describe('centreKeeping', () => {
+  const RANGE = { left: -100, right: 50, top: -80, bottom: 80 };
+
+  it('leaves the centre be while the place is in range', () => {
+    expect(centreKeeping([2, 48], 9, [2.01, 48], RANGE)).toEqual([2.01, 48]);
   });
 
-  it('moves the centre the opposite way to the offset, by less as it zooms in', () => {
-    const [wideLng] = centreHolding([2, 48], 4, [-100, 0]);
-    const [closeLng] = centreHolding([2, 48], 8, [-100, 0]);
-    // 100 px of a world 512 * 2^4 px wide.
-    expect(wideLng - 2).toBeCloseTo((100 / (512 * 16)) * 360, 9);
-    expect(closeLng - 2).toBeCloseTo((wideLng - 2) / 16, 9);
-    expect(centreHolding([2, 48], 4, [0, -100])[1]).toBeLessThan(48);
+  it('moves the centre just far enough to bring the place back to the edge of the range', () => {
+    // The place 100 px of a world 512 * 2^4 px wide right of the middle, where only 50 px are allowed.
+    const step = (100 / (512 * 16)) * 360;
+    const [lng, lat] = centreKeeping([2, 48], 4, [2 - step, 48], RANGE);
+    expect(lng).toBeCloseTo(2 - step / 2, 9);
+    expect(lat).toBeCloseTo(48, 9);
+    expect(centreKeeping([2, 48], 4, [2, 60], RANGE)[1]).toBeLessThan(60);
+  });
+
+  it('keeps the copy of the place nearest the middle, across the date line', () => {
+    const [lng] = centreKeeping([179.9, 0], 2, [-179.9, 0], RANGE);
+    expect(lng).toBeCloseTo(-179.9, 9);
   });
 });

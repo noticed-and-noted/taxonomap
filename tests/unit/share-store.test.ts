@@ -144,23 +144,26 @@ describe('shareWords in Explore', () => {
     openRecord.isUnnamed = false;
   });
 
-  it("starts the card's speed at Analyse's Playback each time it opens, and never changes Playback", async () => {
-    const stores = await loadAt('?apl=fast');
+  it("starts the card's speed at Analyse's Playback until one is picked, then remembers it, never changing Playback", async () => {
+    let stores = await loadAt('?apl=fast');
     stores.openShare();
     expect(stores.$shareSpeed.get()).toBe('fast');
-    stores.$shareSpeed.set('slow');
+    stores.setShareSpeed('slow');
     expect(stores.$analysePlayback.get()).toBe('fast');
     stores.closeShare();
+    stores = await loadAt('?apl=fast');
     stores.openShare();
-    expect(stores.$shareSpeed.get()).toBe('fast');
+    expect(stores.$shareSpeed.get()).toBe('slow');
   });
 
-  it("keeps the view's words for a record open on the page when the map's share opened the card", async () => {
-    const stores = await loadAt('?record=42');
-    stores.openShare(42);
+  it("opens the map's share on the record open on the page, but not in Analyse, which lists none", async () => {
+    let stores = await loadAt('?record=42');
+    stores.openMapShare();
+    expect(stores.$shareRecord.get()).toBe(42);
     stores.closeShare();
-    stores.openShare();
-    expect((await stores.shareWords()).title).toBe('All recorded life');
+    stores = await loadAt('?analyse=1&ak=5&record=42');
+    stores.openMapShare();
+    expect(stores.$shareRecord.get()).toBeNull();
   });
 
   it('adds "in this hex" to the title for a hex picked, upright', async () => {

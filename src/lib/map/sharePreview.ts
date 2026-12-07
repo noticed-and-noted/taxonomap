@@ -96,13 +96,38 @@ function fromWorld([across, down]: [number, number]): [number, number] {
   return [across * 360 - 180, lat];
 }
 
+/** Where a place may sit on the map, in px from its middle: left and top negative, right and bottom positive. */
+export interface ScreenRange {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
+
 /**
- * The map's centre that puts a place at an offset from the middle at a zoom, so the preview can zoom on a record
- * without moving off it.
- * @param offset Where the place sits from the map's middle, in px, as MapLibre's `offset` option.
+ * The map's centre nearest the one asked for that keeps a place within a range of the middle, so the preview can move
+ * and zoom freely without losing the record (or area, or hex) it is held on.
+ * @param centre The centre the map is about to take, as [lng, lat].
+ * @returns That centre where the place stays in range, else the one moved just far enough to bring it back.
  */
-export function centreHolding(place: [number, number], zoom: number, offset: [number, number]): [number, number] {
+export function centreKeeping(
+  place: [number, number],
+  zoom: number,
+  centre: [number, number],
+  range: ScreenRange,
+): [number, number] {
   const worldPx = WORLD_PX_AT_ZOOM_0 * 2 ** zoom;
-  const [across, down] = toWorld(place);
-  return fromWorld([across - offset[0] / worldPx, down - offset[1] / worldPx]);
+  const [centreAcross, centreDown] = toWorld(centre);
+  const [placeAcross, placeDown] = toWorld(place);
+  // The flat world repeats sideways: measure to the copy of the place nearest the middle.
+  const across = placeAcross - Math.round(placeAcross - centreAcross);
+  const offsetX = (across - centreAcross) * worldPx;
+  const offsetY = (placeDown - centreDown) * worldPx;
+  const keptX = clamp(offsetX, range.left, range.right);
+  const keptY = clamp(offsetY, range.top, range.bottom);
+  if (keptX === offsetX && keptY === offsetY) return centre;
+  const [lng, lat] = fromWorld([across - keptX / worldPx, placeDown - keptY / worldPx]);
+  return [((lng + 540) % 360) - 180, lat];
 }

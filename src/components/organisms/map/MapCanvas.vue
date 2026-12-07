@@ -93,7 +93,7 @@ import {
 import { flyToLinkedTaxa } from '~/stores/fly-to-taxa';
 import { $nearAt, $nearRadius, setNearLocation } from '~/stores/near';
 import { $lightboxOpen } from '~/stores/lightbox';
-import { $shareBlockedReason, $shareOpen, closeShare, openShare } from '~/stores/share';
+import { $shareBlockedReason, $shareOpen, closeShare, openMapShare } from '~/stores/share';
 import { $shareHint, closeShareHint, startShareHint } from '~/stores/share-hint';
 import { $hexOpacity } from '~/stores/hex-opacity';
 import { $ramp } from '~/stores/ramp';
@@ -706,7 +706,7 @@ function decorateMap(maplibre: MapLibre, element: HTMLElement) {
   if (!map) return;
   // Each control goes on top of the last: share above the zoom buttons, info below them.
   map.addControl(new maplibre.NavigationControl({ showCompass: false }), 'bottom-right');
-  const shareControl = createShareControl(() => ($shareOpen.get() ? closeShare() : openShare()), closeShareHint);
+  const shareControl = createShareControl(() => ($shareOpen.get() ? closeShare() : openMapShare()), closeShareHint);
   cleanups.push($shareBlockedReason.subscribe(shareControl.setBlockedReason));
   cleanups.push($shareHint.subscribe(shareControl.setHint), startShareHint());
   map.addControl(shareControl, 'bottom-right');

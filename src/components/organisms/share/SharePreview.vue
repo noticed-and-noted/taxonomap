@@ -16,7 +16,13 @@ import { circleRing } from '~/lib/gbif/params';
 import { ringCentre } from '~/lib/map/occGrid';
 import { boundsOf } from '~/lib/map/recordFit';
 import { viewBounds } from '~/lib/map/screen';
-import { centreHolding, previewMapOptions, recordCentre, withOverlayOf } from '~/lib/map/sharePreview';
+import {
+  centreKeeping,
+  previewMapOptions,
+  type ScreenRange,
+  recordCentre,
+  withOverlayOf,
+} from '~/lib/map/sharePreview';
 import { buildStyle, EMPTY, geometryOf, selectedGeoJson } from '~/lib/map/style';
 import {
   coveredByCaption,
@@ -105,10 +111,9 @@ const isHeld = computed(() => props.picksHex && hex.value !== null);
 const MAP_LABEL =
   'Image preview map. Drag or use the arrow keys to move it, and scroll, pinch or use plus and minus to zoom.';
 const mapLabel = computed(() => {
-  if (pin) return 'Image preview map, held on your area.';
-  if (recordAt)
-    return 'Image preview map, held on the record. Drag up or down, scroll, pinch or use plus and minus to zoom.';
-  if (isHeld.value) return 'Image preview map, held on the selected hexagon. Press Enter to go back to the whole view.';
+  if (pin) return `${MAP_LABEL} Your area stays in view.`;
+  if (recordAt) return `${MAP_LABEL} The record stays in view.`;
+  if (isHeld.value) return `${MAP_LABEL} The selected hexagon stays in view. Press Enter to go back to the whole view.`;
   return props.picksHex
     ? `${MAP_LABEL} Click a hexagon, or press Enter for the one in the middle, to select it.`
     : MAP_LABEL;
@@ -298,8 +303,8 @@ function clearMiddle(box: HTMLElement): [number, number] {
   return [(box.clientWidth * (across - 1)) / 2, (box.clientHeight * (down - 1)) / 2];
 }
 
-/** Fits Near me's area in the middle of the map clear of what floats over it. */
-function centreArea(map: MlMap, box: HTMLElement, at: { lat: number; lng: number }, duration: number) {
+/** The room Near me's area keeps clear of what floats over the map, in px from each edge. */
+function areaPadding(box: HTMLElement) {
   const { top, right, bottom, left } = coveredByCaption(
     props.shape,
     props.uiScale,
@@ -307,9 +312,49 @@ function centreArea(map: MlMap, box: HTMLElement, at: { lat: number; lng: number
     props.caption?.isLoneSpecies,
   );
   const toPx = (covered: number) => ((covered + AREA_PADDING) * box.clientWidth) / 100;
-  const padding = { top: toPx(top), right: toPx(right), bottom: toPx(bottom), left: toPx(left) };
+  return { top: toPx(top), right: toPx(right), bottom: toPx(bottom), left: toPx(left) };
+}
+
+/** Fits Near me's area in the middle of the map clear of what floats over it. */
+function centreArea(map: MlMap, box: HTMLElement, at: { lat: number; lng: number }, duration: number) {
+  const padding = areaPadding(box);
   const camera = map.cameraForBounds(boundsOf(circleRing(at.lat, at.lng, $nearRadius.get())), { padding });
   if (camera) map.easeTo({ ...camera, duration });
+}
+
+/** How far inside the space clear of the panel a held place stays, in px, so its dot or outline still shows. */
+const HELD_MARGIN_PX = 24;
+
+/** The space clear of the species panel, less a margin, in px from the map's middle. */
+function clearRange(box: HTMLElement): ScreenRange {
+  const { across, down } = shownBesideSpecies(props.shape, props.uiScale, props.caption ?? {});
+  const [width, height] = [box.clientWidth, box.clientHeight];
+  return {
+    left: HELD_MARGIN_PX - width / 2,
+    right: width * across - HELD_MARGIN_PX - width / 2,
+    top: HELD_MARGIN_PX - height / 2,
+    bottom: height * down - HELD_MARGIN_PX - height / 2,
+  };
+}
+
+/** The space Near me's area is fitted in, clear of what floats over the map, in px from the map's middle. */
+function areaRange(box: HTMLElement): ScreenRange {
+  const padding = areaPadding(box);
+  const [left, top] = [Math.max(padding.left, HELD_MARGIN_PX), Math.max(padding.top, HELD_MARGIN_PX)];
+  const [right, bottom] = [Math.max(padding.right, HELD_MARGIN_PX), Math.max(padding.bottom, HELD_MARGIN_PX)];
+  const [width, height] = [box.clientWidth, box.clientHeight];
+  return { left: left - width / 2, right: width / 2 - right, top: top - height / 2, bottom: height / 2 - bottom };
+}
+
+/**
+ * What the map is held on, so it moves and zooms freely but keeps it in view: the record, the middle of Near me's area
+ * or the hex picked, each in the space clear of what floats over the map; null while nothing is held.
+ */
+function heldPlace(box: HTMLElement): { place: [number, number]; range: ScreenRange } | null {
+  if (recordAt) return { place: recordAt, range: clearRange(box) };
+  if (pin) return { place: [pin.lng, pin.lat], range: areaRange(box) };
+  if (isHeld.value) return { place: ringCentre(hex.value!.ring), range: clearRange(box) };
+  return null;
 }
 
 /** Moves Near me's area, or the hex picked, to the middle of the map clear of the panel. */
@@ -331,42 +376,23 @@ function holdLevel(layers: FrameLayers): { zoom?: number } {
   return { zoom: layers.zoomFor(level) };
 }
 
-/** The ways a viewer moves the preview. */
-const MOVE_HANDLERS = ['dragPan', 'scrollZoom', 'boxZoom', 'doubleClickZoom', 'touchZoomRotate', 'keyboard'] as const;
-
-/** Holds the map on Near me's area or the hex picked, so it can't be moved, or lets it go. */
+/**
+ * Centres the map on the record, Near me's area or the hex picked, or lets the hex go. A held hex doesn't zoom on a
+ * double-click, as its clicks pick and unpick hexes.
+ */
 function hold(map: MlMap, box: HTMLElement, layers: FrameLayers, duration: number) {
-  MOVE_HANDLERS.forEach((handler) => map[handler][pin || isHeld.value ? 'disable' : 'enable']());
-  if (recordAt) map.dragPan.disable();
+  map.doubleClickZoom[isHeld.value ? 'disable' : 'enable']();
   centre(map, box, { duration, ...holdLevel(layers) });
 }
 
-/** Keeps the record in the middle of the map clear of the panel whatever zooms it, so arrow keys and drags can't move it. */
-function holdOnRecord(map: MlMap, box: HTMLElement, place: [number, number]) {
+/** Keeps the held place in view whatever moves or zooms the map: a move that would lose it stops at the edge. */
+function keepHeld(map: MlMap, box: HTMLElement) {
   map.setTransformCameraUpdate((next) => {
-    [next.center.lng, next.center.lat] = centreHolding(place, next.zoom, clearMiddle(box));
+    const held = heldPlace(box);
+    if (!held) return {};
+    const wanted: [number, number] = [next.center.lng, next.center.lat];
+    [next.center.lng, next.center.lat] = centreKeeping(held.place, next.zoom, wanted, held.range);
     return { center: next.center };
-  });
-}
-
-/** How far a drag moves, in px, to zoom one level. */
-const DRAG_PX_PER_ZOOM = 100;
-
-/** Zooms the map held on a record as the mouse drags up (in) or down (out), as it can't be moved. */
-function zoomOnDrag(map: MlMap) {
-  const canvas = map.getCanvas();
-  canvas.addEventListener('pointerdown', (down) => {
-    // Touch already pinches to zoom.
-    if (down.pointerType === 'touch' || down.button !== 0) return;
-    const startZoom = map.getZoom();
-    const zoomTo = (move: PointerEvent) => map.setZoom(startZoom + (down.clientY - move.clientY) / DRAG_PX_PER_ZOOM);
-    const stop = () => {
-      canvas.removeEventListener('pointermove', zoomTo);
-      canvas.removeEventListener('pointerup', stop);
-    };
-    canvas.setPointerCapture(down.pointerId);
-    canvas.addEventListener('pointermove', zoomTo);
-    canvas.addEventListener('pointerup', stop);
   });
 }
 
@@ -383,6 +409,11 @@ function listenForPicks(map: MlMap, box: HTMLElement) {
   map.on('movestart', () => hover(null));
   map.getCanvas().addEventListener('keydown', (event) => {
     if (event.key !== 'Enter') return;
+    // The map moves with a hex held, so the one in the middle may be another: Enter lets the held one go.
+    if (isHeld.value) {
+      hex.value = null;
+      return;
+    }
     const [left, top] = clearMiddle(box);
     pickHex(map.unproject([box.clientWidth / 2 + left, box.clientHeight / 2 + top]));
   });
@@ -415,10 +446,7 @@ function startPreview({ MapClass, page }: ShareSource, box: HTMLElement) {
   preview = map;
   frameLayers = layers;
   map.touchZoomRotate.disableRotation();
-  if (recordAt) {
-    holdOnRecord(map, box, recordAt);
-    zoomOnDrag(map);
-  }
+  keepHeld(map, box);
   listenForPicks(map, box);
   hold(map, box, layers, 0);
   map.on('resize', () => centre(map, box, { duration: 0 }));
@@ -499,7 +527,6 @@ onBeforeUnmount(() => {
 <template>
   <div
     class="preview relative mx-auto overflow-hidden rounded-md border border-border bg-surface-2"
-    :class="{ 'is-held': pin || isHeld, 'is-on-record': recordAt }"
     :data-theme="themeName"
     :style="frameStyle"
   >
@@ -599,14 +626,6 @@ onBeforeUnmount(() => {
     min-height: 2.75rem;
     min-width: 2.75rem;
   }
-}
-
-.is-held .preview-map :deep(.maplibregl-canvas-container) {
-  cursor: default;
-}
-
-.is-on-record .preview-map :deep(.maplibregl-canvas-container) {
-  cursor: ns-resize;
 }
 
 .preview-map :deep(canvas:focus-visible) {

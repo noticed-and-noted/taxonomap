@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** Making the share image: a PNG of the map, a GIF of Analyse's timeline, and runs that replace or outlive others. */
+/** Making the share image: a still of the map, a GIF of Analyse's timeline, and runs that replace or outlive others. */
 import type { FramingMap } from '~/lib/map/flatRender';
 import type { TaxonInfo } from '~/stores/taxon';
 import { memoryStorage } from './helpers/storage';
@@ -113,6 +113,7 @@ describe('useShareImage', () => {
       legendAt: NO_LEGEND,
       basemap: 'plain',
       resolution: 'standard',
+      format: 'png',
       heldLevel: 3,
       themeName: 'dark',
       uiScale: 'medium',
@@ -138,12 +139,30 @@ describe('useShareImage', () => {
       legendAt: NO_LEGEND,
       basemap: 'plain',
       resolution: 'standard',
+      format: 'png',
       heldLevel: 3,
       themeName: 'dark',
       uiScale: 'medium',
       title: 'My patch',
     });
     expect(share.image.value).toMatchObject({ fileName: 'taxonomap-all-recorded-life.png', title: 'My patch' });
+  });
+
+  it('writes a still in the chosen format, which names the file', async () => {
+    const { share } = await loadAt('');
+    await share.make({
+      shape: 'square',
+      framing: FRAMING,
+      legendAt: NO_LEGEND,
+      basemap: 'plain',
+      resolution: 'standard',
+      format: 'jpg',
+      heldLevel: 3,
+      themeName: 'dark',
+      uiScale: 'medium',
+    });
+    expect(HTMLCanvasElement.prototype.toBlob).toHaveBeenLastCalledWith(expect.any(Function), 'image/jpeg');
+    expect(share.image.value).toMatchObject({ fileName: 'taxonomap-all-recorded-life.jpg' });
   });
 
   it('loads the species panel before drawing, and fails when it cannot be loaded', async () => {
@@ -154,6 +173,7 @@ describe('useShareImage', () => {
       legendAt: NO_LEGEND,
       basemap: 'plain',
       resolution: 'standard',
+      format: 'png',
       heldLevel: 3,
       themeName: 'dark',
       uiScale: 'medium',
@@ -176,6 +196,7 @@ describe('useShareImage', () => {
       legendAt: NO_LEGEND,
       basemap: 'plain',
       resolution: 'standard',
+      format: 'png',
       heldLevel: 3,
       themeName: 'dark',
       uiScale: 'medium',
@@ -190,6 +211,7 @@ describe('useShareImage', () => {
       legendAt: NO_LEGEND,
       basemap: 'plain',
       resolution: 'standard',
+      format: 'png',
       heldLevel: 3,
       themeName: 'dark',
       uiScale: 'medium',
@@ -203,6 +225,7 @@ describe('useShareImage', () => {
       legendAt: NO_LEGEND,
       basemap: 'plain',
       resolution: 'standard',
+      format: 'png',
       heldLevel: 3,
       themeName: 'dark',
       uiScale: 'medium',
@@ -221,6 +244,7 @@ describe('useShareImage', () => {
       legendAt: NO_LEGEND,
       basemap: 'plain',
       resolution: 'standard',
+      format: 'png',
       heldLevel: 3,
       themeName: 'dark',
       uiScale: 'medium',
@@ -251,6 +275,7 @@ describe('useShareImage', () => {
       legendAt: NO_LEGEND,
       basemap: 'plain',
       resolution: 'standard',
+      format: 'png',
       heldLevel: 3,
       themeName: 'dark',
       uiScale: 'medium',
@@ -278,6 +303,7 @@ describe('useShareImage', () => {
       legendAt: NO_LEGEND,
       basemap: 'plain',
       resolution: 'standard',
+      format: 'png',
       heldLevel: 3,
       themeName: 'dark',
       uiScale: 'medium',
@@ -295,6 +321,7 @@ describe('useShareImage', () => {
       legendAt: NO_LEGEND,
       basemap: 'plain',
       resolution: 'standard',
+      format: 'png',
       heldLevel: 3,
       themeName: 'dark',
       uiScale: 'medium',
@@ -306,6 +333,7 @@ describe('useShareImage', () => {
       legendAt: NO_LEGEND,
       basemap: 'plain',
       resolution: 'standard',
+      format: 'png',
       heldLevel: 3,
       themeName: 'dark',
       uiScale: 'medium',
@@ -324,6 +352,7 @@ describe('useShareImage', () => {
       legendAt: NO_LEGEND,
       basemap: 'plain',
       resolution: 'standard',
+      format: 'png',
       heldLevel: 3,
       themeName: 'dark',
       uiScale: 'medium',
@@ -335,6 +364,7 @@ describe('useShareImage', () => {
       legendAt: NO_LEGEND,
       basemap: 'plain',
       resolution: 'standard',
+      format: 'png',
       heldLevel: 3,
       themeName: 'dark',
       uiScale: 'medium',
@@ -354,6 +384,7 @@ describe('useShareImage', () => {
       legendAt: NO_LEGEND,
       basemap: 'plain',
       resolution: 'standard',
+      format: 'png',
       heldLevel: 3,
       themeName: 'dark',
       uiScale: 'medium',
@@ -365,6 +396,7 @@ describe('useShareImage', () => {
       legendAt: NO_LEGEND,
       basemap: 'plain',
       resolution: 'standard',
+      format: 'png',
       heldLevel: 3,
       themeName: 'dark',
       uiScale: 'medium',
@@ -384,6 +416,7 @@ describe('useShareImage', () => {
       legendAt: NO_LEGEND,
       basemap: 'plain',
       resolution: 'standard',
+      format: 'png',
       heldLevel: 3,
       themeName: 'dark',
       uiScale: 'medium',
@@ -403,6 +436,7 @@ describe('useShareImage', () => {
       legendAt: NO_LEGEND,
       basemap: 'plain',
       resolution: 'standard',
+      format: 'png',
       heldLevel: 3,
       themeName: 'dark',
       uiScale: 'medium',
@@ -414,6 +448,7 @@ describe('useShareImage', () => {
       legendAt: NO_LEGEND,
       basemap: 'plain',
       resolution: 'standard',
+      format: 'png',
       heldLevel: 3,
       themeName: 'dark',
       uiScale: 'medium',

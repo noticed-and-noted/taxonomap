@@ -25,6 +25,7 @@ import {
   type ShareTheme,
   type ShareUiScale,
 } from '~/lib/share/compose';
+import { SHARE_FORMATS, type ShareFormat } from '~/lib/share/format';
 import { startGif } from '~/lib/share/gif';
 import { $analyseView } from '~/stores/analyse';
 import { $shareSource } from '~/stores/map-messages';
@@ -89,10 +90,13 @@ async function drawFrame(job: FrameJob, frame: MapFrame, step?: Pick<ShareCaptio
   return { canvas, context };
 }
 
-/** The canvas as a PNG file. */
-function pngOf(canvas: HTMLCanvasElement): Promise<Blob> {
+/** The canvas as a file in the format (at the browser's default quality for the lossy ones). */
+function encodeCanvas(canvas: HTMLCanvasElement, format: ShareFormat): Promise<Blob> {
   return new Promise((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('The image could not be saved'))), 'image/png'),
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error('The image could not be saved'))),
+      SHARE_FORMATS[format].type,
+    ),
   );
 }
 
@@ -135,6 +139,8 @@ async function makeGif(timeline: ShareTimeline, job: FrameJob, hooks: RunHooks):
 export interface ImageRequest {
   shape: ShareShape;
   resolution: ShareResolution;
+  /** The still's file format; a GIF is always a GIF. */
+  format: ShareFormat;
   /** The preview, whose framing the image follows. */
   framing: FramingMap;
   /** The legend to draw, by the grid level the image comes out with. */
@@ -155,11 +161,12 @@ export interface ImageRequest {
   loadBars?: (() => Promise<void>) | undefined;
 }
 
-/** Makes the image for a shape: a PNG, or a GIF when Analyse has a timeline to play. Null if cancelled. */
+/** Makes the image for a shape: a still in the chosen format, or a GIF when Analyse has a timeline to play. Null if cancelled. */
 async function makeImage(request: ImageRequest, hooks: RunHooks) {
   const {
     shape,
     resolution,
+    format,
     framing,
     legendAt,
     basemap,
@@ -182,7 +189,8 @@ async function makeImage(request: ImageRequest, hooks: RunHooks) {
     const job = { renderer, words, legendAt, theme, size: imageSize(shape, resolution, timeline !== null) };
     if (!timeline) {
       const { canvas } = await drawFrame(job, currentShareFrame());
-      return { blob: await pngOf(canvas), fileName: shareFileName(mapWords.title, 'png'), title: words.title };
+      const fileName = shareFileName(mapWords.title, SHARE_FORMATS[format].extension);
+      return { blob: await encodeCanvas(canvas, format), fileName, title: words.title };
     }
     const blob = await makeGif(timeline, job, hooks);
     if (!blob) return null;

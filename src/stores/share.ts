@@ -13,20 +13,23 @@ import {
   type Rank,
 } from '~/lib/gbif';
 import { aboutKey, recordScientificName } from '~/lib/record-fields';
+import { SHARE_FORMATS } from '~/lib/share/format';
 import { shareRecord, type ShareRecord } from '~/lib/share/record';
 import { loadPhoto, type SharePhoto } from '~/lib/share/topSpecies';
 import { photosForTaxon } from '~/lib/species/groups';
 import { capitalise, countryName, full, MONTH_NAMES } from '~/lib/format';
-import type { BasemapId } from '~/lib/basemaps';
+import { BASEMAPS, type BasemapId, type Theme } from '~/lib/basemaps';
 import {
+  SHARE_RESOLUTIONS,
   SHARE_SHAPES,
+  SHARE_UI_SCALES,
   type ShareCaption,
   type ShareShape,
   type ShareTimelineBars,
   type TimelineBar,
 } from '~/lib/share/compose';
 import { STARTING_SPECIES } from '~/lib/analyse/starting-species';
-import type { PlaybackSpeed } from '~/lib/analyse/timeline';
+import { PLAYBACK_SPEEDS, type PlaybackSpeed } from '~/lib/analyse/timeline';
 import type { PhotoTaxon } from '~/lib/photos/taxon-photos';
 import { slugify } from '~/lib/species/names';
 import { nearFilter } from '~/lib/near/data';
@@ -41,13 +44,14 @@ import {
   $spreadYearOnly,
   yearsIncluded,
 } from './analyse';
-import { $basemap } from './explorer';
+import { $basemap, $openRecord } from './explorer';
 import { $filterPills, $occurrenceFilter } from './filters';
 import { $mode } from './mode';
 import { $nearAt, $nearRadius, $nearThisMonth, $nearTotal } from './near';
 import { $spreadMap, $spreadRange, spreadMapAt } from './spread';
 import { $mapBaseline, $mapFilter } from './map-filter';
 import { $migrationMinRecords, $migrationRecordScale, migrationRecordScaleAt } from './migration';
+import { rememberedChoice } from './remembered-choice';
 import { $shareBars } from './share-bars';
 import { $taxa, lookupTaxon, type TaxonInfo } from './taxon';
 
@@ -61,16 +65,28 @@ export const BASEMAP_CREDITS: Record<BasemapId, string> = {
   satellite: 'Sentinel-2 cloudless by EOX (Copernicus data) · Labels © OpenStreetMap contributors, OpenFreeMap',
 };
 
-const isShape = (value: string | null): value is ShareShape => value !== null && Object.hasOwn(SHARE_SHAPES, value);
+/** The image's shape. */
+const shapeChoice = rememberedChoice(SHARE_SHAPE_KEY, SHARE_SHAPES);
 
-/** The shape picked on an earlier visit, or the default. */
-function savedShape(): ShareShape {
-  try {
-    const stored = localStorage.getItem(SHARE_SHAPE_KEY);
-    return isShape(stored) ? stored : DEFAULT_SHAPE;
-  } catch {
-    return DEFAULT_SHAPE;
-  }
+export const $shareShape = computed(shapeChoice.$choice, (shape) => shape ?? DEFAULT_SHAPE);
+
+/** Picks the image's shape and remembers it for next time. */
+export const setShareShape = shapeChoice.choose;
+
+// The card's settings, each remembered as picked; until then each starts as its default (or the page's own).
+export const shareResolutionChoice = rememberedChoice('share-resolution', SHARE_RESOLUTIONS);
+export const shareFormatChoice = rememberedChoice('share-format', SHARE_FORMATS);
+export const shareBasemapChoice = rememberedChoice('share-basemap', BASEMAPS);
+export const shareThemeChoice = rememberedChoice<Theme>('share-theme', { dark: true, light: true });
+export const shareUiScaleChoice = rememberedChoice('share-ui-scale', SHARE_UI_SCALES);
+/** Whether a still has the Top 5 species panel. */
+export const shareTopSpeciesChoice = rememberedChoice('share-top-species', { on: true, off: false });
+const shareSpeedChoice = rememberedChoice('share-speed', PLAYBACK_SPEEDS);
+
+/** Picks the GIF's speed and remembers it, leaving Analyse's Playback as it is. */
+export function setShareSpeed(speed: PlaybackSpeed): void {
+  shareSpeedChoice.choose(speed);
+  $shareSpeed.set(speed);
 }
 
 /** Whether the share card is open. */
@@ -79,7 +95,7 @@ export const $shareOpen = atom(false);
 /** The record the share card shows in place of the map's own view: set only by a record's own Share button. */
 export const $shareRecord = atom<number | null>(null);
 
-/** How fast a GIF steps through its frames: starts as Analyse's Playback each time the card opens, but never changes it. */
+/** How fast a GIF steps through its frames: the speed last picked, or Analyse's Playback until one is, never changing it. */
 export const $shareSpeed = atom<PlaybackSpeed>('normal');
 
 /**
@@ -88,27 +104,20 @@ export const $shareSpeed = atom<PlaybackSpeed>('normal');
  */
 export function openShare(recordKey: number | null = null): void {
   $shareRecord.set(recordKey);
-  $shareSpeed.set($analysePlayback.get());
+  $shareSpeed.set(shareSpeedChoice.$choice.get() ?? $analysePlayback.get());
   $shareOpen.set(true);
+}
+
+/** Opens the share card from the map's own button: on the record open in Explore's or Near me's list, else the view. */
+export function openMapShare(): void {
+  // Analyse lists no records, so a record left in the address from another mode isn't the one on show.
+  openShare($mode.get() === 'analyse' ? null : $openRecord.get());
 }
 
 /** Closes the share card; the next one opens on the map's view unless a record asks again. */
 export function closeShare(): void {
   $shareOpen.set(false);
   $shareRecord.set(null);
-}
-
-/** The image's shape. */
-export const $shareShape = atom<ShareShape>(typeof window === 'undefined' ? DEFAULT_SHAPE : savedShape());
-
-/** Picks the image's shape and remembers it for next time. */
-export function setShareShape(shape: ShareShape): void {
-  try {
-    localStorage.setItem(SHARE_SHAPE_KEY, shape);
-  } catch {
-    /* Storage unavailable (private mode, blocked): keep the in-memory choice. */
-  }
-  $shareShape.set(shape);
 }
 
 /** The caption less its legend, which depends on the grid the image is drawn with. */
@@ -263,7 +272,7 @@ export function inThisHex(words: ShareWords): ShareWords {
 }
 
 /** @returns The file name for the image, from its title (and Analyse's view). */
-export function shareFileName(title: string, extension: 'png' | 'gif'): string {
+export function shareFileName(title: string, extension: string): string {
   const view = analysedSpecies() === null ? '' : `-${$analyseView.get()}`;
   return `taxonomap-${slugify(title)}${view}.${extension}`;
 }

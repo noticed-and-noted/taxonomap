@@ -11,11 +11,11 @@ import SegmentedControl from '~/components/atoms/SegmentedControl.vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import SettingsCard from '~/components/molecules/SettingsCard.vue';
 import AnalysePlaybackControls from '~/components/organisms/analyse/AnalysePlaybackControls.vue';
+import { useRememberedChoice } from '~/composables/useRememberedChoice';
 import { useShareImage } from '~/composables/useShareImage';
 import { useTimedNotice } from '~/composables/useTimedNotice';
-import { BASEMAPS, BASEMAP_IDS, type BasemapId, type Theme } from '~/lib/basemaps';
+import { BASEMAPS, BASEMAP_IDS, type Theme } from '~/lib/basemaps';
 import { capitalise } from '~/lib/format';
-import { HOME_URL } from '~/lib/home';
 import { PLAYBACK_SPEED_NAMES, PLAYBACK_SPEEDS, type PlaybackSpeed } from '~/lib/analyse/timeline';
 import { rampColors } from '~/lib/ramp';
 import {
@@ -29,11 +29,10 @@ import {
   type ShareCaption,
   type ShareLegend,
   type SharePanel,
-  type ShareResolution,
   type ShareShape,
   type ShareTheme,
-  type ShareUiScale,
 } from '~/lib/share/compose';
+import { encodableFormats, SHARE_FORMATS, type ShareFormat } from '~/lib/share/format';
 import { withPhotoFocus } from '~/lib/share/record';
 import { savesToPhotos } from '~/lib/share/savesToPhotos';
 import { LOADING_SPECIES } from '~/lib/share/speciesPanel';
@@ -56,6 +55,13 @@ import {
   $shareSpeed,
   closeShare,
   setShareShape,
+  setShareSpeed,
+  shareBasemapChoice,
+  shareFormatChoice,
+  shareResolutionChoice,
+  shareThemeChoice,
+  shareTopSpeciesChoice,
+  shareUiScaleChoice,
   shareWords,
   filtersOneSpecies,
   topSpeciesFilter,
@@ -76,6 +82,11 @@ const SETTLE_MS = 500;
 const SHAPE_OPTIONS = SHARE_SHAPE_NAMES.map((shape) => ({ value: shape, label: capitalise(shape) }));
 
 const RESOLUTION_OPTIONS = SHARE_RESOLUTION_NAMES.map((name) => ({ value: name, label: capitalise(name) }));
+
+/** Only the formats this browser can write: AVIF, and WebP in older Safari, often can't be. */
+const ENCODABLE_FORMATS = encodableFormats();
+
+const FORMAT_OPTIONS = ENCODABLE_FORMATS.map((name) => ({ value: name, label: SHARE_FORMATS[name].label }));
 
 const UI_SCALE_OPTIONS = SHARE_UI_SCALE_NAMES.map((name) => ({ value: name, label: capitalise(name) }));
 
@@ -104,12 +115,12 @@ const words = ref<ShareWords | null>(null);
 const title = ref('');
 /** The grid level the preview's hexes are drawn at. */
 const gridLevel = ref($gridLevel.get());
-/** The image's theme, starting with the page's, which stays as it is. */
-const themeName = ref<Theme>(currentTheme());
+/** The image's theme: the one last picked, or the page's, which stays as it is. */
+const themeName = useRememberedChoice(shareThemeChoice, currentTheme());
 /** Its colours and fonts, once the fonts are in. */
 const theme = ref<ShareTheme | null>(null);
-/** The image's basemap, starting with the page's, which stays as it is. */
-const basemap = ref<BasemapId>($basemap.get());
+/** The image's basemap: the one last picked, or the page's, which stays as it is. */
+const basemap = useRememberedChoice(shareBasemapChoice, $basemap.get());
 /** Whether the preview plays the GIF once it is made, as it does at first unless the viewer asked for less motion. */
 const isPlaying = ref(isGif.value && !prefersReducedMotion());
 const stepIndex = ref(0);
@@ -123,19 +134,32 @@ const playback = {
 };
 const storedSpeed = useStore($shareSpeed);
 /** How fast the GIF steps through its frames. */
-const speed = computed<PlaybackSpeed>({ get: () => storedSpeed.value, set: (name) => $shareSpeed.set(name) });
-const resolution = ref<ShareResolution>('standard');
+const speed = computed<PlaybackSpeed>({ get: () => storedSpeed.value, set: setShareSpeed });
+const resolution = useRememberedChoice(shareResolutionChoice, 'standard');
+const storedFormat = useStore(shareFormatChoice.$choice);
+/** The still's file format: the one last picked, or PNG, as where it was picked in a browser that writes more. */
+const format = computed<ShareFormat>({
+  get: () => (storedFormat.value && ENCODABLE_FORMATS.includes(storedFormat.value) ? storedFormat.value : 'png'),
+  set: shareFormatChoice.choose,
+});
+/** The image file's type and the name it goes by on the Download button. */
+const fileKind = computed(() =>
+  isGif.value ? { type: 'image/gif', extension: 'gif', label: 'GIF' } : SHARE_FORMATS[format.value],
+);
 /** How large the image's title, legend, credits and species panel are. */
-const uiScale = ref<ShareUiScale>('medium');
+const uiScale = useRememberedChoice(shareUiScaleChoice, 'medium');
 /** The image's size in pixels, as its settings have it. */
 const sizeText = computed(() => {
   const { width, height } = imageSize(shape.value, resolution.value, isGif.value);
   return `${width} × ${height}`;
 });
-/** Whether the image has the species panel; never a GIF, whose map is one species already. */
-const showsSpecies = ref(!isGif.value);
 /** The record whose own Share opened the card, which the panel shows in place of the top species. */
 const openRecord = $shareRecord.get();
+/**
+ * Whether the image has the species panel: never a GIF, whose map is one species already; a record's details always
+ * to start with; the top species as last picked.
+ */
+const showsSpecies = ref(!isGif.value && (openRecord !== null || shareTopSpeciesChoice.$choice.get() !== 'off'));
 /** The filter picks one species, so the panel holds it alone. */
 const isLoneSpecies = openRecord === null && filtersOneSpecies();
 /** Whether a hex can be picked for the panel: Near me's counts its radius, and a record is the record. */
@@ -213,13 +237,22 @@ function loadBars(map: MlMap) {
 }
 
 /** The open record, or the top species of the hex picked or the area framed, shown in the preview once loaded. */
+/**
+ * The area's top species. A picked hex with one species shows it alone, as its card, rather than a panel of empty
+ * rows; only a held hex, as elsewhere the smaller card would move the map and so load the panel again.
+ */
+async function loadSpeciesPanel(area: string | undefined, signal: AbortSignal): Promise<SharePanel> {
+  const species = await loadTopSpecies(topSpeciesFilter(area), signal);
+  return { species, isLoneSpecies: isLoneSpecies || (hex.value !== null && species.length === 1) };
+}
+
 async function loadPanel(map: MlMap): Promise<SharePanel> {
   panelLoad = new AbortController();
   const { signal } = panelLoad;
   const area = hex.value?.wkt ?? shownArea(map, shownBesideSpecies(shape.value, uiScale.value, { isLoneSpecies }));
   const loaded =
     openRecord === null
-      ? { species: await loadTopSpecies(topSpeciesFilter(area), signal), isLoneSpecies }
+      ? await loadSpeciesPanel(area, signal)
       : { record: withPhotoFocus(await loadShareRecord(openRecord), photoFocus.value) };
   signal.throwIfAborted();
   panel.value = loaded;
@@ -234,6 +267,7 @@ function remake() {
   void make({
     shape: shape.value,
     resolution: resolution.value,
+    format: format.value,
     framing: map,
     legendAt: shareLegend,
     basemap: basemap.value,
@@ -305,8 +339,8 @@ const imageFile = computed(() =>
 );
 /** Whether the device can share a file of the image's type; asked of an empty one, so Share shows while it is made. */
 const canShareFiles = computed(() => {
-  const type = isGif.value ? 'image/gif' : 'image/png';
-  const probe = new File([], `image.${isGif.value ? 'gif' : 'png'}`, { type });
+  const { type, extension } = fileKind.value;
+  const probe = new File([], `image.${extension}`, { type });
   return typeof navigator.canShare === 'function' && navigator.canShare({ files: [probe] });
 });
 /** On iPhone and iPad, saving goes through the share sheet, whose Save Image puts it in Photos rather than Files. */
@@ -316,23 +350,20 @@ const isSavedToPhotos = computed(
 /** The image is being made, so there is nothing to save or share yet. */
 const isMaking = computed(() => status.value === 'working');
 
-/** The caption posted with the image: its title and a link back. Near me links home, as its view's address holds where the viewer is. */
-const postText = (title: string) =>
-  `${title}, mapped on Taxonomap ${mode.value === 'near' ? HOME_URL : window.location.href}`;
+/** The caption posted with the image: its title and a link back to the view (in Near me that holds the viewer's place, theirs to share). */
+const postText = (title: string) => `${title}, mapped on Taxonomap\n${window.location.href}`;
 
 /**
  * Hands the file to the device's share sheet.
- * @param isTitled Whether to send the image's title and a caption too, for apps that take them (a post's text, say).
+ * @param hasCaption Whether to send a caption too, for apps that take one (a post's text, say).
  * @returns Whether the sheet opened, or was closed by the viewer; false when the device refused it.
  */
-async function openShareSheet(isTitled: boolean): Promise<boolean> {
+async function openShareSheet(hasCaption: boolean): Promise<boolean> {
   if (!imageFile.value || !image.value) return true;
   try {
-    // Safari heads the sheet with a plain file card when a title comes with the file; the image alone gets a preview.
+    // No title: Safari heads the sheet with a plain file card when one comes with the file.
     await navigator.share(
-      isTitled
-        ? { files: [imageFile.value], title: image.value.title, text: postText(image.value.title) }
-        : { files: [imageFile.value] },
+      hasCaption ? { files: [imageFile.value], text: postText(image.value.title) } : { files: [imageFile.value] },
     );
     return true;
   } catch (error) {
@@ -371,6 +402,7 @@ function unselectHex() {
 }
 
 watch(showsSpecies, (isShown) => {
+  if (openRecord === null) shareTopSpeciesChoice.choose(isShown ? 'on' : 'off');
   // Without the panel, the outline is the page's again.
   if (!isShown) hex.value = pageHex();
 });
@@ -383,7 +415,7 @@ watch(themeName, (name) => {
   if (theme.value) theme.value = readShareTheme(name);
 });
 // A GIF's frame delay is written into the file, so a new speed needs a new one.
-watch([resolution, speed], reframe);
+watch([resolution, format, speed], reframe);
 watch([shape, showsSpecies, hex, uiScale], () => {
   panel.value = undefined;
   reframe();
@@ -447,15 +479,17 @@ onBeforeUnmount(() => {
         @update:photo-focus="reframe"
       />
 
-      <div
-        v-if="mode !== 'near' || openRecord !== null"
-        class="flex min-h-11 items-center justify-between gap-3 text-xs"
-      >
+      <div class="flex min-h-11 items-center justify-between gap-3 text-xs">
         <span ref="hexHint" tabindex="-1" class="text-subtle">
-          <template v-if="picksHex && hex">The map stays on the selected hexagon.</template>
+          <template v-if="picksHex && hex">
+            Drag and zoom the map to frame the image. The selected hexagon stays in view.
+          </template>
           <template v-else-if="openRecord !== null">
-            Drag up or down to zoom the map. It stays on the record.
+            Drag and zoom the map to frame the image. The record stays in view.
             <template v-if="panel?.record?.photo">Drag the photo to frame it.</template>
+          </template>
+          <template v-else-if="mode === 'near'">
+            Drag and zoom the map to frame the image. Your area stays in view.
           </template>
           <template v-else>
             Drag and zoom the map to frame the image.
@@ -489,6 +523,10 @@ onBeforeUnmount(() => {
             class="setting-toggle shrink-0"
           />
         </div>
+        <div v-if="!isGif && FORMAT_OPTIONS.length > 1" class="setting-row">
+          <span class="setting-label">Format</span>
+          <SegmentedControl v-model="format" legend="Format" :options="FORMAT_OPTIONS" class="setting-toggle" />
+        </div>
         <div class="setting-row">
           <span class="setting-label">Basemap</span>
           <SegmentedControl v-model="basemap" legend="Basemap" :options="BASEMAP_OPTIONS" class="setting-toggle" />
@@ -511,22 +549,34 @@ onBeforeUnmount(() => {
         </label>
       </SettingsCard>
 
+      <p v-if="mode === 'near'" class="-mt-1 flex gap-1.5 text-xs text-subtle">
+        <UiIcon name="info" class="mt-px size-3.5 shrink-0" />
+        The image and link both show this location.
+      </p>
+
       <div class="flex gap-2">
-        <button type="button" class="action primary" :disabled="!image" :aria-busy="isMaking" @click="save">
-          <span v-if="isMaking" class="action-spinner animate-spin motion-reduce:animate-none" aria-hidden="true" />
-          <UiIcon v-else name="download" class="size-4" />
-          {{ isSavedToPhotos ? 'Save to Photos' : `Download ${isGif ? 'GIF' : 'PNG'}` }}
-        </button>
         <button
           v-if="canShareFiles"
           type="button"
-          class="action"
+          class="action primary"
           :disabled="!image"
           :aria-busy="isMaking"
           @click="shareFile"
         >
           <span v-if="isMaking" class="action-spinner animate-spin motion-reduce:animate-none" aria-hidden="true" />
           <UiIcon v-else name="share" class="size-4" /> Share
+        </button>
+        <button
+          type="button"
+          class="action"
+          :class="{ primary: !canShareFiles }"
+          :disabled="!image"
+          :aria-busy="isMaking"
+          @click="save"
+        >
+          <span v-if="isMaking" class="action-spinner animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          <UiIcon v-else name="download" class="size-4" />
+          {{ isSavedToPhotos ? 'Save to Photos' : `Download ${fileKind.label}` }}
         </button>
       </div>
 

@@ -167,7 +167,7 @@ function drawFitted(context: CanvasRenderingContext2D, text: string, at: Omit<Bo
 }
 
 /** The species' record count. */
-const recordsText = ({ records }: ShareSpecies) => `${compact(records)} records`;
+const recordsText = ({ records }: ShareSpecies) => `${compact(records)} ${records === 1 ? 'record' : 'records'}`;
 
 /** A line of text still loading: a bar where its words will be, from `left` with its baseline at `top`. */
 function drawSkeletonLine({ context, theme, unit }: Drawing, size: number, at: Omit<Box, 'height'>) {
