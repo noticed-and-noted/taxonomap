@@ -6,6 +6,9 @@ import { expect, test } from './fixtures';
 /** Drawing waits for every tile, so it can take a while on a slow machine. */
 const MAKING_MS = 30_000;
 
+// A journey makes up to three images, each allowed MAKING_MS: the default 30 s budget ran out on CI's software WebGL.
+test.describe.configure({ timeout: 3 * MAKING_MS });
+
 test(
   'the share dialog frames a PNG by dragging its preview, leaving the page map be, and Escape closes it',
   { tag: '@mobile' },
