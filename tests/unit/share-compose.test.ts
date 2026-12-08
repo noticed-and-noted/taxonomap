@@ -397,6 +397,8 @@ describe('the foot', () => {
     // Analyse's timeline is a little shorter.
     const featured = { name: 'Barn swallow', isScientific: false, photo: null, details: [] };
     expect(shownBesideSpecies(SHARE_SHAPES.square, 'medium', { featured }).down).toBeCloseTo(0.88);
+    // Portrait gives it a quarter more, as it is a quarter taller: the same share of its height.
+    expect(shownBesideSpecies(SHARE_SHAPES.portrait, 'medium', { featured }).down).toBeCloseTo(0.88);
     // A record's foot is as tall as its details need, stacked one to a row.
     const detail = { label: 'Date', value: '1st of Jan 2026' };
     const oneDetail = shownBesideSpecies(SHARE_SHAPES.square, 'medium', { record: { ...featured, details: [detail] } });
@@ -416,6 +418,8 @@ describe('the foot', () => {
     expect(coveredByCaption(SHARE_SHAPES.landscape, 'medium', true)).toMatchObject({ right: 30 });
     expect(coveredByCaption(SHARE_SHAPES.landscape, 'medium', false)).toMatchObject({ right: 0, left: 0 });
     expect(coveredByCaption(SHARE_SHAPES.square, 'large', true).bottom).toBeCloseTo(40.464);
+    // A short, wide image leaves too little map to keep the legend clear of too.
+    expect(coveredByCaption({ width: 1200, height: 400 }, 'medium', false).bottom).toBe(0);
     // Landscape's legend, 1.2 times as large.
     expect(coveredByCaption(SHARE_SHAPES.landscape, 'large', true).bottom).toBeCloseTo(7.944);
   });
@@ -427,6 +431,13 @@ describe('the foot', () => {
     expect(texts.map(({ text }) => text)).not.toContain('Great tit');
     expect(shownBesideSpecies(SHARE_SHAPES.landscape, 'medium', { isLoneSpecies: true }).across).toBe(1);
     expect(coveredByCaption(SHARE_SHAPES.square, 'medium', true, true).bottom).toBeCloseTo(8.72);
+  });
+
+  it("holds a lone species' photo place in the header while it loads, with no credit", () => {
+    const { context, texts, drawn } = fakeContext();
+    drawCaption(drawn, { ...CAPTION, species: LOADING_SPECIES, isLoneSpecies: true }, THEME, SHARE_SHAPES.square);
+    expect(context.drawImage).not.toHaveBeenCalled();
+    expect(texts.map(({ text }) => text)).not.toContain('© Sam · CC-BY');
   });
 
   it('lists the species unnumbered, credits each photo, and shows initials where there is none', () => {
@@ -444,6 +455,18 @@ describe('the foot', () => {
     const species = [{ ...SPECIES[0]!, records: 1 }];
     drawCaption(drawn, { ...CAPTION, species }, THEME, SHARE_SHAPES.square);
     expect(texts.map(({ text }) => text)).toContain('1 record');
+  });
+
+  it("stacks each species' photographer over its licence along the bottom, with no © doubled", () => {
+    const { texts, drawn } = fakeContext();
+    const credited = { element, licence: 'CC0', creator: '© Kim' };
+    const species = [{ ...SPECIES[0]!, photo: credited }, ...SPECIES.slice(1)];
+    drawCaption(drawn, { ...CAPTION, species }, THEME, SHARE_SHAPES.square);
+    const written = texts.map(({ text }) => text);
+    expect(written).toEqual(expect.arrayContaining(['© Kim', 'CC0', '© Sam', 'CC-BY']));
+    expect(written).not.toContain('© © Kim');
+    // Robin has no photo, so no credit; Blue tit's has no photographer, so its licence alone.
+    expect(written.filter((text) => text === 'CC-BY')).toHaveLength(3);
   });
 
   it("cuts a long photographer's name short, never the licence", () => {

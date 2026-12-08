@@ -82,8 +82,8 @@ const STEP_WORDS_WIDTH = 24;
 
 /** Analyse's species' photo in `box`, its credit inset in its corner. */
 function drawFeaturedPhoto(drawing: Drawing, box: Box, radius?: number | readonly number[]) {
-  const { featured } = drawing.caption;
-  if (!featured) return;
+  // Drawn only for Analyse's timeline, which always has its species.
+  const featured = drawing.caption.featured!;
   drawPhoto(drawing, featured, box, radius);
   if (featured.photo) drawInsetCredit(drawing, featured, drawing.layout.foot.credit, box);
 }

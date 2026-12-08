@@ -2,6 +2,7 @@
 /** The share card's store: the shape it remembers, the words for each mode, the file name and the GIF's steps. */
 import type { TaxonInfo } from '~/stores/taxon';
 import { EMPTY } from '~/lib/map/style';
+import { DEFAULT_CUSTOM_SIZE } from '~/lib/share/compose';
 import { memoryStorage } from './helpers/storage';
 
 const lookup = vi.hoisted(() => ({ taxon: null as TaxonInfo | null }));
@@ -100,6 +101,30 @@ describe('the shape', () => {
     expect(stores.$shareShape.get()).toBe('landscape');
     stores.setShareShape('square');
     expect(stores.$shareShape.get()).toBe('square');
+  });
+});
+
+describe('the custom size', () => {
+  it('starts at the default, remembers a size set and reads back only a size it can use', async () => {
+    let stores = await loadAt('');
+    expect(stores.$shareCustomSize.get()).toEqual(DEFAULT_CUSTOM_SIZE);
+    stores.setShareCustomSize({ width: 800, height: 600 });
+    stores = await loadAt('');
+    expect(stores.$shareCustomSize.get()).toEqual({ width: 800, height: 600 });
+
+    localStorage.setItem('share-custom-size', '9000xwide');
+    expect((await loadAt('')).$shareCustomSize.get()).toEqual({ width: 4000, height: DEFAULT_CUSTOM_SIZE.height });
+  });
+
+  it('keeps the size for the visit when storage is blocked', async () => {
+    const blocked = () => {
+      throw new DOMException('blocked', 'SecurityError');
+    };
+    vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked });
+    const stores = await loadAt('');
+    expect(stores.$shareCustomSize.get()).toEqual(DEFAULT_CUSTOM_SIZE);
+    stores.setShareCustomSize({ width: 500, height: 500 });
+    expect(stores.$shareCustomSize.get()).toEqual({ width: 500, height: 500 });
   });
 });
 
@@ -352,6 +377,8 @@ describe('shareTimeline', () => {
       { value: 3, fresh: 0, label: 'J' },
       { value: 0, fresh: 0, label: 'F' },
     ]);
+    // Counted, a frame writes its month's value under its name, in the words of the measure.
+    expect(stores.stepCaption(counted, 1).stepValue).toBe('3 records');
     const frame = timeline.frameAt(7);
     expect(frame).toMatchObject({ kind: 'hexes', recordScale: null, minRecords: 3 });
     expect(frame.kind === 'hexes' && frame.tiles).toMatchObject({
@@ -369,6 +396,8 @@ describe('shareTimeline', () => {
     const frame = timeline.frameAt(2);
     expect(frame.kind === 'hexes' && frame.tiles.baseline).toMatchObject({ taxonKey: 212, months: [2] });
     expect(frame.kind === 'hexes' && frame.recordScale).toBeCloseTo(20 / 30);
+    stores.$shareBars.set([{ value: 0.25, fresh: 0 }]);
+    expect(stores.stepCaption(stores.shareTimeline()!, 1).stepValue).toMatch(/ of its records$/);
   });
 
   it("steps Spread's years, each frame drawing its own year's cells, leaving the page's year alone", async () => {
@@ -391,6 +420,8 @@ describe('shareTimeline', () => {
     });
     const frame = timeline.frameAt(2003);
     expect(frame).toMatchObject({ kind: 'spread', cells: { type: 'FeatureCollection' } });
+    stores.$shareBars.set([{ value: 4, fresh: 1 }]);
+    expect(stores.stepCaption(stores.shareTimeline()!, 2001).stepValue).toBe('about 4 cells');
     expect(frame.kind === 'spread' && frame.cells).not.toBe(EMPTY);
     expect(stores.$analyseYear.get()).toBe(2002);
   });

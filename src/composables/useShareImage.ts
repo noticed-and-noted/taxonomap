@@ -78,7 +78,11 @@ interface RunHooks {
  * A new canvas of `size` with the map rendered flat, showing the frame, and the caption over it.
  * @param step What a GIF frame's caption says of its step (`stepCaption`).
  */
-async function drawFrame(job: FrameJob, frame: MapFrame, step?: Pick<ShareCaption, 'stepLabel' | 'stepValue' | 'timeline'>) {
+async function drawFrame(
+  job: FrameJob,
+  frame: MapFrame,
+  step?: Pick<ShareCaption, 'stepLabel' | 'stepValue' | 'timeline'>,
+) {
   const map = await job.renderer.render(job.size, frame);
   const canvas = document.createElement('canvas');
   canvas.width = job.size.width;

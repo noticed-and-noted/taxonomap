@@ -20,7 +20,7 @@ import {
   type Context,
   type Drawing,
 } from './canvas';
-import { drawHeader, headerContentWidth, photoSubject } from './header';
+import { drawHeader, headerContentWidth, loneSpecies } from './header';
 import type { ShareRecord } from './record';
 import {
   creditText,
@@ -555,8 +555,8 @@ function drawCredits(drawing: Drawing, map: Box, legendWidth: number) {
   context.textAlign = 'right';
   const dataCredit = fitText(context, fullCredit, room);
   haloText(drawing, dataCredit, right, baseline);
-  // Analyse's species' and a record's photos carry their credit inset.
-  const subject = caption.featured || caption.record ? null : photoSubject(drawing);
+  // Analyse's species' and a record's photos carry their credit inset; only the lone species' joins the map's.
+  const subject = loneSpecies(drawing);
   const photoRight = right - context.measureText(dataCredit).width - CREDITS_GAP * unit;
   const photoRoom = photoRight - (right - room);
   if (subject?.photo && photoRoom > 0) {

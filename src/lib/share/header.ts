@@ -37,12 +37,13 @@ export interface HeaderBoxes {
   title: (Box & { pad: number; textSize: number; right: number }) | null;
 }
 
-/** The subject whose photo the image shows and credits, if any; null while the lone species loads. */
-export function photoSubject({ caption }: Drawing): PanelSubject | null | undefined {
-  if (caption.featured) return caption.featured;
-  if (caption.record) return caption.record;
-  if (caption.isLoneSpecies) return caption.species?.[0];
-  return undefined;
+/**
+ * The lone species the What filter picks, whose photo leads the header and joins the map's credits.
+ * @returns It; null while it loads; undefined for any other image, whose photos stand elsewhere.
+ */
+export function loneSpecies({ caption }: Drawing): PanelSubject | null | undefined {
+  if (!caption.isLoneSpecies || caption.featured || caption.record) return undefined;
+  return caption.species?.[0] ?? null;
 }
 
 /** A record's or Analyse's species' details on one line, without their labels. */
@@ -175,13 +176,10 @@ function drawWords(drawing: Drawing, words: HeaderWords, span: TextSpan): NonNul
   };
 }
 
-/** Whether the header leads with a photo: only the lone species', as a record's stands in the foot. */
-const hasHeaderPhoto = ({ caption }: Drawing) => Boolean(caption.isLoneSpecies && !caption.featured && !caption.record);
-
 /** The lone species' photo, from `left`, centred on `middle`; null for any other header. */
 function drawHeaderPhoto(drawing: Drawing, left: number, middle: number): Box | null {
-  if (!hasHeaderPhoto(drawing)) return null;
-  const subject = photoSubject(drawing) ?? null;
+  const subject = loneSpecies(drawing);
+  if (subject === undefined) return null;
   const side = drawing.layout.header.photo * drawing.unit;
   const photo = { left, top: middle - side / 2, width: side, height: side };
   drawPhoto(drawing, subject, photo);
@@ -261,7 +259,9 @@ export function headerContentWidth(drawing: Drawing, maxWidth: number): number {
   const inset = layout.inset * unit;
   const markWidth = (MARK_VIEW_WIDTH * layout.header.mark) / MARK_VIEW_HEIGHT;
   const lead =
-    inset + (markWidth + (hasHeaderPhoto(drawing) ? layout.header.photo + layout.inset : 0)) * unit + inset * 0.8;
+    inset +
+    (markWidth + (loneSpecies(drawing) !== undefined ? layout.header.photo + layout.inset : 0)) * unit +
+    inset * 0.8;
   const words = headerWords(drawing);
   const size = titleSize(drawing, words, maxWidth - lead - inset);
   context.font = titleFont(theme, size * unit, words.isItalic);

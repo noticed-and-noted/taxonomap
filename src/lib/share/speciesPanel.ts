@@ -128,7 +128,6 @@ export function drawInsetCredit(drawing: Drawing, subject: PanelSubject, size: n
   const { context, unit } = drawing;
   const pad = CREDIT_PAD * unit;
   const credit = creditText(drawing, subject, box.width - pad * 4, size);
-  if (!credit) return;
   const width = context.measureText(credit).width + pad * 2;
   const height = size * unit + pad * 2;
   // The shade keeps its height as the words shrink, so it lines up whatever the credit's length.

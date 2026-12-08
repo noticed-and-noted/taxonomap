@@ -17,14 +17,15 @@ export function useSpreadMeasure() {
   const spreadBars = useStore($spreadBars);
   const measure = computed(() => spreadBars.value?.measure ?? 'cells');
   const current = computed(() => spreadBars.value?.bars[year.value - range.value[0]]);
-  const groupRecords = computed(() => `${group.value?.name ?? 'group'} records`);
+  /** The species' group as it reads before "records" ("bird"). */
+  const groupName = computed(() => group.value?.name ?? 'group');
 
   /** What a bar's value says, in the words of its measure ("12% of bird records"). */
-  const valueText = (value: number) => spreadValueText(measure.value, group.value?.name ?? 'group', value);
+  const valueText = (value: number) => spreadValueText(measure.value, groupName.value, value);
 
   /** The key under the chart for the heat map's single colour, named for its measure. */
   const heatKey = computed(() => {
-    if (measure.value === 'share') return `Share of ${groupRecords.value}`;
+    if (measure.value === 'share') return `Share of ${groupName.value} records`;
     return measure.value === 'rate' ? 'Per million records' : 'Records';
   });
 
