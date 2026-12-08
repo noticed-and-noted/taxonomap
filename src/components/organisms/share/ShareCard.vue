@@ -19,13 +19,18 @@ import { capitalise } from '~/lib/format';
 import { PLAYBACK_SPEED_NAMES, PLAYBACK_SPEEDS, type PlaybackSpeed } from '~/lib/analyse/timeline';
 import { rampColors } from '~/lib/ramp';
 import {
+  CUSTOM_SIDE,
   imageSize,
   loadShareFonts,
   readShareTheme,
+  resizedCustom,
+  scaledSize,
   SHARE_RESOLUTION_NAMES,
   SHARE_SHAPE_NAMES,
+  SHARE_SHAPES,
   SHARE_UI_SCALE_NAMES,
   shownBesideSpecies,
+  type ImageSize,
   type ShareCaption,
   type ShareLegend,
   type SharePanel,
@@ -49,15 +54,19 @@ import {
   BASEMAP_CREDITS,
   inThisHex,
   loadShareRecord,
+  $shareCustomSize,
   $shareMakesGif,
   $shareRecord,
   $shareShape,
   $shareSpeed,
   closeShare,
+  setShareCustomSize,
   setShareShape,
   setShareSpeed,
   shareBasemapChoice,
   shareFormatChoice,
+  sharePlaceNamesChoice,
+  shareRatioChoice,
   shareResolutionChoice,
   shareThemeChoice,
   shareTopSpeciesChoice,
@@ -76,12 +85,17 @@ import SharePreview from './SharePreview.vue';
 const NOTICE_MS = 2000;
 
 const LINK_COPIED = 'Link copied';
+/** The longer side the preview draws a custom size at, as a standard image's: the caption's units follow the width. */
+const FRAME_LONG_SIDE = 1200;
 /** How long the preview must rest before the image is made, so a drag doesn't start a new one every frame. */
 const SETTLE_MS = 500;
 
 const SHAPE_OPTIONS = SHARE_SHAPE_NAMES.map((shape) => ({ value: shape, label: capitalise(shape) }));
 
-const RESOLUTION_OPTIONS = SHARE_RESOLUTION_NAMES.map((name) => ({ value: name, label: capitalise(name) }));
+const RESOLUTION_OPTIONS = [...SHARE_RESOLUTION_NAMES, 'custom' as const].map((name) => ({
+  value: name,
+  label: capitalise(name),
+}));
 
 /** Only the formats this browser can write: AVIF, and WebP in older Safari, often can't be. */
 const ENCODABLE_FORMATS = encodableFormats();
@@ -121,6 +135,12 @@ const themeName = useRememberedChoice(shareThemeChoice, currentTheme());
 const theme = ref<ShareTheme | null>(null);
 /** The image's basemap: the one last picked, or the page's, which stays as it is. */
 const basemap = useRememberedChoice(shareBasemapChoice, $basemap.get());
+const placeNamesChoice = useRememberedChoice(sharePlaceNamesChoice, 'on');
+/** Whether the image's map shows place names, as a checkbox can bind to. */
+const showsPlaceNames = computed({
+  get: () => placeNamesChoice.value === 'on',
+  set: (isShown: boolean) => (placeNamesChoice.value = isShown ? 'on' : 'off'),
+});
 /** Whether the preview plays the GIF once it is made, as it does at first unless the viewer asked for less motion. */
 const isPlaying = ref(isGif.value && !prefersReducedMotion());
 const stepIndex = ref(0);
@@ -136,6 +156,16 @@ const storedSpeed = useStore($shareSpeed);
 /** How fast the GIF steps through its frames. */
 const speed = computed<PlaybackSpeed>({ get: () => storedSpeed.value, set: setShareSpeed });
 const resolution = useRememberedChoice(shareResolutionChoice, 'standard');
+const customSize = useStore($shareCustomSize);
+const ratioChoice = useRememberedChoice(shareRatioChoice, 'linked');
+/** Whether typing the custom width or height changes the other to keep their ratio. */
+const isRatioLinked = computed(() => ratioChoice.value === 'linked');
+/** The resolution the image is made at: a named one, or the custom size. */
+const imageResolution = computed(() => (resolution.value === 'custom' ? customSize.value : resolution.value));
+/** The image's proportions, which the preview and the layout follow: the shape's, or the custom size's. */
+const frame = computed<ImageSize>(() =>
+  resolution.value === 'custom' ? scaledSize(customSize.value, FRAME_LONG_SIDE) : SHARE_SHAPES[shape.value],
+);
 const storedFormat = useStore(shareFormatChoice.$choice);
 /** The still's file format: the one last picked, or PNG, as where it was picked in a browser that writes more. */
 const format = computed<ShareFormat>({
@@ -149,10 +179,8 @@ const fileKind = computed(() =>
 /** How large the image's title, legend, credits and species panel are. */
 const uiScale = useRememberedChoice(shareUiScaleChoice, 'medium');
 /** The image's size in pixels, as its settings have it. */
-const sizeText = computed(() => {
-  const { width, height } = imageSize(shape.value, resolution.value, isGif.value);
-  return `${width} × ${height}`;
-});
+const pixelSize = computed(() => imageSize(shape.value, imageResolution.value, isGif.value));
+const sizeText = computed(() => `${pixelSize.value.width} × ${pixelSize.value.height}`);
 /** The record whose own Share opened the card, which the panel shows in place of the top species. */
 const openRecord = $shareRecord.get();
 /**
@@ -216,7 +244,8 @@ const caption = computed<ShareCaption | null>(
       legend: shareLegend(gridLevel.value),
       uiScale: uiScale.value,
       ...(showsSpecies.value &&
-        (focusedPanel.value ?? { species: LOADING_SPECIES, isLoneSpecies, isRecordLoading: openRecord !== null })),
+        (focusedPanel.value ??
+          (openRecord === null ? { species: LOADING_SPECIES, isLoneSpecies } : { isRecordLoading: true }))),
     },
 );
 
@@ -231,7 +260,7 @@ $shareBars.set(null);
 function loadBars(map: MlMap) {
   barsLoad = new AbortController();
   return loadShareBars(
-    shownBounds(map, shownBesideSpecies(shape.value, uiScale.value, caption.value ?? {})),
+    shownBounds(map, shownBesideSpecies(frame.value, uiScale.value, caption.value ?? {})),
     barsLoad.signal,
   );
 }
@@ -249,7 +278,7 @@ async function loadSpeciesPanel(area: string | undefined, signal: AbortSignal): 
 async function loadPanel(map: MlMap): Promise<SharePanel> {
   panelLoad = new AbortController();
   const { signal } = panelLoad;
-  const area = hex.value?.wkt ?? shownArea(map, shownBesideSpecies(shape.value, uiScale.value, { isLoneSpecies }));
+  const area = hex.value?.wkt ?? shownArea(map, shownBesideSpecies(frame.value, uiScale.value, { isLoneSpecies }));
   const loaded =
     openRecord === null
       ? await loadSpeciesPanel(area, signal)
@@ -259,6 +288,20 @@ async function loadPanel(map: MlMap): Promise<SharePanel> {
   return loaded;
 }
 
+/** Stores a typed custom side once the field is left or Enter pressed (which not every browser counts as a change), then shows it as kept to the range. */
+function commitCustomSide(event: Event, side: keyof ImageSize) {
+  const field = event.target as HTMLInputElement;
+  if (field.value !== '') {
+    setShareCustomSize(resizedCustom(customSize.value, { [side]: Number(field.value) }, isRatioLinked.value));
+  }
+  field.value = String(customSize.value[side]);
+}
+
+/** Links or unlinks the custom width and height. */
+function toggleRatioLink() {
+  ratioChoice.value = isRatioLinked.value ? 'free' : 'linked';
+}
+
 /** Makes the image as the preview is framed now. */
 function remake() {
   const map = framing;
@@ -266,7 +309,7 @@ function remake() {
   const panelLoader = showsSpecies.value ? () => loadPanel(map) : undefined;
   void make({
     shape: shape.value,
-    resolution: resolution.value,
+    resolution: imageResolution.value,
     format: format.value,
     framing: map,
     legendAt: shareLegend,
@@ -415,8 +458,18 @@ watch(themeName, (name) => {
   if (theme.value) theme.value = readShareTheme(name);
 });
 // A GIF's frame delay is written into the file, so a new speed needs a new one.
-watch([resolution, format, speed], reframe);
-watch([shape, showsSpecies, hex, uiScale], () => {
+watch([imageResolution, format, speed], reframe);
+// Custom starts from the size picked before it, so the image doesn't jump.
+watch(resolution, (picked, before) => {
+  if (picked === 'custom' && before !== 'custom') setShareCustomSize(imageSize(shape.value, before, isGif.value));
+});
+// At Custom, a shape sets the custom height to its proportions.
+watch(shape, (picked) => {
+  if (resolution.value !== 'custom') return;
+  const { width, height } = SHARE_SHAPES[picked];
+  setShareCustomSize(resizedCustom(customSize.value, { height: (customSize.value.width * height) / width }, false));
+});
+watch([frame, showsSpecies, hex, uiScale], () => {
   panel.value = undefined;
   reframe();
 });
@@ -464,8 +517,9 @@ onBeforeUnmount(() => {
         v-model:step-index="stepIndex"
         v-model:photo-focus="photoFocus"
         :playing="isPlaying && !isMaking"
-        :shape="shape"
+        :frame="frame"
         :basemap="basemap"
+        :shows-place-names="showsPlaceNames"
         :theme-name="themeName"
         :ui-scale="uiScale"
         :caption="caption"
@@ -514,7 +568,45 @@ onBeforeUnmount(() => {
         <div class="setting-row">
           <span class="flex grow flex-wrap items-center justify-between gap-x-3">
             <span class="setting-label">Resolution</span>
-            <span class="whitespace-nowrap text-xs tabular-nums text-muted">{{ sizeText }}</span>
+            <span v-if="resolution === 'custom'" class="flex items-center gap-1.5 text-xs text-muted">
+              <input
+                type="number"
+                inputmode="numeric"
+                :min="CUSTOM_SIDE.min"
+                :max="CUSTOM_SIDE.max"
+                step="1"
+                :value="customSize.width"
+                aria-label="Width in pixels"
+                class="size-input"
+                @change="commitCustomSide($event, 'width')"
+                @keydown.enter="commitCustomSide($event, 'width')"
+              />
+              <span aria-hidden="true">×</span>
+              <input
+                type="number"
+                inputmode="numeric"
+                :min="CUSTOM_SIDE.min"
+                :max="CUSTOM_SIDE.max"
+                step="1"
+                :value="customSize.height"
+                aria-label="Height in pixels"
+                class="size-input"
+                @change="commitCustomSide($event, 'height')"
+                @keydown.enter="commitCustomSide($event, 'height')"
+              />
+              <button
+                type="button"
+                class="ratio-link"
+                :class="isRatioLinked ? 'text-accent' : 'text-muted'"
+                :aria-pressed="isRatioLinked"
+                aria-label="Keep width and height in ratio"
+                :title="isRatioLinked ? 'Unlink width and height' : 'Link width and height'"
+                @click="toggleRatioLink"
+              >
+                <UiIcon :name="isRatioLinked ? 'link' : 'link-off'" class="size-4" />
+              </button>
+            </span>
+            <span v-else class="whitespace-nowrap text-xs tabular-nums text-muted">{{ sizeText }}</span>
           </span>
           <SegmentedControl
             v-model="resolution"
@@ -531,6 +623,10 @@ onBeforeUnmount(() => {
           <span class="setting-label">Basemap</span>
           <SegmentedControl v-model="basemap" legend="Basemap" :options="BASEMAP_OPTIONS" class="setting-toggle" />
         </div>
+        <label class="setting-row min-h-11 cursor-pointer">
+          <span class="setting-label">Place names</span>
+          <input v-model="showsPlaceNames" type="checkbox" class="size-4 accent-accent" />
+        </label>
         <div class="setting-row">
           <span class="setting-label">Theme</span>
           <SegmentedControl v-model="themeName" legend="Theme" :options="THEME_OPTIONS" class="setting-toggle" />
@@ -592,6 +688,36 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.size-input {
+  width: 4.25rem;
+  height: 2rem;
+  padding: 0 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.ratio-link {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius);
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.ratio-link:hover {
+  background: var(--surface-2);
+}
+.size-input:hover {
+  border-color: var(--border-strong);
+}
+.size-input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
 .action {
   display: inline-flex;
   flex: 1;

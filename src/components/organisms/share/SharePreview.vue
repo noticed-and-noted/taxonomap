@@ -22,15 +22,15 @@ import {
   type ScreenRange,
   recordCentre,
   withOverlayOf,
+  withPlaceNames,
 } from '~/lib/map/sharePreview';
 import { buildStyle, EMPTY, geometryOf, selectedGeoJson } from '~/lib/map/style';
 import {
   coveredByCaption,
   drawCaption,
-  SHARE_SHAPES,
   shownBesideSpecies,
+  type ImageSize,
   type ShareCaption,
-  type ShareShape,
   type ShareTheme,
   type ShareUiScale,
   type TitleCardBox,
@@ -56,9 +56,12 @@ import { $spreadCells, $spreadTilesLoading } from '~/stores/spread';
 import { showSpreadTiles } from '~/stores/spread-tiles';
 
 const props = defineProps<{
-  shape: ShareShape;
+  /** The image's proportions, at about the size of a standard image. */
+  frame: ImageSize;
   basemap: BasemapId;
   themeName: Theme;
+  /** Whether the basemap's place names show. */
+  showsPlaceNames: boolean;
   uiScale: ShareUiScale;
   caption: ShareCaption | null;
   theme: ShareTheme | null;
@@ -81,7 +84,7 @@ const stepIndex = defineModel<number>('stepIndex', { required: true });
 const photoFocus = defineModel<PhotoFocus>('photoFocus', { required: true });
 /**
  * `framed` fires once the preview has loaded and after each move, with the map whose framing the image follows and
- * its hexes' grid level; `restyled` once it has another basemap or theme.
+ * its hexes' grid level; `restyled` once it has another basemap or theme, or shows or hides its place names.
  */
 const emit = defineEmits<{ framed: [map: MlMap, gridLevel: number]; restyled: [] }>();
 
@@ -94,7 +97,7 @@ const AREA_PADDING = 1.5;
 
 const mapBox = ref<HTMLElement>();
 const captionCanvas = ref<HTMLCanvasElement>();
-const size = computed(() => SHARE_SHAPES[props.shape]);
+const size = computed(() => props.frame);
 /** The whole image's shape, held by the preview at the most width the window's height allows. */
 const frameStyle = computed(() => ({
   aspectRatio: `${size.value.width} / ${size.value.height}`,
@@ -193,7 +196,7 @@ let frameLayers: FrameLayers | null = null;
 let isLoaded = false;
 
 /** The month or year showing, and the timeline bars with it picked out. */
-const stepWords = ref<Pick<ShareCaption, 'stepLabel' | 'timeline'>>();
+const stepWords = ref<Pick<ShareCaption, 'stepLabel' | 'stepValue' | 'timeline'>>();
 
 /** The GIF's timeline and the step showing; null for a still. */
 function stepShowing() {
@@ -293,20 +296,20 @@ function pickHex(place: LngLat) {
 
 /** Whether a point on the preview is on the species panel, which hides the hexes under it. */
 function isOnPanel(point: MapMouseEvent['point'], box: HTMLElement): boolean {
-  const { across, down } = shownBesideSpecies(props.shape, props.uiScale, props.caption ?? {});
+  const { across, down } = shownBesideSpecies(size.value, props.uiScale, props.caption ?? {});
   return point.x > box.clientWidth * across || point.y > box.clientHeight * down;
 }
 
 /** How far the middle of the map clear of the species panel is from the map's own, in px. */
 function clearMiddle(box: HTMLElement): [number, number] {
-  const { across, down } = shownBesideSpecies(props.shape, props.uiScale, props.caption ?? {});
+  const { across, down } = shownBesideSpecies(size.value, props.uiScale, props.caption ?? {});
   return [(box.clientWidth * (across - 1)) / 2, (box.clientHeight * (down - 1)) / 2];
 }
 
 /** The room Near me's area keeps clear of what floats over the map, in px from each edge. */
 function areaPadding(box: HTMLElement) {
   const { top, right, bottom, left } = coveredByCaption(
-    props.shape,
+    size.value,
     props.uiScale,
     props.hasSpecies,
     props.caption?.isLoneSpecies,
@@ -327,7 +330,7 @@ const HELD_MARGIN_PX = 24;
 
 /** The space clear of the species panel, less a margin, in px from the map's middle. */
 function clearRange(box: HTMLElement): ScreenRange {
-  const { across, down } = shownBesideSpecies(props.shape, props.uiScale, props.caption ?? {});
+  const { across, down } = shownBesideSpecies(size.value, props.uiScale, props.caption ?? {});
   const [width, height] = [box.clientWidth, box.clientHeight];
   return {
     left: HELD_MARGIN_PX - width / 2,
@@ -433,8 +436,13 @@ async function restyle(map: MlMap) {
   const style = await buildStyle(basemap, themeName, readMapColors(themeName), noData);
   // Another was picked, or the card closed, while the style loaded.
   if (isUnmounted || basemap !== props.basemap || themeName !== props.themeName) return;
-  map.setStyle(withOverlayOf(map.getStyle(), style, themeName));
+  map.setStyle(withPlaceNames(withOverlayOf(map.getStyle(), style, themeName), props.showsPlaceNames));
   emit('restyled');
+}
+
+/** Shows or hides the preview's place names as asked, leaving the rest of its style as it is. */
+function applyPlaceNames(map: MlMap) {
+  map.setStyle(withPlaceNames(map.getStyle(), props.showsPlaceNames));
 }
 
 /** Makes the preview map in its box, which must be showing: its size sets the framing. */
@@ -460,6 +468,7 @@ function startPreview({ MapClass, page }: ShareSource, box: HTMLElement) {
     // The page's selection and hover came over with its style; only the hex picked here stays.
     outlineHex();
     setData('hover', EMPTY);
+    if (!props.showsPlaceNames) applyPlaceNames(map);
     // Again now the hexes are in, which say the zoom for the page's hex.
     hold(map, box, layers, 0);
     emitFramed();
@@ -490,6 +499,15 @@ watch([() => props.basemap, () => props.themeName], () => {
   // Still loading, the preview takes them once it has.
   if (preview && isLoaded) void restyle(preview);
 });
+watch(
+  () => props.showsPlaceNames,
+  () => {
+    // Still loading, the preview takes them once it has.
+    if (!preview || !isLoaded) return;
+    applyPlaceNames(preview);
+    emit('restyled');
+  },
+);
 watch([hex, isHeld], () => {
   if (preview && frameLayers && mapBox.value)
     hold(preview, mapBox.value, frameLayers, prefersReducedMotion() ? 0 : CENTRE_MS);
@@ -507,7 +525,7 @@ watch(
   },
 );
 watch(
-  () => props.shape,
+  () => `${props.frame.width}x${props.frame.height}`,
   async () => {
     await redrawCaption();
     preview?.resize();

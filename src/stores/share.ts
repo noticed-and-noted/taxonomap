@@ -20,14 +20,18 @@ import { photosForTaxon } from '~/lib/species/groups';
 import { capitalise, countryName, full, MONTH_NAMES } from '~/lib/format';
 import { BASEMAPS, type BasemapId, type Theme } from '~/lib/basemaps';
 import {
+  clampCustomSide,
+  DEFAULT_CUSTOM_SIZE,
   SHARE_RESOLUTIONS,
   SHARE_SHAPES,
   SHARE_UI_SCALES,
+  type ImageSize,
   type ShareCaption,
   type ShareShape,
   type ShareTimelineBars,
   type TimelineBar,
 } from '~/lib/share/compose';
+import { migrationValueText, spreadValueText } from '~/lib/analyse/effort';
 import { STARTING_SPECIES } from '~/lib/analyse/starting-species';
 import { PLAYBACK_SPEEDS, type PlaybackSpeed } from '~/lib/analyse/timeline';
 import type { PhotoTaxon } from '~/lib/photos/taxon-photos';
@@ -36,6 +40,7 @@ import { nearFilter } from '~/lib/near/data';
 import type { MapFrame } from '~/lib/map/frameLayers';
 import { EMPTY } from '~/lib/map/style';
 import {
+  $analyseGroup,
   $analysePlayback,
   $analyseTaxon,
   $analyseView,
@@ -48,9 +53,9 @@ import { $basemap, $openRecord } from './explorer';
 import { $filterPills, $occurrenceFilter } from './filters';
 import { $mode } from './mode';
 import { $nearAt, $nearRadius, $nearThisMonth, $nearTotal } from './near';
-import { $spreadMap, $spreadRange, spreadMapAt } from './spread';
+import { $spreadBars, $spreadMap, $spreadRange, spreadMapAt } from './spread';
 import { $mapBaseline, $mapFilter } from './map-filter';
-import { $migrationMinRecords, $migrationRecordScale, migrationRecordScaleAt } from './migration';
+import { $migrationMinRecords, $migrationMonths, $migrationRecordScale, migrationRecordScaleAt } from './migration';
 import { rememberedChoice } from './remembered-choice';
 import { $shareBars } from './share-bars';
 import { $taxa, lookupTaxon, type TaxonInfo } from './taxon';
@@ -74,14 +79,50 @@ export const $shareShape = computed(shapeChoice.$choice, (shape) => shape ?? DEF
 export const setShareShape = shapeChoice.choose;
 
 // The card's settings, each remembered as picked; until then each starts as its default (or the page's own).
-export const shareResolutionChoice = rememberedChoice('share-resolution', SHARE_RESOLUTIONS);
+export const shareResolutionChoice = rememberedChoice('share-resolution', { ...SHARE_RESOLUTIONS, custom: true });
 export const shareFormatChoice = rememberedChoice('share-format', SHARE_FORMATS);
 export const shareBasemapChoice = rememberedChoice('share-basemap', BASEMAPS);
 export const shareThemeChoice = rememberedChoice<Theme>('share-theme', { dark: true, light: true });
 export const shareUiScaleChoice = rememberedChoice('share-ui-scale', SHARE_UI_SCALES);
+/** Whether the image's map shows the basemap's place names. */
+export const sharePlaceNamesChoice = rememberedChoice('share-place-names', { on: true, off: false });
 /** Whether a still has the Top 5 species panel. */
 export const shareTopSpeciesChoice = rememberedChoice('share-top-species', { on: true, off: false });
 const shareSpeedChoice = rememberedChoice('share-speed', PLAYBACK_SPEEDS);
+
+const CUSTOM_SIZE_KEY = 'share-custom-size';
+
+/** The custom size last set, stored as "WIDTHxHEIGHT" and kept to the allowed range. */
+function savedCustomSize(): ImageSize {
+  if (typeof window === 'undefined') return DEFAULT_CUSTOM_SIZE;
+  try {
+    const stored = localStorage.getItem(CUSTOM_SIZE_KEY);
+    if (stored === null) return DEFAULT_CUSTOM_SIZE;
+    const [width = Number.NaN, height = Number.NaN] = stored.split('x').map(Number);
+    return {
+      width: clampCustomSide(width, DEFAULT_CUSTOM_SIZE.width),
+      height: clampCustomSide(height, DEFAULT_CUSTOM_SIZE.height),
+    };
+  } catch {
+    return DEFAULT_CUSTOM_SIZE;
+  }
+}
+
+/** The image's size, in pixels, when its resolution is Custom. */
+export const $shareCustomSize = atom<ImageSize>(savedCustomSize());
+
+/** Sets the custom size, already kept to the allowed range, and remembers it. */
+export function setShareCustomSize(size: ImageSize): void {
+  try {
+    localStorage.setItem(CUSTOM_SIZE_KEY, `${size.width}x${size.height}`);
+  } catch {
+    /* Storage unavailable (private mode, blocked): keep the in-memory size. */
+  }
+  $shareCustomSize.set(size);
+}
+
+/** Whether the custom width and height keep their ratio as either is typed. */
+export const shareRatioChoice = rememberedChoice('share-custom-ratio', { linked: true, free: false });
 
 /** Picks the GIF's speed and remembers it, leaving Analyse's Playback as it is. */
 export function setShareSpeed(speed: PlaybackSpeed): void {
@@ -324,6 +365,8 @@ export interface ShareTimeline {
   bars: readonly TimelineBar[];
   /** The bars are still being counted for the area the image shows. */
   isLoading: boolean;
+  /** A bar's value in the words of its measure ("0.4% of bird records"). */
+  valueText: (value: number) => string;
   /** Spread by first record: each bar its new cells on those recorded before. */
   isStacked: boolean;
   /** Spread counts each year alone, so a bar's cells are those recorded that year, not every one so far. */
@@ -331,12 +374,20 @@ export interface ShareTimeline {
 }
 
 /** What a GIF frame's caption says of its step: its name, and the timeline's bars with its own picked out. */
-export function stepCaption(timeline: ShareTimeline, step: number): Pick<ShareCaption, 'stepLabel' | 'timeline'> {
+export function stepCaption(
+  timeline: ShareTimeline,
+  step: number,
+): Pick<ShareCaption, 'stepLabel' | 'stepValue' | 'timeline'> {
   const { bars, isLoading, isStacked, isYearOnly } = timeline;
   const current = timeline.steps.indexOf(step);
   const barsShown: ShareTimelineBars = { bars, isLoading, isStacked, isYearOnly, current };
-  return { stepLabel: timeline.label(step), timeline: barsShown };
+  const bar = bars[current];
+  const stepValue = isLoading || !bar ? '' : timeline.valueText(bar.value);
+  return { stepLabel: timeline.label(step), stepValue, timeline: barsShown };
 }
+
+/** The species' group as it reads before "records" ("bird"). */
+const groupName = () => $analyseGroup.get()?.name ?? 'group';
 
 /**
  * A bar for each step, from the bars counted for the area the image shows, each with the word under it.
@@ -396,6 +447,7 @@ export function shareTimeline(): ShareTimeline | null {
       label: (month) => MONTH_NAMES[month - 1]!,
       frameAt: migrationFrame,
       ...timelineBars(span(1, MONTHS_IN_YEAR), (month) => MONTH_NAMES[month - 1]![0]!),
+      valueText: (value) => migrationValueText($migrationMonths.get()?.measure ?? 'none', groupName(), value),
       isStacked: false,
       isYearOnly: false,
     };
@@ -406,6 +458,7 @@ export function shareTimeline(): ShareTimeline | null {
     label: String,
     frameAt: (year) => ({ kind: 'spread', cells: spreadMapAt(year) ?? EMPTY }),
     ...timelineBars(years, (year) => (year === years[0] || year === years.at(-1) ? String(year) : undefined)),
+    valueText: (value) => spreadValueText($spreadBars.get()?.measure ?? 'cells', groupName(), value),
     isStacked: !$spreadHeat.get(),
     isYearOnly: $spreadYearOnly.get(),
   };

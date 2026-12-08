@@ -3,7 +3,7 @@
  */
 import { useStore } from '@nanostores/vue';
 import { computed } from 'vue';
-import { formatRate, formatShare } from '~/lib/analyse/effort';
+import { spreadValueText } from '~/lib/analyse/effort';
 import { full } from '~/lib/format';
 import { $analyseGroup } from '~/stores/analyse';
 import { $spreadBars, $spreadRange, $spreadYear } from '~/stores/spread';
@@ -20,13 +20,7 @@ export function useSpreadMeasure() {
   const groupRecords = computed(() => `${group.value?.name ?? 'group'} records`);
 
   /** What a bar's value says, in the words of its measure ("12% of bird records"). */
-  function valueText(value: number): string {
-    if (measure.value === 'share') return `${formatShare(value)} of ${groupRecords.value}`;
-    if (measure.value === 'rate') return `${formatRate(value)} per million records`;
-    if (measure.value === 'records') return `${full(value)} record${value === 1 ? '' : 's'}`;
-    // Cells come from GBIF's tiles, whose counts are estimates, so their numbers say so.
-    return `about ${full(value)} cell${value === 1 ? '' : 's'}`;
-  }
+  const valueText = (value: number) => spreadValueText(measure.value, group.value?.name ?? 'group', value);
 
   /** The key under the chart for the heat map's single colour, named for its measure. */
   const heatKey = computed(() => {

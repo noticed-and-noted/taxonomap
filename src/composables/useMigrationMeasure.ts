@@ -3,9 +3,8 @@
  */
 import { useStore } from '@nanostores/vue';
 import { computed } from 'vue';
-import { formatFineShare, formatRate, formatShare } from '~/lib/analyse/effort';
+import { migrationValueText } from '~/lib/analyse/effort';
 import { monthValues } from '~/lib/analyse/months';
-import { full } from '~/lib/format';
 import { $analyseGroup, $analyseMonth } from '~/stores/analyse';
 import { $migrationMonths } from '~/stores/migration';
 
@@ -22,12 +21,7 @@ export function useMigrationMeasure() {
   );
 
   /** A value in the words of its measure ("12% of bird records"). */
-  function valueText(value: number): string {
-    if (measure.value === 'group') return `${formatShare(value)} of ${group.value?.name ?? 'group'} records`;
-    if (measure.value === 'world') return `${formatRate(value)} per million records`;
-    if (measure.value === 'species') return `${formatFineShare(value)} of its records`;
-    return `${full(value)} record${value === 1 ? '' : 's'}`;
-  }
+  const valueText = (value: number) => migrationValueText(measure.value, group.value?.name ?? 'group', value);
 
   const monthValue = computed(() => values.value[month.value - 1]);
   /** The picked month's value in words; empty while the months load. */

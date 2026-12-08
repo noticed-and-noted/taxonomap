@@ -32,6 +32,9 @@ const PATHS = {
   share: 'M12 4v11M8 8l4-4 4 4M6 12v6.5A1.5 1.5 0 0 0 7.5 20h9a1.5 1.5 0 0 0 1.5-1.5V12',
   download: 'M12 4v11m-4-4 4 4 4-4M5 20h14',
   link: 'M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1',
+  // The link struck through, for a link that is undone.
+  'link-off':
+    'M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1M4 4l16 16',
   play: 'M8 5v14l11-7z',
   pause: 'M8 5v14M16 5v14',
   // Split into buttons; FILLS highlights the left one, for click hints.

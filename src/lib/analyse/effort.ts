@@ -4,6 +4,7 @@
  * cell by cell, and Spread can show new cells per million records of everything that year.
  */
 import type { HigherKeys } from '~/lib/gbif';
+import { full } from '~/lib/format';
 
 /** The group a species' records are compared with: its class, or the nearest rank above it GBIF has. */
 export interface RecordingGroup {
@@ -96,4 +97,33 @@ export function perMillion(count: number, total: number): number {
 /** A rate to two significant figures below 10 ("0.42", "3.1"), whole above ("27"). */
 export function formatRate(rate: number): string {
   return rate < 10 ? String(Number(rate.toPrecision(2))) : Math.round(rate).toLocaleString('en');
+}
+
+/** What Spread's bars measure, as the map does: cells by first record, records, a share of a baseline or a rate. */
+export type SpreadBarMeasure = 'cells' | 'records' | 'share' | 'rate';
+
+/** A count of records in words ("1 record", "1,240 records"). */
+const recordsText = (value: number) => `${full(value)} record${value === 1 ? '' : 's'}`;
+
+/**
+ * A Migration month's value in the words of its measure ("12% of bird records").
+ * @param groupName The species' group as it reads before "records" ("bird").
+ */
+export function migrationValueText(measure: RecordMeasure, groupName: string, value: number): string {
+  if (measure === 'group') return `${formatShare(value)} of ${groupName} records`;
+  if (measure === 'world') return `${formatRate(value)} per million records`;
+  if (measure === 'species') return `${formatFineShare(value)} of its records`;
+  return recordsText(value);
+}
+
+/**
+ * A Spread year's value in the words of its measure ("about 340 cells").
+ * @param groupName The species' group as it reads before "records" ("bird").
+ */
+export function spreadValueText(measure: SpreadBarMeasure, groupName: string, value: number): string {
+  if (measure === 'share') return `${formatShare(value)} of ${groupName} records`;
+  if (measure === 'rate') return `${formatRate(value)} per million records`;
+  if (measure === 'records') return recordsText(value);
+  // Cells come from GBIF's tiles, whose counts are estimates, so their numbers say so.
+  return `about ${full(value)} cell${value === 1 ? '' : 's'}`;
 }

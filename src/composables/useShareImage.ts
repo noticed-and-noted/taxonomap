@@ -78,7 +78,7 @@ interface RunHooks {
  * A new canvas of `size` with the map rendered flat, showing the frame, and the caption over it.
  * @param step What a GIF frame's caption says of its step (`stepCaption`).
  */
-async function drawFrame(job: FrameJob, frame: MapFrame, step?: Pick<ShareCaption, 'stepLabel' | 'timeline'>) {
+async function drawFrame(job: FrameJob, frame: MapFrame, step?: Pick<ShareCaption, 'stepLabel' | 'stepValue' | 'timeline'>) {
   const map = await job.renderer.render(job.size, frame);
   const canvas = document.createElement('canvas');
   canvas.width = job.size.width;
@@ -138,7 +138,8 @@ async function makeGif(timeline: ShareTimeline, job: FrameJob, hooks: RunHooks):
 /** What the image is made from. */
 export interface ImageRequest {
   shape: ShareShape;
-  resolution: ShareResolution;
+  /** A named resolution, or a custom size in pixels. */
+  resolution: ShareResolution | ImageSize;
   /** The still's file format; a GIF is always a GIF. */
   format: ShareFormat;
   /** The preview, whose framing the image follows. */

@@ -21,6 +21,7 @@ import {
   type SpreadSummary,
   type YearlyTotals,
 } from '~/lib/analyse/spread';
+import type { SpreadBarMeasure } from '~/lib/analyse/effort';
 import type { OccurrenceFilter } from '~/lib/gbif';
 import type { TileId } from '~/lib/map/occGrid';
 import {
@@ -201,9 +202,6 @@ export function spreadMapAt(year: number): GeoJSON.FeatureCollection | null {
     minRecords: $analyseMinRecords.get(),
   });
 }
-
-/** What Spread's bars measure, as the map does: cells by first record, records, a share of a baseline or a rate. */
-export type SpreadBarMeasure = 'cells' | 'records' | 'share' | 'rate';
 
 /**
  * Spread's bars, matching the map's settings: cells first recorded each year on those before (or, a year alone,

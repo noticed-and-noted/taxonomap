@@ -1,6 +1,5 @@
-/** What the share image's parts are drawn with: fonts, text cut to fit, and the surface behind each card. */
+/** What the share image's parts are drawn with: fonts and text cut to fit. */
 import type { ShareCaption, ShareLayout, ShareTheme } from './compose';
-import type { Box } from './speciesPanel';
 
 export type Context = CanvasRenderingContext2D;
 
@@ -11,13 +10,16 @@ export interface Drawing {
   theme: ShareTheme;
   unit: number;
   layout: ShareLayout;
-  /** Where the lead photo was last drawn, from the panel's top left; set as the panel draws. */
-  leadPhoto?: Box;
 }
 
 /** A hairline's width, in hundredths of the image's. */
 export const HAIRLINE = 0.125;
-const CARD_RADIUS = 1.33;
+
+/** The gap between the bands' cards and the image's edges, in the layout's units. */
+export const CARD_GAP = 1.4;
+
+/** The bands' cards' corners, in the layout's units. */
+export const MAP_RADIUS = 0.8;
 
 /** A canvas font string. */
 export const font = (family: string, sizePx: number, style = '') => `${style} ${sizePx}px ${family}`.trim();
@@ -38,33 +40,26 @@ export function fittedSize(
   return Math.max(size * minScale, (size * maxWidth) / fullWidth);
 }
 
+/** The least text shrinks to, as a share of its size, before it is cut short instead. */
+const MIN_FITTED_SCALE = 0.7;
+
+/**
+ * Sets the context's font to `fontAt` the largest size, down to a floor, at which `text` fits `maxWidth`, so it
+ * shrinks before `fitText` cuts it short.
+ */
+export function setFittedFont(
+  context: Context,
+  text: string,
+  maxWidth: number,
+  { size, fontAt }: { size: number; fontAt: (size: number) => string },
+) {
+  context.font = fontAt(fittedSize(context, text, maxWidth, { size, minScale: MIN_FITTED_SCALE, fontAt }));
+}
+
 /** The text, cut short with an ellipsis if it is wider than `maxWidth`. */
 export function fitText(context: Context, text: string, maxWidth: number): string {
   if (context.measureText(text).width <= maxWidth) return text;
   let fitted = text;
   while (fitted && context.measureText(`${fitted}…`).width > maxWidth) fitted = fitted.slice(0, -1);
   return `${fitted.trimEnd()}…`;
-}
-
-/** The text's words on as many lines as `maxWidth` needs. */
-export function wrapText(context: Context, text: string, maxWidth: number): string[] {
-  const lines: string[] = [];
-  for (const word of text.split(' ')) {
-    const last = lines.at(-1);
-    const longer = last === undefined ? word : `${last} ${word}`;
-    if (last !== undefined && context.measureText(longer).width <= maxWidth) lines[lines.length - 1] = longer;
-    else lines.push(word);
-  }
-  return lines;
-}
-
-/** A surface with a hairline border, `width` by `height` px, its top left at the origin. */
-export function drawSurface({ context, theme, unit }: Drawing, width: number, height: number) {
-  context.beginPath();
-  context.roundRect(0, 0, width, height, CARD_RADIUS * unit);
-  context.fillStyle = theme.surface;
-  context.fill();
-  context.strokeStyle = theme.border;
-  context.lineWidth = Math.max(1, HAIRLINE * unit);
-  context.stroke();
 }

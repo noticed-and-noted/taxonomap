@@ -1,31 +1,43 @@
 /**
- * Draws the image the share card saves: the map, rendered flat at the image's size, under a card at the top left with
- * the logo, the title and what the map shows, the legend on a card at the bottom left and the credits on the map at
- * the bottom right. The species panel, when asked for, stands down the right side in landscape and along the bottom in
- * square and portrait, and the rest keeps clear. Sizes are in hundredths of the image's width, so a shape reads alike
- * at any size. Text is sized for a phone's feed, where an image is about 390 px wide; landscape, with less height to
- * spare, is tighter.
+ * Draws the image the share card saves: the map, rendered flat at the image's size, framed by solid bands in the page
+ * colour. The header band holds the fern mark, the title and a GIF frame's step; the foot band (down the right side
+ * in landscape) holds what the view adds: the timeline's bars, the area's top species or a record's photo and details. The
+ * legend sits on the map at its bottom left and the credits at its bottom right. Sizes are in hundredths of the
+ * image's width, so a shape reads alike at any size. Text is sized for a phone's feed, where an image is about 390 px
+ * wide; landscape, with less height to spare, is tighter.
  */
 import type { Theme } from '~/lib/basemaps';
 import { readThemeStyle } from '~/lib/theme';
-import { LOCKUP } from '~/lib/wordmark';
 import { cellsLegend } from './cellsLegend';
-import { drawSurface, fitText, fittedSize, font, HAIRLINE, wrapText, type Context, type Drawing } from './canvas';
+import {
+  CARD_GAP,
+  fitText,
+  fittedSize,
+  font,
+  HAIRLINE,
+  MAP_RADIUS,
+  setFittedFont,
+  type Context,
+  type Drawing,
+} from './canvas';
+import { drawHeader, headerContentWidth, photoSubject } from './header';
 import type { ShareRecord } from './record';
 import {
-  drawLoneSpecies,
-  drawRecordPanel,
-  recordTrayHeight,
-  drawSpeciesPanel,
-  drawSpeciesTray,
+  creditText,
+  detailRows,
+  drawInsetCredit,
+  drawPhoto,
+  drawRecordDetails,
+  drawTopSpecies,
+  LOADING_DETAILS,
   type Box,
   type PanelSpecies,
-  type SpeciesPanelLayout,
 } from './speciesPanel';
+import { drawFloatingPhoto, drawHeaderPhoto, drawTimelineBars } from './timelineBars';
 
 /** The shapes on offer: landscape fits link previews, square and portrait fit social feeds. */
 export const SHARE_SHAPES = {
-  landscape: { width: 1200, height: 630 },
+  landscape: { width: 1200, height: 675 },
   square: { width: 1080, height: 1080 },
   portrait: { width: 1080, height: 1350 },
 } as const;
@@ -43,6 +55,30 @@ export const SHARE_RESOLUTIONS = {
 export type ShareResolution = keyof typeof SHARE_RESOLUTIONS;
 
 export const SHARE_RESOLUTION_NAMES = Object.keys(SHARE_RESOLUTIONS) as ShareResolution[];
+
+/** The sides a custom size may have, in pixels: no smaller than a phone's feed, no larger than canvases allow. */
+export const CUSTOM_SIDE = { min: 320, max: 4000 } as const;
+
+export const DEFAULT_CUSTOM_SIZE: ImageSize = { width: 1600, height: 840 };
+
+/** A typed side kept to the custom range, in whole pixels; anything unreadable is `fallback`. */
+export function clampCustomSide(side: number, fallback: number): number {
+  if (!Number.isFinite(side)) return fallback;
+  return Math.round(Math.min(CUSTOM_SIDE.max, Math.max(CUSTOM_SIDE.min, side)));
+}
+
+/**
+ * A custom size with one side typed, the other following at the same ratio when they are linked.
+ * @param current The size before the edit, whose ratio a linked edit keeps.
+ */
+export function resizedCustom(current: ImageSize, typed: Partial<ImageSize>, isLinked: boolean): ImageSize {
+  const ratio = current.height / current.width;
+  const width = clampCustomSide(typed.width ?? current.width, current.width);
+  const height = clampCustomSide(typed.height ?? current.height, current.height);
+  if (!isLinked) return { width, height };
+  if (typed.width !== undefined) return { width, height: clampCustomSide(width * ratio, height) };
+  return { width: clampCustomSide(height / ratio, width), height };
+}
 
 /** The sizes on offer for what floats over the map, as multiples of the layout's own. */
 export const SHARE_UI_SCALES = { small: 0.8, medium: 1, large: 1.2 } as const;
@@ -75,23 +111,22 @@ export interface ShareCaption {
   /** The scientific name, set in italic after the title when the title is a common name. */
   scientificName?: string | undefined;
   subtitle: string;
-  /** The month or year a GIF frame shows, written large on a pill under the title card. */
+  /** The month or year a GIF frame shows, written large in the serif at the header's right. */
   stepLabel?: string | undefined;
-  /** Analyse's species: its photo, names and years, drawn in the panel's place; the title card then holds the logo alone. */
+  /** The step's value in words, under its name ("0.4% of bird records"). */
+  stepValue?: string | undefined;
+  /** Analyse's species: its names and years in the header in place of the title, its photo beside the timeline. */
   featured?: ShareRecord | undefined;
-  /** A GIF frame's timeline, as bars beside Analyse's species along the bottom. */
+  /** A GIF frame's timeline, as bars along the foot. */
   timeline?: ShareTimelineBars | undefined;
   legend: ShareLegend | null;
-  /** The area's top species, most-recorded first, for the species panel (nulls while they load); none draws no panel. */
+  /** The area's top species, most-recorded first, for the foot (nulls while they load); none leaves the foot out. */
   species?: readonly PanelSpecies[] | undefined;
-  /** The record open in Explore's list, drawn in the species panel's place. */
+  /** The record open in Explore's list: its names lead the header, its photo and details fill the foot. */
   record?: ShareRecord | undefined;
-  /** A record is still loading into the panel: the card holds the logo alone already, so its title doesn't flash up. */
+  /** A record is still loading: the header holds the mark alone already, so the map's title doesn't flash up. */
   isRecordLoading?: boolean | undefined;
-  /**
-   * The filter picks one species, so the panel holds it alone, on a card its photo and names fill: in the bottom right corner
-   * in landscape and square, along the bottom in portrait.
-   */
+  /** The filter picks one species, so its photo leads the header and there is no foot. */
   isLoneSpecies?: boolean | undefined;
   /** How large it is all drawn; medium if left out. */
   uiScale?: ShareUiScale | undefined;
@@ -119,11 +154,8 @@ export interface ShareTimelineBars {
   isYearOnly: boolean;
 }
 
-/** What the panel beside the map shows: the top species, or a record. */
+/** What the foot shows: the top species, or a record. */
 export type SharePanel = Pick<ShareCaption, 'species' | 'record' | 'isLoneSpecies'>;
-
-/** What the panel draws in the top species' place: Explore's open record, or Analyse's species. */
-const panelSubject = (caption: ShareCaption) => caption.record ?? caption.featured;
 
 /** The image's colours and fonts, read from the page's tokens. */
 export interface ShareTheme {
@@ -176,402 +208,276 @@ export function scaledSize(size: ImageSize, longSide: number): ImageSize {
   return { width: Math.round(size.width * scale), height: Math.round(size.height * scale) };
 }
 
-/** The size an image is made at: a still at its shape's own size or a multiple, a GIF smaller so it can be sent. */
-export function imageSize(shape: ShareShape, resolution: ShareResolution, isGif: boolean): ImageSize {
+/**
+ * The size an image is made at: a still at its shape's own size or a multiple, a GIF smaller so it can be sent.
+ * @param resolution A named resolution, or a custom size, which a GIF keeps too and which sets the shape itself.
+ */
+export function imageSize(shape: ShareShape, resolution: ShareResolution | ImageSize, isGif: boolean): ImageSize {
+  if (typeof resolution === 'object') return resolution;
   const size = SHARE_SHAPES[shape];
   const { stillScale, gifLongSide } = SHARE_RESOLUTIONS[resolution];
   return scaledSize(size, isGif ? gifLongSide : Math.max(size.width, size.height) * stillScale);
 }
 
-/** A line of text: its size and its baseline from the top of what holds it. */
-interface Line {
-  size: number;
-  baseline: number;
-}
-
 /** Where everything sits, in hundredths of the image's width (at the medium scale). */
 export interface ShareLayout {
-  /** The space between the image's edges and what floats over it. */
+  /** Wider than tall: the foot's content stands down the right side instead, beside the map. */
+  isWide: boolean;
+  /** The space between the image's edges and what is drawn in the bands. */
   inset: number;
-  /** The space under the containers at the image's foot: more than the inset where the credits go below them. */
-  bottomInset: number;
-  /** The width the title and the legend share. */
-  contentWidth: number;
-  /** The title card: its lines from its top and left, and the space beside and below them. */
-  card: { pad: number; textLeft: number; title: Line; meta: Line };
-  logoWidth: number;
-  /** The credits: their text size and the space under their last line. */
-  credit: { size: number; bottom: number };
-  legend: { top: number; width: number; textSize: number; swatchTop: number; swatchHeight: number; labelTop: number };
-  /** The legend's card's height. */
-  legendHeight: number;
-  panel: SpeciesPanelLayout;
+  /** The header band: its height, the photo's side, the title's and details' text sizes and the mark's height. */
+  header: { height: number; photo: number; title: number; meta: number; mark: number };
+  /** The credits' text size. */
+  credits: { size: number };
+  legend: { width: number; textSize: number; swatchHeight: number };
+  /** The foot's spacing and text sizes: the step's name and value, species rows and details. */
+  foot: {
+    pad: number;
+    gap: number;
+    step: number;
+    value: number;
+    name: number;
+    records: number;
+    credit: number;
+    detailRow: number;
+  };
+  /** How tall the foot is along the bottom: for the timeline, and for the species side by side. */
+  timelineHeight: number;
+  speciesHeight: number;
+  /** A listed species' row height along the bottom, in portrait. */
+  /** How wide the foot's content is down the right side, in landscape. */
+  asideWidth: number;
 }
 
 const WIDE_LAYOUT: ShareLayout = {
+  isWide: true,
   inset: 2.5,
-  bottomInset: 2.5,
-  contentWidth: 95,
-  card: { pad: 1.7, textLeft: 22.1, title: { size: 3.2, baseline: 3.8 }, meta: { size: 1.9, baseline: 6.6 } },
-  logoWidth: 17,
-  credit: { size: 1.35, bottom: 2.5 },
-  legend: { top: 0.9, width: 19, textSize: 1.2, swatchTop: 1.7, swatchHeight: 1.1, labelTop: 4.2 },
-  legendHeight: 6.1,
-  panel: {
-    isAlongBottom: false,
-    width: 26,
-    pad: 1.2,
-    gap: 1,
-    maxThumb: 5.2,
-    lead: { textHeight: 5.4, name: 2.2, records: 1.4, credit: 1.1 },
-    row: { name: 1.6, records: 1.2, credit: 1.05 },
-  },
+  header: { height: 9.5, photo: 6, title: 2.1, meta: 1.7, mark: 4.6 },
+  credits: { size: 1.3 },
+  legend: { width: 19, textSize: 1.2, swatchHeight: 1 },
+  foot: { pad: 1.6, gap: 1.2, step: 3.2, value: 1.5, name: 1.5, records: 1.25, credit: 1.1, detailRow: 3.6 },
+  timelineHeight: 0,
+  speciesHeight: 0,
+  asideWidth: 30,
 };
 /** Square and portrait. */
 const TALL_LAYOUT: ShareLayout = {
+  isWide: false,
   inset: 3,
-  bottomInset: 3,
-  contentWidth: 94,
-  card: { pad: 2.3, textLeft: 30.9, title: { size: 4.6, baseline: 5.3 }, meta: { size: 2.6, baseline: 9.2 } },
-  logoWidth: 24,
-  credit: { size: 1.7, bottom: 3 },
-  legend: { top: 1.3, width: 29, textSize: 1.7, swatchTop: 2.3, swatchHeight: 1.4, labelTop: 5.5 },
-  legendHeight: 8.1,
-  panel: {
-    isAlongBottom: true,
-    width: 94,
-    pad: 1.6,
-    gap: 1.2,
-    maxThumb: 8,
-    lead: { textHeight: 8, name: 3.3, records: 2.1, credit: 1.6 },
-    row: { name: 2.4, records: 1.8, credit: 1.5 },
-  },
+  header: { height: 12, photo: 7.5, title: 2.8, meta: 2.1, mark: 5.8 },
+  credits: { size: 1.6 },
+  legend: { width: 28, textSize: 1.7, swatchHeight: 1.3 },
+  foot: { pad: 2, gap: 1.6, step: 4.4, value: 1.9, name: 1.9, records: 1.6, credit: 1.4, detailRow: 4.6 },
+  timelineHeight: 12,
+  speciesHeight: 25,
+  asideWidth: 0,
 };
 
-/** The space between the species panel and what it stands beside. */
-const PANEL_GAP = 2;
-/** The species panel's height along the bottom. */
-const BOTTOM_PANEL_HEIGHT = 37;
-/** Analyse's species tray along the bottom, its names beside its photo. */
-const TRAY_HEIGHT = 17;
+/** How much taller than wide an image is before its species are listed rather than set side by side: portrait's. */
+const PORTRAIT_RATIO = 1.2;
+/** A record's details stand stacked in one column, beside its photo along the bottom or under it down the side. */
+const DETAIL_COLUMNS = 1;
 
-/** The panel stands where the credits would be, so they go below it and the legend. */
-const WIDE_SPECIES_LAYOUT: ShareLayout = {
-  ...WIDE_LAYOUT,
-  bottomInset: 4,
-  credit: { ...WIDE_LAYOUT.credit, bottom: 1.4 },
-  contentWidth: WIDE_LAYOUT.contentWidth - WIDE_LAYOUT.panel.width - PANEL_GAP,
-};
+const layoutOf = (size: ImageSize) => (size.width > size.height ? WIDE_LAYOUT : TALL_LAYOUT);
 
-/** The lone species' card in landscape and square, in the bottom right corner. */
-const LONE_CARD_WIDTH = { wide: 26, square: 32 };
-/** The lone species' card along the bottom in portrait: the top species' column of the full panel. */
-const LONE_BOTTOM_WIDTH = TALL_LAYOUT.panel.width / 2;
-/** A photo's width for its height on the lone species' card, as most photos are. */
-const LONE_PHOTO_ASPECT = 4 / 3;
+/** Whether the image is portrait, tall enough that its timeline can take more height. */
+const isPortrait = (size: ImageSize) => size.height >= size.width * PORTRAIT_RATIO;
 
-/** Whether the lone species' card stands in the bottom right corner (landscape and square) rather than along the bottom. */
-const isLoneInCorner = (caption: Pick<ShareCaption, 'isLoneSpecies'>, size: ImageSize) =>
-  Boolean(caption.isLoneSpecies) && size.width >= size.height;
+/** What the foot holds: Analyse's timeline, the area's top species or a record's details. */
+type FootKind = 'timeline' | 'species' | 'record';
 
-/** The lone species' card: in landscape and square as tall as its photo and names need, in portrait the panel's height. */
-function loneCardSize(size: ImageSize, layout: ShareLayout): ImageSize {
-  if (size.width < size.height) return { width: LONE_BOTTOM_WIDTH, height: BOTTOM_PANEL_HEIGHT };
-  const width = size.width > size.height ? LONE_CARD_WIDTH.wide : LONE_CARD_WIDTH.square;
-  const { pad, lead } = layout.panel;
-  return { width, height: (width - pad * 2) / LONE_PHOTO_ASPECT + lead.textHeight + pad * 2 };
-}
-
-/** The layout for an image of `size`, at its own scale. */
-function baseLayout(size: ImageSize, hasSpecies: boolean): ShareLayout {
-  if (size.width <= size.height) return TALL_LAYOUT;
-  return hasSpecies ? WIDE_SPECIES_LAYOUT : WIDE_LAYOUT;
-}
-
-/** How many fewer units span the image when each is `scale` times as large. */
-const lostWidth = (scale: number) => 100 - 100 / scale;
+/** What says what the foot holds and how tall it is. */
+export type BottomPanelContent = Pick<ShareCaption, 'featured' | 'record' | 'isLoneSpecies' | 'isRecordLoading'> &
+  Partial<Pick<ShareCaption, 'species'>>;
 
 /**
- * The species panel in units `scale` times as large: along the bottom it spans the image; at the side its rows
- * can't grow, and it keeps its medium width when smaller.
+ * What the foot holds, if anything; the lone species goes in the header, so it has none.
+ * @param isSpeciesAssumed Whether a caption with neither a subject nor its species yet counts as having them.
  */
-function scaledPanel(panel: SpeciesPanelLayout, scale: number): SpeciesPanelLayout {
-  if (panel.isAlongBottom) return { ...panel, width: panel.width - lostWidth(scale) };
-  // Rows any larger would run into each other, so their text stays its medium size.
-  const shrink = Math.max(1, scale);
-  const { name, records, credit } = panel.row;
-  const row = { name: name / shrink, records: records / shrink, credit: credit / shrink };
-  return { ...panel, width: panel.width / Math.min(1, scale), row };
+function footKind(content: BottomPanelContent, isSpeciesAssumed: boolean): FootKind | null {
+  if (content.featured) return 'timeline';
+  if (content.record || content.isRecordLoading) return 'record';
+  if (content.isLoneSpecies) return null;
+  return content.species || isSpeciesAssumed ? 'species' : null;
 }
 
-/** The layout for an image of `size`, in units `scale` times as large, so the widths that span the image hold fewer. */
-function layoutFor(size: ImageSize, hasSpecies: boolean, scale: number): ShareLayout {
-  const layout = baseLayout(size, hasSpecies);
-  const contentWidth = layout.contentWidth - lostWidth(scale);
-  return { ...layout, contentWidth, panel: scaledPanel(layout.panel, scale) };
+/** The bands' sizes, in the layout's units: the header, the foot along the bottom and the side column. */
+interface Bands {
+  header: number;
+  foot: number;
+  aside: number;
 }
 
 /**
- * How much of the image, from its top left, the species panel leaves showing across and down.
- * @param content What the panel holds, which sets its height along the bottom; the top species by default.
+ * How tall a record's foot is along the bottom: its details' rows, at least as tall as its photo, padded.
+ * @param record The record; none while it loads, when the foot holds a skeleton of every detail and a photo.
+ */
+function recordFootHeight(layout: ShareLayout, record: ShareRecord | undefined): number {
+  const detailCount = record ? record.details.length : LOADING_DETAILS.length;
+  const detailsHeight = detailRows(detailCount, DETAIL_COLUMNS) * layout.foot.detailRow;
+  const photoHeight = !record || record.photo ? RECORD_PHOTO_MIN_SIDE : 0;
+  // The card stands CARD_GAP off the image's bottom edge, so the band holds that too.
+  return Math.max(detailsHeight, photoHeight) + layout.foot.pad * 2 + CARD_GAP;
+}
+
+/**
+ * How tall the foot is along the bottom for what it holds, in the layout's units.
+ * @param record The record whose photo and details a record's foot holds.
+ */
+function footHeight(layout: ShareLayout, size: ImageSize, kind: FootKind, record: ShareRecord | undefined): number {
+  if (kind === 'timeline')
+    return isPortrait(size) ? layout.timelineHeight * PORTRAIT_TIMELINE_SCALE : layout.timelineHeight;
+  if (kind === 'record') return recordFootHeight(layout, record);
+  return layout.speciesHeight;
+}
+
+/** How much taller portrait's timeline is than square's, as it has the height to spare. */
+const PORTRAIT_TIMELINE_SCALE = 1.25;
+
+/** The bands of an image of `size` whose foot holds `kind`. */
+function bandsOf(size: ImageSize, kind: FootKind | null, record?: ShareRecord): Bands {
+  const layout = layoutOf(size);
+  const hasFootBand = Boolean(kind) && !layout.isWide;
+  return {
+    header: layout.header.height,
+    foot: hasFootBand ? footHeight(layout, size, kind!, record) : 0,
+    aside: kind && kind !== 'timeline' && layout.isWide ? layout.asideWidth : 0,
+  };
+}
+
+/**
+ * How much of the image, from its top left, the foot and the side column leave showing across and down.
+ * @param frame The image's size, or any size of its proportions.
+ * @param content What the foot holds, which sets its height; the top species by default.
  */
 export function shownBesideSpecies(
-  shape: ShareShape,
+  frame: ImageSize,
   uiScale: ShareUiScale,
   content: BottomPanelContent = {},
 ): { across: number; down: number } {
-  const { width, height } = SHARE_SHAPES[shape];
-  if (isLoneInCorner(content, { width, height })) return { across: 1, down: 1 };
   const scale = SHARE_UI_SCALES[uiScale];
-  const { inset, panel } = layoutFor({ width, height }, true, scale);
-  if (!panel.isAlongBottom) return { across: 1 - ((inset + panel.width) * scale) / 100, down: 1 };
-  return { across: 1, down: 1 - ((inset + bottomPanelHeight(content)) * scale * width) / (100 * height) };
+  const bands = bandsOf(frame, footKind(content, true), content.record);
+  const down = 1 - (bands.foot * scale * frame.width) / (100 * frame.height);
+  return { across: 1 - (bands.aside * scale) / 100, down };
 }
 
 /** The least space to leave for the map's subject, above which the legend is kept clear of it too. */
 const MIN_CLEAR_HEIGHT = 25;
 
+/** The legend's height on the map, in the layout's units: its title, its colour bar and the labels under it. */
+const legendHeight = ({ legend }: ShareLayout) => legend.textSize * 2.6 + legend.swatchHeight;
+
 /**
- * What the title card, the legend and the species panel cover at each edge of the image, in hundredths of its width.
- * @param isLoneSpecies Whether the panel holds one species alone, which in the corner covers the foot alone.
+ * What the bands and the legend cover at each edge of the image, in hundredths of its width.
+ * @param hasSpecies Whether the foot holds the area's top species.
+ * @param isLoneSpecies Whether the filter picks one species, which goes in the header, leaving no foot.
  */
-export function coveredByCaption(shape: ShareShape, uiScale: ShareUiScale, hasSpecies: boolean, isLoneSpecies = false) {
-  const size = SHARE_SHAPES[shape];
+export function coveredByCaption(size: ImageSize, uiScale: ShareUiScale, hasSpecies: boolean, isLoneSpecies = false) {
   const scale = SHARE_UI_SCALES[uiScale];
-  if (hasSpecies && isLoneInCorner({ isLoneSpecies }, size)) return coveredByLoneCorner(size, scale);
-  const { inset, bottomInset, card, legendHeight, panel } = layoutFor(size, hasSpecies, scale);
-  const top = (inset + card.meta.baseline + card.pad) * scale;
-  const hasBottomPanel = hasSpecies && panel.isAlongBottom;
-  const panelTop = hasBottomPanel ? bottomInset + BOTTOM_PANEL_HEIGHT : 0;
-  const legendTop = (hasBottomPanel ? panelTop + PANEL_GAP : bottomInset) + legendHeight;
-  const hasRoomForLegend = (100 * size.height) / size.width - top - legendTop * scale >= MIN_CLEAR_HEIGHT;
-  return {
-    top,
-    right: hasSpecies && !panel.isAlongBottom ? (inset + panel.width) * scale : 0,
-    bottom: (hasRoomForLegend ? legendTop : panelTop) * scale,
-    left: 0,
-  };
+  const layout = layoutOf(size);
+  const bands = bandsOf(size, hasSpecies && !isLoneSpecies ? 'species' : null);
+  const top = bands.header * scale;
+  const foot = bands.foot * scale;
+  const withLegend = foot + (legendHeight(layout) + layout.inset) * scale;
+  const hasRoomForLegend = (100 * size.height) / size.width - top - withLegend >= MIN_CLEAR_HEIGHT;
+  return { top, right: bands.aside * scale, bottom: hasRoomForLegend ? withLegend : foot, left: 0 };
 }
 
-/** What the title card and the lone species' card in the corner cover, as `coveredByCaption` gives it. */
-function coveredByLoneCorner(size: ImageSize, scale: number) {
-  const layout = layoutFor(size, false, scale);
-  const top = (layout.inset + layout.card.meta.baseline + layout.card.pad) * scale;
-  const cardTop = (layout.bottomInset + loneCardSize(size, layout).height) * scale;
-  const hasRoomForCard = (100 * size.height) / size.width - top - cardTop >= MIN_CLEAR_HEIGHT;
-  return { top, right: 0, bottom: hasRoomForCard ? cardTop : 0, left: 0 };
-}
-
-/** The space between the legend's card and the credits. */
-const GAP = 1.5;
-const DIVIDER_PAD = 1.2;
-/** The outline round words written straight on the map. */
-const HALO = 0.4;
-const CREDIT_LINE_HEIGHT = 1.3;
-const STEP_PAD = 1.6;
-/** A capital with a flat top and foot, to measure the face's capital height by. */
-const CAPITAL = 'H';
-/** The month or year's size, as a share of the title's. */
-const STEP_TEXT_SCALE = 0.75;
-const SITE_CREDIT = 'GBIF.org';
-
-/** The logo's bounds, in its own units. */
-const [LOGO_MIN_X, LOGO_MIN_Y, LOGO_VIEW_WIDTH, LOGO_VIEW_HEIGHT] = LOCKUP.viewBox.split(' ').map(Number) as [
-  number,
-  number,
-  number,
-  number,
-];
-/** How far above the middle of its bounds the mark and capitals centre, in the logo's own units (see `LOCKUP`). */
-const LOGO_CENTRE_RISE = 5;
-
-/** The month or year in the title's serif, a little smaller, on a surface pill `height` px tall, its top right at the origin. */
-function drawStepLabel(drawing: Drawing, label: string, height: number) {
-  const { context, theme, unit, layout } = drawing;
-  context.font = font(theme.serif, layout.card.title.size * STEP_TEXT_SCALE * unit, '600');
-  const width = context.measureText(label).width + STEP_PAD * 2 * unit;
-  context.translate(-width, 0);
-  drawSurface(drawing, width, height);
-  // Centred on the capitals, which every month and year starts with, so the words hold still from frame to frame
-  // (centring each on its own ink would lift July's for its descender); the font's 'middle' sits low for capitals.
-  const capHeight = context.measureText(CAPITAL).actualBoundingBoxAscent ?? 0;
-  context.fillStyle = theme.text;
-  context.fillText(label, STEP_PAD * unit, (height + capHeight) / 2);
-}
-
-/** The logo, its mark and capitals centred on `middle` px from the top. */
-function drawLogo({ context, theme, unit, layout }: Drawing, middle: number) {
-  const scale = (layout.logoWidth * unit) / LOGO_VIEW_WIDTH;
-  context.save();
-  context.translate(layout.card.pad * unit, middle);
-  context.scale(scale, scale);
-  context.translate(-LOGO_MIN_X, LOGO_CENTRE_RISE - LOGO_MIN_Y - LOGO_VIEW_HEIGHT / 2);
-  context.fillStyle = theme.leaf;
-  context.fill(new Path2D(LOCKUP.leaf));
-  context.strokeStyle = theme.accent;
-  context.lineWidth = LOCKUP.coilStrokeWidth;
-  context.lineCap = 'round';
-  context.lineJoin = 'round';
-  context.stroke(new Path2D(LOCKUP.coil));
-  context.fillStyle = theme.accent;
-  context.fill(new Path2D(LOCKUP.ball));
-  context.fillStyle = theme.text;
-  context.fill(new Path2D(LOCKUP.letters));
-  context.restore();
-}
-
-/** A run of text in one font, cut to fit, and its width. */
-interface TextRun {
-  text: string;
-  font: string;
-  width: number;
-}
-
-/** Text cut short to fit `maxWidth`, measured in its font. */
-function textRun(context: Context, text: string, textFont: string, maxWidth: number): TextRun {
-  context.font = textFont;
-  const fitted = fitText(context, text, maxWidth);
-  return { text: fitted, font: textFont, width: context.measureText(fitted).width };
-}
-
-/** The line under the title: the scientific name in italic, then what the map shows; empty when there is neither. */
-function metaRuns({ context, caption, theme, unit, layout }: Drawing, maxWidth: number): TextRun[] {
-  const size = layout.card.meta.size * unit;
-  const runs: TextRun[] = [];
-  if (caption.scientificName) {
-    runs.push(textRun(context, caption.scientificName, font(theme.serif, size * 1.1, 'italic'), maxWidth));
-  }
-  if (!caption.subtitle) return runs;
-  const nameWidth = runs[0]?.width ?? 0;
-  const subtitle = caption.scientificName ? ` · ${caption.subtitle}` : caption.subtitle;
-  runs.push(textRun(context, subtitle, font(theme.sans, size), maxWidth - nameWidth));
-  return runs;
-}
-
-/** The logo in the title card, `cardHeight` px tall, and the hairline between it and the title. */
-function drawHeaderLogo(drawing: Drawing, cardHeight: number) {
-  const { context, theme, unit, layout } = drawing;
-  const { pad, textLeft } = layout.card;
-  drawLogo(drawing, cardHeight / 2);
-  context.fillStyle = theme.border;
-  const top = DIVIDER_PAD * unit;
-  context.fillRect((textLeft - pad) * unit, top, Math.max(1, HAIRLINE * unit), cardHeight - top * 2);
+/** The image's parts, in px: the bands, the side column and the map they leave. */
+interface Frame {
+  /** The header's card. */
+  header: Box;
+  map: Box;
+  /** The foot's content box, along the bottom or down the side; null when there is none. */
+  foot: Box | null;
+  /** The bands' cards: the header's, and the foot's or the side column's. */
+  cards: Box[];
 }
 
 /**
- * The card with the logo alone, as tall as a title-only card, its top left at the origin.
- * @returns The card's size, in px.
+ * Where the bands and the map go on an image of `size`. Each band is a card set off the image's edges, the map
+ * showing round it; the map's box is the space between them.
  */
-function drawLogoCard(drawing: Drawing): ImageSize {
+function frameOf(drawing: Drawing, bands: Bands, size: ImageSize): Frame {
   const { unit, layout } = drawing;
-  const { pad, textLeft, title } = layout.card;
-  const size = { width: (textLeft - pad) * unit, height: (title.baseline + pad) * unit };
-  drawSurface(drawing, size.width, size.height);
-  drawLogo(drawing, size.height / 2);
-  return size;
-}
-
-/** The title card's size, and its title's text size in the layout's units, which a long title shrinks. */
-type TitleCard = ImageSize & { titleSize: number };
-
-/** The least a long title shrinks to, as a share of its size, before it is cut short instead. */
-const MIN_TITLE_SCALE = 0.6;
-
-/** The title's text size, in the layout's units: smaller for a long title, down to a floor, so more of it fits. */
-function fittedTitleSize({ context, caption, theme, unit, layout }: Drawing, maxWidth: number): number {
-  return fittedSize(context, caption.title, maxWidth, {
-    size: layout.card.title.size,
-    minScale: MIN_TITLE_SCALE,
-    fontAt: (size) => font(theme.serif, size * unit, caption.italicTitle ? 'italic 600' : '600'),
-  });
-}
-
-/** How far below where the logo centres its letters stand, in its own units: the T's foot is at y 175.6, 37.6 below. */
-const LOGO_BASELINE_DROP = 37.6;
-
-/** Where the logo's letters stand, in px from the top, when it is centred on `middle`. */
-function logoBaseline({ unit, layout }: Drawing, middle: number): number {
-  return middle + (LOGO_BASELINE_DROP * layout.logoWidth * unit) / LOGO_VIEW_WIDTH;
-}
-
-/**
- * The card with the logo, the title and the details under it, as wide as they need, its top left at the origin.
- * @returns The card's size, in px, and its title's text size.
- */
-function drawTitleCard(drawing: Drawing): TitleCard {
-  const { context, caption, theme, unit, layout } = drawing;
-  const { pad, textLeft, title, meta } = layout.card;
-  const maxWidth = (layout.contentWidth - textLeft - pad) * unit;
-  const titleSize = fittedTitleSize(drawing, maxWidth);
-  const titleFont = font(theme.serif, titleSize * unit, caption.italicTitle ? 'italic 600' : '600');
-  const titleRun = textRun(context, caption.title, titleFont, maxWidth);
-  const details = metaRuns(drawing, maxWidth);
-  const detailsWidth = details.reduce((total, run) => total + run.width, 0);
-  const height = ((details.length ? meta : title).baseline + pad) * unit;
-  const width = Math.max(titleRun.width, detailsWidth) + (textLeft + pad) * unit;
-  drawSurface(drawing, width, height);
-  drawHeaderLogo(drawing, height);
-
-  context.fillStyle = theme.text;
-  context.font = titleRun.font;
-  // A title alone stands on the logo's line, whatever size it shrinks to; over details it keeps its own.
-  const baseline = details.length ? title.baseline * unit : logoBaseline(drawing, height / 2);
-  context.fillText(titleRun.text, textLeft * unit, baseline);
-  context.fillStyle = theme.muted;
-  let cursor = textLeft * unit;
-  for (const run of details) {
-    context.font = run.font;
-    context.fillText(run.text, cursor, meta.baseline * unit);
-    cursor += run.width;
+  const { width, height } = size;
+  const pad = layout.foot.pad * unit;
+  const gap = CARD_GAP * unit;
+  const fullHeader = { left: gap, top: gap, width: width - gap * 2, height: bands.header * unit - gap };
+  // The header shrinks to its words, but Analyse's holds its photo or timeline at its right end.
+  const header = drawing.caption.featured
+    ? fullHeader
+    : { ...fullHeader, width: headerContentWidth(drawing, fullHeader.width) };
+  const footTop = height - bands.foot * unit;
+  const asideLeft = width - bands.aside * unit;
+  const map = { left: 0, top: bands.header * unit, width: asideLeft, height: footTop - bands.header * unit };
+  if (bands.aside) {
+    // Down the side the column runs the image's height, and the header shrinks to its words beside it.
+    const aside = { left: asideLeft, top: gap, width: bands.aside * unit - gap, height: height - gap * 2 };
+    const fitted = { ...header, width: headerContentWidth(drawing, asideLeft - gap * 2) };
+    // The column's content sits inside its card, padded alike on every side.
+    const foot = {
+      left: aside.left + pad,
+      top: aside.top + pad,
+      width: aside.width - pad * 2,
+      height: aside.height - pad * 2,
+    };
+    return { header: fitted, map, foot, cards: [fitted, aside] };
   }
-  return { width, height, titleSize };
+  if (!bands.foot) return { header, map, foot: null, cards: [header] };
+  const footCard = { left: gap, top: footTop, width: width - gap * 2, height: bands.foot * unit - gap };
+  // Its content sits inside its card, padded alike on every side, as the side column's.
+  const foot = {
+    left: footCard.left + pad,
+    top: footCard.top + pad,
+    width: footCard.width - pad * 2,
+    height: footCard.height - pad * 2,
+  };
+  return { header, map, foot, cards: [header, footCard] };
 }
 
-/** The width of the legend's own card, in hundredths of the image's. */
-const legendCardWidth = ({ legend, card }: ShareLayout) => legend.width + card.pad * 2;
+/** How opaque the cards' fill is. */
+const CARD_OPACITY = 0.95;
 
-/** The credits' lines, wrapped to the space beside the legend's card unless they go below it; sets their font. */
-function creditLines(drawing: Drawing, size: ImageSize): string[] {
-  const { context, caption, theme, unit, layout } = drawing;
-  const credit = [SITE_CREDIT, caption.credit].filter(Boolean).join(' · ');
-  context.font = font(theme.sans, layout.credit.size * unit);
-  const isBelow = layout.credit.bottom < layout.bottomInset;
-  const legendWidth = caption.legend && !isBelow ? legendCardWidth(layout) + GAP : 0;
-  const loneWidth = loneCornerWidth(drawing, size);
-  return wrapText(context, credit, size.width - (layout.inset * 2 + legendWidth + loneWidth) * unit);
+/** The bands' cards in the page colour over the map, rounded all round, each with a hairline border. */
+function paintBands({ context, theme, unit }: Drawing, frame: Frame) {
+  context.beginPath();
+  for (const card of frame.cards) context.roundRect(card.left, card.top, card.width, card.height, MAP_RADIUS * unit);
+  context.fillStyle = theme.bg;
+  // Slightly see-through, as the map's legend dock is; what the cards hold is drawn after, solid.
+  context.globalAlpha = CARD_OPACITY;
+  context.fill();
+  context.globalAlpha = 1;
+  context.strokeStyle = theme.border;
+  context.lineWidth = HAIRLINE * unit;
+  context.stroke();
 }
 
-/** The width the lone species' card and the gap before it take in the corner; 0 when it isn't there. */
-function loneCornerWidth({ caption, layout }: Drawing, size: ImageSize): number {
-  return isLoneInCorner(caption, size) ? loneCardSize(size, layout).width + GAP : 0;
-}
+/** The outline round words written straight on the map, in the layout's units. */
+const HALO = 0.4;
 
-/** The credits, outlined on the map, right-aligned to its origin: below the legend's card, or beside it and clear of it. */
-function drawCredit(drawing: Drawing, size: ImageSize) {
-  const { context, theme, unit, layout } = drawing;
-  const lines = creditLines(drawing, size);
-  context.textAlign = 'right';
+/** Writes `text` from `left` at `baseline` with an outline in the page colour, so it reads over the map. */
+function haloText({ context, theme, unit }: Drawing, text: string, left: number, baseline: number) {
+  context.save();
   context.lineJoin = 'round';
   context.lineWidth = HALO * unit;
   context.strokeStyle = theme.bg;
-  context.fillStyle = theme.text;
-  lines.forEach((line, index) => {
-    const baseline = (index - lines.length + 1) * layout.credit.size * CREDIT_LINE_HEIGHT * unit;
-    context.strokeText(line, 0, baseline);
-    context.fillText(line, 0, baseline);
-  });
-  context.textAlign = 'left';
+  context.strokeText(text, left, baseline);
+  context.restore();
+  context.fillText(text, left, baseline);
 }
 
-/** The labels under the legend's colour bar, which runs from `left` px. */
-function drawLegendLabels({ context, theme, unit, layout }: Drawing, legend: ShareLegend, left: number) {
-  const { top, width: barWidth, textSize, labelTop } = layout.legend;
-  const width = barWidth * unit;
+/** The labels under the legend's colour bar, from `left` px, their baseline at `baseline`. */
+function drawLegendLabels(drawing: Drawing, legend: ShareLegend, left: number, baseline: number) {
+  const { context, theme, unit, layout } = drawing;
+  const width = layout.legend.width * unit;
   context.fillStyle = theme.subtle;
-  context.font = font(theme.sans, textSize * unit);
-  const textTop = (top + labelTop) * unit;
+  context.font = font(theme.sans, layout.legend.textSize * unit);
   if (legend.hasEndLabels) {
-    drawEndLabels(context, legend.labels, left, width, textTop);
+    legend.labels.forEach((label, index) => {
+      const offset = Math.min(index * width, width - context.measureText(label).width);
+      haloText(drawing, label, left + offset, baseline);
+    });
     return;
   }
   // Every other boundary's label, spread evenly from edge to edge as the page's legend does.
@@ -581,48 +487,34 @@ function drawLegendLabels({ context, theme, unit, layout }: Drawing, legend: Sha
   const gap = shown.length > 1 ? (width - totalWidth) / (shown.length - 1) : 0;
   let offset = 0;
   shown.forEach((label, index) => {
-    context.fillText(label, left + offset, textTop);
+    haloText(drawing, label, left + offset, baseline);
     offset += widths[index]! + gap;
-  });
-}
-
-/** Words at the bar's two ends, the last ending at its right edge. */
-function drawEndLabels(
-  context: CanvasRenderingContext2D,
-  labels: readonly string[],
-  left: number,
-  width: number,
-  textTop: number,
-) {
-  labels.forEach((label, index) => {
-    const offset = Math.min(index * width, width - context.measureText(label).width);
-    context.fillText(label, left + offset, textTop);
   });
 }
 
 /** The least a long legend title shrinks to, as a share of its size, before it is cut short instead. */
 const MIN_LEGEND_TITLE_SCALE = 0.8;
 
-/** The legend's title, its colour bar and the labels under it, up to `right` px. */
-function drawLegend(drawing: Drawing, legend: ShareLegend, right: number) {
+/** The legend on the map, its top left at `left`, `top` px: its title, its colour bar and the labels under it. */
+function drawLegend(drawing: Drawing, legend: ShareLegend, left: number, top: number) {
   const { context, theme, unit, layout } = drawing;
-  const { top, textSize, swatchTop, swatchHeight } = layout.legend;
+  const { textSize, swatchHeight } = layout.legend;
   const width = layout.legend.width * unit;
-  const left = right - width;
   const fontAt = (size: number) => font(theme.sans, size * unit, '500');
   context.fillStyle = theme.muted;
   context.font = fontAt(
     fittedSize(context, legend.title, width, { size: textSize, minScale: MIN_LEGEND_TITLE_SCALE, fontAt }),
   );
-  context.fillText(fitText(context, legend.title, width), left, (top + textSize) * unit);
+  haloText(drawing, fitText(context, legend.title, width), left, top + textSize * unit);
+  const swatchTop = top + textSize * 1.5 * unit;
   let swatchLeft = left;
   legend.colours.forEach((colour, index) => {
     const swatchWidth = width * (legend.widths?.[index] ?? 1 / legend.colours.length);
     context.fillStyle = colour;
-    context.fillRect(swatchLeft, (top + swatchTop) * unit, swatchWidth, swatchHeight * unit);
+    context.fillRect(swatchLeft, swatchTop, swatchWidth, swatchHeight * unit);
     swatchLeft += swatchWidth;
   });
-  drawLegendLabels(drawing, legend, left);
+  drawLegendLabels(drawing, legend, left, swatchTop + (swatchHeight + textSize * 1.1) * unit);
 }
 
 /** The font size the caption's faces are loaded at; any size loads the whole variable font. */
@@ -642,182 +534,122 @@ function frameLegend({ caption, theme }: Drawing): ShareLegend | null {
   return cellsLegend(timeline, stepLabel, theme);
 }
 
-/** The legend's card at the image's bottom left, and the credits at its bottom right, above a panel along the bottom. */
-function drawFoot(drawing: Drawing, size: ImageSize) {
-  const { context, caption, unit, layout } = drawing;
-  const hasBottomPanel = hasPanel(caption) && layout.panel.isAlongBottom && !isLoneInCorner(caption, size);
-  const bottom = size.height - (hasBottomPanel ? bottomPanelHeight(caption) + PANEL_GAP : 0) * unit;
-  const legend = frameLegend(drawing);
-  if (legend) {
-    const width = legendCardWidth(layout);
-    context.save();
-    context.translate(layout.inset * unit, bottom - (layout.bottomInset + layout.legendHeight) * unit);
-    drawSurface(drawing, width * unit, layout.legendHeight * unit);
-    drawLegend(drawing, legend, (width - layout.card.pad) * unit);
-    context.restore();
-  }
-  context.save();
-  // Clear of the lone species' card in the corner.
-  const creditsRight = size.width - (layout.inset + loneCornerWidth(drawing, size)) * unit;
-  context.translate(creditsRight, bottom - layout.credit.bottom * unit);
-  drawCredit(drawing, size);
-  context.restore();
-}
-
-/** How far down the image the credits' first line starts, in px. */
-function creditsTop(drawing: Drawing, size: ImageSize): number {
-  const { unit, layout } = drawing;
-  const lineCount = creditLines(drawing, size).length;
-  const creditsHeight = ((lineCount - 1) * CREDIT_LINE_HEIGHT + 1) * layout.credit.size;
-  return size.height - (layout.credit.bottom + creditsHeight) * unit;
-}
+const SITE_CREDIT = 'GBIF.org';
+/** The space between the photo's credit and the data's, in the layout's units. */
+const CREDITS_GAP = 2;
 
 /**
- * A record's panel down the side ends under its details, so the legend and the credits keep their places level with
- * each other, as with no panel, and the panel stops above the credits.
+ * The credits on the map at its bottom right, outlined as the legend is: GBIF's and the basemap's, and before them
+ * the header photo's, where there is room beside the legend.
  */
-function recordLayout(layout: ShareLayout): ShareLayout {
-  if (layout.panel.isAlongBottom) return layout;
-  return { ...layout, bottomInset: WIDE_LAYOUT.bottomInset, credit: WIDE_LAYOUT.credit };
-}
-
-/** Whether the caption has a panel beside the map, of species or a record. */
-const hasPanel = (caption: ShareCaption) => Boolean(caption.species ?? panelSubject(caption));
-
-/** What says how tall the panel along the bottom is. */
-export type BottomPanelContent = Pick<ShareCaption, 'featured' | 'record' | 'isLoneSpecies'>;
-
-/** The panel's height along the bottom: Analyse's species takes a shorter tray, and a record as much as its details need. */
-function bottomPanelHeight({ featured, record }: BottomPanelContent): number {
-  if (featured) return TRAY_HEIGHT;
-  return record ? recordTrayHeight(TALL_LAYOUT.panel, record.details.length) : BOTTOM_PANEL_HEIGHT;
-}
-
-/** How wide the timeline's bars are in Analyse's tray, and the share of each bar's slot left as a gap. */
-const BAR_GAP = 0.25;
-
-/** Skeleton bars' heights, as shares of the chart's, repeated along it: a chart's shape with no data in it. */
-const SKELETON_HEIGHTS = [0.45, 0.6, 0.8, 0.65, 0.5, 0.7];
-
-/** `count` still skeleton bars in `box` while the timeline's are counted, as the panel's skeleton blocks are drawn. */
-function drawSkeletonBars({ context, theme }: Drawing, count: number, box: Box) {
-  const slot = box.width / count;
-  context.fillStyle = theme.border;
-  for (let index = 0; index < count; index++) {
-    const height = SKELETON_HEIGHTS[index % SKELETON_HEIGHTS.length]! * box.height;
-    context.fillRect(box.left + index * slot, box.top + box.height - height, slot * (1 - BAR_GAP), height);
-  }
-}
-
-/** Says in the middle of `box` that the part of the map shown has nothing to chart, in place of empty bars. */
-function drawNoRecords({ context, theme, layout, unit }: Drawing, isStacked: boolean, box: Box) {
-  context.fillStyle = theme.subtle;
-  context.font = font(theme.sans, layout.panel.row.records * unit);
-  context.textAlign = 'center';
-  context.textBaseline = 'middle';
-  context.fillText(
-    isStacked ? 'No cells in view' : 'No records in view',
-    box.left + box.width / 2,
-    box.top + box.height / 2,
-  );
-  context.textAlign = 'left';
-  context.textBaseline = 'alphabetic';
-}
-
-/** The bars of a GIF's timeline in `box`, to scale with the tallest, the frame's own in the accent. */
-function drawTimeline(drawing: Drawing, timeline: ShareTimelineBars, box: Box) {
-  const { context, theme } = drawing;
-  const { bars, current, isStacked } = timeline;
-  if (!timeline.isLoading && bars.every((bar) => !bar.value)) {
-    drawNoRecords(drawing, isStacked, box);
-    return;
-  }
-  // Not a floor of 1: a share of the group's records is a fraction, and would scale to nothing.
-  const tallest = Math.max(Number.MIN_VALUE, ...bars.map((bar) => bar.value));
-  const slot = box.width / bars.length;
-  const labelSize = drawing.layout.panel.row.credit * drawing.unit;
-  const foot = box.top + box.height - labelSize * 1.5;
-  const heightOf = (value: number) => (value / tallest) * (foot - box.top);
-  drawBarLabels(drawing, bars, { ...box, top: box.top + box.height, height: labelSize });
-  if (timeline.isLoading) {
-    drawSkeletonBars(drawing, bars.length, { ...box, height: foot - box.top });
-    return;
-  }
-  bars.forEach((bar, index) => {
-    const left = box.left + index * slot;
-    const width = slot * (1 - BAR_GAP);
-    if (index === current || !isStacked) {
-      context.fillStyle = index === current ? theme.accent : theme.bar;
-      context.fillRect(left, foot - heightOf(bar.value), width, heightOf(bar.value));
-      return;
-    }
-    // Spread by first record: the year's new cells on those recorded before, as on its chart.
-    context.fillStyle = theme.barBefore;
-    context.fillRect(left, foot - heightOf(bar.value - bar.fresh), width, heightOf(bar.value - bar.fresh));
-    context.fillStyle = theme.barNew;
-    context.fillRect(left, foot - heightOf(bar.value), width, heightOf(bar.fresh));
-  });
-}
-
-/** Each bar's label, centred under it, along the foot of `box` (`box.top` is the baseline). */
-function drawBarLabels({ context, theme }: Drawing, bars: readonly TimelineBar[], box: Box) {
-  const slot = box.width / bars.length;
-  context.fillStyle = theme.subtle;
-  context.font = font(theme.sans, box.height);
-  context.textAlign = 'center';
-  bars.forEach((bar, index) => {
-    if (bar.label) context.fillText(bar.label, box.left + (index + 0.5 - BAR_GAP / 2) * slot, box.top);
-  });
-  context.textAlign = 'left';
-}
-
-/**
- * Analyse's species, `height` px tall, its top left at the origin: a tray along the bottom with the timeline's bars
- * beside the names, or down the side with them under the years.
- */
-function drawFeatured(drawing: Drawing, featured: ShareRecord, height: number) {
-  const timeline = drawing.caption.timeline?.bars.length ? drawing.caption.timeline : undefined;
-  const aside = drawing.layout.panel.isAlongBottom
-    ? drawSpeciesTray(drawing, featured, height, Boolean(timeline))
-    : drawRecordPanel(drawing, featured, height, Boolean(timeline));
-  if (timeline && aside) drawTimeline(drawing, timeline, aside);
-}
-
-/** Draws the panel, `height` px tall, its top left at the origin. */
-function drawPanel(drawing: Drawing, height: number) {
-  const { caption } = drawing;
-  if (caption.featured) drawFeatured(drawing, caption.featured, height);
-  else if (panelSubject(caption)) drawRecordPanel(drawing, panelSubject(caption)!, height);
-  else drawSpeciesPanel(drawing, caption.species!, height);
-}
-
-/** Where the panel goes, in px: down the right side, or along the bottom; a record's down the side ends above the credits. */
-function panelPlace(drawing: Drawing, size: ImageSize): Pick<Box, 'left' | 'top' | 'height'> {
-  const { caption, unit, layout } = drawing;
+function drawCredits(drawing: Drawing, map: Box, legendWidth: number) {
+  const { context, caption, theme, unit, layout } = drawing;
   const inset = layout.inset * unit;
-  const isRecordBeside = caption.record && !layout.panel.isAlongBottom;
-  const foot = isRecordBeside ? creditsTop(drawing, size) - GAP * unit : size.height - layout.bottomInset * unit;
-  const height = layout.panel.isAlongBottom ? bottomPanelHeight(caption) * unit : foot - inset;
-  return { left: size.width - inset - layout.panel.width * unit, top: foot - height, height };
+  const right = map.left + map.width - inset;
+  const baseline = map.top + map.height - inset;
+  const room = map.width - inset * 2 - legendWidth;
+  const fullCredit = [SITE_CREDIT, caption.credit].filter(Boolean).join(' · ');
+  const fontAt = (size: number) => font(theme.sans, size * unit);
+  setFittedFont(context, fullCredit, room, { size: layout.credits.size, fontAt });
+  context.fillStyle = theme.subtle;
+  context.textAlign = 'right';
+  const dataCredit = fitText(context, fullCredit, room);
+  haloText(drawing, dataCredit, right, baseline);
+  // Analyse's species' and a record's photos carry their credit inset.
+  const subject = caption.featured || caption.record ? null : photoSubject(drawing);
+  const photoRight = right - context.measureText(dataCredit).width - CREDITS_GAP * unit;
+  const photoRoom = photoRight - (right - room);
+  if (subject?.photo && photoRoom > 0) {
+    haloText(drawing, creditText(drawing, subject, photoRoom, layout.credits.size), photoRight, baseline);
+  }
+  context.textAlign = 'left';
 }
 
-/** The lone species' card at the image's foot: in the bottom right corner in landscape and square, at the left in portrait. */
-function drawLoneCard(drawing: Drawing, species: readonly PanelSpecies[], size: ImageSize) {
-  const { context, caption, unit, layout } = drawing;
-  const card = loneCardSize(size, layout);
-  const left = isLoneInCorner(caption, size) ? size.width / unit - layout.inset - card.width : layout.inset;
-  context.save();
-  context.translate(left * unit, size.height - (layout.bottomInset + card.height) * unit);
-  drawLoneSpecies(drawing, species, card.width * unit, card.height * unit);
-  context.restore();
+/** The least side of a record's photo in the foot, in the layout's units, so a record with few details still shows it. */
+const RECORD_PHOTO_MIN_SIDE = 12;
+/** A record's photo down the side column: as wide as the column, 4:3. */
+const RECORD_PHOTO_ASPECT = 4 / 3;
+
+/**
+ * A record's photo in the foot's `box`: square at its left along the bottom, across its top down the side.
+ * @returns Where the photo went, and the box left beside or under it for the details.
+ */
+function drawRecordPhoto(drawing: Drawing, record: ShareRecord | null, box: Box): { photo: Box; rest: Box } {
+  const gap = drawing.layout.foot.gap * 2 * drawing.unit;
+  if (drawing.layout.isWide) {
+    const photo = { ...box, height: box.width / RECORD_PHOTO_ASPECT };
+    drawPhoto(drawing, record, photo);
+    const top = photo.top + photo.height + gap;
+    return { photo, rest: { ...box, top, height: box.top + box.height - top } };
+  }
+  const photo = { ...box, width: box.height };
+  drawPhoto(drawing, record, photo);
+  const left = photo.left + photo.width + gap;
+  return { photo, rest: { ...box, left, width: box.left + box.width - left } };
+}
+
+/**
+ * A record's foot in `box`: its photo with its credit inset, if any, then its details; while it loads, a skeleton.
+ * @returns Where the photo went, to drag its crop; null without one.
+ */
+function drawRecordFoot(drawing: Drawing, record: ShareRecord | undefined, box: Box): Box | null {
+  if (!record) {
+    drawRecordDetails(drawing, LOADING_DETAILS, drawRecordPhoto(drawing, null, box).rest, DETAIL_COLUMNS);
+    return null;
+  }
+  if (!record.photo) {
+    drawRecordDetails(drawing, record.details, box, DETAIL_COLUMNS);
+    return null;
+  }
+  const { photo, rest } = drawRecordPhoto(drawing, record, box);
+  drawInsetCredit(drawing, record, drawing.layout.foot.credit, photo);
+  drawRecordDetails(drawing, record.details, rest, DETAIL_COLUMNS);
+  return photo;
+}
+
+/**
+ * The foot's content in `box`: the timeline's bars, the area's top species, or a record's photo and details.
+ * @returns Where a record's photo went; null otherwise.
+ */
+function drawFoot(drawing: Drawing, kind: FootKind, box: Box): Box | null {
+  const { caption } = drawing;
+  if (kind === 'record') return drawRecordFoot(drawing, caption.record, box);
+  if (kind === 'timeline') drawTimelineBars(drawing, caption.timeline, box);
+  else drawTopSpecies(drawing, caption.species!, box);
+  return null;
+}
+
+/** How wide landscape's timeline is in the header, in the layout's units. */
+const HEADER_TIMELINE_WIDTH = 26;
+
+/**
+ * Landscape's timeline: its bars at the header's right.
+ * @returns The header's box left beside the bars, for the mark, the title and the step.
+ */
+function drawHeaderTimeline(drawing: Drawing, frame: Frame): Box {
+  const { unit, layout } = drawing;
+  const inset = layout.inset * unit;
+  const width = HEADER_TIMELINE_WIDTH * unit;
+  const { header } = frame;
+  const left = header.left + header.width - inset - width;
+  const pad = inset / 2;
+  const box = { left, top: header.top + pad, width, height: header.height - pad * 2 };
+  drawTimelineBars(drawing, drawing.caption.timeline, box);
+  return { ...header, width: left - header.left };
+}
+
+/** Analyse's header: the bars at its right, the photo floating on the map (landscape), or the photo at its right. */
+function timelineHeader(drawing: Drawing, frame: Frame): Box {
+  if (!drawing.layout.isWide) return drawHeaderPhoto(drawing, frame.header);
+  drawFloatingPhoto(drawing, frame.map);
+  return drawHeaderTimeline(drawing, frame);
 }
 
 /** Where the title was drawn, in hundredths of the image's width, so the preview can lay a field over it. */
 export interface TitleCardBox {
-  /** Where the card's part that holds the title starts. */
   top: number;
   left: number;
-  /** The space kept clear at the image's right. */
+  /** The space kept clear at the image's right, for the mark. */
   right: number;
   width: number;
   height: number;
@@ -825,72 +657,37 @@ export interface TitleCardBox {
   textSize: number;
 }
 
-/** Where the title is in a title card of `card` px, on an image `imageWidth` px wide. */
-function titleBox({ layout, unit }: Drawing, card: TitleCard, imageWidth: number): TitleCardBox {
-  const { inset, contentWidth, card: text } = layout;
-  const titleLeft = text.textLeft - text.pad;
-  const scale = (unit * 100) / imageWidth;
-  return {
-    top: inset * scale,
-    left: (inset + titleLeft) * scale,
-    right: 100 - (inset + contentWidth) * scale,
-    width: (card.width / unit - titleLeft) * scale,
-    height: (card.height / unit) * scale,
-    pad: text.pad * scale,
-    textSize: card.titleSize * scale,
-  };
-}
-
 /** Where the preview lays its controls over the drawn caption, in hundredths of the image's width. */
 export interface CaptionBoxes {
-  /** The title, for a field over it; null when the card holds the logo alone. */
+  /** The title, for a field over it; null when the header names Analyse's species or a record. */
   title: TitleCardBox | null;
   /** The record's photo, to drag its crop; null without one. */
   recordPhoto: Box | null;
 }
 
-/** Draws what floats over the map in an image of `size` (the share card's preview too). */
+/** A box in px as hundredths of an image `imageWidth` px wide. */
+function inHundredths<Shape extends object>(box: Shape, imageWidth: number): Shape {
+  const entries = Object.entries(box).map(([key, px]) => [key, ((px as number) * 100) / imageWidth]);
+  return Object.fromEntries(entries) as Shape;
+}
+
+/** Draws the bands and what they hold over the map in an image of `size` (the share card's preview too). */
 export function drawCaption(context: Context, caption: ShareCaption, theme: ShareTheme, size: ImageSize): CaptionBoxes {
-  const scale = SHARE_UI_SCALES[caption.uiScale ?? 'medium'];
-  const unit = (size.width / 100) * scale;
-  // In the corner, the lone species' card leaves the title and credits where they are with no panel.
-  const panelLayout = layoutFor(size, hasPanel(caption) && !isLoneInCorner(caption, size), scale);
-  const layout = caption.record ? recordLayout(panelLayout) : panelLayout;
+  const unit = (size.width / 100) * SHARE_UI_SCALES[caption.uiScale ?? 'medium'];
+  const layout = layoutOf(size);
   const drawing: Drawing = { context, caption, theme, unit, layout };
+  const kind = footKind(caption, false);
+  const frame = frameOf(drawing, bandsOf(size, kind, caption.record), size);
+  paintBands(drawing, frame);
+  const legend = frameLegend(drawing);
   const inset = layout.inset * unit;
-  context.save();
-  context.translate(inset, inset);
-  const titleCard = panelSubject(caption) || caption.isRecordLoading ? null : drawTitleCard(drawing);
-  const card = titleCard ?? drawLogoCard(drawing);
-  if (caption.stepLabel) {
-    // Level with the logo, at the right of the space the species panel leaves.
-    context.translate(layout.contentWidth * unit, 0);
-    drawStepLabel(drawing, caption.stepLabel, card.height);
-  }
-  context.restore();
-
-  drawFoot(drawing, size);
-
-  const title = titleCard && titleBox(drawing, titleCard, size.width);
-  if (caption.isLoneSpecies && caption.species) drawLoneCard(drawing, caption.species, size);
-  if (!hasPanel(caption) || caption.isLoneSpecies) return { title, recordPhoto: null };
-  const place = panelPlace(drawing, size);
-  context.save();
-  context.translate(place.left, place.top);
-  drawPanel(drawing, place.height);
-  context.restore();
-  const photo = caption.record?.photo && drawing.leadPhoto;
-  if (!photo) return { title, recordPhoto: null };
-  const toShare = (px: number) => (px * 100) / size.width;
-  return {
-    title,
-    recordPhoto: {
-      left: toShare(place.left + photo.left),
-      top: toShare(place.top + photo.top),
-      width: toShare(photo.width),
-      height: toShare(photo.height),
-    },
-  };
+  if (legend)
+    drawLegend(drawing, legend, inset, frame.map.top + frame.map.height - inset - legendHeight(layout) * unit);
+  const header = drawHeader(drawing, kind === 'timeline' ? timelineHeader(drawing, frame) : frame.header, size.width);
+  const footPhoto = kind && frame.foot ? drawFoot(drawing, kind, frame.foot) : null;
+  drawCredits(drawing, frame.map, legend ? (layout.legend.width + CREDITS_GAP) * unit : 0);
+  const recordPhoto = footPhoto && inHundredths(footPhoto, size.width);
+  return { title: header.title && inHundredths(header.title, size.width), recordPhoto };
 }
 
 /**

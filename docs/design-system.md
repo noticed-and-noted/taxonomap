@@ -237,18 +237,19 @@ Spread is the same frame by year, its bars matching the map's settings.
 - The page's selected or pinned hexagon is drawn only in Explore, and not with a record open, where the record (its dot and accuracy circle) is drawn alone.
 - **Held framing.** The line under the preview reads "Drag and zoom the map to frame the image." Some views hold the map on what they show: it pans and zooms as ever, but a move that would take the held thing out of the space clear of the caption stops at its edge.
   - With a record open, the map starts with the record in the middle of that space and keeps it there (less a 24 px margin). The line reads "Drag and zoom the map to frame the image. The record stays in view. Drag the photo to frame it." (the last sentence only with a photo).
-  - In Near me, unless a record is shared, the radius is fitted in the middle of the space the title card, the legend and the species panel leave (the legend is ignored where that would leave too little), and moves keep the area's middle in that space. The line reads "Drag and zoom the map to frame the image. Your area stays in view."
+  - In Near me, unless a record is shared, the radius is fitted in the middle of the space the header, the legend and the foot leave (the legend is ignored where that would leave too little), and moves keep the area's middle in that space. The line reads "Drag and zoom the map to frame the image. Your area stays in view."
   - A picked hexagon is held the same way (see Top 5 species).
 - **GIFs.** The preview plays the months or years, at the card's Speed and looping from the first (paused at first with reduced motion), with the Analyse panel's play, back and on buttons (`AnalysePlaybackControls.vue`) beside the line under it. They are disabled, and the preview still, until the GIF is made.
 - **The title** is edited in place: a field lies over the drawn title, see-through (a text cursor, and a `--text-muted` border on hover) until focused, then a `--surface` field in the title's own face across the preview (the drawn card's height, or 1.5rem where that is taller, as on a phone; text at least 16 px). Enter or Escape ends the edit, and cleared, it goes back to the map's own title.
 
 ### Settings and actions
 
-- The shape is a `SegmentedControl` on a row of its own, always showing: Landscape 1200×630, Square 1080, Portrait 1080×1350, remembered.
+- The shape is a `SegmentedControl` on a row of its own, always showing: Landscape 1200×675, Square 1080, Portrait 1080×1350, remembered.
 - Then Settings (`SettingsCard.vue`, as in the Analyse panel, closed at first). Every setting is remembered in `localStorage` once picked (`share-*`).
-  - **Resolution**: Standard, or High, twice those sizes, with a GIF's longer side 800 px or 1200 px. The size in pixels is written in `--text-muted` to the left of the toggle.
+  - **Resolution**: Standard, or High, twice those sizes, with a GIF's longer side 800 px or 1200 px, or Custom, any width and height from 320 to 4000 px, still or GIF (remembered as `share-custom-size`). The size in pixels is written in `--text-muted` to the left of the toggle; at Custom it is two number boxes, width × height, then a link button (`aria-pressed`, the link icon in accent while linked, struck through in `--text-muted` when not; remembered as `share-custom-ratio`). Linked, typing either side sets the other to keep their ratio. Custom starts from the size picked before it, and a shape picked at Custom sets the height to its proportions. The preview and the image take the custom proportions, with the landscape layout when wider than tall and the square and portrait layout otherwise.
   - **File format** (stills): PNG, JPG, WebP, AVIF, only those the browser can write, so AVIF often isn't offered. The row is left out where PNG is all there is. The Download button names the format.
   - **Basemap**: Plain or Satellite, starting with the page's until one is picked; the page's own never changes.
+  - **Place names**: a checkbox, on until it is turned off, which shows or hides the basemap's labels in the preview and the image (`withPlaceNames` in `src/lib/map/sharePreview.ts`); the credits stay as they are.
   - **Theme**: Light or Dark, likewise.
   - **UI scale**: Small 80%, Medium, Large 120%. It sizes everything that floats over the map, not the map's own labels, nor, at Large in landscape, the species rows, which have no room to grow. At Small the landscape side panel keeps its Medium width.
   - **Speed** (GIFs): Slow, Normal, Fast, starting as the Analyse panel's Playback setting until one is picked, but never changing it. A change makes the GIF again.
@@ -261,44 +262,44 @@ Spread is the same frame by year, its bars matching the map's settings.
 ### The image
 
 - The image is in the theme picked in Settings, which starts as the page's (`data-theme` on the preview gives it that theme's tokens).
-- The map is drawn flat (the page's globe never changes), repeating sideways, to every edge, under two `--surface` pieces with a `--border` hairline, sized for a phone's feed, where an image is about 390 px wide. It is drawn 540 CSS px wide and scaled up to the image, so its labels read there too.
+- The map is drawn flat (the page's globe never changes), repeating sideways, sized for a phone's feed, where an image is about 390 px wide. It is drawn 540 CSS px wide and scaled up to the image, so its labels read there too.
 - The hexagons keep one size at every latitude, as the map is flat, and change only as it zooms, a grid level finer than the page's would be at that zoom, as the map is small. The image's are the preview's.
-- **Title card**, at the top left, as wide as its words: the logo (mark and word) and a hairline, then the title in the serif, over the details in `--text-muted`, if any.
-  - A long title shrinks to fit, down to 60% of its size, and is then cut short with an ellipsis. The panel's species and record names and the legend's title shrink the same way, down to 80%.
-  - With a hexagon picked for the species panel the title adds "in this hex", following the pick unless the viewer has typed their own.
+- The map fills the image. Over it, the bands are cards in `--bg` at 95% (slightly see-through, as the legend dock is; what they hold, the photo included, stays solid), set 1.4 units off the image's edges with small rounded corners all round and a `--border` hairline: a **header** along the top, and a **foot** along the bottom (down the right side in landscape) when the view adds one. The header card shrinks to fit its words (except in Analyse, whose photo or bars fill its right end). In landscape the side column runs the image's full height. The legend and the credits sit on the map itself, between them.
+- **Header**: the fern mark alone at the left (never the wordmark), then the title in the serif over the details in `--text-muted`, if any.
+  - A long title shrinks to fit, down to 60% of its size, and is then cut short with an ellipsis. Species and record names and the legend's title shrink the same way, down to 80%, and credits, record counts and a record's details down to 70%.
+  - With a hexagon picked for the top species the title adds "in this hex", following the pick unless the viewer has typed their own.
   - In Near me the title names the country most of the area's records are in, "Records in Egypt" ("Records nearby" where there is none), over the records, then the radius, as "2,880 records · 50 km radius".
   - A scientific name is in italic. With a record open and its details left out, the title is its species' name then "record", as "Little egret record", which also names the file.
-  - With a record shown in the panel, and in Analyse, the card is the logo alone, with no title to edit.
-- **Legend** has its own card at the bottom left: the density ramp, labelled under every other colour as the map's legend is. On Spread's first records it is instead the legend dock's "Cells in" the frame's year over a bar split to scale between new and the rest, the counts at its ends, greyed with "No cells in view" when there are none.
-- **Credits** (GBIF.org and the basemap's) are written straight on the map at the bottom right, in `--text` outlined in `--bg`: level with the foot of the legend's card, or on their own line below the containers in landscape with the species panel. A record's panel ends above them instead, so they stay level with the legend.
-- **GIF frames** write their month or year in the title's serif, three quarters its size, on a `--surface` pill at the top right, level with the logo card and as tall, its capitals centred in it so the word holds still from frame to frame.
+  - The one species the What filter picks shows its photo between the mark and the title (a record's stands in the foot).
+  - With a record shown, and in Analyse, the header names the record or the species, with no title to edit.
+  - **GIF frames** write their month or year in the serif (beside the bars: in the foot, or the header in landscape), with the frame's value under it in `--text-muted` in the words of the heat map measure ("2.6% of bird records", "about 340 cells").
+- **Legend**, on the map at its bottom left, its words outlined in `--bg`: the density ramp, labelled under every other colour as the map's legend is. On Spread's first records it is instead the legend dock's "Cells in" the frame's year over a bar split to scale between new and the rest, the counts at its ends, greyed with "No cells in view" when there are none.
+- **Credits**, on the map at its bottom right in `--text-subtle`, outlined in `--bg` as the legend is: GBIF.org and the basemap's, with the lone species' photographer and licence before them where there is room beside the legend; they shrink to fit, then are cut short with an ellipsis.
 
-### Record panel
+### Record
 
-- Opened from a record's own share icon, or by the map's share button while a record is open, the panel shows that record (its checkbox reads "Record details"; a record's own share card always starts with it on).
-- It holds the photo with its credit, the name with the scientific name in italic under a common one, a hairline, then up to six details as rows (date, type, recorders, accuracy for observations, publisher, source), each its label in `--text-subtle` at the left and its value at the right, with hairlines between, as the record view lists them.
+- Opened from a record's own share icon, or by the map's share button while a record is open, the image shows that record (its checkbox reads "Record details"; a record's own share card always starts with it on).
+- The header names it, the scientific name in italic under a common one. The foot holds its photo, then up to six details as rows (date, type, recorders, accuracy for observations, publisher, source), each its label in `--text-subtle` at the left and its value at the right over a hairline. The details stand stacked in one column: along the bottom beside the photo, a square as tall as the stack at the foot's left (at least 12 units, so it shows with few details); down the side under it, spanning the column at 4:3. Its photographer and licence are inset on a dark shade in its corner, as on Analyse's photo, rather than among the map's credits. While the record loads, the header holds the mark alone and the foot shows still skeleton blocks in `--border` in the same layout: the photo's place and a label and value bar for each of six rows. Hairlines run between the rows, none under the last, and the foot's content is padded alike on every side of its card.
 - In the preview a drag on the photo, or the arrow keys once it is focused, moves the photo in its box to frame it, under a `grab` cursor with a `--text-muted` hairline on hover; the image keeps that crop.
-- Down the image's side the panel ends under the last row. Along the bottom it is as tall as its rows need (from 28% to 37% of the width), its photo narrowing with it to no less than 36% of the panel.
 - No hexagon can be picked with a record shown.
 
-### Analyse panel
+### Analyse
 
-- In Analyse the species goes in the panel's place, as a record does, with its lead photo and credit, its names, then Years.
-- Along the bottom it is a shorter tray: the photo at the left and beside it the name, the scientific name, the details on one line and "Image by" the photographer and licence in `--text-subtle`, then, past a hairline, the timeline's bars, filling the rest of the tray. In landscape, where the panel stands down the right side, the bars sit under its years and a hairline, the years dropping their label and the hairline over them there.
-- The bars count only the records (or cells) in the part of the map the image shows, drawn as on the panel's chart (`--ramp-4`, or Spread's first records as `--ramp-2` under `--spread-new`), the frame's step in accent, with the month letters, or the first and last years, under them in `--text-subtle`.
-- While they are counted for a new framing, still skeleton bars in `--border` hold their place. With nothing in view, "No records in view" (or, on Spread's first records, "No cells in view") in `--text-subtle` takes the chart's place, and Spread's legend card keeps its title over a `--border` bar.
+- The header names the species, the scientific name and years under it. The species' lead photo (4:3, its photographer and licence inset on a dark shade in its corner) fills the header card's right end, top to bottom, in square and portrait; in landscape it floats on the map under the title, inset from its top and left.
+- In square and portrait a short foot (a little taller in portrait) holds the timeline's bars, with the frame's month or year at their right in a fixed space, so the bars hold still from frame to frame. Landscape has no foot: the bars sit at the header's right, after the month.
+- The bars count only the records (or cells) in the part of the map the image shows, drawn as on the panel's chart (`--ramp-4`, or Spread's first records as `--ramp-2` under `--spread-new`), the frame's step in accent, with no words under them.
+- While they are counted for a new framing, still skeleton bars in `--border` hold their place. With nothing in view, "No records in view" (or, on Spread's first records, "No cells in view") in `--text-subtle` takes the chart's place, and Spread's legend keeps its title over a `--border` bar.
 
 ### Top 5 species
 
-- A "Top 5 species" checkbox in Settings (on until it is turned off, as it is then remembered, and left out for GIFs) adds a `--surface` panel (`speciesPanel.ts`) of the area's most-recorded species: the first with a large photo, its photographer and licence inset on a dark shade, then four rows of photo, name, records and photo credit. A long photographer's name is cut short, never the licence; with no photo a row shows the name's initials.
-- In landscape it stands down the whole right side with the rows under the first. In square and portrait it runs along the bottom, the first on the left and the rows on the right, with the legend and credits above it.
-- While they load, after each move or new shape too, the panel shows still skeleton blocks in `--border`.
+- A "Top 5 species" checkbox in Settings (on until it is turned off, as it is then remembered, and left out for GIFs) fills the foot (`speciesPanel.ts`) with the area's most-recorded species, in order: each its photo, name, records and photo credit. A long credit shrinks first, then the photographer's name is cut short, never the licence; with no photo a species shows its name's initials.
+- In square and portrait the five stand side by side, each photo over its lines, the photographer over the licence. Down the right side in landscape they are listed one under another, the photo beside the lines, with hairlines between.
+- While they load, after each move or new shape too, the foot shows still skeleton blocks in `--border`.
 - **Picking a hexagon.** While it is on, except in Near me, the hexagon under the pointer is outlined as on the map (in the preview only), and a click on a hexagon in the preview (or Enter, for the one in the middle of the map) shows that hexagon's species instead, outlined in accent in the preview and the image. In Explore, the hexagon open on the page starts picked.
-  - The map then moves to centre the hexagon in the space clear of the panel, its cells the size of that hexagon in the preview and the image (zooming to suit when it was picked on the page), and moves as a record's does, keeping the hexagon in view, until it is let go.
+  - The map then moves to centre the hexagon in the space clear of the foot, its cells the size of that hexagon in the preview and the image (zooming to suit when it was picked on the page), and moves as a record's does, keeping the hexagon in view, until it is let go.
   - It doesn't zoom on a double-click, which would pick the hexagon again, and Enter lets it go rather than picking the one in the middle.
   - The line under the preview says "Drag and zoom the map to frame the image. The selected hexagon stays in view." It adds "Select a hexagon to show its species." until one is picked, and then holds "Unselect hex", a button in the house link style (44 px tall); clicking the hexagon again does the same.
-  - A picked hexagon with one species shows it alone, on the lone-species card below; another can still be picked.
-- **One species.** When the What filter picks one species (at species rank or below), the panel holds it alone on a card of its photo, name and records, with no rows: in the bottom right corner in landscape and square, level with the legend's card (the credits wrapping to its left, the title keeping the full width), and along the bottom at the left in portrait, as wide as the first species' column.
+- **One species.** When the What filter picks one species (at species rank or below), its photo goes in the header and there is no foot, so the map takes the room.
 
 ## Reading settings
 
