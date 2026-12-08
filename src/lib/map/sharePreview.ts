@@ -3,7 +3,13 @@
  * starts framed as the page shows it (or on Near me's pin) and loads its own data as it moves (lib/map/frameLayers.ts),
  * so the page's map never changes.
  */
-import type { LayerSpecification, Map as MlMap, MapOptions, StyleSpecification } from 'maplibre-gl';
+import type {
+  LayerSpecification,
+  Map as MlMap,
+  MapOptions,
+  StyleSpecification,
+  VisibilitySpecification,
+} from 'maplibre-gl';
 import type { Theme } from '~/lib/basemaps';
 import { boundsOf } from './recordFit';
 import type { RecordPlace } from './recordPlace';
@@ -42,6 +48,18 @@ export function withOverlayOf(
       return shownLayer ? inTheme(shownLayer, layer, theme) : layer;
     }),
   };
+}
+
+/**
+ * A style with the basemap's place names shown or hidden. Every label is the basemap's (our own layers draw no text),
+ * and the image copies the preview's style, so hiding them here leaves them off the image too.
+ */
+export function withPlaceNames(style: StyleSpecification, isShown: boolean): StyleSpecification {
+  const visibility: VisibilitySpecification = isShown ? 'visible' : 'none';
+  const layers = style.layers.map((layer) =>
+    layer.type === 'symbol' ? { ...layer, layout: { ...layer.layout, visibility } } : layer,
+  );
+  return { ...style, layers };
 }
 
 /**

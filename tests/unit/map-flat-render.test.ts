@@ -3,7 +3,7 @@
 import type { Map as MlMap, MapOptions, StyleSpecification } from 'maplibre-gl';
 import { createFlatRenderer, RENDER_TIMEOUT_MS, RenderTimeoutError, type MapConstructor } from '~/lib/map/flatRender';
 import { createShareControl } from '~/lib/map/shareControl';
-import { centreKeeping, previewMapOptions, recordCentre, withOverlayOf } from '~/lib/map/sharePreview';
+import { centreKeeping, previewMapOptions, recordCentre, withOverlayOf, withPlaceNames } from '~/lib/map/sharePreview';
 import { spreadFillColor } from '~/lib/map/style';
 import { EMPTY, HOVER_LAYER } from '~/lib/map/style';
 
@@ -164,6 +164,28 @@ describe('withOverlayOf', () => {
       sources: { base: satellite.sources['base'], occ: shown.sources['occ'] },
       layers: [satellite.layers[0], shown.layers[1]],
     });
+  });
+});
+
+describe('withPlaceNames', () => {
+  const style = {
+    version: 8,
+    sources: {},
+    layers: [
+      { id: 'roads', type: 'line', source: 'roads' },
+      { id: 'place-names', type: 'symbol', source: 'roads', layout: { 'text-field': '{name}' } },
+    ],
+  } as unknown as StyleSpecification;
+
+  it('hides only the labels, keeping their layout', () => {
+    const [roads, names] = withPlaceNames(style, false).layers;
+    expect(roads).toBe(style.layers[0]);
+    expect(names).toMatchObject({ layout: { 'text-field': '{name}', visibility: 'none' } });
+  });
+
+  it('shows them again', () => {
+    const hidden = withPlaceNames(style, false);
+    expect(withPlaceNames(hidden, true).layers[1]).toMatchObject({ layout: { visibility: 'visible' } });
   });
 });
 

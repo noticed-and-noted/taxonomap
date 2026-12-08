@@ -258,7 +258,7 @@ describe('useShareImage', () => {
     expect(share.progress.value).toEqual({ done: 12, total: 12 });
     expect(gif.startGif).toHaveBeenCalledWith(500);
     expect(gif.addFrame).toHaveBeenCalledTimes(12);
-    expect(gif.addFrame).toHaveBeenLastCalledWith({ width: 800, height: 420 });
+    expect(gif.addFrame).toHaveBeenLastCalledWith({ width: 800, height: 450 });
     expect(share.image.value).toMatchObject({
       fileName: 'taxonomap-barn-swallow-migration.gif',
       title: 'Barn swallow',
