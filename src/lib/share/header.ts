@@ -21,6 +21,8 @@ const MIN_TITLE_SCALE = 0.6;
 const DETAILS_LINE_GAP = 0.8;
 /** How far the title field the preview lays over the title reaches past its words. */
 const TITLE_FIELD_PAD = 0.6;
+/** The space between the mark or photo and the title, as a share of the inset. */
+const TITLE_GAP = 0.8;
 /** A capital's height in the faces used, as a share of their size, to centre the lines on the band. */
 const CAP_HEIGHT = 0.72;
 
@@ -229,7 +231,7 @@ export function drawHeader(drawing: Drawing, box: Box, imageWidth: number): Head
   const textRight = box.left + box.width - inset;
   // Along the bottom the timeline's foot writes the step; in landscape it stands here, before the bars.
   const stepWidth = drawing.layout.isWide ? drawStepWords(drawing, textRight, middle) : 0;
-  const left = (photo ? photo.left + photo.width : box.left + inset + markWidth) + inset * 0.8;
+  const left = (photo ? photo.left + photo.width : box.left + inset + markWidth) + inset * TITLE_GAP;
   const right = textRight - (stepWidth ? stepWidth + inset : 0);
   const title = drawWords(drawing, headerWords(drawing), { left, right, middle });
   // Analyse's species and a record are named for what they are; only the caption's own title is the viewer's to edit.
@@ -258,10 +260,8 @@ export function headerContentWidth(drawing: Drawing, maxWidth: number): number {
   const { context, theme, unit, layout } = drawing;
   const inset = layout.inset * unit;
   const markWidth = (MARK_VIEW_WIDTH * layout.header.mark) / MARK_VIEW_HEIGHT;
-  const lead =
-    inset +
-    (markWidth + (loneSpecies(drawing) !== undefined ? layout.header.photo + layout.inset : 0)) * unit +
-    inset * 0.8;
+  const photoWidth = loneSpecies(drawing) === undefined ? 0 : layout.header.photo + layout.inset;
+  const lead = inset + (markWidth + photoWidth) * unit + inset * TITLE_GAP;
   const words = headerWords(drawing);
   const size = titleSize(drawing, words, maxWidth - lead - inset);
   context.font = titleFont(theme, size * unit, words.isItalic);

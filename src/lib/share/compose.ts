@@ -313,9 +313,11 @@ interface Bands {
  * @param record The record; none while it loads, when the foot holds a skeleton of every detail and a photo.
  */
 function recordFootHeight(layout: ShareLayout, record: ShareRecord | undefined): number {
-  const detailCount = record ? record.details.length : LOADING_DETAILS.length;
+  const isLoading = !record;
+  const detailCount = isLoading ? LOADING_DETAILS.length : record.details.length;
+  const hasPhoto = isLoading || Boolean(record.photo);
   const detailsHeight = detailRows(detailCount, DETAIL_COLUMNS) * layout.foot.detailRow;
-  const photoHeight = !record || record.photo ? RECORD_PHOTO_MIN_SIDE : 0;
+  const photoHeight = hasPhoto ? RECORD_PHOTO_MIN_SIDE : 0;
   // The card stands CARD_GAP off the image's bottom edge, so the band holds that too.
   return Math.max(detailsHeight, photoHeight) + layout.foot.pad * 2 + CARD_GAP;
 }
@@ -572,6 +574,7 @@ const RECORD_PHOTO_ASPECT = 4 / 3;
 
 /**
  * A record's photo in the foot's `box`: square at its left along the bottom, across its top down the side.
+ * @param record The record; null while it loads, for a blank placeholder.
  * @returns Where the photo went, and the box left beside or under it for the details.
  */
 function drawRecordPhoto(drawing: Drawing, record: ShareRecord | null, box: Box): { photo: Box; rest: Box } {
@@ -594,7 +597,8 @@ function drawRecordPhoto(drawing: Drawing, record: ShareRecord | null, box: Box)
  */
 function drawRecordFoot(drawing: Drawing, record: ShareRecord | undefined, box: Box): Box | null {
   if (!record) {
-    drawRecordDetails(drawing, LOADING_DETAILS, drawRecordPhoto(drawing, null, box).rest, DETAIL_COLUMNS);
+    const { rest } = drawRecordPhoto(drawing, null, box);
+    drawRecordDetails(drawing, LOADING_DETAILS, rest, DETAIL_COLUMNS);
     return null;
   }
   if (!record.photo) {
