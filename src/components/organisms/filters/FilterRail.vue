@@ -1,8 +1,7 @@
 <script setup lang="ts">
 /**
  * Desktop filters: a slim rail of icons on the map's left edge, each named by
- * a tip on hover or keyboard focus. An active group's count turns into a clear
- * button on hover. Each icon opens its group in a flyout beside the rail, which stays open while
+ * a tip on hover or keyboard focus. An active group shows its count on the icon's corner. Each icon opens its group in a flyout beside the rail, which stays open while
  * you use the map (and alongside the cell panel on the right). Escape, the
  * close button or the same icon hides it. Phones use the Filters sheet.
  * Settings (map colours) sits at the foot of the rail, apart from the filters.
@@ -11,7 +10,6 @@ import { useStore } from '@nanostores/vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import BuildInfo from '~/components/atoms/BuildInfo.vue';
 import LegalLinks from '~/components/atoms/LegalLinks.vue';
-import UiIcon from '~/components/atoms/UiIcon.vue';
 import HexOpacitySetting from '~/components/organisms/settings/HexOpacitySetting.vue';
 import MapSettings from '~/components/organisms/settings/MapSettings.vue';
 import OnboardingSettings from '~/components/organisms/settings/OnboardingSettings.vue';
@@ -109,16 +107,7 @@ function label(name: string, count: number) {
           </svg>
           <span class="rail-tip" aria-hidden="true">{{ group.label }}</span>
         </button>
-        <button
-          v-if="counts[group.id]"
-          type="button"
-          class="badge"
-          :aria-label="`Clear ${group.label} filters`"
-          @click="clearFilterGroup(group.id)"
-        >
-          <span class="badge-count tabular-nums" aria-hidden="true">{{ counts[group.id] }}</span>
-          <UiIcon name="close" size="0.75rem" class="badge-x" />
-        </button>
+        <span v-if="counts[group.id]" class="badge tabular-nums" aria-hidden="true">{{ counts[group.id] }}</span>
       </div>
       <button
         v-if="total"
@@ -160,6 +149,15 @@ function label(name: string, count: number) {
         >
           <header class="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5">
             <h2 id="filter-flyout-title" class="font-display text-base">{{ current.title }}</h2>
+            <button
+              v-if="current.id !== 'settings' && counts[current.id]"
+              type="button"
+              class="clear-group ml-auto"
+              :aria-label="`Clear all ${current.title} filters`"
+              @click="clearFilterGroup(current.id)"
+            >
+              Clear all
+            </button>
             <button
               type="button"
               class="grid size-7 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-text"
@@ -298,7 +296,7 @@ function label(name: string, count: number) {
   position: relative;
 }
 
-/* Over the icon's corner; a press on it clears the group rather than opening it. */
+/* Over the icon's corner; clicks pass through to the button, which names the count for screen readers. */
 .badge {
   position: absolute;
   top: 0.1875rem;
@@ -306,7 +304,6 @@ function label(name: string, count: number) {
   z-index: 1;
   display: grid;
   place-items: center;
-  /* A fixed circle, so swapping the count for the cross never changes its shape. */
   width: 1.125rem;
   height: 1.125rem;
   border-radius: 50%;
@@ -315,24 +312,7 @@ function label(name: string, count: number) {
   font-size: 0.6875rem;
   font-weight: 600;
   line-height: 1;
-}
-
-.badge:hover {
-  background: var(--accent-hover);
-}
-
-/* At 12 px the icon's 1.7-unit stroke draws under 1 px; 2.7 units draws it about 1.35 px. */
-.badge-x {
-  display: none;
-  stroke-width: 2.7;
-}
-
-.badge:is(:hover, :focus-visible) .badge-count {
-  display: none;
-}
-
-.badge:is(:hover, :focus-visible) .badge-x {
-  display: block;
+  pointer-events: none;
 }
 
 /* A hairline across the rail sets these apart from the filters. */
@@ -349,6 +329,20 @@ function label(name: string, count: number) {
 /* Alone on the rail (Spread takes no filters), there is nothing to divide it from. */
 .rail-settings:first-child::before {
   content: none;
+}
+
+/* The house text link, as a button: clears the open group, beside its close button. */
+.clear-group {
+  color: var(--text);
+  font-size: 0.8125rem;
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 0.2em;
+  transition: color var(--dur-fast) var(--ease);
+}
+
+.clear-group:hover {
+  color: var(--accent);
 }
 
 /* The date pill and record count need the extra room to share a line. */

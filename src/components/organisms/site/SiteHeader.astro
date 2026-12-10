@@ -23,6 +23,9 @@ const path = trimSlash(Astro.url.pathname);
   <div id="header-start" class="header-start"></div>
 
   <div class="search-slot min-w-0 flex-1">
+    {/* The map's records and filters summary is teleported in here by ExplorerOverlay, under the search's right end.
+        It comes first so the search's own dropdown paints over it. */}
+    <div id="header-below-search" class="below-search"></div>
     <Omnibox client:idle mode={search}>
       <SiteMenu slot="leading" path={path} />
     </Omnibox>
@@ -61,6 +64,21 @@ const path = trimSlash(Astro.url.pathname);
   .app-header > .search-slot,
   .app-header > .header-end {
     pointer-events: none;
+  }
+
+  .search-slot {
+    position: relative;
+  }
+
+  .app-header > .search-slot > .below-search {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    pointer-events: none;
+  }
+
+  .below-search > :global(*) {
+    pointer-events: auto;
   }
 
   .header-start {

@@ -37,7 +37,8 @@ test('the hidden map waits until the map is shown', async ({ page }) => {
   await page.goto('/tree');
   await expect(page.getByRole('button', { name: /^Animals/ })).toBeVisible();
   expect(mapLibreRequests).toEqual([]);
-  await page.getByRole('link', { name: 'Map', exact: true }).click();
+  await page.getByRole('button', { name: 'Taxonomap menu' }).click();
+  await page.getByRole('navigation', { name: 'Taxonomap' }).getByRole('link', { name: 'Map', exact: true }).click();
   await expect(page.locator('.maplibregl-canvas')).toBeVisible();
 });
 
@@ -81,7 +82,7 @@ test('the chart shows a tip on hover, picks a group, zooms out from its centre a
     expect(point).not.toBeNull();
     await page.mouse.move(point!.x, point!.y);
     await page.mouse.move(point!.x + 1, point!.y);
-    await expect(page.locator('[popover]')).toBeVisible({ timeout: 500 });
+    await expect(page.locator('[popover="manual"]')).toBeVisible({ timeout: 500 });
   }).toPass();
   await page.mouse.down();
   await page.mouse.up();

@@ -141,7 +141,7 @@ test('a species page’s charts show a tip for the year, bar or month under the 
   const yearsBox = (await years.boundingBox())!;
   for (const share of [0.6, 0.7, 0.8])
     await page.mouse.move(yearsBox.x + yearsBox.width * share, yearsBox.y + yearsBox.height / 2);
-  await expect(page.locator('[popover]').first()).toBeVisible();
+  await expect(page.locator('[popover="manual"]').first()).toBeVisible();
   await page.mouse.down();
   await page.mouse.up();
   await page.mouse.move(0, 0);
@@ -150,7 +150,7 @@ test('a species page’s charts show a tip for the year, bar or month under the 
   await months.scrollIntoViewIfNeeded();
   const monthsBox = (await months.boundingBox())!;
   await page.mouse.move(monthsBox.x + monthsBox.width / 2, monthsBox.y + monthsBox.height * 0.2);
-  await expect(page.locator('[popover]').first()).toBeVisible();
+  await expect(page.locator('[popover="manual"]').first()).toBeVisible();
   // Outside the ring, the tip goes.
   await page.mouse.move(monthsBox.x + 1, monthsBox.y + 1);
   await page.mouse.move(0, 0);

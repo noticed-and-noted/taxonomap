@@ -15,6 +15,7 @@ import AnalysePanel from '~/components/organisms/analyse/AnalysePanel.vue';
 import HexPanel from '~/components/organisms/cell/HexPanel.vue';
 import FilterGroup from '~/components/organisms/filters/FilterGroup.vue';
 import FilterRail from '~/components/organisms/filters/FilterRail.vue';
+import FilterSummary from '~/components/organisms/filters/FilterSummary.vue';
 import FilterSheetSettings from '~/components/organisms/filters/FilterSheetSettings.vue';
 import FilterSheetTabs from '~/components/organisms/filters/FilterSheetTabs.vue';
 import MapLegend from '~/components/organisms/map/MapLegend.vue';
@@ -39,7 +40,7 @@ import { $occurrenceFilter, clearFilters } from '~/stores/filters';
 import { $spreadHeatShowing, $spreadMap } from '~/stores/spread';
 import { $mapUnsupported, $railOpen, $viewCheck } from '~/stores/map-messages';
 import { $analysePanelOpen, $mode, ANALYSE_FILTER_GROUPS, settleModeLink } from '~/stores/mode';
-import { $nearMode, $nearPanelOpen, $nearTotal } from '~/stores/near';
+import { $nearAt, $nearMode, $nearPanelOpen, $nearTotal } from '~/stores/near';
 import { $analyseTourSeen, $checklistHint, $tourSeen } from '~/stores/onboarding';
 import { $shareOpen } from '~/stores/share';
 
@@ -121,14 +122,14 @@ const spreadMap = useStore($spreadMap);
 const isSpreadHeat = useStore($spreadHeatShowing);
 const currentMode = computed(() => MODE_OPTIONS.find((option) => option.value === mode.value)!);
 
-/** Records matching the filters, for the phone's Explore button; fetched only while that button shows. */
+/** Records matching the filters, for the phone's Explore button and the summary under the search; Explore only. */
 const exploreTotal = ref<number | null>(null);
 const { run: runExploreTotal, cancel: cancelExploreTotal } = useLatestLoad();
 watch(
-  [filter, isExplore, hasSheets],
-  ([currentFilter, isExploring, isSheetLayout]) => {
+  [filter, isExplore],
+  ([currentFilter, isExploring]) => {
     exploreTotal.value = null;
-    if (!isExploring || !isSheetLayout) return cancelExploreTotal();
+    if (!isExploring) return cancelExploreTotal();
     void runExploreTotal(async (signal) => {
       const total = await occurrenceCount(currentFilter, signal);
       if (!signal.aborted) exploreTotal.value = total;
@@ -137,11 +138,14 @@ watch(
   { immediate: true },
 );
 
-/** Explore and Near me show their record count on the phone's mode button; Analyse has none yet. */
+/** Explore and Near me show their record count on the phone's mode button and under the search; Analyse has none yet. */
 const modeTotal = computed(() => {
   if (isExplore.value) return exploreTotal.value;
   return near.value ? nearTotal.value : null;
 });
+const nearAt = useStore($nearAt);
+/** Whether the mode has a record count on its way: Explore always, Near me once an area is picked. */
+const isCountingRecords = computed(() => isExplore.value || (near.value && nearAt.value !== null));
 const modeListOpen = computed(() => {
   if (isExplore.value) return allResultsOpen.value;
   return near.value ? nearPanelOpen.value : analysePanelOpen.value;
@@ -242,6 +246,12 @@ onBeforeUnmount(() => {
       </Teleport>
       <Teleport defer to="#header-end">
         <div class="hidden h-full rail:block"><BasemapMenu /></div>
+      </Teleport>
+      <!-- From 768px, the records and filters under the search; phones have both in the bottom row. -->
+      <Teleport defer to="#header-below-search">
+        <div class="hidden rail:block">
+          <FilterSummary v-if="!isAnalyse" :total="modeTotal" :is-counting="isCountingRecords" />
+        </div>
       </Teleport>
       <!-- Phone: the mode menu (the rail is hidden); Filters sits in the bottom row. -->
       <div class="bar-end phone-row ml-auto flex shrink-0 rail:hidden">
