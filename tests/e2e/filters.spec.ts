@@ -6,8 +6,8 @@ test('the What, Where and How groups write each filter to the URL', async ({ pag
   await page.getByRole('button', { name: 'What', exact: true }).click();
   await page.getByRole('checkbox', { name: 'Exact taxon only' }).check();
   await expect(page).toHaveURL(/exact=1/);
-  // Each active filter has a chip that clears it.
-  await page.getByRole('button', { name: 'Remove filter Exact taxon only' }).click();
+  // An active group's count on the rail clears the group.
+  await page.getByRole('button', { name: 'Clear What filters' }).click();
   await expect(page).not.toHaveURL(/exact=/);
   await page.getByRole('checkbox', { name: /Endangered/ }).check();
   await expect(page).toHaveURL(/iucn=EN/);

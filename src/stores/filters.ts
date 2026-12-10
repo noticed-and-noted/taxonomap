@@ -265,6 +265,11 @@ export function clearFilters(): void {
   for (const filterDef of FILTERS) filterDef.clear();
 }
 
+/** Clears every filter in one rail group (taxa too, for What), leaving the other groups as they are. */
+export function clearFilterGroup(group: FilterGroupId): void {
+  for (const filterDef of FILTERS) if (filterDef.group === group) filterDef.clear();
+}
+
 /** Clears the filters Analyse doesn't offer, leaving the ones it does. */
 export function clearFiltersAnalyseLacks(): void {
   for (const filterDef of FILTERS) if (!isAnalyseFilter(filterDef)) filterDef.clear();

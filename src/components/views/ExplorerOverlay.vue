@@ -1,9 +1,8 @@
 <script setup lang="ts">
 /**
- * Map-page controls (client:only): taxon chip, filter rail, basemap
- * switcher, legend, and the results and filters panels (side panel / bottom sheet).
- * On small screens the filters move into the sheet behind a Filters button, and
- * the chips give way to a count and a clear button on it.
+ * Map-page controls (client:only): filter rail, basemap switcher, legend, and
+ * the results and filters panels (side panel / bottom sheet). On small screens
+ * the filters move into the sheet behind a Filters button, with a count on it.
  * The mode switch picks Explore (these controls), Near me (`?near=1`, the NearExplorer panel)
  * or Analyse (`?analyse=1`, the AnalysePanel).
  */
@@ -18,7 +17,6 @@ import FilterGroup from '~/components/organisms/filters/FilterGroup.vue';
 import FilterRail from '~/components/organisms/filters/FilterRail.vue';
 import FilterSheetSettings from '~/components/organisms/filters/FilterSheetSettings.vue';
 import FilterSheetTabs from '~/components/organisms/filters/FilterSheetTabs.vue';
-import TaxonChip from '~/components/organisms/filters/TaxonChip.vue';
 import MapLegend from '~/components/organisms/map/MapLegend.vue';
 import SpreadLegend from '~/components/organisms/map/SpreadLegend.vue';
 import MapProgress from '~/components/organisms/map/MapProgress.vue';
@@ -237,8 +235,7 @@ onBeforeUnmount(() => {
     <div
       class="top-bar pointer-events-none absolute left-3 right-3 top-3 flex items-start justify-between gap-2 *:pointer-events-auto"
     >
-      <div v-if="!isAnalyse" class="chip-area hidden min-w-0 rail:block rail:flex-auto"><TaxonChip /></div>
-      <!-- Below the row, centred on the page, so the chips can fill the row. -->
+      <!-- Below the row, centred on the page. -->
       <MapProgress v-if="!near" class="bar-status absolute left-1/2 top-9 -translate-x-1/2 rail:top-11" />
       <div
         class="bar-end ml-auto hidden shrink-0 items-start justify-end gap-2 whitespace-nowrap rail:flex rail:flex-1"
@@ -336,7 +333,7 @@ onBeforeUnmount(() => {
     </div>
 
     <div
-      class="rail-region pointer-events-none absolute bottom-3 left-3 top-14 hidden *:pointer-events-auto rail:block"
+      class="rail-region pointer-events-none absolute bottom-3 left-3 top-3 hidden *:pointer-events-auto rail:block"
       :style="{ '--dock-clear': dockClear }"
     >
       <FilterRail />
@@ -533,7 +530,7 @@ onBeforeUnmount(() => {
 
 /* The rail's region spans the map's height; only the rail and flyout take clicks. */
 .rail-region {
-  /* Rail (3.75rem + borders) plus gaps, so the flyout never reaches the right edge. */
+  /* Rail (3rem + borders) plus gaps, so the flyout never reaches the right edge. */
   --flyout-max: calc(100vw - 6.5rem);
 }
 
@@ -559,9 +556,9 @@ onBeforeUnmount(() => {
   }
 }
 
-/* Desktop: the switches sit left of an open side panel and slide with it when it's tucked aside, the same distance
-   and timing as SidePanel's .collapsed, so they move as one. The chips stay at the left and stop short of the panel;
-   the status note stays centred on the map beside it. A panel that appears or goes (a mode change) moves nothing. */
+/* Desktop: the switches sit left of an open side panel and slide with it, the same distance and timing as
+   SidePanel's slide, so they move as one as it opens, closes or is tucked aside (a closing panel stays in the page
+   while it slides out, so it no longer counts). The status note stays centred on the map beside it. */
 @media (min-width: 768px) {
   .bar-end {
     transition: transform var(--dur-slow) var(--ease);
@@ -569,13 +566,10 @@ onBeforeUnmount(() => {
   .bar-status {
     transition: margin-left var(--dur-slow) var(--ease);
   }
-  .explorer-overlay:has(.side-panel:not(.collapsed)) .bar-end {
+  .explorer-overlay:has(.side-panel:not(.collapsed, .slide-leave-active)) .bar-end {
     transform: translateX(calc(-1 * (var(--panel-width) + 0.75rem)));
   }
-  .explorer-overlay:has(.side-panel:not(.collapsed)) .chip-area {
-    margin-right: calc(var(--panel-width) + 0.75rem);
-  }
-  .explorer-overlay:has(.side-panel:not(.collapsed)) .bar-status {
+  .explorer-overlay:has(.side-panel:not(.collapsed, .slide-leave-active)) .bar-status {
     margin-left: calc(-1 * (var(--panel-width) + 0.75rem) / 2);
     /* Keeps a long note from running under the panel or rail. */
     --map-status-max-width: calc(100vw - var(--panel-width) - 8rem);

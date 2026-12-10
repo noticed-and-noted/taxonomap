@@ -1011,7 +1011,7 @@ onBeforeUnmount(() => {
   .map-canvas .maplibregl-ctrl-bottom-right {
     transition: transform var(--dur-slow) var(--ease);
   }
-  .app-shell:has(.side-panel:not(.collapsed)) .map-canvas .maplibregl-ctrl-bottom-right {
+  .app-shell:has(.side-panel:not(.collapsed, .slide-leave-active)) .map-canvas .maplibregl-ctrl-bottom-right {
     transform: translateX(calc(-1 * (var(--panel-width) + 0.75rem)));
   }
 }

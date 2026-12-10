@@ -132,6 +132,20 @@ describe('explorer filter stores', () => {
     expect(explorer.$filterPills.get()).toEqual([]);
   });
 
+  it('clear one rail group at a time, taxa with What', async () => {
+    const explorer = { ...(await import('~/stores/explorer')), ...(await import('~/stores/filters')) };
+    explorer.clearFilters();
+    explorer.$taxonKeys.set([212]);
+    explorer.$iucn.set(['CR']);
+    explorer.$months.set([4]);
+    explorer.clearFilterGroup('what');
+    expect(explorer.$taxonKeys.get()).toEqual([]);
+    expect(explorer.$iucn.get()).toEqual([]);
+    expect(explorer.$months.get()).toEqual([4]);
+    expect(explorer.$groupCounts.get()).toEqual({ what: 0, when: 1, where: 0, how: 0 });
+    explorer.clearFilters();
+  });
+
   it('label one year, continents and record types', async () => {
     const explorer = { ...(await import('~/stores/explorer')), ...(await import('~/stores/filters')) };
     explorer.clearFilters();

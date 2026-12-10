@@ -1,5 +1,5 @@
 ---
-/** Site header: brand, omnibox (client:idle), main navigation, theme toggle. */
+/** Site header: omnibox (client:idle) led by the brand mark, main navigation, theme toggle. */
 import ThemeToggle from '~/components/atoms/ThemeToggle.astro';
 import Wordmark from '~/components/atoms/Wordmark.astro';
 import { HOME_URL } from '~/lib/home';
@@ -25,13 +25,13 @@ const nav = [
 ---
 
 <header class="app-header">
-  <a href={HOME_URL} class="brand pill flex items-center px-3.5 text-[1.375rem]">
-    <span class="sr-only">Taxonomap home</span>
-    <Wordmark compact />
-  </a>
-
   <div class="search-slot min-w-0 flex-1">
-    <Omnibox client:idle mode={search} />
+    <Omnibox client:idle mode={search}>
+      <a slot="leading" href={HOME_URL} class="brand">
+        <span class="sr-only">Taxonomap home</span>
+        <Wordmark fernOnly />
+      </a>
+    </Omnibox>
   </div>
 
   <nav aria-label="Main" class="pill" data-tour="nav">
@@ -155,26 +155,29 @@ const nav = [
     .theme-pill {
       display: none;
     }
-
-    /* The mark alone: a square pill with the mark in its middle. */
-    .brand {
-      justify-content: center;
-      aspect-ratio: 1;
-      padding-inline: 0;
-      font-size: 1.75rem;
-    }
-
-    /* The leaf weighs the mark's bounds to the right; nudge it to sit centred by eye. */
-    .brand :global(.wordmark) {
-      translate: 2px;
-    }
   }
 
-  /* The full logo sits centred by its bounds but reads low in the pill; lift it to sit centred by eye. */
-  @media (min-width: 640px) {
-    .brand :global(.wordmark) {
-      translate: 0 -1px;
-    }
+  /* The mark at the search bar's start, filling its height, set off from the search icon by a hairline. */
+  .brand {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: calc(var(--header-height) - 2px);
+    margin-left: -0.75rem;
+    margin-right: 0.25rem;
+    border-right: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 1px) 0 0 calc(var(--radius) - 1px);
+    font-size: 1.5rem;
+    transition: background-color var(--dur-fast) var(--ease);
+  }
+
+  .brand:hover {
+    background: var(--surface-2);
+  }
+
+  /* The leaf weighs the mark's bounds to the right; nudge it to sit centred by eye. */
+  .brand :global(.wordmark) {
+    translate: 2px;
   }
 </style>
 

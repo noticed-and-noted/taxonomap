@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
- * Desktop filters: a vertical icon rail on the map's left edge. Each
- * icon opens its group in a flyout beside the rail, which stays open while
+ * Desktop filters: a slim rail of icons on the map's left edge, each named by
+ * a tip on hover or keyboard focus. An active group's count turns into a clear
+ * button on hover. Each icon opens its group in a flyout beside the rail, which stays open while
  * you use the map (and alongside the cell panel on the right). Escape, the
  * close button or the same icon hides it. Phones use the Filters sheet.
  * Settings (map colours) sits at the foot of the rail, apart from the filters.
@@ -10,6 +11,7 @@ import { useStore } from '@nanostores/vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import BuildInfo from '~/components/atoms/BuildInfo.vue';
 import LegalLinks from '~/components/atoms/LegalLinks.vue';
+import UiIcon from '~/components/atoms/UiIcon.vue';
 import HexOpacitySetting from '~/components/organisms/settings/HexOpacitySetting.vue';
 import MapSettings from '~/components/organisms/settings/MapSettings.vue';
 import OnboardingSettings from '~/components/organisms/settings/OnboardingSettings.vue';
@@ -22,7 +24,7 @@ import {
   SETTINGS,
   type FilterGroupId,
 } from '~/lib/filter-groups';
-import { clearFilters } from '~/stores/filters';
+import { clearFilterGroup, clearFilters } from '~/stores/filters';
 import { $railOpen } from '~/stores/map-messages';
 import { $tourOpen } from '~/stores/onboarding';
 import FilterGroup from './FilterGroup.vue';
@@ -81,38 +83,60 @@ function label(name: string, count: number) {
 
 <template>
   <div class="filter-rail-wrap" :style="{ '--rail-height': `${railHeight}px` }" @keydown="onKey">
-    <nav ref="rail" class="rail" aria-label="Filters" data-tour="filters">
+    <nav ref="rail" class="rail" :class="{ 'has-flyout': current }" aria-label="Filters" data-tour="filters">
+      <div v-for="group in groups" :key="group.id" class="rail-item">
+        <button
+          :ref="(element) => element && (buttons[group.id] = element as HTMLButtonElement)"
+          :data-tour="`rail-${group.id}`"
+          type="button"
+          class="rail-btn"
+          :class="{ active: counts[group.id] }"
+          :aria-expanded="open === group.id"
+          aria-controls="filter-flyout"
+          :aria-label="label(group.title, counts[group.id])"
+          @click="toggle(group.id)"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            class="size-5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            aria-hidden="true"
+          >
+            <path :d="group.icon" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span class="rail-tip" aria-hidden="true">{{ group.label }}</span>
+        </button>
+        <button
+          v-if="counts[group.id]"
+          type="button"
+          class="badge"
+          :aria-label="`Clear ${group.label} filters`"
+          @click="clearFilterGroup(group.id)"
+        >
+          <span class="badge-count tabular-nums" aria-hidden="true">{{ counts[group.id] }}</span>
+          <UiIcon name="close" size="0.75rem" class="badge-x" />
+        </button>
+      </div>
       <button
-        v-for="group in groups"
-        :key="group.id"
-        :ref="(element) => element && (buttons[group.id] = element as HTMLButtonElement)"
-        :data-tour="`rail-${group.id}`"
+        v-if="total"
         type="button"
-        class="rail-btn"
-        :class="{ active: counts[group.id] }"
-        :aria-expanded="open === group.id"
-        aria-controls="filter-flyout"
-        :aria-label="label(group.title, counts[group.id])"
-        @click="toggle(group.id)"
+        class="rail-btn rail-clear"
+        aria-label="Clear all filters"
+        @click="clearFilters"
       >
-        <svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-          <path :d="group.icon" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-        <span class="rail-label" aria-hidden="true">{{ group.label }}</span>
-        <span v-if="counts[group.id]" class="badge tabular-nums" aria-hidden="true">{{ counts[group.id] }}</span>
-      </button>
-      <button v-if="total" type="button" class="rail-btn rail-clear" @click="clearFilters">
         <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <path d="M6 6l12 12M18 6 6 18" />
         </svg>
-        <span class="rail-label">Clear</span>
-        <span class="sr-only"> all filters</span>
+        <span class="rail-tip" aria-hidden="true">Clear all filters</span>
       </button>
       <button
         :ref="(element) => element && (buttons.settings = element as HTMLButtonElement)"
         type="button"
         class="rail-btn rail-settings"
         data-tour="rail-settings"
+        :aria-label="SETTINGS.label"
         :aria-expanded="open === 'settings'"
         aria-controls="filter-flyout"
         @click="toggle('settings')"
@@ -120,7 +144,7 @@ function label(name: string, count: number) {
         <svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
           <path :d="SETTINGS.icon" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
-        <span class="rail-label">{{ SETTINGS.label }}</span>
+        <span class="rail-tip" aria-hidden="true">{{ SETTINGS.label }}</span>
       </button>
     </nav>
 
@@ -193,7 +217,8 @@ function label(name: string, count: number) {
 .rail {
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  gap: 0.125rem;
+  padding: 0.25rem;
   border-radius: var(--radius-lg);
   border: 1px solid var(--border);
   background: var(--surface);
@@ -202,12 +227,11 @@ function label(name: string, count: number) {
 
 .rail-btn {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.125rem;
-  width: 3.75rem;
-  padding: 0.5rem 0 0.375rem;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radius);
   color: var(--text-muted);
   transition:
     color var(--dur-fast) var(--ease),
@@ -225,21 +249,48 @@ function label(name: string, count: number) {
   background: var(--accent-soft);
 }
 
-.rail-label {
-  font-size: 0.6875rem;
-  line-height: 1;
+/* The name, beside the button on hover or keyboard focus; never over an open flyout. */
+.rail-tip {
+  position: absolute;
+  left: calc(100% + 0.625rem);
+  top: 50%;
+  z-index: 1;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  translate: -0.25rem -50%;
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    translate var(--dur-fast) var(--ease);
 }
 
+.rail:not(.has-flyout) .rail-btn:is(:hover, :focus-visible) .rail-tip {
+  opacity: 1;
+  translate: 0 -50%;
+}
+
+.rail-item {
+  position: relative;
+}
+
+/* Over the icon's corner; a press on it clears the group rather than opening it. */
 .badge {
   position: absolute;
-  top: 0.1875rem;
-  right: 0.3125rem;
+  top: -0.1875rem;
+  right: -0.1875rem;
+  z-index: 1;
   display: grid;
   place-items: center;
-  min-width: 1rem;
-  height: 1rem;
-  padding: 0 0.25rem;
-  border-radius: 999px;
+  /* A fixed circle, so swapping the count for the cross never changes its shape. */
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 50%;
   background: var(--accent);
   color: var(--accent-contrast);
   font-size: 0.6875rem;
@@ -247,17 +298,47 @@ function label(name: string, count: number) {
   line-height: 1;
 }
 
-.rail-settings {
+.badge:hover {
+  background: var(--accent-hover);
+}
+
+/* At 12 px the icon's 1.7-unit stroke draws under 1 px; 2.7 units draws it about 1.35 px. */
+.badge-x {
+  display: none;
+  stroke-width: 2.7;
+}
+
+.badge:is(:hover, :focus-visible) .badge-count {
+  display: none;
+}
+
+.badge:is(:hover, :focus-visible) .badge-x {
+  display: block;
+}
+
+/* A hairline across the rail sets these apart from the filters. */
+.rail-settings,
+.rail-clear {
+  margin-top: 0.1875rem;
+}
+
+.rail-settings::before,
+.rail-clear::before {
+  content: '';
+  position: absolute;
+  top: -0.1875rem;
+  left: 0.25rem;
+  right: 0.25rem;
   border-top: 1px solid var(--border);
 }
 
 /* Alone on the rail (Spread takes no filters), there is nothing to divide it from. */
 .rail-settings:first-child {
-  border-top: 0;
+  margin-top: 0;
 }
 
-.rail-clear {
-  border-top: 1px solid var(--border);
+.rail-settings:first-child::before {
+  content: none;
 }
 
 /* The date pill and record count need the extra room to share a line. */
