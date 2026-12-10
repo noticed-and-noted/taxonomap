@@ -119,8 +119,7 @@ useDismiss(root, () => (isOpen.value = false));
   gap: 0.5rem;
 }
 
-/* The options drop out one after another and fade back up together. The durations are tokens, so reduced motion
-   turns both off. */
+/* The options drop out one after another. The durations are tokens, so reduced motion turns the drop off. */
 .drop-enter-active li {
   animation: drop-in var(--dur-fast) var(--ease) both;
 }
@@ -130,14 +129,9 @@ useDismiss(root, () => (isOpen.value = false));
 .drop-enter-active {
   transition: opacity 0s calc(var(--dur-fast) * 2);
 }
+/* Hidden the moment it closes, or the options would be seen changing after a pick. */
 .drop-leave-active {
-  transition:
-    opacity var(--dur-fast) var(--ease),
-    transform var(--dur-fast) var(--ease);
-}
-.drop-leave-to {
-  opacity: 0;
-  transform: translateY(-0.375rem);
+  display: none;
 }
 @keyframes drop-in {
   from {

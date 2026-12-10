@@ -4,35 +4,36 @@ import { expect, test } from './fixtures';
 test('the What, Where and How groups write each filter to the URL', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'What', exact: true }).click();
-  await page.getByRole('checkbox', { name: 'Exact taxon only' }).check();
+  await page.getByRole('switch', { name: 'Include subspecies' }).click();
   await expect(page).toHaveURL(/exact=1/);
   // The flyout's Clear all clears its group.
   await page.getByRole('button', { name: 'Clear all What filters' }).click();
   await expect(page).not.toHaveURL(/exact=/);
-  await page.getByRole('checkbox', { name: /Endangered/ }).check();
+  const endangered = page.getByRole('button', { name: 'Endangered', exact: true });
+  await endangered.click();
   await expect(page).toHaveURL(/iucn=EN/);
-  await page.getByRole('checkbox', { name: /Endangered/ }).uncheck();
+  await endangered.click();
   await expect(page).not.toHaveURL(/iucn=/);
 
   await page.getByRole('button', { name: 'Where', exact: true }).click();
-  await page.getByRole('checkbox', { name: 'Europe' }).check();
+  await page.getByRole('checkbox', { name: 'Europe' }).click();
   await expect(page).toHaveURL(/continent=EUROPE/);
-  await page.locator('label', { hasText: '≤ 100 m' }).click();
+  await page.locator('label', { hasText: /^100 m$/ }).click();
   await expect(page).toHaveURL(/uncert=100/);
-  await page.locator('label', { hasText: 'Any' }).click();
+  await page.locator('label', { hasText: /^Any$/ }).click();
   await expect(page).not.toHaveURL(/uncert=/);
 
   await page.getByRole('button', { name: /^How recorded/ }).click();
   await page.getByRole('checkbox', { name: 'Preserved specimen' }).check();
   await expect(page).toHaveURL(/basis=PRESERVED_SPECIMEN/);
-  await page.getByRole('button', { name: 'Has photo', exact: true }).click();
-  await page.getByRole('button', { name: 'Has sound', exact: true }).click();
+  await page.getByRole('switch', { name: 'Has a photo' }).click();
+  await page.getByRole('switch', { name: 'Has a sound' }).click();
   await expect(page).toHaveURL(/photo=1.*sound=1|sound=1.*photo=1/);
 
   await page.getByRole('button', { name: /^When/ }).click();
   await page.getByRole('button', { name: 'April' }).click();
   await expect(page).toHaveURL(/months=4/);
-  await page.locator('fieldset', { hasText: 'Months' }).getByRole('button', { name: 'Clear' }).click();
+  await page.getByRole('button', { name: 'Clear all When filters' }).click();
   await expect(page).not.toHaveURL(/months=/);
 });
 
@@ -92,8 +93,8 @@ test('a publisher search that fails says so', async ({ page }) => {
 test('the recorder search picks a name as GBIF holds it, and a link keeps it', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /^How recorded/ }).click();
-  const box = page.getByRole('combobox', { name: 'Recorded by' });
-  const suggestions = page.getByRole('listbox', { name: 'Recorded by suggestions' });
+  const box = page.getByRole('combobox', { name: 'Recorder' });
+  const suggestions = page.getByRole('listbox', { name: 'Recorder suggestions' });
 
   // Typed in lower case, the name is still found under its own spelling.
   await box.fill('birder');
@@ -215,7 +216,7 @@ test('the date menu walks the calendar by keyboard and leaves its custom view se
 test('the What picker moves through its results by keyboard and clears its list', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'What', exact: true }).click();
-  const picker = page.getByRole('combobox', { name: 'Species and groups' });
+  const picker = page.getByRole('combobox', { name: 'Species' });
   await picker.fill('robin');
   await expect(page.getByRole('option').first()).toBeVisible();
   await picker.press('ArrowDown');

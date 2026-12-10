@@ -156,7 +156,7 @@ test('filters and year range live in the URL and survive reload', { tag: '@mobil
     await page.getByRole('button', { name: /Filters/ }).click();
     await page.getByRole('tab', { name: /How/ }).click();
   } else await page.getByRole('button', { name: 'How recorded, 2 active' }).click();
-  await expect(page.getByRole('button', { name: 'Has photo', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('switch', { name: 'Has a photo' })).toBeChecked();
   // The year slider lives in the When group.
   const openWhen = () =>
     info.project.name === 'mobile'

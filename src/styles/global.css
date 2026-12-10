@@ -135,6 +135,36 @@
 }
 
 @layer components {
+  /* The filters' borderless keys: group tiles, months and date presets. */
+  .filter-key {
+    min-height: 2rem;
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+    cursor: pointer;
+    transition:
+      color var(--dur-fast) var(--ease),
+      background var(--dur-fast) var(--ease);
+  }
+  .filter-key:hover {
+    color: var(--text);
+    background: var(--surface-3);
+  }
+  .filter-key[aria-pressed='true'] {
+    color: var(--text);
+    background: var(--accent-soft);
+  }
+  .filter-key:disabled {
+    opacity: 0.45;
+    pointer-events: none;
+  }
+  @media (pointer: coarse) {
+    .filter-key {
+      min-height: 2.75rem;
+    }
+  }
+
   /* Soft fades on a scroll box's edges while more is beyond them (see useScrollFade). */
   .fade-list {
     --fade-top: 0px;

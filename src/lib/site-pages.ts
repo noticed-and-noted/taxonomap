@@ -17,6 +17,9 @@ export const APP_PAGES: SitePage[] = [
   },
 ];
 
+/** The main site's Releases page, which the logo menu marks with a dot while this version's release is unseen. */
+export const RELEASES_URL = `${HOME_URL}/news/kind/release`;
+
 /** The main site's pages (taxonomap.com), in the logo menu; its home is the menu's wordmark. */
 export const HOME_SITE_PAGES: SitePage[] = [
   {
@@ -25,7 +28,7 @@ export const HOME_SITE_PAGES: SitePage[] = [
     icon: 'M5 5h11v14H6a1 1 0 0 1-1-1zM16 9h3v9a1 1 0 0 1-2 0M8 9h5M8 12h5M8 15h3',
   },
   {
-    href: `${HOME_URL}/news/kind/release`,
+    href: RELEASES_URL,
     label: 'What’s new',
     icon: 'M12 3l1.8 4.6L18.5 9l-4.7 1.4L12 15l-1.8-4.6L5.5 9l4.7-1.4zM18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z',
   },

@@ -25,12 +25,11 @@ async function searchRecorders(text: string, signal: AbortSignal): Promise<Sugge
 
 <template>
   <SuggestPicker
-    label="Recorded by"
+    label="Recorder"
     plural="recorders"
     :selected="selected"
     :max="MAX_RECORDERS"
     :search="searchRecorders"
-    hint="Names as the records give them, such as an iNaturalist display name. iNaturalist shares only research-grade records with GBIF."
     @pick="(suggestion) => addRecorder(suggestion.key)"
     @remove="removeRecorder"
     @clear="$recorders.set([])"

@@ -129,7 +129,7 @@ const nullable = <T>(
  */
 export const FILTERS: readonly Filter[] = [
   list($taxonKeys, 'what', (taxonKeys) => ({ taxonKeys })),
-  flag($exactTaxon, 'what', { exactTaxon: true }, 'Exact taxon only'),
+  flag($exactTaxon, 'what', { exactTaxon: true }, 'No subspecies'),
   list(
     $iucn,
     'what',

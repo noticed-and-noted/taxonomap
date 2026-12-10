@@ -37,7 +37,6 @@ function searchPublishers(text: string, signal: AbortSignal) {
     :selected="selected"
     :max="MAX_PUBLISHERS"
     :search="searchPublishers"
-    hint="Shows records from any selected publisher. Counts follow your other filters."
     @pick="addPublisher"
     @remove="removePublisher"
     @clear="$publisherKeys.set([])"

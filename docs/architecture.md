@@ -55,7 +55,7 @@ There are three kinds:
    - `history: 'push'` (the default) makes each change a back-button step. `'replace'` (the map view) is throttled and adds none.
    - `scope: 'map'` keys belong to `/`. Other pages leave them out of their URL but keep them, and put them back on the way to the map.
    - Defaults are left out of the URL.
-2. **Viewer preferences** (`ramp.ts`, `hex-opacity.ts`, `reading.ts`, `onboarding.ts`, `fit-search.ts`). Saved in `localStorage`; wrap every read and write in `try`/`catch`, as the existing stores do.
+2. **Viewer preferences** (`ramp.ts`, `hex-opacity.ts`, `reading.ts`, `onboarding.ts`, `fit-search.ts`, `release-dot.ts` for the version whose release the viewer has seen). Saved in `localStorage`; wrap every read and write in `try`/`catch`, as the existing stores do.
 3. **Messages between islands** (`map-messages.ts`). Plain atoms one island publishes and another listens to: the selected hex's geometry, the map bounds, one-shot requests such as `$flyTo`.
 
 The explorer's URL state is in `src/stores/explorer.ts`, and the filter list built on it in `src/stores/filters.ts`.

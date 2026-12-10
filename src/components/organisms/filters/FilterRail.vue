@@ -31,7 +31,7 @@ import FilterGroup from './FilterGroup.vue';
 type PanelId = FilterGroupId | 'settings';
 
 const counts = useStore($groupCounts);
-const total = useStore($activeFilterCount);
+const activeCount = useStore($activeFilterCount);
 // Shared, so the legend can open a group and a resize can hand it to the phone sheet.
 const open = useStore($railOpen);
 // Analyse offers fewer groups than Explore and Near me.
@@ -110,7 +110,7 @@ function label(name: string, count: number) {
         <span v-if="counts[group.id]" class="badge tabular-nums" aria-hidden="true">{{ counts[group.id] }}</span>
       </div>
       <button
-        v-if="total"
+        v-if="activeCount"
         type="button"
         class="rail-btn rail-clear"
         aria-label="Clear all filters"
@@ -144,11 +144,11 @@ function label(name: string, count: number) {
           v-if="current"
           id="filter-flyout"
           class="flyout"
-          :class="{ when: current.id === 'when' }"
+          :class="{ filters: current.id !== 'settings' }"
           :aria-labelledby="'filter-flyout-title'"
         >
           <header class="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5">
-            <h2 id="filter-flyout-title" class="font-display text-base">{{ current.title }}</h2>
+            <h2 id="filter-flyout-title" class="font-display text-lg">{{ current.title }}</h2>
             <button
               v-if="current.id !== 'settings' && counts[current.id]"
               type="button"
@@ -193,7 +193,7 @@ function label(name: string, count: number) {
             <LegalLinks class="-mx-4 border-t border-border px-4 py-2" />
             <BuildInfo class="pb-3" />
           </div>
-          <div v-else class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
+          <div v-else class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-4 pb-5">
             <FilterGroup :group="current.id" />
           </div>
         </section>
@@ -345,9 +345,10 @@ function label(name: string, count: number) {
   color: var(--accent);
 }
 
-/* The date pill and record count need the extra room to share a line. */
-.flyout.when {
-  width: 20rem;
+/* The filter groups' tiles and eight-step scale need more room than settings. */
+.flyout.filters {
+  width: 23.75rem;
+  max-width: var(--flyout-max, 23.75rem);
 }
 /*
  * Centres the flyout on the rail, between two spacers sharing the free space. The lower one starts a header's

@@ -38,6 +38,8 @@
   --spread-new: var(--ramp-7);
   /* IUCN Red List fills; each pairs with its -text colour at 4.5:1 or better. */
   --iucn-lc: #2b3c33;
+  /* Least concern on the filter scale: the chip fill above is too dim for a thin bar. */
+  --iucn-scale-lc: #6fab6f;
   --iucn-lc-text: #f2ede2;
   --iucn-nt: #d9c25c;
   --iucn-nt-text: #1d1404;
@@ -71,6 +73,7 @@
   --photo-placeholder: #e2d8c4;
   --map-land: var(--bg);
   --iucn-lc: #3f5c4c;
+  --iucn-scale-lc: #45916a;
   --iucn-lc-text: #fffaf0;
   --iucn-nt: #dca91c;
   --iucn-nt-text: #1d1404;

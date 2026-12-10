@@ -75,23 +75,22 @@ watch(
   min-height: 2rem;
   padding: 0 0.25rem 0 0.625rem;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  background: var(--accent-soft);
 }
 
 .remove-btn {
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  width: 1.5rem;
-  height: 1.5rem;
-  border-radius: 50%;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--radius-sm);
   font-size: 1rem;
   line-height: 1;
   color: var(--text-muted);
 }
+/* Only the cross takes colour: a neutral fill clashes with the row's accent tint. */
 .remove-btn:hover {
-  color: var(--text);
-  background: var(--surface-3);
+  color: var(--accent);
 }
 </style>

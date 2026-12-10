@@ -66,6 +66,13 @@ const bars = computed(() => {
   });
 });
 const inRangeTotal = computed(() => bars.value.reduce((total, bar) => total + (bar.inRange ? bar.c : 0), 0));
+/** Where the accent fill sits on the track: from From's bar edge to To's, as the handles do. */
+const fill = computed(() => {
+  const barShare = 100 / years.value.length;
+  const left = Math.max(0, (low.value - view.value[0]) * barShare);
+  const right = Math.min(100, (high.value - view.value[0] + 1) * barShare);
+  return { left: `${left}%`, width: `${Math.max(0, right - left)}%` };
+});
 /** True while a handle is dragged (the store only updates on release). */
 const dragging = ref(false);
 function commit() {
@@ -161,6 +168,7 @@ const label = computed(() =>
           <span class="text-subtle"> · {{ full(hover.count) }} records</span>
         </ChartTip>
         <div class="range-wrap" :class="{ 'opacity-50': loading }" :style="{ '--n': years.length }">
+          <span class="range-track" aria-hidden="true"><span :style="fill"></span></span>
           <input
             type="range"
             :min="view[0]"
@@ -208,8 +216,22 @@ const label = computed(() =>
 <style scoped>
 .range-wrap {
   position: absolute;
-  inset: auto 0 -8px 0;
-  height: 16px;
+  inset: auto 0 -10px 0;
+  height: 20px;
+}
+.range-track {
+  position: absolute;
+  top: 9px;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: var(--border-strong);
+}
+.range-track span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--accent);
 }
 
 /* Each input spans one bar less, plus a thumb, so From sits on a bar's left edge
@@ -218,8 +240,8 @@ const label = computed(() =>
   position: absolute;
   top: 0;
   bottom: 0;
-  left: -8px;
-  width: calc(100% - 100% / var(--n) + 16px);
+  left: -10px;
+  width: calc(100% - 100% / var(--n) + 20px);
   margin: 0;
   background: none;
   pointer-events: none;
@@ -228,7 +250,7 @@ const label = computed(() =>
 }
 
 .range-wrap input + input {
-  left: calc(100% / var(--n) - 8px);
+  left: calc(100% / var(--n) - 10px);
 }
 
 .range-wrap input::-webkit-slider-runnable-track {
@@ -240,24 +262,23 @@ const label = computed(() =>
   pointer-events: auto;
   appearance: none;
   -webkit-appearance: none;
-  width: 16px;
-  height: 16px;
-  margin-top: -7px;
+  width: 20px;
+  height: 20px;
+  margin-top: -9px;
   border-radius: 50%;
-  background: var(--accent);
-  border: 2px solid var(--surface);
-  box-shadow: 0 0 0 1px var(--accent);
+  background: var(--surface);
+  border: 2px solid var(--accent);
   cursor: ew-resize;
 }
 
 .range-wrap input::-moz-range-thumb {
   pointer-events: auto;
   box-sizing: border-box;
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
-  background: var(--accent);
-  border: 2px solid var(--surface);
+  background: var(--surface);
+  border: 2px solid var(--accent);
   cursor: ew-resize;
 }
 

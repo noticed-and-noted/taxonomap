@@ -2,7 +2,7 @@
 /**
  * A header pill that opens a menu of options below it: hover with a mouse, or a click, tap or the keyboard (see
  * useHoverMenu). The trigger's content is the `trigger` slot, followed by a chevron; each option is a row of its
- * icon in a tile, name and optional line on what it is, the picked one marked by an accent bar at its edge and its tile filled in accent.
+ * icon in a tile, name and optional line on what it is, the picked one marked by its tile filled in accent and its name in accent.
  */
 import { useTemplateRef } from 'vue';
 
@@ -187,7 +187,7 @@ const descriptionId = (value: Value) => `${props.menuId}-${value}-description`;
   width: 18rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  /* Rows meet the menu's edges: its corners cut off their fills and the picked row's bar. */
+  /* Rows meet the menu's edges: its corners cut off their fills. */
   overflow: hidden;
   background: var(--surface);
   box-shadow: var(--shadow);
@@ -215,7 +215,6 @@ const descriptionId = (value: Value) => `${props.menuId}-${value}-description`;
 }
 
 .row.on {
-  box-shadow: inset 3px 0 var(--accent);
   color: var(--text);
 }
 
@@ -240,21 +239,29 @@ const descriptionId = (value: Value) => `${props.menuId}-${value}-description`;
   font-weight: 500;
 }
 
+/* A little of the text colour keeps Rust at AA on paper, hover fill included. */
+.row.on .row-label {
+  color: color-mix(in srgb, var(--accent) 85%, var(--text));
+}
+
 .row-description {
   grid-column: 2;
   color: var(--text-subtle);
   font-size: 0.75rem;
 }
 
-.menu-enter-active,
+/* Hidden the moment it closes, or the selection would be seen moving after a pick. */
 .menu-leave-active {
+  display: none;
+}
+
+.menu-enter-active {
   transition:
     opacity var(--dur-fast) var(--ease),
     transform var(--dur-fast) var(--ease);
 }
 
-.menu-enter-from,
-.menu-leave-to {
+.menu-enter-from {
   opacity: 0;
   transform: translateY(-0.25rem);
 }
