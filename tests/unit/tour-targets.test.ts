@@ -66,9 +66,7 @@ describe('HINTS', () => {
     const expected = { left: 1, top: 1, width: 10, height: 10 };
     addBox('<input data-tour="search">', box);
     addBox('<a data-tour="modes"></a>', box);
-    const nav = addBox('<nav data-tour="nav"></nav>', box);
-    addBox('<a href="/tree/"></a>', box, nav);
-    addBox('<button data-theme-toggle></button>', box);
+    addBox('<button popovertarget="site-menu"></button>', box);
     addBox('<button class="filters-btn"></button>', box);
     $busiestHexBox.set(expected);
 
@@ -79,7 +77,7 @@ describe('HINTS', () => {
     expect(HINTS.group.targets()).toEqual([expected]);
     expect(HINTS.near.targets()).toEqual([expected]);
     expect(HINTS.tree.targets()).toEqual([expected]);
-    expect(HINTS.style.targets()).toEqual([expected, expected]);
+    expect(HINTS.style.targets()).toEqual([expected]);
   });
 });
 

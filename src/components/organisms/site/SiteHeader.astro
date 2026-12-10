@@ -1,9 +1,11 @@
 ---
-/** Site header: omnibox (client:idle) led by the brand mark, main navigation, theme toggle. */
+/**
+ * Site header: the omnibox (client:idle, led by the logo menu) in the middle, the map's modes at the left and the
+ * page's controls at the right.
+ */
 import ThemeToggle from '~/components/atoms/ThemeToggle.astro';
-import Wordmark from '~/components/atoms/Wordmark.astro';
-import { HOME_URL } from '~/lib/home';
 import Omnibox, { type SearchMode } from './Omnibox.vue';
+import SiteMenu from './SiteMenu.astro';
 
 interface Props {
   /** What picking a search result does on this page. */
@@ -14,57 +16,24 @@ const { search } = Astro.props;
 
 const trimSlash = (pathname: string) => pathname.replace(/\/$/, '') || '/';
 const path = trimSlash(Astro.url.pathname);
-const nav = [
-  { href: '/', label: 'Map', icon: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14' },
-  {
-    href: '/tree/',
-    label: 'Tree of Life',
-    icon: 'M12 21V11M12 11c0-4 3-6 7-6 0 4-3 6-7 6zM12 14c0-3-2.5-5-6-5 0 3 2.5 5 6 5z',
-  },
-];
 ---
 
 <header class="app-header">
+  {/* The map's mode switch is teleported in here by ExplorerOverlay; other pages leave it empty. */}
+  <div id="header-start" class="header-start"></div>
+
   <div class="search-slot min-w-0 flex-1">
     <Omnibox client:idle mode={search}>
-      <a slot="leading" href={HOME_URL} class="brand">
-        <span class="sr-only">Taxonomap home</span>
-        <Wordmark fernOnly />
-      </a>
+      <SiteMenu slot="leading" path={path} />
     </Omnibox>
   </div>
 
-  <nav aria-label="Main" class="pill" data-tour="nav">
-    <ul class="flex h-full text-sm">
-      {nav.map((item) => (
-        <li>
-          <a
-            href={item.href}
-            data-astro-prefetch
-            class="nav-link relative flex h-full items-center gap-1.5 px-3.5 text-muted transition-colors duration-200 hover:bg-surface-2 hover:text-text aria-[current=page]:text-text"
-            aria-current={path === trimSlash(item.href) ? 'page' : undefined}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              class="nav-icon size-5"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.7"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d={item.icon} />
-            </svg>
-            <span class="nav-label">{item.label}</span>
-            {path === trimSlash(item.href) && <span class="nav-underline" aria-hidden="true" />}
-          </a>
-        </li>
-      ))}
-    </ul>
-  </nav>
-  {/* Phones get the theme picker in the map's Settings instead. */}
-  <div class="pill theme-pill">
-    <ThemeToggle />
+  {/* The map's own controls (its modes and basemap) are teleported in here by ExplorerOverlay. */}
+  <div id="header-end" class="header-end">
+    {/* Phones never show this pill: their theme is in Settings. */}
+    <div class="pill theme-pill">
+      <ThemeToggle />
+    </div>
   </div>
 </header>
 
@@ -81,13 +50,53 @@ const nav = [
   }
 
   .app-header > :global(*),
-  .search-slot > :global(*) {
+  .header-start > :global(*),
+  .search-slot > :global(*),
+  .header-end > :global(*) {
     pointer-events: auto;
   }
 
-  /* The slot stretches to the nav; only the search box itself is solid. */
-  .app-header > .search-slot {
+  /* The slots stretch past their contents; only the pills themselves are solid. */
+  .app-header > .header-start,
+  .app-header > .search-slot,
+  .app-header > .header-end {
     pointer-events: none;
+  }
+
+  .header-start {
+    display: none;
+    height: 100%;
+  }
+
+  .header-end {
+    display: flex;
+    justify-content: flex-end;
+    gap: inherit;
+    height: 100%;
+  }
+
+  /* The search in the middle of the page, the modes on the left and the page's controls on the right. Where they need more room than their
+     half, they keep it and the search slides over. */
+  @media (min-width: 640px) {
+    .app-header {
+      display: grid;
+      grid-template-columns: minmax(max-content, 1fr) minmax(0, 36rem) minmax(max-content, 1fr);
+    }
+
+    .search-slot {
+      grid-column: 2;
+    }
+
+    .header-end {
+      grid-column: 3;
+    }
+  }
+
+  /* The mode switch needs the rail's width; below it ModeMenu carries the modes. */
+  @media (min-width: 768px) {
+    .header-start {
+      display: flex;
+    }
   }
 
   .pill {
@@ -104,107 +113,10 @@ const nav = [
     aspect-ratio: 1;
   }
 
-  /* The links fill the pill, so only the outer ends follow its inner corners. */
-  li:first-child > .nav-link {
-    border-radius: calc(var(--radius) - 1px) 0 0 calc(var(--radius) - 1px);
-  }
-
-  li:last-child > .nav-link {
-    border-radius: 0 calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0;
-  }
-
-  /* A straight bar, not an inset shadow, so it ignores the link's rounded corners.
-     An element rather than ::after, as view transitions only capture elements: the name slides it to the new page's link. */
-  .nav-underline {
-    position: absolute;
-    inset: auto calc(0.875rem - 2px) 5px;
-    height: 2px;
-    border-radius: 1px;
-    background: var(--accent);
-    transform-origin: left;
-    view-transition-name: nav-underline;
-  }
-
-  :global(::view-transition-group(nav-underline)) {
-    animation-duration: var(--dur-slow);
-    animation-timing-function: var(--ease);
-  }
-
-  .nav-icon {
-    display: none;
-  }
-
-  @media (max-width: 1023.98px) {
-    .nav-label {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-    }
-    .nav-icon {
-      display: block;
-    }
-  }
-
+  /* Phones: the search fills the row; the page's controls move below it. */
   @media (max-width: 639.98px) {
-    .app-header {
-      gap: 0.375rem;
-    }
-    .theme-pill {
+    .header-end {
       display: none;
     }
   }
-
-  /* The mark at the search bar's start, filling its height, set off from the search icon by a hairline. */
-  .brand {
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
-    width: calc(var(--header-height) - 2px);
-    margin-left: -0.75rem;
-    margin-right: 0.25rem;
-    border-right: 1px solid var(--border);
-    border-radius: calc(var(--radius) - 1px) 0 0 calc(var(--radius) - 1px);
-    font-size: 1.5rem;
-    transition: background-color var(--dur-fast) var(--ease);
-  }
-
-  .brand:hover {
-    background: var(--surface-2);
-  }
-
-  /* The leaf weighs the mark's bounds to the right; nudge it to sit centred by eye. */
-  .brand :global(.wordmark) {
-    translate: 2px;
-  }
 </style>
-
-<script>
-  /** Slides the underline into the clicked link at once, rather than when the router swaps the page in. */
-  const slideUnderline = (event: MouseEvent) => {
-    const isPlainClick = event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
-    const link = (event.target as Element | null)?.closest<HTMLAnchorElement>('.nav-link');
-    const underline = document.querySelector<HTMLElement>('.nav-underline');
-    if (!isPlainClick || !link || !underline || link.contains(underline)) return;
-
-    const from = underline.getBoundingClientRect();
-    link.append(underline);
-    const to = underline.getBoundingClientRect();
-    const tokens = getComputedStyle(document.documentElement);
-    // The token drops to 0ms under reduced motion, so the bar then just jumps.
-    const duration = parseFloat(tokens.getPropertyValue('--dur-slow'));
-    if (!duration) return;
-
-    underline.animate(
-      [
-        { translate: `${from.left - to.left}px 0`, scale: `${from.width / to.width} 1` },
-        { translate: '0 0', scale: '1 1' },
-      ],
-      { duration, easing: tokens.getPropertyValue('--ease') },
-    );
-  };
-
-  document.addEventListener('click', slideUnderline);
-</script>

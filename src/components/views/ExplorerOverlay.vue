@@ -8,8 +8,8 @@
  */
 import { useStore } from '@nanostores/vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import SegmentedControl from '~/components/atoms/SegmentedControl.vue';
 import BasemapSwitcher from '~/components/organisms/settings/BasemapSwitcher.vue';
+import BasemapMenu from '~/components/organisms/settings/BasemapMenu.vue';
 import ResponsivePanel from '~/components/molecules/ResponsivePanel.vue';
 import AnalysePanel from '~/components/organisms/analyse/AnalysePanel.vue';
 import HexPanel from '~/components/organisms/cell/HexPanel.vue';
@@ -27,6 +27,7 @@ import OnboardingTour from '~/components/organisms/onboarding/OnboardingTour.vue
 import TryThis from '~/components/organisms/onboarding/TryThis.vue';
 import ShareCard from '~/components/organisms/share/ShareCard.vue';
 import ModeMenu from '~/components/organisms/site/ModeMenu.vue';
+import ModeSwitcher from '~/components/organisms/site/ModeSwitcher.vue';
 import { useLatestLoad } from '~/composables/useLatestLoad';
 import { NO_RAIL_QUERY, SHEET_QUERY } from '~/lib/breakpoints';
 import { $activeFilterCount, type FilterGroupId } from '~/lib/filter-groups';
@@ -37,7 +38,7 @@ import { clearHexSelection, $panel, $selectedHex } from '~/stores/explorer';
 import { $occurrenceFilter, clearFilters } from '~/stores/filters';
 import { $spreadHeatShowing, $spreadMap } from '~/stores/spread';
 import { $mapUnsupported, $railOpen, $viewCheck } from '~/stores/map-messages';
-import { $analysePanelOpen, $mode, ANALYSE_FILTER_GROUPS, setMapMode, settleModeLink } from '~/stores/mode';
+import { $analysePanelOpen, $mode, ANALYSE_FILTER_GROUPS, settleModeLink } from '~/stores/mode';
 import { $nearMode, $nearPanelOpen, $nearTotal } from '~/stores/near';
 import { $analyseTourSeen, $checklistHint, $tourSeen } from '~/stores/onboarding';
 import { $shareOpen } from '~/stores/share';
@@ -81,8 +82,6 @@ watch(
 const mode = useStore($mode);
 const isExplore = computed(() => mode.value === 'explore');
 const isAnalyse = computed(() => mode.value === 'analyse');
-/** The desktop switch's two-way binding onto the mode store. */
-const modeModel = computed({ get: () => mode.value, set: setMapMode });
 
 const allResultsOpen = computed(() => panel.value === 'results');
 const resultsOpen = computed(
@@ -237,23 +236,19 @@ onBeforeUnmount(() => {
     >
       <!-- Below the row, centred on the page. -->
       <MapProgress v-if="!near" class="bar-status absolute left-1/2 top-9 -translate-x-1/2 rail:top-11" />
-      <div
-        class="bar-end ml-auto hidden shrink-0 items-start justify-end gap-2 whitespace-nowrap rail:flex rail:flex-1"
-      >
-        <SegmentedControl
-          v-model="modeModel"
-          legend="Map mode"
-          :options="MODE_OPTIONS"
-          class="mode-switch"
-          data-tour="modes"
-        />
-      </div>
+      <!-- From 768px, the modes take the header's left end and the basemap its right, level with the search. -->
+      <Teleport defer to="#header-start">
+        <ModeSwitcher />
+      </Teleport>
+      <Teleport defer to="#header-end">
+        <div class="hidden h-full rail:block"><BasemapMenu /></div>
+      </Teleport>
       <!-- Phone: the mode menu (the rail is hidden); Filters sits in the bottom row. -->
       <div class="bar-end phone-row ml-auto flex shrink-0 rail:hidden">
         <ModeMenu class="phone-btn" />
       </div>
-      <!-- From 640px up, in every mode, so changing mode never redraws it. -->
-      <div class="bar-end hidden shrink-0 max-rail:ml-2 sm:block"><BasemapSwitcher /></div>
+      <!-- From 640px to the rail, in every mode, so changing mode never redraws it; phones have it in the sheet. -->
+      <div class="bar-end hidden shrink-0 max-rail:ml-2 sm:block rail:hidden"><BasemapSwitcher /></div>
     </div>
 
     <!-- Phones: the mode's own list and Filters along the bottom, within a thumb's reach. The first button opens
@@ -380,18 +375,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* Floats over the map like the other pills, as tall as the basemap switch beside it (2rem); the selected mode takes
-   the accent fill (SegmentedControl). */
-.mode-switch {
-  height: 2rem;
-  box-shadow: var(--shadow);
-  font-size: 0.8125rem;
-}
-.mode-switch :deep(label) {
-  display: flex;
-  align-items: center;
-  padding-block: 0;
-}
 .phone-btn {
   flex-shrink: 0;
 }
@@ -556,18 +539,11 @@ onBeforeUnmount(() => {
   }
 }
 
-/* Desktop: the switches sit left of an open side panel and slide with it, the same distance and timing as
-   SidePanel's slide, so they move as one as it opens, closes or is tucked aside (a closing panel stays in the page
-   while it slides out, so it no longer counts). The status note stays centred on the map beside it. */
+/* Desktop: the status note stays centred on the map beside an open side panel, moving with SidePanel's slide as it
+   opens, closes or is tucked aside (a closing panel stays in the page while it slides out, so it no longer counts). */
 @media (min-width: 768px) {
-  .bar-end {
-    transition: transform var(--dur-slow) var(--ease);
-  }
   .bar-status {
     transition: margin-left var(--dur-slow) var(--ease);
-  }
-  .explorer-overlay:has(.side-panel:not(.collapsed, .slide-leave-active)) .bar-end {
-    transform: translateX(calc(-1 * (var(--panel-width) + 0.75rem)));
   }
   .explorer-overlay:has(.side-panel:not(.collapsed, .slide-leave-active)) .bar-status {
     margin-left: calc(-1 * (var(--panel-width) + 0.75rem) / 2);

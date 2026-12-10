@@ -1,4 +1,4 @@
-/** The map's settings: colours, basemap and (on phones) theme. */
+/** The map's settings: colours, basemap and theme. */
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 
@@ -17,9 +17,19 @@ test('map colours are saved in the browser and the basemap in the URL', async ({
   await expect.poll(() => rampStop(page)).not.toBe('');
 
   const satelliteTile = page.waitForRequest(/\/basemap\/satellite\//);
-  await page.getByText('Satellite', { exact: true }).click();
+  await page.getByRole('button', { name: /Change basemap/ }).click();
+  await page.getByRole('button', { name: 'Satellite', exact: true }).click();
   await expect(page).toHaveURL(/base=satellite/);
   await satelliteTile;
+});
+
+test('the map page has the theme in the header and in Settings', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('[data-theme-toggle]').click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByText('Dark', { exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
 
 test('a basemap picked while the map is still loading is the one it shows', async ({ page }) => {
@@ -31,13 +41,14 @@ test('a basemap picked while the map is still loading is the one it shows', asyn
   });
   await page.goto('/');
   const satelliteTile = page.waitForRequest(/\/basemap\/satellite\//);
-  await page.getByText('Satellite', { exact: true }).click();
+  await page.getByRole('button', { name: /Change basemap/ }).click();
+  await page.getByRole('button', { name: 'Satellite', exact: true }).click();
   await expect(page).toHaveURL(/base=satellite/);
   await satelliteTile;
 });
 
 test('the phone Filters sheet holds the theme picker', { tag: '@mobile' }, async ({ page }, info) => {
-  test.skip(info.project.name !== 'mobile', 'desktop has the header toggle instead');
+  test.skip(info.project.name !== 'mobile', 'desktop has it in the rail’s Settings instead');
   await page.goto('/');
   await page.getByRole('button', { name: /Filters/ }).click();
   await page.getByRole('tab', { name: 'Map' }).click();

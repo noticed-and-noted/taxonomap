@@ -17,6 +17,7 @@ import MapSettings from '~/components/organisms/settings/MapSettings.vue';
 import OnboardingSettings from '~/components/organisms/settings/OnboardingSettings.vue';
 import ReadingSettings from '~/components/organisms/settings/ReadingSettings.vue';
 import SearchFitSetting from '~/components/organisms/settings/SearchFitSetting.vue';
+import ThemePicker from '~/components/organisms/settings/ThemePicker.vue';
 import {
   $activeFilterCount,
   $groupCounts,
@@ -148,51 +149,58 @@ function label(name: string, count: number) {
       </button>
     </nav>
 
-    <Transition name="flyout">
-      <section
-        v-if="current"
-        id="filter-flyout"
-        class="flyout"
-        :class="{ when: current.id === 'when' }"
-        :aria-labelledby="'filter-flyout-title'"
-      >
-        <header class="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5">
-          <h2 id="filter-flyout-title" class="font-display text-base">{{ current.title }}</h2>
-          <button
-            type="button"
-            class="grid size-7 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-text"
-            :aria-label="current.id === 'settings' ? 'Hide settings' : `Hide ${current.title} filters`"
-            @click="close"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              class="size-4"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              aria-hidden="true"
+    <div class="flyout-slot">
+      <Transition name="flyout">
+        <section
+          v-if="current"
+          id="filter-flyout"
+          class="flyout"
+          :class="{ when: current.id === 'when' }"
+          :aria-labelledby="'filter-flyout-title'"
+        >
+          <header class="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5">
+            <h2 id="filter-flyout-title" class="font-display text-base">{{ current.title }}</h2>
+            <button
+              type="button"
+              class="grid size-7 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-text"
+              :aria-label="current.id === 'settings' ? 'Hide settings' : `Hide ${current.title} filters`"
+              @click="close"
             >
-              <path d="M6 6l12 12M18 6 6 18" />
-            </svg>
-          </button>
-        </header>
-        <div v-if="current.id === 'settings'" class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-3">
-          <MapSettings />
-          <HexOpacitySetting class="-mx-4 border-t border-border px-4 py-3" />
-          <section class="-mx-4 border-t border-border px-4 py-3" aria-labelledby="reading-settings-title">
-            <h3 id="reading-settings-title" class="mb-2 font-sans text-sm font-medium">Reading and display</h3>
-            <ReadingSettings in-settings />
-          </section>
-          <SearchFitSetting class="-mx-4 border-t border-border px-4 py-3" />
-          <OnboardingSettings class="-mx-4 border-t border-border px-4 py-3" />
-          <LegalLinks class="-mx-4 border-t border-border px-4 py-2" />
-          <BuildInfo class="pb-3" />
-        </div>
-        <div v-else class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
-          <FilterGroup :group="current.id" />
-        </div>
-      </section>
-    </Transition>
+              <svg
+                viewBox="0 0 24 24"
+                class="size-4"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <path d="M6 6l12 12M18 6 6 18" />
+              </svg>
+            </button>
+          </header>
+          <div v-if="current.id === 'settings'" class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-3">
+            <!-- The map page's header has no theme toggle; the other pages keep theirs. -->
+            <section class="-mx-4 border-b border-border px-4 pb-3 mb-3" aria-labelledby="theme-setting-title">
+              <h3 id="theme-setting-title" class="mb-2 font-sans text-sm font-medium">Theme</h3>
+              <ThemePicker />
+            </section>
+            <MapSettings />
+            <HexOpacitySetting class="-mx-4 border-t border-border px-4 py-3" />
+            <section class="-mx-4 border-t border-border px-4 py-3" aria-labelledby="reading-settings-title">
+              <h3 id="reading-settings-title" class="mb-2 font-sans text-sm font-medium">Reading and display</h3>
+              <ReadingSettings in-settings />
+            </section>
+            <SearchFitSetting class="-mx-4 border-t border-border px-4 py-3" />
+            <OnboardingSettings class="-mx-4 border-t border-border px-4 py-3" />
+            <LegalLinks class="-mx-4 border-t border-border px-4 py-2" />
+            <BuildInfo class="pb-3" />
+          </div>
+          <div v-else class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
+            <FilterGroup :group="current.id" />
+          </div>
+        </section>
+      </Transition>
+    </div>
   </div>
 </template>
 
@@ -204,7 +212,7 @@ function label(name: string, count: number) {
  */
 .filter-rail-wrap {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 0.5rem;
   height: 100%;
   pointer-events: none;
@@ -217,8 +225,8 @@ function label(name: string, count: number) {
 .rail {
   display: flex;
   flex-direction: column;
-  gap: 0.125rem;
-  padding: 0.25rem;
+  /* The region starts below the header; a margin of the header's height centres the rail on the whole window. */
+  margin-bottom: var(--header-offset);
   border-radius: var(--radius-lg);
   border: 1px solid var(--border);
   background: var(--surface);
@@ -229,13 +237,24 @@ function label(name: string, count: number) {
   position: relative;
   display: grid;
   place-items: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  border-radius: var(--radius);
+  /* Edge to edge, so a hover or open fill meets the rail's border with no gap. */
+  width: 3rem;
+  height: 2.75rem;
   color: var(--text-muted);
   transition:
     color var(--dur-fast) var(--ease),
     background var(--dur-fast) var(--ease);
+}
+/* The end buttons take the rail's inner corners, so their fill follows its outline. */
+.rail > :first-child,
+.rail > :first-child .rail-btn {
+  border-top-left-radius: calc(var(--radius-lg) - 1px);
+  border-top-right-radius: calc(var(--radius-lg) - 1px);
+}
+.rail > :last-child,
+.rail > :last-child .rail-btn {
+  border-bottom-left-radius: calc(var(--radius-lg) - 1px);
+  border-bottom-right-radius: calc(var(--radius-lg) - 1px);
 }
 .rail-btn:hover {
   color: var(--text);
@@ -282,8 +301,8 @@ function label(name: string, count: number) {
 /* Over the icon's corner; a press on it clears the group rather than opening it. */
 .badge {
   position: absolute;
-  top: -0.1875rem;
-  right: -0.1875rem;
+  top: 0.1875rem;
+  right: 0.1875rem;
   z-index: 1;
   display: grid;
   place-items: center;
@@ -317,26 +336,17 @@ function label(name: string, count: number) {
 }
 
 /* A hairline across the rail sets these apart from the filters. */
-.rail-settings,
-.rail-clear {
-  margin-top: 0.1875rem;
-}
-
 .rail-settings::before,
 .rail-clear::before {
   content: '';
   position: absolute;
-  top: -0.1875rem;
-  left: 0.25rem;
-  right: 0.25rem;
+  top: 0;
+  left: 0.5rem;
+  right: 0.5rem;
   border-top: 1px solid var(--border);
 }
 
 /* Alone on the rail (Spread takes no filters), there is nothing to divide it from. */
-.rail-settings:first-child {
-  margin-top: 0;
-}
-
 .rail-settings:first-child::before {
   content: none;
 }
@@ -345,7 +355,29 @@ function label(name: string, count: number) {
 .flyout.when {
   width: 20rem;
 }
+/*
+ * Centres the flyout on the rail, between two spacers sharing the free space. The lower one starts a header's
+ * height taller, as the rail's margin does, so both centre on the whole window. It never drops below the dock's
+ * clearance, so a flyout too tall to centre slides up just enough to stay clear of the legend dock.
+ */
+.flyout-slot {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  pointer-events: none;
+}
+.flyout-slot::before,
+.flyout-slot::after {
+  content: '';
+  flex: 1 1 0;
+}
+.flyout-slot::after {
+  flex-basis: var(--header-offset);
+  min-height: var(--dock-clear, 0px);
+}
 .flyout {
+  /* Short of room, the spacers give way first, so a tall flyout keeps all the height its max-height allows. */
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   width: 18rem;

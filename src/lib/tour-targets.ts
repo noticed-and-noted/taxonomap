@@ -83,10 +83,11 @@ export const HINTS: Record<ChecklistId, Hint> = {
   },
   tree: {
     body: 'Open Tree of Life, then click a group to go down a rank.',
-    targets: () => [boxOf('[data-tour="nav"] a[href="/tree/"]')],
+    // The logo menu holds the link.
+    targets: () => [boxOf('[popovertarget="site-menu"]')],
   },
   style: {
-    body: 'Change the map colours in Settings, or switch between light and dark here.',
-    targets: () => [railOrFilters('settings'), boxOf('[data-theme-toggle]')],
+    body: 'Change the map colours, or switch between light and dark, in Settings.',
+    targets: () => [railOrFilters('settings')],
   },
 };

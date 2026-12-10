@@ -18,8 +18,8 @@ import ThemePicker from '~/components/organisms/settings/ThemePicker.vue';
       <p class="mb-2 text-sm font-medium">Basemap</p>
       <BasemapSwitcher class="w-fit" />
     </div>
-    <!-- From sm up the header's theme pill shows instead (SiteHeader.astro). -->
-    <div class="sm:hidden">
+    <!-- The map page's header has no theme toggle, so the sheet holds it at every width. -->
+    <div>
       <p class="mb-2 text-sm font-medium">Theme</p>
       <ThemePicker />
     </div>

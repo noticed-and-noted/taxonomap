@@ -1,0 +1,316 @@
+---
+/**
+ * The fern mark at the search bar's start, opening a menu as wide as the search: a brand column beside this
+ * app's pages and taxonomap.com's. A native
+ * popover: it sits in the top layer, and the browser closes it on Escape or a click elsewhere. A mouse opens it by
+ * hovering over the mark; touch screens tap it.
+ */
+import LegalLinks from '~/components/atoms/LegalLinks.vue';
+import Wordmark from '~/components/atoms/Wordmark.astro';
+import { HOME_URL } from '~/lib/home';
+import { APP_PAGES, HOME_SITE_PAGES, type SitePage } from '~/lib/site-pages';
+
+interface Props {
+  /** The current path, without a trailing slash, to mark the page you're on. */
+  path: string;
+}
+
+const { path } = Astro.props;
+
+const isCurrent = (page: SitePage) => path === (page.href.replace(/\/$/, '') || '/');
+const groups = [
+  { id: 'site-menu-app', label: 'Explore', pages: APP_PAGES },
+  { id: 'site-menu-home', label: 'Website', pages: HOME_SITE_PAGES },
+];
+---
+
+<button type="button" class="brand" popovertarget="site-menu" aria-label="Taxonomap menu">
+  <Wordmark fernOnly />
+</button>
+
+<nav id="site-menu" popover aria-label="Taxonomap">
+  <div class="layout">
+    <div class="brand-column">
+      <Wordmark />
+      <p class="tagline">Explore species records from around the world.</p>
+      <a href={HOME_URL}>Visit taxonomap.com</a>
+      <div class="legal">
+        <LegalLinks />
+      </div>
+    </div>
+    {groups.map((group) => (
+      <section aria-labelledby={group.id}>
+        <h2 id={group.id} class="group-label">
+          {group.label}
+        </h2>
+        <ul class="menu-list">
+          {group.pages.map((page) => (
+            <li>
+              <a href={page.href} class="menu-link" aria-current={isCurrent(page) ? 'page' : undefined}>
+                <svg
+                  viewBox="0 0 24 24"
+                  class="size-[1.125rem] shrink-0"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d={page.icon} />
+                </svg>
+                {page.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))}
+  </div>
+</nav>
+
+<style>
+  /* The mark fills the search bar's height, set off from the search icon by a hairline. */
+  .brand {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    /* Full height, so the hover fill meets the box's edges. */
+    align-self: stretch;
+    width: calc(var(--header-height) - 2px);
+    margin-left: -0.75rem;
+    margin-right: 0.25rem;
+    border-radius: calc(var(--radius) - 1px) 0 0 calc(var(--radius) - 1px);
+    font-size: 1.5rem;
+    transition: background-color var(--dur-fast) var(--ease);
+  }
+
+  /* The divider stops short of the box's edges, though the hover fill reaches them. */
+  .brand::after {
+    content: '';
+    position: absolute;
+    top: 0.5rem;
+    right: 0;
+    bottom: 0.5rem;
+    border-right: 1px solid var(--border);
+  }
+
+  .brand:hover,
+  :global(body:has(#site-menu:popover-open)) .brand {
+    background: var(--surface-2);
+  }
+
+  /* The leaf weighs the mark's bounds to the right; nudge it to sit centred by eye. */
+  .brand :global(.wordmark) {
+    translate: 2px;
+  }
+
+  /* Placed under the search bar, as wide as it, by the script below. */
+  #site-menu {
+    position: fixed;
+    inset: auto;
+    max-height: calc(100dvh - var(--header-height) - 3 * var(--header-gap));
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: var(--shadow);
+    container-type: inline-size;
+  }
+
+  #site-menu:popover-open {
+    animation: drop-in var(--dur-fast) var(--ease);
+  }
+
+  @keyframes drop-in {
+    from {
+      opacity: 0;
+      transform: translateY(-0.25rem);
+    }
+  }
+
+  /* Phones: the brand column becomes a band across the top, over the two link columns. */
+  .layout {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 0.375rem;
+    padding-bottom: 0.375rem;
+  }
+
+  .brand-column {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.375rem;
+    margin-bottom: 0.375rem;
+    padding: 0.875rem 1rem 0.25rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-2);
+    font-size: 0.8125rem;
+  }
+
+  .brand-column :global(.wordmark) {
+    font-size: 1.375rem;
+  }
+
+  .tagline {
+    color: var(--text-muted);
+    line-height: 1.45;
+  }
+
+  .legal {
+    margin-top: auto;
+  }
+
+  section {
+    padding-top: 0.375rem;
+  }
+
+  section:last-child {
+    padding-right: 0.375rem;
+  }
+
+  section:nth-child(2) {
+    padding-left: 0.375rem;
+  }
+
+  @container (min-width: 32rem) {
+    .layout {
+      grid-template-columns: minmax(0, 1.15fr) 1fr 1fr;
+      padding-bottom: 0;
+    }
+
+    .brand-column {
+      grid-column: auto;
+      margin-bottom: 0;
+      border-right: 1px solid var(--border);
+      border-bottom: 0;
+    }
+
+    section {
+      padding-bottom: 0.375rem;
+    }
+
+    section:nth-child(2) {
+      padding-left: 0;
+    }
+  }
+
+  .group-label {
+    padding: 0.25rem 0.625rem;
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
+    font-weight: 400;
+    letter-spacing: normal;
+    color: var(--text-subtle);
+  }
+
+  /* A small gap, so a hovered row's fill never runs into the current page's tint. */
+  .menu-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .menu-link {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    height: 2.5rem;
+    padding: 0 0.625rem;
+    border-radius: var(--radius);
+    font-size: 0.875rem;
+    color: var(--text-muted);
+    transition:
+      background-color var(--dur-fast) var(--ease),
+      color var(--dur-fast) var(--ease);
+  }
+
+  .menu-link:hover {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+
+  .menu-link[aria-current='page'] {
+    background: var(--accent-soft);
+    color: color-mix(in srgb, var(--accent) 85%, var(--text));
+    font-weight: 500;
+  }
+
+  @media (pointer: coarse) {
+    .menu-link {
+      height: 2.75rem;
+    }
+  }
+</style>
+
+<script>
+  /** Gap between the search bar and the menu, in px. */
+  const MENU_OFFSET = 6;
+
+  /** Drops the menu under the search bar, matching its width. */
+  const placeMenu = (menu: HTMLElement) => {
+    const searchBox = document.querySelector('[popovertarget="site-menu"]')?.closest('.omnibox');
+    if (!searchBox) return;
+
+    const searchBounds = searchBox.getBoundingClientRect();
+    menu.style.left = `${searchBounds.left}px`;
+    menu.style.width = `${searchBounds.width}px`;
+    menu.style.top = `${searchBounds.bottom + MENU_OFFSET}px`;
+  };
+
+  /** Places the menu as it opens. */
+  const placeOnOpen = (event: Event) => {
+    const menu = event.target as HTMLElement;
+    if (menu.id === 'site-menu' && (event as ToggleEvent).newState === 'open') placeMenu(menu);
+  };
+
+  /** Keeps an open menu under the search bar, which moves and resizes as the window resizes (or a phone's URL bar folds). */
+  const followMark = () => {
+    const menu = document.getElementById('site-menu');
+    if (menu?.matches(':popover-open')) placeMenu(menu);
+  };
+
+  /** How long the menu waits before closing once a mouse leaves, so it can cross the gap between mark and menu. */
+  const HOVER_CLOSE_DELAY_MS = 150;
+  const HOVER_ZONE = '[popovertarget="site-menu"], #site-menu';
+
+  let closeTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const siteMenu = () => document.getElementById('site-menu');
+  const isInHoverZone = (target: EventTarget | null) => target instanceof Element && !!target.closest(HOVER_ZONE);
+
+  /** A mouse over the mark (or back over the menu) opens it; touch and pen wait for the tap. */
+  const openOnHover = (event: PointerEvent) => {
+    if (event.pointerType !== 'mouse' || !isInHoverZone(event.target)) return;
+    clearTimeout(closeTimer);
+    const menu = siteMenu();
+    if (menu && !menu.matches(':popover-open')) menu.showPopover();
+  };
+
+  /** A mouse leaving both the mark and the menu closes it, after a moment. */
+  const closeOnLeave = (event: PointerEvent) => {
+    if (event.pointerType !== 'mouse' || !isInHoverZone(event.target) || isInHoverZone(event.relatedTarget)) return;
+    closeTimer = setTimeout(() => siteMenu()?.hidePopover(), HOVER_CLOSE_DELAY_MS);
+  };
+
+  /** A mouse click on the mark keeps open the menu its hover opened, rather than toggling it shut. */
+  const keepHoverOpen = (event: MouseEvent) => {
+    const isMouseClick = (event as PointerEvent).pointerType === 'mouse';
+    const isOnMark = event.target instanceof Element && !!event.target.closest('[popovertarget="site-menu"]');
+    if (isMouseClick && isOnMark && siteMenu()?.matches(':popover-open')) event.preventDefault();
+  };
+
+  // Delegated, as the header (and the island holding the mark) is swapped on each page.
+  document.addEventListener('beforetoggle', placeOnOpen, true);
+  document.addEventListener('pointerover', openOnHover);
+  document.addEventListener('pointerout', closeOnLeave);
+  document.addEventListener('click', keepHoverOpen, true);
+  window.addEventListener('resize', followMark);
+</script>

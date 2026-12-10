@@ -25,6 +25,11 @@
   --danger: #ff8a7a;
   --overlay: rgb(5 9 7 / 0.72);
   --shadow: 0 8px 28px rgb(0 0 0 / 0.45);
+  /* The same shadow as a filter, cast once by a whole layer of floating pieces (AppShell), so it falls on the map
+     and never on a neighbouring piece. Keep it in step with --shadow. */
+  --shadow-drop: drop-shadow(0 8px 28px rgb(0 0 0 / 0.45));
+  /* --shadow as the theme sets it, for the top layer to take back where a layer of floating pieces turns it off. */
+  --shadow-lifted: var(--shadow);
   --photo-placeholder: #1c2922;
   /* The plain basemap's land, lifted off --bg so the map under the hexes reads. */
   --map-land: #2b3c33;
@@ -62,6 +67,7 @@
   --danger: #b3261e;
   --overlay: rgb(245 239 227 / 0.8);
   --shadow: 0 8px 24px rgb(60 45 20 / 0.16);
+  --shadow-drop: drop-shadow(0 8px 24px rgb(60 45 20 / 0.16));
   --photo-placeholder: #e2d8c4;
   --map-land: var(--bg);
   --iucn-lc: #3f5c4c;

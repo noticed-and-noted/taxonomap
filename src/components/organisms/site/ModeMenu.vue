@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /**
  * Phone mode switch: one accent button naming the current mode, which drops the other modes out
- * beneath it. Desktop uses a segmented control instead (ExplorerOverlay).
+ * beneath it. Desktop uses ModeSwitcher instead.
  */
 import { useStore } from '@nanostores/vue';
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, ref } from 'vue';
+import { useDismiss } from '~/composables/useDismiss';
 import { MODE_OPTIONS } from '~/lib/map-modes';
 import { $mode, setMapMode, type MapMode } from '~/stores/mode';
 
@@ -21,24 +22,7 @@ function pick(next: MapMode) {
   setMapMode(next);
 }
 
-/** A tap or click anywhere else closes the menu, as a native menu does. */
-function closeOnOutside(event: PointerEvent) {
-  if (!root.value?.contains(event.target as Node)) isOpen.value = false;
-}
-
-/** Escape closes the menu. */
-function closeOnEscape(event: KeyboardEvent) {
-  if (event.key === 'Escape') isOpen.value = false;
-}
-
-onMounted(() => {
-  document.addEventListener('pointerdown', closeOnOutside);
-  document.addEventListener('keydown', closeOnEscape);
-});
-onBeforeUnmount(() => {
-  document.removeEventListener('pointerdown', closeOnOutside);
-  document.removeEventListener('keydown', closeOnEscape);
-});
+useDismiss(root, () => (isOpen.value = false));
 </script>
 
 <template>

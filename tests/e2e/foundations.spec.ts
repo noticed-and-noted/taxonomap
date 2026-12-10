@@ -2,12 +2,14 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 
 test('theme toggle persists across navigation', async ({ page }) => {
-  await page.goto('/');
+  // The map page keeps the theme in Settings, so the header's toggle is on the tree.
+  await page.goto('/tree/');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.locator('[data-theme-toggle]').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await page.getByRole('link', { name: 'Tree of Life' }).click();
-  await expect(page).toHaveURL(/\/tree/);
+  await page.getByRole('button', { name: 'Taxonomap menu' }).click();
+  await page.getByRole('navigation', { name: 'Taxonomap' }).getByRole('link', { name: 'Map', exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 });
 
@@ -21,9 +23,12 @@ test(
     // Tag the live DOM node; a remount would replace it.
     await map.evaluate((element) => ((element as HTMLElement).dataset['marker'] = 'first'));
 
-    await page.getByRole('link', { name: 'Tree of Life' }).click();
+    const siteMenu = page.getByRole('navigation', { name: 'Taxonomap' });
+    await page.getByRole('button', { name: 'Taxonomap menu' }).click();
+    await siteMenu.getByRole('link', { name: 'Tree of Life' }).click();
     await expect(page).toHaveURL(/\/tree\/$/);
-    await page.getByRole('link', { name: 'Map', exact: true }).click();
+    await page.getByRole('button', { name: 'Taxonomap menu' }).click();
+    await siteMenu.getByRole('link', { name: 'Map', exact: true }).click();
     await expect(page).toHaveURL(/\/\?photo=1&taxon=2492462/);
     await expect(page.getByTestId('map')).toHaveAttribute('data-marker', 'first');
   },

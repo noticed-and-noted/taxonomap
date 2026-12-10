@@ -102,7 +102,8 @@ const options = computed<Option[]>(() => {
   const rows: Option[] = inPlaces.value
     ? places.value.map((place, index) => ({ kind: 'place', id: `omni-place-${index}`, place }))
     : taxa.value.map((hit) => ({ kind: 'taxon', id: `omni-taxon-${hit.key}`, hit }));
-  if (query.value.trim().length >= MIN_SWITCH_QUERY) {
+  // The switch waits for results so it doesn't jump down the list as they land; Cmd/Ctrl-Shift-Enter switches meanwhile.
+  if (query.value.trim().length >= MIN_SWITCH_QUERY && !searching.value) {
     rows.push(
       inPlaces.value
         ? { kind: 'species-search', id: 'omni-species-search' }
