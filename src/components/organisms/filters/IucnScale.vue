@@ -34,7 +34,7 @@ function toggle(category: Category) {
 
 <template>
   <fieldset class="min-w-0">
-    <legend class="group-label">Red List</legend>
+    <legend class="filter-label">Red List</legend>
     <div class="grid grid-cols-8 gap-0.5">
       <button
         v-for="category in IUCN_CATEGORIES"
@@ -54,12 +54,6 @@ function toggle(category: Category) {
 </template>
 
 <style scoped>
-.group-label {
-  margin-bottom: 0.625rem;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: var(--text);
-}
 .cell {
   position: relative;
   min-height: 2rem;

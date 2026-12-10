@@ -103,7 +103,7 @@ const accuracy = computed({
       <TaxaPicker />
 
       <fieldset>
-        <legend class="group-label">Groups</legend>
+        <legend class="filter-label">Groups</legend>
         <!-- Three across: the nine animal groups fill three rows, plants, mosses and fungi the fourth. -->
         <div class="grid grid-cols-3 gap-1">
           <button
@@ -129,7 +129,7 @@ const accuracy = computed({
             {{ taxonGroup.label }}
           </button>
         </div>
-        <p v-if="groupsFull" class="hint" role="alert">
+        <p v-if="groupsFull" class="filter-hint" role="alert">
           Up to {{ MAX_TAXA }} taxa at once. Remove one to add this group.
         </p>
       </fieldset>
@@ -146,7 +146,7 @@ const accuracy = computed({
 
     <template v-else-if="group === 'when'">
       <fieldset class="min-w-0">
-        <legend class="group-label dates flex w-full justify-between">
+        <legend class="filter-label dates flex w-full justify-between">
           Dates
           <button v-if="dateRange" type="button" class="link-btn" @click="clearDates">Clear</button>
         </legend>
@@ -156,7 +156,7 @@ const accuracy = computed({
       </fieldset>
 
       <fieldset :disabled="!monthsOn" :aria-describedby="monthsOn ? undefined : `${uniqueId}-months-hint`">
-        <legend class="group-label">Months</legend>
+        <legend class="filter-label">Months</legend>
         <div class="grid grid-cols-6 gap-1.5">
           <button
             v-for="(monthLabel, index) in MONTHS"
@@ -170,7 +170,7 @@ const accuracy = computed({
             {{ monthLabel }}
           </button>
         </div>
-        <p v-if="!monthsOn" :id="`${uniqueId}-months-hint`" class="hint">
+        <p v-if="!monthsOn" :id="`${uniqueId}-months-hint`" class="filter-hint">
           Pick a range of a year or more to filter by month.
         </p>
       </fieldset>
@@ -178,7 +178,7 @@ const accuracy = computed({
 
     <template v-else-if="group === 'where'">
       <fieldset v-if="!isAnalyse">
-        <legend class="group-label">Continent</legend>
+        <legend class="filter-label">Continent</legend>
         <div class="grid grid-cols-2 gap-x-4">
           <label v-for="continent in CONTINENTS" :key="continent" class="check-row">
             <input type="checkbox" :checked="continents.includes(continent)" @change="toggleContinent(continent)" />
@@ -188,9 +188,9 @@ const accuracy = computed({
       </fieldset>
 
       <div>
-        <p class="group-label" aria-hidden="true">Location accuracy</p>
+        <p class="filter-label" aria-hidden="true">Location accuracy</p>
         <SegmentedControl v-model="accuracy" class="accuracy" legend="Location accuracy" :options="accuracyOptions" />
-        <p class="hint">Hides records without a stated uncertainty.</p>
+        <p class="filter-hint">Hides records without a stated uncertainty.</p>
       </div>
     </template>
 
@@ -199,14 +199,14 @@ const accuracy = computed({
       <RecorderPicker />
 
       <fieldset>
-        <legend class="group-label">Record type</legend>
+        <legend class="filter-label">Record type</legend>
         <label v-for="recordBasis in BASIS_OF_RECORD" :key="recordBasis" class="check-row">
           <input type="checkbox" :checked="basis.includes(recordBasis)" @change="toggleBasis(recordBasis)" />
           {{ BASIS_LABELS[recordBasis] }}
         </label>
       </fieldset>
 
-      <div class="switches">
+      <div class="filter-switches">
         <ToggleSwitch
           label="Has a photo"
           detail="Records with at least one picture"
@@ -233,14 +233,7 @@ const accuracy = computed({
 </template>
 
 <style scoped>
-.group-label {
-  margin-bottom: 0.625rem;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: var(--text);
-}
-
-.group-label.dates {
+.filter-label.dates {
   font-size: 0.75rem;
   color: var(--text-muted);
 }
@@ -250,12 +243,6 @@ const accuracy = computed({
 .link-btn:hover {
   color: var(--text);
   text-decoration: underline;
-}
-
-.hint {
-  margin-top: 0.375rem;
-  font-size: 0.75rem;
-  color: var(--text-subtle);
 }
 
 .check-row {
@@ -301,10 +288,6 @@ const accuracy = computed({
   border: solid var(--accent-contrast);
   border-width: 0 2px 2px 0;
   rotate: 45deg;
-}
-
-.switches > * + * {
-  border-top: 1px solid var(--border);
 }
 
 .group-tile {

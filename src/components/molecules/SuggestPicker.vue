@@ -181,10 +181,10 @@ function onKey(event: KeyboardEvent) {
     </div>
 
     <SelectedList
-      v-if="selected.length"
       class="mt-2"
       :items="selected"
       :label="`Selected ${plural}`"
+      :empty-text="`Picked ${plural} show here`"
       :remove-label="(item) => `Remove ${item.name}`"
       @remove="(key) => emit('remove', key)"
     >

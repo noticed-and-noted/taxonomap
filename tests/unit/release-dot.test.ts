@@ -20,4 +20,10 @@ describe('release dot', () => {
     localStorage.setItem('seen-release', '0.0.1');
     expect(isReleaseUnseen()).toBe(true);
   });
+
+  it('stays away when storage is unavailable, as it could never be put away', () => {
+    vi.stubGlobal('localStorage', undefined);
+    expect(() => markReleaseSeen()).not.toThrow();
+    expect(isReleaseUnseen()).toBe(false);
+  });
 });

@@ -18,7 +18,7 @@ onBeforeUnmount(() => document.removeEventListener('themechange', sync));
 </script>
 
 <template>
-  <fieldset class="flex w-fit rounded-md border border-border bg-surface p-0.5 shadow-panel">
+  <fieldset class="flex w-fit rounded-md border border-border bg-surface p-0.5">
     <legend class="sr-only">Theme</legend>
     <label
       v-for="theme in THEMES"

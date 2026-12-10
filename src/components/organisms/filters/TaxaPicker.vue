@@ -150,10 +150,10 @@ function onKey(event: KeyboardEvent) {
     </div>
 
     <SelectedList
-      v-if="taxa.length"
       class="mt-2"
       :items="taxa"
       label="Selected taxa"
+      empty-text="Picked species and groups show here"
       :remove-label="(taxon) => `Remove ${nameOf(taxon)}`"
       @remove="removeTaxon"
     >

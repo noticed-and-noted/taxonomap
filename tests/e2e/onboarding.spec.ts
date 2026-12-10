@@ -140,7 +140,7 @@ test.describe('on a dense screen', () => {
     await tour.getByRole('button', { name: /Reading and display options/ }).click();
     await page.locator('label', { has: page.getByRole('radio', { name: 'Larger' }) }).click();
     await expect(page.locator('html')).toHaveAttribute('data-text-size', 'larger');
-    await page.getByRole('checkbox', { name: /No italics/ }).check();
+    await page.getByRole('switch', { name: /No italics/ }).click();
     await expect(page.locator('html')).toHaveAttribute('data-no-italics', /.*/);
     await page.locator('label', { hasText: 'Max' }).click();
     await page.getByLabel('Map colours').selectOption({ index: 2 });

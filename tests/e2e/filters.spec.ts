@@ -216,7 +216,7 @@ test('the date menu walks the calendar by keyboard and leaves its custom view se
 test('the What picker moves through its results by keyboard and clears its list', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'What', exact: true }).click();
-  const picker = page.getByRole('combobox', { name: 'Species' });
+  const picker = page.getByRole('combobox', { name: 'Species', exact: true });
   await picker.fill('robin');
   await expect(page.getByRole('option').first()).toBeVisible();
   await picker.press('ArrowDown');

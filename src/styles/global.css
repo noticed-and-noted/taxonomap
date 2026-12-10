@@ -135,6 +135,27 @@
 }
 
 @layer components {
+  /* A control's name in the filter and settings flyouts. */
+  .filter-label {
+    display: block;
+    margin-bottom: 0.625rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--text);
+  }
+
+  /* A line under a control, where it would otherwise mislead. */
+  .filter-hint {
+    margin-top: 0.375rem;
+    font-size: 0.75rem;
+    color: var(--text-subtle);
+  }
+
+  /* Stacked switch rows, a hairline between each. */
+  .filter-switches > * + * {
+    border-top: 1px solid var(--border);
+  }
+
   /* The filters' borderless keys: group tiles, months and date presets. */
   .filter-key {
     min-height: 2rem;

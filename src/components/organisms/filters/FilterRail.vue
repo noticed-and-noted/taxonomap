@@ -8,14 +8,6 @@
  */
 import { useStore } from '@nanostores/vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import BuildInfo from '~/components/atoms/BuildInfo.vue';
-import LegalLinks from '~/components/atoms/LegalLinks.vue';
-import HexOpacitySetting from '~/components/organisms/settings/HexOpacitySetting.vue';
-import MapSettings from '~/components/organisms/settings/MapSettings.vue';
-import OnboardingSettings from '~/components/organisms/settings/OnboardingSettings.vue';
-import ReadingSettings from '~/components/organisms/settings/ReadingSettings.vue';
-import SearchFitSetting from '~/components/organisms/settings/SearchFitSetting.vue';
-import ThemePicker from '~/components/organisms/settings/ThemePicker.vue';
 import {
   $activeFilterCount,
   $groupCounts,
@@ -27,6 +19,7 @@ import { clearFilterGroup, clearFilters } from '~/stores/filters';
 import { $railOpen } from '~/stores/map-messages';
 import { $tourOpen } from '~/stores/onboarding';
 import FilterGroup from './FilterGroup.vue';
+import FilterSheetSettings from './FilterSheetSettings.vue';
 
 type PanelId = FilterGroupId | 'settings';
 
@@ -140,13 +133,7 @@ function label(name: string, count: number) {
 
     <div class="flyout-slot">
       <Transition name="flyout">
-        <section
-          v-if="current"
-          id="filter-flyout"
-          class="flyout"
-          :class="{ filters: current.id !== 'settings' }"
-          :aria-labelledby="'filter-flyout-title'"
-        >
+        <section v-if="current" id="filter-flyout" class="flyout" :aria-labelledby="'filter-flyout-title'">
           <header class="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5">
             <h2 id="filter-flyout-title" class="font-display text-lg">{{ current.title }}</h2>
             <button
@@ -176,25 +163,9 @@ function label(name: string, count: number) {
               </svg>
             </button>
           </header>
-          <div v-if="current.id === 'settings'" class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-3">
-            <!-- The map page's header has no theme toggle; the other pages keep theirs. -->
-            <section class="-mx-4 border-b border-border px-4 pb-3 mb-3" aria-labelledby="theme-setting-title">
-              <h3 id="theme-setting-title" class="mb-2 font-sans text-sm font-medium">Theme</h3>
-              <ThemePicker />
-            </section>
-            <MapSettings />
-            <HexOpacitySetting class="-mx-4 border-t border-border px-4 py-3" />
-            <section class="-mx-4 border-t border-border px-4 py-3" aria-labelledby="reading-settings-title">
-              <h3 id="reading-settings-title" class="mb-2 font-sans text-sm font-medium">Reading and display</h3>
-              <ReadingSettings in-settings />
-            </section>
-            <SearchFitSetting class="-mx-4 border-t border-border px-4 py-3" />
-            <OnboardingSettings class="-mx-4 border-t border-border px-4 py-3" />
-            <LegalLinks class="-mx-4 border-t border-border px-4 py-2" />
-            <BuildInfo class="pb-3" />
-          </div>
-          <div v-else class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-4 pb-5">
-            <FilterGroup :group="current.id" />
+          <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-4 pb-5">
+            <FilterSheetSettings v-if="current.id === 'settings'" />
+            <FilterGroup v-else :group="current.id" />
           </div>
         </section>
       </Transition>
@@ -345,11 +316,6 @@ function label(name: string, count: number) {
   color: var(--accent);
 }
 
-/* The filter groups' tiles and eight-step scale need more room than settings. */
-.flyout.filters {
-  width: 23.75rem;
-  max-width: var(--flyout-max, 23.75rem);
-}
 /*
  * Centres the flyout on the rail, between two spacers sharing the free space. The lower one starts a header's
  * height taller, as the rail's margin does, so both centre on the whole window. It never drops below the dock's
@@ -375,8 +341,9 @@ function label(name: string, count: number) {
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  width: 18rem;
-  max-width: var(--flyout-max, 18rem);
+  /* Room for the filter groups' tiles and eight-step scale; settings take the same width. */
+  width: 23.75rem;
+  max-width: var(--flyout-max, 23.75rem);
   /* --dock-clear: the legend dock's height plus a gap, set by ExplorerOverlay. */
   max-height: max(var(--rail-height, 0px), 100% - var(--dock-clear, 0px));
   overflow: hidden;

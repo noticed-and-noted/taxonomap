@@ -17,7 +17,7 @@ test('the header search and the What filter add to one list of taxa', { tag: '@m
   test.skip(info.project.name === 'mobile', 'the sheet shares the same picker');
 
   await page.getByRole('button', { name: 'What, 2 active' }).click();
-  const picker = page.getByRole('combobox', { name: 'Species and groups' });
+  const picker = page.getByRole('combobox', { name: 'Species', exact: true });
   await picker.fill('blackbird');
   await page
     .getByRole('option', { name: /Common Blackbird/i })
@@ -110,7 +110,7 @@ test('a live result in the What picker keeps its height when its name arrives', 
   const release = await holdNameLookups(page);
   await page.goto('/');
   await page.getByRole('button', { name: /^What/ }).click();
-  await page.getByRole('combobox', { name: 'Species and groups' }).fill('robin');
+  await page.getByRole('combobox', { name: 'Species', exact: true }).fill('robin');
   const robin = page.getByRole('option', { name: /Erithacus rubecula/i }).first();
   await expect(robin.locator('.skeleton')).toBeVisible();
   const rowHeight = await heightOf(robin);
