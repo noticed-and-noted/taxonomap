@@ -1,16 +1,19 @@
-import { ref } from 'vue';
+import { ref, type Ref } from 'vue';
 import { useDismiss } from './useDismiss';
 
 /**
  * A header dropdown that opens on hover with a mouse, and on a click or tap (touch screens have no hover) or the
  * keyboard. It closes as the mouse leaves, focus leaves, on Escape or on a press elsewhere.
- * Bind `rootEvents` on the outermost element (with `ref="root"`) and `triggerEvents` on its button.
- * @returns The open state, the refs to bind and the event handlers for each.
+ * Bind `rootEvents` on the outermost element and `triggerEvents` on its button.
+ * @param root The menu's outermost element.
+ * @param trigger The button that opens it, which gets focus back after a pick.
+ * @returns The open state and the event handlers for each element.
  */
-export function useHoverMenu() {
+export function useHoverMenu(
+  root: Readonly<Ref<HTMLElement | null | undefined>>,
+  trigger: Readonly<Ref<HTMLButtonElement | null | undefined>>,
+) {
   const isOpen = ref(false);
-  const root = ref<HTMLElement>();
-  const trigger = ref<HTMLButtonElement>();
   /** Whether the last press came from a mouse, which has already opened the menu by hovering. */
   let isMousePress = false;
 
@@ -46,5 +49,5 @@ export function useHoverMenu() {
 
   useDismiss(root, () => (isOpen.value = false));
 
-  return { isOpen, root, trigger, rootEvents, triggerEvents, closeToTrigger };
+  return { isOpen, rootEvents, triggerEvents, closeToTrigger };
 }

@@ -34,7 +34,7 @@ const { map = 'full', search } = Astro.props;
 
     {/* Everything that floats over the map, in one layer, so on the map page it casts one shadow (see below). */}
     <div class="floating-layer">
-      <SiteHeader search={search} />
+      <SiteHeader search={search} isInColumn={map === 'hidden'} />
 
       <main id="main" class="app-main" tabindex="-1">
         <slot />
@@ -53,6 +53,18 @@ const { map = 'full', search } = Astro.props;
   :global(html:has(.app-shell[data-map='full'])),
   :global(html:has(.app-shell[data-map='full']) body) {
     overscroll-behavior: none;
+  }
+
+  /* The tree's column (max-w-7xl, px-3 sm:px-5), which the header lines up with. */
+  .app-shell[data-map='hidden'] {
+    --column-width: 80rem;
+    --column-pad: 0.75rem;
+  }
+
+  @media (min-width: 640px) {
+    .app-shell[data-map='hidden'] {
+      --column-pad: 1.25rem;
+    }
   }
 
   .app-shell {

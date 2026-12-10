@@ -3,7 +3,7 @@
  * The fern mark at the search bar's start, opening a menu as wide as the search: a brand column beside this
  * app's pages and taxonomap.com's. A native
  * popover: it sits in the top layer, and the browser closes it on Escape or a click elsewhere. A mouse opens it by
- * hovering over the mark; touch screens tap it.
+ * hovering over the mark, and a click on the mark goes to the map; touch screens and the keyboard open it by pressing.
  */
 import LegalLinks from '~/components/atoms/LegalLinks.vue';
 import Wordmark from '~/components/atoms/Wordmark.astro';
@@ -251,6 +251,8 @@ const groups = [
 </style>
 
 <script>
+  import { navigate } from 'astro:transitions/client';
+
   /** Gap between the search bar and the menu, in px. */
   const MENU_OFFSET = 6;
 
@@ -268,7 +270,11 @@ const groups = [
   /** Places the menu as it opens. */
   const placeOnOpen = (event: Event) => {
     const menu = event.target as HTMLElement;
-    if (menu.id === 'site-menu' && (event as ToggleEvent).newState === 'open') placeMenu(menu);
+    if (menu.id !== 'site-menu' || (event as ToggleEvent).newState !== 'open') return;
+
+    // A close left pending by the last page's menu would otherwise shut this one.
+    clearTimeout(closeTimer);
+    placeMenu(menu);
   };
 
   /** Keeps an open menu under the search bar, which moves and resizes as the window resizes (or a phone's URL bar folds). */
@@ -300,17 +306,24 @@ const groups = [
     closeTimer = setTimeout(() => siteMenu()?.hidePopover(), HOVER_CLOSE_DELAY_MS);
   };
 
-  /** A mouse click on the mark keeps open the menu its hover opened, rather than toggling it shut. */
-  const keepHoverOpen = (event: MouseEvent) => {
+  /**
+   * A mouse click on the mark goes to the map (hovering has already opened the menu), leaving the menu as it is rather
+   * than toggling it. Taps and key presses still toggle it, their only way to the other pages.
+   */
+  const goToMap = (event: MouseEvent) => {
     const isMouseClick = (event as PointerEvent).pointerType === 'mouse';
     const isOnMark = event.target instanceof Element && !!event.target.closest('[popovertarget="site-menu"]');
-    if (isMouseClick && isOnMark && siteMenu()?.matches(':popover-open')) event.preventDefault();
+    if (!isMouseClick || !isOnMark) return;
+
+    event.preventDefault();
+    // Already there: navigating again would only reload what is on screen.
+    if (location.pathname !== '/') void navigate('/');
   };
 
   // Delegated, as the header (and the island holding the mark) is swapped on each page.
   document.addEventListener('beforetoggle', placeOnOpen, true);
   document.addEventListener('pointerover', openOnHover);
   document.addEventListener('pointerout', closeOnLeave);
-  document.addEventListener('click', keepHoverOpen, true);
+  document.addEventListener('click', goToMap, true);
   window.addEventListener('resize', followMark);
 </script>

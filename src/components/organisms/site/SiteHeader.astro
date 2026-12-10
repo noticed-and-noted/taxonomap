@@ -1,7 +1,7 @@
 ---
 /**
- * Site header: the omnibox (client:idle, led by the logo menu) in the middle, the map's modes at the left and the
- * page's controls at the right.
+ * Site header: the omnibox (client:idle, led by the logo menu) in the middle, the map's modes and the page's controls
+ * at the right. On a content page it sits in the page's column instead, sliding there as the router swaps pages.
  */
 import ThemeToggle from '~/components/atoms/ThemeToggle.astro';
 import Omnibox, { type SearchMode } from './Omnibox.vue';
@@ -10,18 +10,17 @@ import SiteMenu from './SiteMenu.astro';
 interface Props {
   /** What picking a search result does on this page. */
   search: SearchMode;
+  /** The page is a column of content: line the header up with it (the layout sets `--column-width` and `--column-pad`). */
+  isInColumn?: boolean;
 }
 
-const { search } = Astro.props;
+const { search, isInColumn = false } = Astro.props;
 
 const trimSlash = (pathname: string) => pathname.replace(/\/$/, '') || '/';
 const path = trimSlash(Astro.url.pathname);
 ---
 
-<header class="app-header">
-  {/* The map's mode switch is teleported in here by ExplorerOverlay; other pages leave it empty. */}
-  <div id="header-start" class="header-start"></div>
-
+<header class:list={['app-header', { 'in-column': isInColumn }]}>
   <div class="search-slot min-w-0 flex-1">
     {/* The map's records and filters summary is teleported in here by ExplorerOverlay, under the search's right end.
         It comes first so the search's own dropdown paints over it. */}
@@ -33,10 +32,14 @@ const path = trimSlash(Astro.url.pathname);
 
   {/* The map's own controls (its modes and basemap) are teleported in here by ExplorerOverlay. */}
   <div id="header-end" class="header-end">
+    {/* Ahead of the theme toggle, so it stays at the end; other pages leave this empty. */}
+    <div id="header-map" class="header-map"></div>
     {/* Phones never show this pill: their theme is in Settings. */}
     <div class="pill theme-pill">
       <ThemeToggle />
     </div>
+    {/* The map's mode switch, rightmost. */}
+    <div id="header-mode" class="header-map"></div>
   </div>
 </header>
 
@@ -53,16 +56,16 @@ const path = trimSlash(Astro.url.pathname);
   }
 
   .app-header > :global(*),
-  .header-start > :global(*),
   .search-slot > :global(*),
+  .header-map > :global(*),
   .header-end > :global(*) {
     pointer-events: auto;
   }
 
   /* The slots stretch past their contents; only the pills themselves are solid. */
-  .app-header > .header-start,
   .app-header > .search-slot,
-  .app-header > .header-end {
+  .app-header > .header-end,
+  .header-end > .header-map {
     pointer-events: none;
   }
 
@@ -81,9 +84,9 @@ const path = trimSlash(Astro.url.pathname);
     pointer-events: auto;
   }
 
-  .header-start {
-    display: none;
-    height: 100%;
+  .header-map {
+    display: flex;
+    gap: inherit;
   }
 
   .header-end {
@@ -93,10 +96,10 @@ const path = trimSlash(Astro.url.pathname);
     height: 100%;
   }
 
-  /* The search in the middle of the page, the modes on the left and the page's controls on the right. Where they need more room than their
-     half, they keep it and the search slides over. */
+  /* The search in the middle of the page and the controls on the right. Where they need more room than their half, they
+     keep it and the search slides over. */
   @media (min-width: 640px) {
-    .app-header {
+    .app-header:not(.in-column) {
       display: grid;
       grid-template-columns: minmax(max-content, 1fr) minmax(0, 36rem) minmax(max-content, 1fr);
     }
@@ -110,11 +113,33 @@ const path = trimSlash(Astro.url.pathname);
     }
   }
 
-  /* The mode switch needs the rail's width; below it ModeMenu carries the modes. */
-  @media (min-width: 768px) {
-    .header-start {
-      display: flex;
-    }
+  .app-header.in-column {
+    width: calc(min(100%, var(--column-width)) - 2 * var(--column-pad));
+    margin-inline: auto;
+  }
+
+  .in-column > .search-slot {
+    max-width: 36rem;
+  }
+
+  .in-column > .header-end {
+    margin-left: auto;
+  }
+
+  /* Named only while the router swaps pages: any other view transition (opening a record, say) would capture and fade
+     them too. */
+  :global(html[data-astro-transition]) .search-slot {
+    view-transition-name: header-search;
+  }
+
+  :global(html[data-astro-transition]) .theme-pill {
+    view-transition-name: header-theme;
+  }
+
+  :global(::view-transition-group(header-search)),
+  :global(::view-transition-group(header-theme)) {
+    animation-duration: var(--dur-slow);
+    animation-timing-function: var(--ease);
   }
 
   .pill {

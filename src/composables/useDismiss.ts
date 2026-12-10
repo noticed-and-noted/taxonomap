@@ -5,7 +5,7 @@ import { onBeforeUnmount, onMounted, type Ref } from 'vue';
  * @param root The menu's outermost element; presses inside it don't count.
  * @param close Called on either.
  */
-export function useDismiss(root: Ref<HTMLElement | undefined>, close: () => void): void {
+export function useDismiss(root: Readonly<Ref<HTMLElement | null | undefined>>, close: () => void): void {
   function closeOnOutside(event: PointerEvent) {
     if (!root.value?.contains(event.target as Node)) close();
   }

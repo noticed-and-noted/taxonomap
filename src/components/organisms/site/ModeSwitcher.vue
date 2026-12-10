@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Desktop mode switch, at the header's left: a header dropdown naming the current mode, opening a menu of the three
+ * Desktop mode switch, at the header's right: a header dropdown naming the current mode, opening a menu of the three
  * modes, each with a line on what it shows. Phones use ModeMenu instead.
  */
 import { useStore } from '@nanostores/vue';
@@ -19,6 +19,8 @@ const current = computed(() => MODE_OPTIONS.find((option) => option.value === mo
     v-model="mode"
     :options="MODE_OPTIONS"
     menu-id="mode-switcher-list"
+    align="end"
+    is-accent
     :label="`Mode: ${current.label}. Change mode`"
     data-tour="modes"
   >

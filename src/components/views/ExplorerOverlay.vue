@@ -240,12 +240,12 @@ onBeforeUnmount(() => {
     >
       <!-- Below the row, centred on the page. -->
       <MapProgress v-if="!near" class="bar-status absolute left-1/2 top-9 -translate-x-1/2 rail:top-11" />
-      <!-- From 768px, the modes take the header's left end and the basemap its right, level with the search. -->
-      <Teleport defer to="#header-start">
-        <ModeSwitcher />
-      </Teleport>
-      <Teleport defer to="#header-end">
+      <!-- From 768px, the basemap and the modes take the header's right end, level with the search. -->
+      <Teleport defer to="#header-map">
         <div class="hidden h-full rail:block"><BasemapMenu /></div>
+      </Teleport>
+      <Teleport defer to="#header-mode">
+        <div class="hidden h-full rail:block"><ModeSwitcher /></div>
       </Teleport>
       <!-- From 768px, the records and filters under the search; phones have both in the bottom row. -->
       <Teleport defer to="#header-below-search">

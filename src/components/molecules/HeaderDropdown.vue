@@ -2,8 +2,10 @@
 /**
  * A header pill that opens a menu of options below it: hover with a mouse, or a click, tap or the keyboard (see
  * useHoverMenu). The trigger's content is the `trigger` slot, followed by a chevron; each option is a row of its
- * icon, name and optional line on what it is, the picked one in the house selected state.
+ * icon in a tile, name and optional line on what it is, the picked one marked by an accent bar at its edge and its tile filled in accent.
  */
+import { useTemplateRef } from 'vue';
+
 import { useHoverMenu } from '~/composables/useHoverMenu';
 
 export interface DropdownOption<OptionValue extends string> {
@@ -24,12 +26,16 @@ const props = withDefaults(
     options: readonly DropdownOption<Value>[];
     /** Which edge of the trigger the menu lines up with. */
     align?: 'start' | 'end';
+    /** Fills the trigger in accent, for the header's one main control. */
+    isAccent?: boolean;
   }>(),
   { align: 'start' },
 );
 const selected = defineModel<Value>({ required: true });
 
-const { isOpen, root, trigger, rootEvents, triggerEvents, closeToTrigger } = useHoverMenu();
+const root = useTemplateRef<HTMLElement>('root');
+const trigger = useTemplateRef<HTMLButtonElement>('trigger');
+const { isOpen, rootEvents, triggerEvents, closeToTrigger } = useHoverMenu(root, trigger);
 
 /** Picks an option and closes the menu. */
 function pick(value: Value) {
@@ -47,6 +53,7 @@ const descriptionId = (value: Value) => `${props.menuId}-${value}-description`;
       ref="trigger"
       type="button"
       class="trigger"
+      :class="{ accent: isAccent }"
       :aria-expanded="isOpen"
       :aria-controls="menuId"
       :aria-label="label"
@@ -77,16 +84,18 @@ const descriptionId = (value: Value) => `${props.menuId}-${value}-description`;
               :aria-describedby="option.description ? descriptionId(option.value) : undefined"
               @click="pick(option.value)"
             >
-              <svg
-                viewBox="0 0 24 24"
-                class="row-icon size-5"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.7"
-                aria-hidden="true"
-              >
-                <path :d="option.icon" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
+              <span class="row-icon">
+                <svg
+                  viewBox="0 0 24 24"
+                  class="size-[1.125rem]"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  aria-hidden="true"
+                >
+                  <path :d="option.icon" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </span>
               <span class="row-label">{{ option.label }}</span>
               <span
                 v-if="option.description"
@@ -95,7 +104,6 @@ const descriptionId = (value: Value) => `${props.menuId}-${value}-description`;
                 aria-hidden="true"
                 >{{ option.description }}</span
               >
-              <span v-if="option.value === selected" class="selected" aria-hidden="true">Selected</span>
             </button>
           </li>
         </ul>
@@ -132,6 +140,22 @@ const descriptionId = (value: Value) => `${props.menuId}-${value}-description`;
   background: var(--surface-2);
 }
 
+.trigger.accent {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.trigger.accent:hover,
+.trigger.accent[aria-expanded='true'] {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+}
+
+.accent .chevron {
+  color: inherit;
+}
+
 .chevron {
   color: var(--text-muted);
   transition: transform var(--dur-fast) var(--ease);
@@ -160,27 +184,25 @@ const descriptionId = (value: Value) => `${props.menuId}-${value}-description`;
 .menu {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
-  width: 17rem;
-  padding: 0.25rem;
+  width: 18rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
+  /* Rows meet the menu's edges: its corners cut off their fills and the picked row's bar. */
+  overflow: hidden;
   background: var(--surface);
   box-shadow: var(--shadow);
 }
 
 .row {
-  position: relative;
   display: grid;
-  grid-template-columns: 1.25rem 1fr;
+  grid-template-columns: 2rem 1fr;
   column-gap: 0.625rem;
   align-items: center;
   width: 100%;
   min-height: 2.5rem;
-  padding: 0.5rem 0.625rem;
-  border: 1px solid transparent;
-  border-radius: var(--radius);
+  padding: 0.5rem 0.75rem;
   color: var(--text-muted);
+  outline-offset: -2px;
   text-align: left;
   transition:
     background var(--dur-fast) var(--ease),
@@ -192,19 +214,25 @@ const descriptionId = (value: Value) => `${props.menuId}-${value}-description`;
   color: var(--text);
 }
 
-/* The house selected state: an accent edge on the accent tint, with a small "Selected" label. */
 .row.on {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+  box-shadow: inset 3px 0 var(--accent);
   color: var(--text);
 }
 
+/* A tile on every row keeps the names in line; only the picked one's is filled. */
 .row-icon {
+  display: grid;
   grid-row: span 2;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius);
+  background: var(--surface-3);
 }
 
 .row.on .row-icon {
-  color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast);
 }
 
 .row-label {
@@ -216,16 +244,6 @@ const descriptionId = (value: Value) => `${props.menuId}-${value}-description`;
   grid-column: 2;
   color: var(--text-subtle);
   font-size: 0.75rem;
-}
-
-/* Plain accent on the tint is 4.3:1 on paper, so the label takes in a little of the text colour. */
-.selected {
-  position: absolute;
-  top: 0.5rem;
-  right: 0.625rem;
-  color: color-mix(in srgb, var(--accent) 85%, var(--text));
-  font-size: 0.6875rem;
-  font-weight: 500;
 }
 
 .menu-enter-active,

@@ -91,3 +91,10 @@ export async function chooseMode(page: Page, mode: 'Explore' | 'Near me' | 'Anal
   await page.getByRole('button', { name: /Change mode/ }).click();
   await page.getByRole('button', { name: mode, exact: true }).click();
 }
+
+/** Opens the logo menu by keyboard: a mouse click on the mark goes to the map instead. */
+export async function openSiteMenu(page: Page): Promise<void> {
+  // The header's island rebuilds the menu as it hydrates, which would close one opened before then.
+  await expect(page.locator('header astro-island[ssr]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Taxonomap menu' }).press('Enter');
+}

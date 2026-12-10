@@ -182,7 +182,8 @@ test('rail filters write the URL and clear in one step', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(page.locator('#filter-flyout')).toBeHidden();
   // One step back undoes Clear, which resets every filter, taxa included.
-  await page.getByRole('button', { name: 'Clear all filters' }).click();
+  const rail = page.getByRole('navigation', { name: 'Filters' });
+  await rail.getByRole('button', { name: 'Clear all filters' }).click();
   await expect(page).not.toHaveURL(/months=|taxon=/);
   await page.goBack();
   await expect(page).toHaveURL(/months=4%2C5/);
