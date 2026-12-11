@@ -6,7 +6,7 @@
  * Escape closes it.
  */
 import { useStore } from '@nanostores/vue';
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import { useDismiss } from '~/composables/useDismiss';
@@ -18,8 +18,8 @@ import { $taxa, removeTaxon } from '~/stores/taxon';
 defineProps<{
   /** The records the mode shows, or null while they are counted. */
   total: number | null;
-  /** Whether a count is on its way, so a null total shows a skeleton rather than nothing. */
-  isCounting: boolean;
+  /** Whether there is a count to show or one on its way; false hides it, as when the count failed. */
+  hasCount: boolean;
 }>();
 
 /** One removable value in the list: a taxon or a filter pill. */
@@ -41,12 +41,35 @@ const activeCount = useStore($activeFilterCount);
 
 const isOpen = ref(false);
 const root = ref<HTMLElement>();
-useDismiss(root, () => (isOpen.value = false));
+const toggle = ref<HTMLButtonElement>();
+useDismiss(root, () => (isOpen.value = false), toggle);
 
 // The last filter removed hides the pill; it comes back closed.
 watch(activeCount, (count) => {
   if (!count) isOpen.value = false;
 });
+
+/** Moves focus to the page, for when the button holding it goes with the whole summary. */
+const focusPage = () => document.getElementById('main')?.focus();
+
+/** Removes a value, then focuses the cross that takes its place, so the keyboard stays where it was in the list. */
+async function removeToken(token: FilterToken, event: Event) {
+  const crosses = () => [...(root.value?.querySelectorAll<HTMLButtonElement>('.token-x') ?? [])];
+  const position = crosses().indexOf(event.currentTarget as HTMLButtonElement);
+  token.remove();
+  await nextTick();
+
+  const remaining = crosses();
+  const successor = remaining[position] ?? remaining.at(-1);
+  if (successor) successor.focus();
+  else focusPage();
+}
+
+/** Clears every filter, which takes the summary away. */
+function clearAll() {
+  clearFilters();
+  focusPage();
+}
 
 /** The taxa picked, as What's first tokens. */
 const taxonTokens = computed<FilterToken[]>(() =>
@@ -82,12 +105,13 @@ const filtersText = (count: number) => `${count} ${count === 1 ? 'filter' : 'fil
 <template>
   <div v-if="activeCount" ref="root" class="filter-summary">
     <p class="summary">
-      <template v-if="isCounting">
+      <template v-if="hasCount">
         <span v-if="total !== null" class="tabular-nums">{{ recordsText(total) }}</span>
         <SkeletonBlock v-else width="6.5rem" height="0.75rem" rounded="full" label="Counting records" />
         <span aria-hidden="true">·</span>
       </template>
       <button
+        ref="toggle"
         type="button"
         class="filters-toggle tabular-nums"
         :aria-expanded="isOpen"
@@ -96,7 +120,7 @@ const filtersText = (count: number) => `${count} ${count === 1 ? 'filter' : 'fil
       >
         {{ filtersText(activeCount) }}
       </button>
-      <button type="button" class="clear-x" aria-label="Clear all filters" @click="clearFilters">
+      <button type="button" class="clear-x" aria-label="Clear all filters" @click="clearAll">
         <UiIcon name="close" size="0.875rem" />
       </button>
     </p>
@@ -122,7 +146,7 @@ const filtersText = (count: number) => `${count} ${count === 1 ? 'filter' : 'fil
                   type="button"
                   class="token-x"
                   :aria-label="`Remove ${row.group.label} filter ${token.text}`"
-                  @click="token.remove()"
+                  @click="removeToken(token, $event)"
                 >
                   <UiIcon name="close" size="0.6875rem" />
                 </button>
@@ -135,7 +159,7 @@ const filtersText = (count: number) => `${count} ${count === 1 ? 'filter' : 'fil
             >{{ filtersText(activeCount) }} in {{ groupRows.length }}
             {{ groupRows.length === 1 ? 'group' : 'groups' }}</span
           >
-          <button type="button" class="clear-all" @click="clearFilters">Clear all</button>
+          <button type="button" class="clear-all" @click="clearAll">Clear all</button>
         </div>
       </div>
     </Transition>

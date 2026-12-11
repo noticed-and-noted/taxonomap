@@ -86,7 +86,7 @@ export const test = base.extend<{ external: string[]; showTour: boolean; seenTou
 
 export { expect };
 
-/** Picks a map mode from the mode menu: ModeMenu on phones, ModeSwitcher on wider screens, named alike. */
+/** Picks a map mode from the mode switch. */
 export async function chooseMode(page: Page, mode: 'Explore' | 'Near me' | 'Analyse'): Promise<void> {
   await page.getByRole('button', { name: /Change mode/ }).click();
   await page.getByRole('button', { name: mode, exact: true }).click();

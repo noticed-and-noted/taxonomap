@@ -119,6 +119,17 @@ describe('useDismiss', () => {
     keyDown('Escape');
     expect(close).toHaveBeenCalledTimes(2);
   });
+
+  it('hands focus from an open menu back to its button on Escape', () => {
+    const { root, trigger } = menuElements();
+    const item = root.appendChild(document.createElement('button'));
+    trigger.setAttribute('aria-expanded', 'true');
+    mount(() => useDismiss(ref(root), vi.fn(), ref(trigger)));
+
+    item.focus();
+    keyDown('Escape');
+    expect(document.activeElement).toBe(trigger);
+  });
 });
 
 describe('useHoverMenu', () => {

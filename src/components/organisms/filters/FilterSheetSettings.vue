@@ -20,7 +20,7 @@ import ThemePicker from '~/components/organisms/settings/ThemePicker.vue';
       <p class="filter-label">Basemap</p>
       <BasemapSwitcher class="w-fit" />
     </div>
-    <!-- The map page's header has no theme toggle, so the sheet holds it at every width. -->
+    <!-- Phones have no theme toggle in the header, so Settings holds it, at every width. -->
     <div>
       <p class="filter-label">Theme</p>
       <ThemePicker />

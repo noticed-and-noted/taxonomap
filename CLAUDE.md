@@ -8,9 +8,7 @@ Read `docs/architecture.md` before any change that touches what it describes: st
 
 ## Design system
 
-Follow the design system for any visual change: colours, type, the logo, icons or new components. Use the tokens in `src/styles/tokens.css` rather than raw colour values, and check both the dark and light themes.
-
-@docs/design-system.md
+Read `docs/design-system.md` before any visual change (colours, type, the logo, icons or components) and follow it. Use the tokens in `src/styles/tokens.css` rather than raw colour values, and check both the dark and light themes.
 
 ## Code standards
 

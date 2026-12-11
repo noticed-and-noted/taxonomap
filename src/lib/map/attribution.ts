@@ -1,6 +1,6 @@
 /**
- * MapLibre's compact attribution: on a phone it opens over too much of the map once its text arrives, so close
- * it then, and close it whenever a press lands outside it.
+ * MapLibre's compact attribution: on a narrow screen it opens over too much of the map once its text arrives, so
+ * close it then, and close it whenever a press lands outside it.
  */
 import type { Map as MlMap } from 'maplibre-gl';
 
@@ -9,10 +9,10 @@ const SHOWN_CLASS = 'maplibregl-compact-show';
 
 /**
  * Keep the attribution out of the way.
- * @param isPhone Whether to close it as soon as its text arrives.
+ * @param isNarrow Whether to close it as soon as its text arrives.
  * @returns Stops listening.
  */
-export function tameAttribution(map: MlMap, container: HTMLElement, isPhone: boolean): () => void {
+export function tameAttribution(map: MlMap, container: HTMLElement, isNarrow: boolean): () => void {
   function collapse() {
     const attribution = container.querySelector(COMPACT);
     if (!attribution) return;
@@ -25,7 +25,7 @@ export function tameAttribution(map: MlMap, container: HTMLElement, isPhone: boo
     if (attribution && !attribution.contains(event.target as Node)) attribution.classList.remove(SHOWN_CLASS);
   }
 
-  if (isPhone) map.on('sourcedata', collapse);
+  if (isNarrow) map.on('sourcedata', collapse);
   document.addEventListener('pointerdown', closeOnPressOutside);
   return () => {
     map.off('sourcedata', collapse);

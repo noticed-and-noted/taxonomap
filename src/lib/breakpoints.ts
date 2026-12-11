@@ -3,10 +3,10 @@
  * breakpoints: `sm` (40rem), `md` (48rem) and `rail` (`--breakpoint-rail`, 48rem, the same as `md`) in global.css.
  */
 
-/** Phones: the header shows the mark alone, the map collapses its attribution, the tree prefers the icicle. */
+/** Phones: the header shows the mark alone, the tree prefers the icicle. */
 export const PHONE_QUERY = '(max-width: 639.98px)';
 
-/** Below this width panels are bottom sheets (ResponsivePanel). */
+/** Below this width panels are bottom sheets (ResponsivePanel) and the map collapses its attribution. */
 export const SHEET_QUERY = '(max-width: 767.98px)';
 
 /** From this width panels are side panels: the complement of SHEET_QUERY. */

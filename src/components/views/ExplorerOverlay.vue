@@ -27,7 +27,6 @@ import ChecklistHint from '~/components/organisms/onboarding/ChecklistHint.vue';
 import OnboardingTour from '~/components/organisms/onboarding/OnboardingTour.vue';
 import TryThis from '~/components/organisms/onboarding/TryThis.vue';
 import ShareCard from '~/components/organisms/share/ShareCard.vue';
-import ModeMenu from '~/components/organisms/site/ModeMenu.vue';
 import ModeSwitcher from '~/components/organisms/site/ModeSwitcher.vue';
 import { useLatestLoad } from '~/composables/useLatestLoad';
 import { NO_RAIL_QUERY, SHEET_QUERY } from '~/lib/breakpoints';
@@ -40,7 +39,7 @@ import { $occurrenceFilter, clearFilters } from '~/stores/filters';
 import { $spreadHeatShowing, $spreadMap } from '~/stores/spread';
 import { $mapUnsupported, $railOpen, $viewCheck } from '~/stores/map-messages';
 import { $analysePanelOpen, $mode, ANALYSE_FILTER_GROUPS, settleModeLink } from '~/stores/mode';
-import { $nearAt, $nearMode, $nearPanelOpen, $nearTotal } from '~/stores/near';
+import { $nearAt, $nearCountFailed, $nearMode, $nearPanelOpen, $nearTotal } from '~/stores/near';
 import { $analyseTourSeen, $checklistHint, $tourSeen } from '~/stores/onboarding';
 import { $shareOpen } from '~/stores/share';
 
@@ -124,7 +123,7 @@ const currentMode = computed(() => MODE_OPTIONS.find((option) => option.value ==
 
 /** Records matching the filters, for the phone's Explore button and the summary under the search; Explore only. */
 const exploreTotal = ref<number | null>(null);
-const { run: runExploreTotal, cancel: cancelExploreTotal } = useLatestLoad();
+const { run: runExploreTotal, cancel: cancelExploreTotal, error: exploreError } = useLatestLoad();
 watch(
   [filter, isExplore],
   ([currentFilter, isExploring]) => {
@@ -144,8 +143,12 @@ const modeTotal = computed(() => {
   return near.value ? nearTotal.value : null;
 });
 const nearAt = useStore($nearAt);
-/** Whether the mode has a record count on its way: Explore always, Near me once an area is picked. */
-const isCountingRecords = computed(() => isExplore.value || (near.value && nearAt.value !== null));
+const hasNearCountFailed = useStore($nearCountFailed);
+/** Whether the mode has a record count to show or on its way: Explore, and Near me once an area is picked. */
+const hasRecordCount = computed(() => {
+  if (isExplore.value) return exploreError.value === null;
+  return near.value && nearAt.value !== null && !hasNearCountFailed.value;
+});
 const modeListOpen = computed(() => {
   if (isExplore.value) return allResultsOpen.value;
   return near.value ? nearPanelOpen.value : analysePanelOpen.value;
@@ -250,12 +253,12 @@ onBeforeUnmount(() => {
       <!-- From 768px, the records and filters under the search; phones have both in the bottom row. -->
       <Teleport defer to="#header-below-search">
         <div class="hidden rail:block">
-          <FilterSummary v-if="!isAnalyse" :total="modeTotal" :is-counting="isCountingRecords" />
+          <FilterSummary v-if="!isAnalyse" :total="modeTotal" :has-count="hasRecordCount" />
         </div>
       </Teleport>
-      <!-- Phone: the mode menu (the rail is hidden); Filters sits in the bottom row. -->
+      <!-- Phone: the mode switch (the rail is hidden); Filters sits in the bottom row. -->
       <div class="bar-end phone-row ml-auto flex shrink-0 rail:hidden">
-        <ModeMenu class="phone-btn" />
+        <ModeSwitcher />
       </div>
       <!-- From 640px to the rail, in every mode, so changing mode never redraws it; phones have it in the sheet. -->
       <div class="bar-end hidden shrink-0 max-rail:ml-2 sm:block rail:hidden"><BasemapSwitcher /></div>
@@ -385,10 +388,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.phone-btn {
-  flex-shrink: 0;
-}
-
 .count-badge {
   display: inline-grid;
   place-items: center;
@@ -504,13 +503,6 @@ onBeforeUnmount(() => {
   .bottom-dock,
   .bottom-dock.covered {
     transition: none;
-  }
-}
-
-/* Phone-only controls (scoped display would otherwise beat a rail:hidden utility). */
-@media (min-width: 768px) {
-  .phone-btn {
-    display: none;
   }
 }
 

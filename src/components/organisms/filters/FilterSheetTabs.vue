@@ -13,6 +13,7 @@ const groupCounts = useStore($groupCounts);
 const groups = useStore($visibleFilterGroups);
 
 const TRANSITION_CLASS = 'sheet-tab-transition';
+let latestTransition: ViewTransition | undefined;
 
 /** Picks a tab, sliding the underline across to it where the browser can (reduced motion stills it, in global.css). */
 async function select(id: FilterGroupId | 'settings') {
@@ -22,13 +23,16 @@ async function select(id: FilterGroupId | 'settings') {
     return;
   }
   document.documentElement.classList.add(TRANSITION_CLASS);
+  const transition = document.startViewTransition(async () => {
+    tab.value = id;
+    await nextTick();
+  });
+  latestTransition = transition;
   try {
-    await document.startViewTransition(async () => {
-      tab.value = id;
-      await nextTick();
-    }).finished;
+    await transition.finished;
   } finally {
-    document.documentElement.classList.remove(TRANSITION_CLASS);
+    // A quicker second pick skips this transition while its own still needs the class.
+    if (latestTransition === transition) document.documentElement.classList.remove(TRANSITION_CLASS);
   }
 }
 

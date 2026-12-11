@@ -48,7 +48,7 @@ test('a basemap picked while the map is still loading is the one it shows', asyn
 });
 
 test('the phone Filters sheet holds the theme picker', { tag: '@mobile' }, async ({ page }, info) => {
-  test.skip(info.project.name !== 'mobile', 'desktop has it in the rail’s Settings instead');
+  test.skip(info.project.name !== 'mobile', 'desktop has it in the header too');
   await page.goto('/');
   await page.getByRole('button', { name: /Filters/ }).click();
   await page.getByRole('tab', { name: 'Map' }).click();

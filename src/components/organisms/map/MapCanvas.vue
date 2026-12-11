@@ -12,7 +12,7 @@ import { useStore } from '@nanostores/vue';
 import type { GeoJSONSource, Map as MlMap, MapMouseEvent } from 'maplibre-gl';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { createChangeCounter, knownChange, type CellChange } from '~/lib/analyse/cellChange';
-import { PHONE_QUERY } from '~/lib/breakpoints';
+import { SHEET_QUERY } from '~/lib/breakpoints';
 import { compact, full, MONTHS } from '~/lib/format';
 import type { OccurrenceFilter } from '~/lib/gbif';
 import { createHoverCounter, hasKnownEmpty, knownCount } from '~/lib/map/cellCounts';
@@ -156,7 +156,7 @@ const cleanups: (() => void)[] = [];
 // MapLibre 6 renders with WebGL2 only; without it the constructor throws.
 const hasWebgl2 = () => Boolean(document.createElement('canvas').getContext('webgl2'));
 
-const isPhone = () => window.matchMedia(PHONE_QUERY).matches;
+const hasSheetLayout = () => window.matchMedia(SHEET_QUERY).matches;
 const theme = (): 'dark' | 'light' => (document.documentElement.dataset['theme'] === 'light' ? 'light' : 'dark');
 
 /** The "near me" pin and circle, shown only while the map is in pin mode. */
@@ -724,7 +724,7 @@ function decorateMap(maplibre: MapLibre, element: HTMLElement) {
 function listenToMap() {
   if (!map) return;
   map.once('load', publishBounds);
-  if (container.value) cleanups.push(tameAttribution(map, container.value, isPhone()));
+  if (container.value) cleanups.push(tameAttribution(map, container.value, hasSheetLayout()));
   map.on('moveend', onMoveEnd);
   map.on('idle', publishEmpty);
   map.on('move', followBusiestHex);
@@ -1014,6 +1014,20 @@ onBeforeUnmount(() => {
   .app-shell:has(.side-panel:not(.collapsed, .slide-leave-active)) .map-canvas .maplibregl-ctrl-bottom-right {
     transform: translateX(calc(-1 * (var(--panel-width) + 0.75rem)));
   }
+  /* Open credits wrap before the legend dock and its tab (18.75rem from the left, plus both gaps). The floor keeps
+     them readable in a window too narrow for dock, credits and panel side by side. */
+  .map-canvas .maplibregl-ctrl-attrib.maplibregl-compact-show {
+    max-width: max(12rem, 100vw - 20rem);
+  }
+  .app-shell:has(.side-panel:not(.collapsed, .slide-leave-active))
+    .map-canvas
+    .maplibregl-ctrl-attrib.maplibregl-compact-show {
+    max-width: max(12rem, 100vw - 20rem - var(--panel-width) - 0.75rem);
+  }
+  /* Analyse's floating player holds the bottom centre, so open credits sit above it (its height plus gaps). */
+  .app-shell:has(.player-region.floating) .map-canvas .maplibregl-ctrl-attrib.maplibregl-compact-show {
+    margin-bottom: 5.25rem;
+  }
 }
 .map-canvas .maplibregl-ctrl-bottom-right .maplibregl-ctrl {
   margin: 0 0.75rem 0.5rem 0;
@@ -1283,6 +1297,10 @@ onBeforeUnmount(() => {
     display: flex;
     flex-direction: column;
     align-items: flex-end;
+  }
+  /* No room beside the legend dock here, so it steps aside while the credits are open. */
+  .app-shell:has(.maplibregl-compact-show) .bottom-dock {
+    visibility: hidden;
   }
 }
 

@@ -36,6 +36,7 @@ import {
   $nearRadius,
   $nearTab,
   $nearThisMonth,
+  $nearCountFailed,
   $nearTotal,
   DEFAULT_RADIUS_KM,
   setNearLocation,
@@ -170,6 +171,9 @@ function flyToArea() {
   });
 }
 
+// The header's summary waits on $nearTotal, so tell it when none is coming.
+// Immediate, as the store outlives this panel and would otherwise keep an earlier visit's failure.
+watch(error, (failure) => $nearCountFailed.set(failure !== null && $nearTotal.get() === null), { immediate: true });
 watch(area, () => void loadArea(), { deep: true });
 watch([at, radius], flyToArea);
 

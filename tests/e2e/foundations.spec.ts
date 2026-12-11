@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, test, openSiteMenu } from './fixtures';
 
 test('theme toggle persists across navigation', async ({ page }) => {
-  // The map page keeps the theme in Settings, so the header's toggle is on the tree.
+  // Starting on the tree, so the choice has to survive the move to the map.
   await page.goto('/tree/');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.locator('[data-theme-toggle]').click();

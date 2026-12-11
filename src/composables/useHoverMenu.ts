@@ -47,7 +47,7 @@ export function useHoverMenu(
     },
   };
 
-  useDismiss(root, () => (isOpen.value = false));
+  useDismiss(root, () => (isOpen.value = false), trigger);
 
   return { isOpen, rootEvents, triggerEvents, closeToTrigger };
 }

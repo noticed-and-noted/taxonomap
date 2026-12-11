@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Dark/light picker for the map's Settings, as the map page's header has no theme toggle. Styled as BasemapSwitcher. */
+/** Dark/light picker for the map's Settings, the only theme control on phones, whose header has none. Styled as BasemapSwitcher. */
 import { onBeforeUnmount, onMounted, ref, useId } from 'vue';
 import type { Theme } from '~/lib/basemaps';
 import { currentTheme, setTheme } from '~/lib/theme';
