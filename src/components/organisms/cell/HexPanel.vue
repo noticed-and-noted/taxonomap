@@ -5,14 +5,14 @@
  * narrowed to one group, and radial seasonality.
  */
 import { useStore } from '@nanostores/vue';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, watch } from 'vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import InlineAlert from '~/components/molecules/InlineAlert.vue';
 import RadialSeasonality from '~/components/molecules/RadialSeasonality.vue';
 import { HEX_SPECIES, useHexSummary } from '~/composables/useHexSummary';
 import { full } from '~/lib/format';
 import { loadSpeciesManifest } from '~/lib/species/links';
-import { $openRecord, $selectedHex } from '~/stores/explorer';
+import { $hexTab, $openRecord, $selectedHex } from '~/stores/explorer';
 import { $hexGeometry } from '~/stores/map-messages';
 import { $taxa } from '~/stores/taxon';
 import HexRecords from './HexRecords.vue';
@@ -35,7 +35,9 @@ onMounted(() => void loadSpeciesManifest());
 const geometry = useStore($hexGeometry);
 const hex = useStore($selectedHex);
 // A link or reload with a record open opens the records on it.
-const tab = ref<'species' | 'records'>($openRecord.get() === null ? 'species' : 'records');
+if ($openRecord.get() !== null) $hexTab.set('records');
+const tab = useStore($hexTab);
+const pickTab = (mode: 'species' | 'records') => $hexTab.set(mode);
 watch(tab, (mode) => mode === 'species' && $openRecord.set(null));
 </script>
 
@@ -89,7 +91,7 @@ watch(tab, (mode) => mode === 'species' && $openRecord.set(null));
             :aria-selected="tab === mode"
             class="-mb-px border-b-2 px-3 py-1.5"
             :class="tab === mode ? 'border-accent text-text' : 'border-transparent text-muted hover:text-text'"
-            @click="tab = mode"
+            @click="pickTab(mode)"
           >
             {{ mode === 'species' ? 'Species' : 'Records' }}
           </button>
