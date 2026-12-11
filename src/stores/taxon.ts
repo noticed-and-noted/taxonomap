@@ -108,6 +108,12 @@ export function addTaxon(taxon: TaxonInfo): AddTaxonResult {
   return 'added';
 }
 
+/** Make a taxon the What filter's only selection, replacing any applied ones. */
+export function replaceTaxa(taxon: TaxonInfo): void {
+  if (!taxon.loading) primeTaxonInfo(taxon);
+  $taxonKeys.set([taxon.key]);
+}
+
 /** Takes a taxon out of the selection. */
 export function removeTaxon(key: number): void {
   $taxonKeys.set($taxonKeys.get().filter((existing) => existing !== key));
