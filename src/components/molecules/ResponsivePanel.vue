@@ -1,3 +1,22 @@
+<script lang="ts">
+import { ref } from 'vue';
+
+import { $mode } from '~/stores/mode';
+
+/**
+ * True for the frame after a mode change made while a side panel was out: the new mode's panel then takes the old
+ * one's place at once rather than sliding in. Shared by every panel, as one mode's panel leaves as the next's arrives.
+ */
+const isSwappingOpenPanel = ref(false);
+
+$mode.listen(() => {
+  // The page still shows the old mode here: Vue patches after the change.
+  if (!document.querySelector('.side-panel:not(.collapsed)')) return;
+  isSwappingOpenPanel.value = true;
+  requestAnimationFrame(() => (isSwappingOpenPanel.value = false));
+});
+</script>
+
 <script setup lang="ts">
 /**
  * Desktop (≥768px): 400px right SidePanel. Mobile: BottomSheet.
@@ -5,7 +24,7 @@
  * instead of removing it; `open` asks for it back.
  * `tabLabel` (with collapsible): a word written up the tucked panel's tab.
  */
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted } from 'vue';
 import BottomSheet from '~/components/atoms/BottomSheet.vue';
 import SidePanel from '~/components/atoms/SidePanel.vue';
 import { SIDE_PANEL_QUERY } from '~/lib/breakpoints';
@@ -45,6 +64,7 @@ onBeforeUnmount(() => {
 <template>
   <SidePanel
     v-if="desktop && collapsible"
+    :instant="isSwappingOpenPanel"
     :title="title"
     open
     collapsible
@@ -59,7 +79,7 @@ onBeforeUnmount(() => {
     <template v-if="$slots.actions" #actions><slot name="actions" /></template>
     <slot />
   </SidePanel>
-  <SidePanel v-else-if="desktop" :title="title" :open="open" @close="emit('close')">
+  <SidePanel v-else-if="desktop" :instant="isSwappingOpenPanel" :title="title" :open="open" @close="emit('close')">
     <template v-if="$slots.top" #top><slot name="top" /></template>
     <template v-if="$slots.actions" #actions><slot name="actions" /></template>
     <slot />

@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
-/** The small interaction composables: dragging, swiping, scroll fades, settled search text and photo loading. */
-import { effectScope, nextTick, ref } from 'vue';
+/** The small interaction composables: dragging, swiping, menus, scroll fades, settled search text and photo loading. */
+import { createApp, effectScope, nextTick, ref } from 'vue';
+import { useDismiss } from '~/composables/useDismiss';
 import { useDragScroll } from '~/composables/useDragScroll';
+import { useHoverMenu } from '~/composables/useHoverMenu';
 import { usePhotoPreload } from '~/composables/usePhotoPreload';
 import { useScrollFade } from '~/composables/useScrollFade';
 import { useSettledQuery } from '~/composables/useSettledQuery';
@@ -68,6 +70,114 @@ describe('useDragScroll', () => {
     window.dispatchEvent(new Event('pointercancel'));
     onPointerDown(pointer({ clientX: 50 }));
     expect(element.scrollLeft).toBe(100);
+  });
+});
+
+/** Runs a composable inside a mounted component, so its mount and unmount hooks fire. */
+function mount<Result>(composable: () => Result) {
+  let result!: Result;
+  const app = createApp({
+    setup() {
+      result = composable();
+
+      return () => null;
+    },
+  });
+  app.mount(document.createElement('div'));
+
+  return { result, unmount: () => app.unmount() };
+}
+
+/** A menu in the page: its outer element and the button inside it. */
+function menuElements() {
+  const root = document.createElement('div');
+  const trigger = document.createElement('button');
+  root.append(trigger);
+  document.body.append(root);
+
+  return { root, trigger };
+}
+
+const press = (target: EventTarget) => target.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+const keyDown = (key: string) => document.dispatchEvent(new KeyboardEvent('keydown', { key }));
+
+describe('useDismiss', () => {
+  it('closes on Escape or a press outside, until its component goes', () => {
+    const { root } = menuElements();
+    const close = vi.fn();
+    const { unmount } = mount(() => useDismiss(ref(root), close));
+
+    press(root);
+    keyDown('Enter');
+    expect(close).not.toHaveBeenCalled();
+    press(document.body);
+    keyDown('Escape');
+    expect(close).toHaveBeenCalledTimes(2);
+
+    unmount();
+    press(document.body);
+    keyDown('Escape');
+    expect(close).toHaveBeenCalledTimes(2);
+  });
+
+  it('hands focus from an open menu back to its button on Escape', () => {
+    const { root, trigger } = menuElements();
+    const item = root.appendChild(document.createElement('button'));
+    trigger.setAttribute('aria-expanded', 'true');
+    mount(() => useDismiss(ref(root), vi.fn(), ref(trigger)));
+
+    item.focus();
+    keyDown('Escape');
+    expect(document.activeElement).toBe(trigger);
+  });
+});
+
+describe('useHoverMenu', () => {
+  function setUp() {
+    const { root, trigger } = menuElements();
+    const { result } = mount(() => useHoverMenu(ref(root), ref(trigger)));
+
+    return { trigger, ...result };
+  }
+
+  it('opens as a mouse arrives, stays open on its click and closes as it leaves', () => {
+    const { isOpen, rootEvents, triggerEvents } = setUp();
+    rootEvents.pointerenter(pointer({ pointerType: 'touch' }));
+    expect(isOpen.value).toBe(false);
+
+    rootEvents.pointerenter(pointer({}));
+    triggerEvents.pointerdown(pointer({}));
+    triggerEvents.click();
+    expect(isOpen.value).toBe(true);
+
+    rootEvents.pointerleave(pointer({ pointerType: 'touch' }));
+    expect(isOpen.value).toBe(true);
+    rootEvents.pointerleave(pointer({}));
+    expect(isOpen.value).toBe(false);
+  });
+
+  it('toggles by tap or keyboard, and closes as focus leaves, on Escape or after a pick', () => {
+    const { trigger, isOpen, rootEvents, triggerEvents, closeToTrigger } = setUp();
+    triggerEvents.pointerdown(pointer({ pointerType: 'touch' }));
+    triggerEvents.click();
+    expect(isOpen.value).toBe(true);
+    triggerEvents.click();
+    expect(isOpen.value).toBe(false);
+
+    triggerEvents.click();
+    rootEvents.focusout({ relatedTarget: trigger } as unknown as FocusEvent);
+    expect(isOpen.value).toBe(true);
+    rootEvents.focusout({ relatedTarget: document.body } as unknown as FocusEvent);
+    expect(isOpen.value).toBe(false);
+
+    triggerEvents.click();
+    keyDown('Escape');
+    expect(isOpen.value).toBe(false);
+
+    triggerEvents.click();
+    closeToTrigger();
+    expect(isOpen.value).toBe(false);
+    expect(document.activeElement).toBe(trigger);
   });
 });
 

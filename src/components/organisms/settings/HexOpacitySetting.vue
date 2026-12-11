@@ -15,7 +15,7 @@ const inputId = `hex-opacity-${useId()}`;
 <template>
   <div>
     <div class="flex items-baseline justify-between gap-2">
-      <label :for="inputId" class="text-sm font-medium">Hexagon opacity</label>
+      <label :for="inputId" class="filter-label">Hexagon opacity</label>
       <span class="text-xs text-muted tabular-nums" aria-hidden="true">{{ percent }}</span>
     </div>
     <input
@@ -27,9 +27,10 @@ const inputId = `hex-opacity-${useId()}`;
       :step="OPACITY_STEP"
       :value="opacity"
       :aria-valuetext="percent"
+      :aria-describedby="`${inputId}-hint`"
       @input="setHexOpacity(Number(($event.target as HTMLInputElement).value))"
     />
-    <p class="text-xs text-muted">Lower it to see more of the map under the records. Saved in this browser.</p>
+    <p :id="`${inputId}-hint`" class="filter-hint">Lower it to see more of the map under the records.</p>
   </div>
 </template>
 
@@ -44,7 +45,7 @@ const inputId = `hex-opacity-${useId()}`;
 
 @media (min-width: 640px) {
   .opacity-slider {
-    min-height: 2.25rem;
+    min-height: 1.5rem;
   }
 }
 </style>

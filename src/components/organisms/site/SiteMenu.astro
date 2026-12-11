@@ -1,0 +1,432 @@
+---
+/**
+ * The fern mark at the search bar's start, opening a menu as wide as the search: a brand column beside this
+ * app's pages and taxonomap.com's. A native
+ * popover: it sits in the top layer, and the browser closes it on Escape or a click elsewhere. A mouse opens it by
+ * hovering over the mark, and a click on the mark goes to the map; touch screens and the keyboard open it by pressing.
+ */
+import LegalLinks from '~/components/atoms/LegalLinks.vue';
+import UiIcon from '~/components/atoms/UiIcon.vue';
+import Wordmark from '~/components/atoms/Wordmark.astro';
+import { HOME_URL } from '~/lib/home';
+import { APP_PAGES, HOME_SITE_PAGES, RELEASES_URL, type SitePage } from '~/lib/site-pages';
+
+interface Props {
+  /** The current path, without a trailing slash, to mark the page you're on. */
+  path: string;
+}
+
+const { path } = Astro.props;
+
+const isCurrent = (page: SitePage) => path === (page.href.replace(/\/$/, '') || '/');
+const groups = [
+  { id: 'site-menu-app', label: 'Application', pages: APP_PAGES },
+  { id: 'site-menu-home', label: 'Website', pages: HOME_SITE_PAGES, isExternal: true },
+];
+---
+
+<button type="button" class="brand" popovertarget="site-menu" aria-label="Taxonomap menu">
+  <Wordmark fernOnly />
+  <UiIcon name="chevron-down" size="0.875rem" class="chevron" />
+</button>
+
+<nav id="site-menu" popover aria-label="Taxonomap">
+  <div class="layout">
+    <div class="brand-column">
+      <Wordmark />
+      <p class="tagline">Explore species records from around the world.</p>
+      <a href={HOME_URL} target="_blank" rel="noopener">
+        Visit taxonomap.com
+      </a>
+      <div class="legal">
+        <LegalLinks />
+      </div>
+    </div>
+    {groups.map((group) => (
+      <section aria-labelledby={group.id}>
+        <h2 id={group.id} class="group-label">
+          {group.label}
+          {group.isExternal && <UiIcon name="external" class="ml-1" />}
+        </h2>
+        <ul class="menu-list">
+          {group.pages.map((page) => (
+            <li>
+              <a
+                href={page.href}
+                target={group.isExternal ? '_blank' : undefined}
+                rel={group.isExternal ? 'noopener' : undefined}
+                class="menu-link"
+                aria-current={isCurrent(page) ? 'page' : undefined}
+                data-releases={page.href === RELEASES_URL ? '' : undefined}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  class="size-[1.125rem] shrink-0"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d={page.icon} />
+                </svg>
+                {page.label}
+                {page.href === RELEASES_URL && <span class="release-note sr-only">, new release</span>}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))}
+    {/* The brand column's links again, for phones; the style shows one of the two. */}
+    <div class="legal-foot">
+      <LegalLinks />
+    </div>
+  </div>
+</nav>
+
+<style>
+  /* The mark fills the search bar's height, set off from the search icon by a hairline. */
+  .brand {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.125rem;
+    flex-shrink: 0;
+    /* Full height, so the hover fill meets the box's edges. */
+    align-self: stretch;
+    padding: 0 0.375rem 0 0.75rem;
+    margin-left: -0.75rem;
+    margin-right: 0.25rem;
+    border-radius: calc(var(--radius) - 1px) 0 0 calc(var(--radius) - 1px);
+    font-size: 1.5rem;
+    transition: background-color var(--dur-fast) var(--ease);
+  }
+
+  /* The divider stops short of the box's edges, though the hover fill reaches them. */
+  .brand::after {
+    content: '';
+    position: absolute;
+    top: 0.5rem;
+    right: 0;
+    bottom: 0.5rem;
+    border-right: 1px solid var(--border);
+  }
+
+  .brand:hover,
+  :global(body:has(#site-menu:popover-open)) .brand {
+    background: var(--surface-2);
+  }
+
+  /* The new-release dot, on the mark's top right; its ring takes the fill behind it to set it off from the leaf. */
+  :global(html[data-new-release]) .brand::before {
+    content: '';
+    position: absolute;
+    top: 0.5rem;
+    left: 1.75rem;
+    width: 0.625rem;
+    height: 0.625rem;
+    border: 2px solid var(--surface);
+    border-radius: 50%;
+    background: var(--accent);
+    transition: border-color var(--dur-fast) var(--ease);
+  }
+
+  .brand:hover::before,
+  :global(body:has(#site-menu:popover-open)) .brand::before {
+    border-color: var(--surface-2);
+  }
+
+  /* The same dot after What's new's label, with words for screen readers. */
+  :global(html[data-new-release]) .menu-link[data-releases]::after {
+    content: '';
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  :global(html:not([data-new-release])) .release-note {
+    display: none;
+  }
+
+  .brand :global(.chevron) {
+    color: var(--text-muted);
+    transition: rotate var(--dur-fast) var(--ease);
+  }
+
+  :global(body:has(#site-menu:popover-open)) .brand :global(.chevron) {
+    rotate: 180deg;
+  }
+
+  /* Placed under the search bar, as wide as it, by the script below. */
+  #site-menu {
+    position: fixed;
+    inset: auto;
+    max-height: calc(100dvh - var(--header-height) - 3 * var(--header-gap));
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: var(--shadow);
+    container-type: inline-size;
+  }
+
+  #site-menu:popover-open {
+    animation: drop-in var(--dur-fast) var(--ease);
+  }
+
+  @keyframes drop-in {
+    from {
+      opacity: 0;
+      transform: translateY(-0.25rem);
+    }
+  }
+
+  /* Phones: the brand column becomes a band across the top, over the two link columns. */
+  .layout {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 0.375rem;
+  }
+
+  .brand-column {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.375rem;
+    margin-bottom: 0.375rem;
+    padding: 0.875rem 1rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-2);
+    font-size: 0.8125rem;
+  }
+
+  .brand-column :global(.wordmark) {
+    font-size: 1.375rem;
+  }
+
+  .tagline {
+    color: var(--text-muted);
+    line-height: 1.45;
+  }
+
+  /* Phones: the privacy and terms links close the menu, under the link columns. */
+  .legal {
+    display: none;
+  }
+
+  .legal-foot {
+    grid-column: 1 / -1;
+    padding: 0 1rem;
+    border-top: 1px solid var(--border);
+  }
+
+  section {
+    padding-block: 0.375rem;
+  }
+
+  section:last-child {
+    padding-right: 0.375rem;
+  }
+
+  section:nth-child(2) {
+    padding-left: 0.375rem;
+  }
+
+  @container (min-width: 32rem) {
+    .layout {
+      grid-template-columns: minmax(0, 1.15fr) 1fr 1fr;
+      padding-bottom: 0;
+    }
+
+    .legal {
+      display: block;
+      margin-top: auto;
+    }
+
+    .legal-foot {
+      display: none;
+    }
+
+    .brand-column {
+      grid-column: auto;
+      margin-bottom: 0;
+      /* The legal links at its foot bring their own room. */
+      padding-bottom: 0.25rem;
+      border-right: 1px solid var(--border);
+      border-bottom: 0;
+    }
+
+    section:nth-child(2) {
+      padding-left: 0;
+    }
+  }
+
+  .group-label {
+    padding: 0.25rem 0.625rem;
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
+    font-weight: 400;
+    letter-spacing: normal;
+    color: var(--text-subtle);
+  }
+
+  /* A small gap, so a hovered row's fill never runs into the current page's tint. */
+  .menu-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .menu-link {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    height: 2.5rem;
+    padding: 0 0.625rem;
+    border-radius: var(--radius);
+    font-size: 0.875rem;
+    color: var(--text-muted);
+    transition:
+      background-color var(--dur-fast) var(--ease),
+      color var(--dur-fast) var(--ease);
+  }
+
+  .menu-link:hover {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+
+  .menu-link[aria-current='page'] {
+    background: var(--accent-soft);
+    color: color-mix(in srgb, var(--accent) 85%, var(--text));
+    font-weight: 500;
+  }
+
+  @media (pointer: coarse) {
+    .menu-link {
+      height: 2.75rem;
+    }
+  }
+</style>
+
+<script>
+  import { navigate } from 'astro:transitions/client';
+
+  import { isReleaseUnseen, markReleaseSeen } from '~/stores/release-dot';
+
+  /** Gap between the search bar and the menu, in px. */
+  const MENU_OFFSET = 6;
+
+  /** Drops the menu under the search bar, matching its width. */
+  const placeMenu = (menu: HTMLElement) => {
+    const searchBox = document.querySelector('[popovertarget="site-menu"]')?.closest('.omnibox');
+    if (!searchBox) return;
+
+    const searchBounds = searchBox.getBoundingClientRect();
+    menu.style.left = `${searchBounds.left}px`;
+    menu.style.width = `${searchBounds.width}px`;
+    menu.style.top = `${searchBounds.bottom + MENU_OFFSET}px`;
+  };
+
+  /** Places the menu as it opens. */
+  const placeOnOpen = (event: Event) => {
+    const menu = event.target as HTMLElement;
+    if (menu.id !== 'site-menu' || (event as ToggleEvent).newState !== 'open') return;
+
+    // A close left pending by the last page's menu would otherwise shut this one.
+    clearTimeout(closeTimer);
+    placeMenu(menu);
+  };
+
+  /** Keeps an open menu under the search bar, which moves and resizes as the window resizes (or a phone's URL bar folds). */
+  const followMark = () => {
+    const menu = document.getElementById('site-menu');
+    if (menu?.matches(':popover-open')) placeMenu(menu);
+  };
+
+  /** How long the menu waits before closing once a mouse leaves, so it can cross the gap between mark and menu. */
+  const HOVER_CLOSE_DELAY_MS = 150;
+  const HOVER_ZONE = '[popovertarget="site-menu"], #site-menu';
+
+  let closeTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const siteMenu = () => document.getElementById('site-menu');
+  const isInHoverZone = (target: EventTarget | null) => target instanceof Element && !!target.closest(HOVER_ZONE);
+
+  /** A mouse over the mark (or back over the menu) opens it; touch and pen wait for the tap. */
+  const openOnHover = (event: PointerEvent) => {
+    if (event.pointerType !== 'mouse' || !isInHoverZone(event.target)) return;
+    clearTimeout(closeTimer);
+    const menu = siteMenu();
+    if (menu && !menu.matches(':popover-open')) menu.showPopover();
+  };
+
+  /** A mouse leaving both the mark and the menu closes it, after a moment. */
+  const closeOnLeave = (event: PointerEvent) => {
+    if (event.pointerType !== 'mouse' || !isInHoverZone(event.target) || isInHoverZone(event.relatedTarget)) return;
+    closeTimer = setTimeout(() => siteMenu()?.hidePopover(), HOVER_CLOSE_DELAY_MS);
+  };
+
+  /** Noted on pointerdown: iOS Safari can report a tap's click as a mouse's. */
+  let isMousePress = false;
+
+  const notePointer = (event: PointerEvent) => {
+    isMousePress = event.pointerType === 'mouse';
+  };
+
+  /**
+   * A mouse click on the mark goes to the map (hovering has already opened the menu), leaving the menu as it is rather
+   * than toggling it. Taps and key presses still toggle it, their only way to the other pages.
+   */
+  const goToMap = (event: MouseEvent) => {
+    const isMouseClick = isMousePress;
+    // A key press clicks with no pointerdown, so one press must not outlive its click.
+    isMousePress = false;
+    const isOnMark = event.target instanceof Element && !!event.target.closest('[popovertarget="site-menu"]');
+    if (!isMouseClick || !isOnMark) return;
+
+    event.preventDefault();
+    // Already there: navigating again would only reload what is on screen.
+    if (location.pathname !== '/') void navigate('/');
+  };
+
+  /** On `<html>` while this version's release is unseen; the menu's styles draw the dots. */
+  const NEW_RELEASE_ATTRIBUTE = 'data-new-release';
+
+  const showReleaseDots = () => document.documentElement.toggleAttribute(NEW_RELEASE_ATTRIBUTE, isReleaseUnseen());
+
+  const putReleaseDotsAway = () => {
+    if (!document.documentElement.hasAttribute(NEW_RELEASE_ATTRIBUTE)) return;
+    markReleaseSeen();
+    document.documentElement.removeAttribute(NEW_RELEASE_ATTRIBUTE);
+  };
+
+  /**
+   * The dots go once What's new has been reached: hovered with a mouse, focused from the keyboard, or tapped (a tap on
+   * a touch screen follows the link, with no hover before it).
+   */
+  const putAwayOnReleases = (event: Event) => {
+    if (event.target instanceof Element && event.target.closest('[data-releases]')) putReleaseDotsAway();
+  };
+
+  showReleaseDots();
+  // A page swap copies the new page's <html> attributes, dropping the flag.
+  document.addEventListener('astro:after-swap', showReleaseDots);
+  for (const reached of ['pointerover', 'focusin', 'click']) document.addEventListener(reached, putAwayOnReleases);
+
+  // Delegated, as the header (and the island holding the mark) is swapped on each page.
+  document.addEventListener('beforetoggle', placeOnOpen, true);
+  document.addEventListener('pointerover', openOnHover);
+  document.addEventListener('pointerout', closeOnLeave);
+  document.addEventListener('pointerdown', notePointer, true);
+  document.addEventListener('click', goToMap, true);
+  window.addEventListener('resize', followMark);
+</script>

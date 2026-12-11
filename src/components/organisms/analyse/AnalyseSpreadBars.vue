@@ -109,7 +109,7 @@ const endDrag = () => (isDragging.value = false);
       >
         <!-- One box round both parts, so the picked year's outline covers the whole bar. -->
         <span
-          class="flex flex-col overflow-hidden rounded-t-[2px]"
+          class="flex flex-col overflow-hidden"
           :class="{ 'outline-2 outline-offset-1 outline-accent': bar.year === year }"
         >
           <span class="block bg-[var(--spread-new)]" :style="{ height: `${bar.freshHeight}px` }" />

@@ -47,7 +47,7 @@ kbd {
   min-width: 1.125rem;
   height: 1.125rem;
   padding: 0 0.25rem;
-  border-radius: 4px;
+  border-radius: 2px;
   border: 1px solid var(--border-strong);
   font-family: inherit;
   font-size: 0.625rem;

@@ -18,7 +18,7 @@ export type TipPosition = { left: number; top: number } | { left: number; bottom
 
 /** Room between a target and its spotlight's edge. */
 const SPOT_PADDING = 6;
-const SPOT_RADIUS = 10;
+const SPOT_RADIUS = 8;
 /** Room between a spotlight and its tip. */
 const TIP_GAP = 12;
 /** Least room between the tip and the viewport's edges. */

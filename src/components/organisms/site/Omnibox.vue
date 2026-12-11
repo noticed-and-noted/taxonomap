@@ -102,7 +102,8 @@ const options = computed<Option[]>(() => {
   const rows: Option[] = inPlaces.value
     ? places.value.map((place, index) => ({ kind: 'place', id: `omni-place-${index}`, place }))
     : taxa.value.map((hit) => ({ kind: 'taxon', id: `omni-taxon-${hit.key}`, hit }));
-  if (query.value.trim().length >= MIN_SWITCH_QUERY) {
+  // The switch waits for results so it doesn't jump down the list as they land; Cmd/Ctrl-Shift-Enter switches meanwhile.
+  if (query.value.trim().length >= MIN_SWITCH_QUERY && !searching.value) {
     rows.push(
       inPlaces.value
         ? { kind: 'species-search', id: 'omni-species-search' }
@@ -360,8 +361,9 @@ onMounted(() => {
   <div class="omnibox relative w-full max-w-xl" data-tour="search" @focusout="onBlur">
     <label for="omnibox-input" class="sr-only">Search species or places</label>
     <div
-      class="flex items-center gap-2 rounded-[var(--radius)] border border-border bg-surface px-3 shadow-panel transition-colors duration-200 focus-within:border-accent focus-within:outline focus-within:outline-2 focus-within:outline-[var(--focus)]"
+      class="flex items-center gap-2 rounded-[var(--radius)] border border-border bg-surface px-3 shadow-panel transition-colors duration-200 has-[input:focus]:border-accent has-[input:focus]:outline has-[input:focus]:outline-2 has-[input:focus]:outline-[var(--focus)]"
     >
+      <slot name="leading" />
       <svg
         viewBox="0 0 24 24"
         class="size-4 shrink-0 text-subtle"
@@ -516,6 +518,7 @@ onMounted(() => {
 @media (max-width: 639.98px) {
   .omnibox {
     position: static;
+    max-width: none;
   }
 }
 

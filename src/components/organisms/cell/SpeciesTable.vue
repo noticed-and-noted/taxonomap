@@ -266,7 +266,7 @@ watch([query, group, sortKey, sortDesc], () => {
                     <button
                       v-if="!pendingPhoto(row) && photoOf(row) && !broken.has(row.key)"
                       type="button"
-                      class="thumb size-8 shrink-0 cursor-zoom-in overflow-hidden rounded bg-photo"
+                      class="thumb size-8 shrink-0 cursor-zoom-in overflow-hidden rounded-sm bg-photo"
                       :aria-label="`Enlarge photo of ${displayName(row)}`"
                       @click="openPhoto(row)"
                     >
@@ -278,7 +278,7 @@ watch([query, group, sortKey, sortDesc], () => {
                         @broken="broken = new Set(broken).add(row.key)"
                       />
                     </button>
-                    <span v-else class="size-8 shrink-0 overflow-hidden rounded bg-photo">
+                    <span v-else class="size-8 shrink-0 overflow-hidden rounded-sm bg-photo">
                       <SkeletonBlock v-if="pendingPhoto(row)" height="100%" rounded="sm" aria-hidden="true" />
                       <span v-else class="grid size-full place-items-center font-display text-xs text-subtle">
                         {{ initials(displayName(row)) }}

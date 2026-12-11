@@ -39,7 +39,7 @@ The build itself makes no external requests. `pnpm bake` fetches the data the bu
 | `/og/species/{key}.png` | `og/species/[key].png.ts`    | Open Graph cards, drawn with satori at build                      |
 | `/icons/*.png`          | `icons/[name].png.ts`        | App icon cuts, drawn from `docs/brand/app-icon.svg`               |
 
-The site uses Astro's `ClientRouter`, so moving between pages swaps the page without a reload. `AppShell` puts the map island (`MapCanvas.vue`) in a `transition:persist` slot: the map, its WebGL context and its loaded tiles survive the move from `/` to `/tree` and back.
+The site uses Astro's `ClientRouter`, so moving between pages swaps the page without a reload. `AppShell` puts the map island (`MapCanvas.vue`) in a `transition:persist` slot: the map, its WebGL context and its loaded tiles survive the move from `/` to `/tree` and back. The header and the page's own content sit over it in one `.floating-layer`, which on the map casts a single shadow for everything floating (see Shadow in `design-system.md`).
 
 Islands don't import each other. They talk through stores.
 
@@ -55,7 +55,7 @@ There are three kinds:
    - `history: 'push'` (the default) makes each change a back-button step. `'replace'` (the map view) is throttled and adds none.
    - `scope: 'map'` keys belong to `/`. Other pages leave them out of their URL but keep them, and put them back on the way to the map.
    - Defaults are left out of the URL.
-2. **Viewer preferences** (`ramp.ts`, `hex-opacity.ts`, `reading.ts`, `onboarding.ts`, `fit-search.ts`). Saved in `localStorage`; wrap every read and write in `try`/`catch`, as the existing stores do.
+2. **Viewer preferences** (`ramp.ts`, `hex-opacity.ts`, `reading.ts`, `onboarding.ts`, `fit-search.ts`, `release-dot.ts` for the version whose release the viewer has seen). Saved in `localStorage`; wrap every read and write in `try`/`catch`, as the existing stores do.
 3. **Messages between islands** (`map-messages.ts`). Plain atoms one island publishes and another listens to: the selected hex's geometry, the map bounds, one-shot requests such as `$flyTo`.
 
 The explorer's URL state is in `src/stores/explorer.ts`, and the filter list built on it in `src/stores/filters.ts`.
@@ -171,7 +171,7 @@ The pills, badge count, "clear all", map tiles, panels and GraphQL queries follo
 1. Add `src/pages/{name}.astro`, wrapped in `BaseLayout` and either `AppShell` (it needs the map) or `PageShell` (content).
 2. Put its interactive part in a view under `src/components/views`, mounted with a `client:` directive.
 3. If it's a content page that shouldn't be indexed, pass `noindex` and leave it out of the sitemap filter in `astro.config.mjs`.
-4. If it's in the header nav, add it to `SiteHeader.astro`.
+4. If it's in the logo menu, add it to `APP_PAGES` in `src/lib/site-pages.ts`.
 5. Add a journey in `tests/e2e`.
 
 ### Call a new GBIF endpoint

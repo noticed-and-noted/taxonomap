@@ -1,24 +1,22 @@
 <script setup lang="ts">
 /**
- * Map-page controls (client:only): taxon chip, filter rail, basemap
- * switcher, legend, and the results and filters panels (side panel / bottom sheet).
- * On small screens the filters move into the sheet behind a Filters button, and
- * the chips give way to a count and a clear button on it.
+ * Map-page controls (client:only): filter rail, basemap switcher, legend, and
+ * the results and filters panels (side panel / bottom sheet). On small screens
+ * the filters move into the sheet behind a Filters button, with a count on it.
  * The mode switch picks Explore (these controls), Near me (`?near=1`, the NearExplorer panel)
  * or Analyse (`?analyse=1`, the AnalysePanel).
  */
 import { useStore } from '@nanostores/vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import SegmentedControl from '~/components/atoms/SegmentedControl.vue';
-import BasemapSwitcher from '~/components/organisms/settings/BasemapSwitcher.vue';
+import BasemapMenu from '~/components/organisms/settings/BasemapMenu.vue';
 import ResponsivePanel from '~/components/molecules/ResponsivePanel.vue';
 import AnalysePanel from '~/components/organisms/analyse/AnalysePanel.vue';
 import HexPanel from '~/components/organisms/cell/HexPanel.vue';
 import FilterGroup from '~/components/organisms/filters/FilterGroup.vue';
 import FilterRail from '~/components/organisms/filters/FilterRail.vue';
+import FilterSummary from '~/components/organisms/filters/FilterSummary.vue';
 import FilterSheetSettings from '~/components/organisms/filters/FilterSheetSettings.vue';
 import FilterSheetTabs from '~/components/organisms/filters/FilterSheetTabs.vue';
-import TaxonChip from '~/components/organisms/filters/TaxonChip.vue';
 import MapLegend from '~/components/organisms/map/MapLegend.vue';
 import SpreadLegend from '~/components/organisms/map/SpreadLegend.vue';
 import MapProgress from '~/components/organisms/map/MapProgress.vue';
@@ -28,7 +26,7 @@ import ChecklistHint from '~/components/organisms/onboarding/ChecklistHint.vue';
 import OnboardingTour from '~/components/organisms/onboarding/OnboardingTour.vue';
 import TryThis from '~/components/organisms/onboarding/TryThis.vue';
 import ShareCard from '~/components/organisms/share/ShareCard.vue';
-import ModeMenu from '~/components/organisms/site/ModeMenu.vue';
+import ModeSwitcher from '~/components/organisms/site/ModeSwitcher.vue';
 import { useLatestLoad } from '~/composables/useLatestLoad';
 import { NO_RAIL_QUERY, SHEET_QUERY } from '~/lib/breakpoints';
 import { $activeFilterCount, type FilterGroupId } from '~/lib/filter-groups';
@@ -39,8 +37,8 @@ import { clearHexSelection, $panel, $selectedHex } from '~/stores/explorer';
 import { $occurrenceFilter, clearFilters } from '~/stores/filters';
 import { $spreadHeatShowing, $spreadMap } from '~/stores/spread';
 import { $mapUnsupported, $railOpen, $viewCheck } from '~/stores/map-messages';
-import { $analysePanelOpen, $mode, ANALYSE_FILTER_GROUPS, setMapMode, settleModeLink } from '~/stores/mode';
-import { $nearMode, $nearPanelOpen, $nearTotal } from '~/stores/near';
+import { $analysePanelOpen, $mode, ANALYSE_FILTER_GROUPS, settleModeLink } from '~/stores/mode';
+import { $nearAt, $nearCountFailed, $nearMode, $nearPanelOpen, $nearTotal } from '~/stores/near';
 import { $analyseTourSeen, $checklistHint, $tourSeen } from '~/stores/onboarding';
 import { $shareOpen } from '~/stores/share';
 
@@ -83,8 +81,6 @@ watch(
 const mode = useStore($mode);
 const isExplore = computed(() => mode.value === 'explore');
 const isAnalyse = computed(() => mode.value === 'analyse');
-/** The desktop switch's two-way binding onto the mode store. */
-const modeModel = computed({ get: () => mode.value, set: setMapMode });
 
 const allResultsOpen = computed(() => panel.value === 'results');
 const resultsOpen = computed(
@@ -124,14 +120,14 @@ const spreadMap = useStore($spreadMap);
 const isSpreadHeat = useStore($spreadHeatShowing);
 const currentMode = computed(() => MODE_OPTIONS.find((option) => option.value === mode.value)!);
 
-/** Records matching the filters, for the phone's Explore button; fetched only while that button shows. */
+/** Records matching the filters, for the phone's Explore button and the summary under the search; Explore only. */
 const exploreTotal = ref<number | null>(null);
-const { run: runExploreTotal, cancel: cancelExploreTotal } = useLatestLoad();
+const { run: runExploreTotal, cancel: cancelExploreTotal, error: exploreError } = useLatestLoad();
 watch(
-  [filter, isExplore, hasSheets],
-  ([currentFilter, isExploring, isSheetLayout]) => {
+  [filter, isExplore],
+  ([currentFilter, isExploring]) => {
     exploreTotal.value = null;
-    if (!isExploring || !isSheetLayout) return cancelExploreTotal();
+    if (!isExploring) return cancelExploreTotal();
     void runExploreTotal(async (signal) => {
       const total = await occurrenceCount(currentFilter, signal);
       if (!signal.aborted) exploreTotal.value = total;
@@ -140,10 +136,17 @@ watch(
   { immediate: true },
 );
 
-/** Explore and Near me show their record count on the phone's mode button; Analyse has none yet. */
+/** Explore and Near me show their record count on the phone's mode button and under the search; Analyse has none yet. */
 const modeTotal = computed(() => {
   if (isExplore.value) return exploreTotal.value;
   return near.value ? nearTotal.value : null;
+});
+const nearAt = useStore($nearAt);
+const hasNearCountFailed = useStore($nearCountFailed);
+/** Whether the mode has a record count to show or on its way: Explore, and Near me once an area is picked. */
+const hasRecordCount = computed(() => {
+  if (isExplore.value) return exploreError.value === null;
+  return near.value && nearAt.value !== null && !hasNearCountFailed.value;
 });
 const modeListOpen = computed(() => {
   if (isExplore.value) return allResultsOpen.value;
@@ -237,26 +240,20 @@ onBeforeUnmount(() => {
     <div
       class="top-bar pointer-events-none absolute left-3 right-3 top-3 flex items-start justify-between gap-2 *:pointer-events-auto"
     >
-      <div v-if="!isAnalyse" class="chip-area hidden min-w-0 rail:block rail:flex-auto"><TaxonChip /></div>
-      <!-- Below the row, centred on the page, so the chips can fill the row. -->
+      <!-- Below the row, centred on the page. -->
       <MapProgress v-if="!near" class="bar-status absolute left-1/2 top-9 -translate-x-1/2 rail:top-11" />
-      <div
-        class="bar-end ml-auto hidden shrink-0 items-start justify-end gap-2 whitespace-nowrap rail:flex rail:flex-1"
-      >
-        <SegmentedControl
-          v-model="modeModel"
-          legend="Map mode"
-          :options="MODE_OPTIONS"
-          class="mode-switch"
-          data-tour="modes"
-        />
-      </div>
-      <!-- Phone: the mode menu (the rail is hidden); Filters sits in the bottom row. -->
-      <div class="bar-end phone-row ml-auto flex shrink-0 rail:hidden">
-        <ModeMenu class="phone-btn" />
-      </div>
-      <!-- From 640px up, in every mode, so changing mode never redraws it. -->
-      <div class="bar-end hidden shrink-0 max-rail:ml-2 sm:block"><BasemapSwitcher /></div>
+      <!-- The header's right end, level with the search: the basemap from 640px (phones have it in the sheet),
+           and the modes at every width. -->
+      <Teleport defer to="#header-map">
+        <div class="hidden h-full sm:block"><BasemapMenu /></div>
+      </Teleport>
+      <Teleport defer to="#header-mode">
+        <div class="h-full"><ModeSwitcher /></div>
+      </Teleport>
+      <!-- The records and filters, under the search. -->
+      <Teleport defer to="#header-below-search">
+        <FilterSummary v-if="!isAnalyse" :total="modeTotal" :has-count="hasRecordCount" />
+      </Teleport>
     </div>
 
     <!-- Phones: the mode's own list and Filters along the bottom, within a thumb's reach. The first button opens
@@ -336,7 +333,7 @@ onBeforeUnmount(() => {
     </div>
 
     <div
-      class="rail-region pointer-events-none absolute bottom-3 left-3 top-14 hidden *:pointer-events-auto rail:block"
+      class="rail-region pointer-events-none absolute bottom-3 left-3 top-3 hidden *:pointer-events-auto rail:block"
       :style="{ '--dock-clear': dockClear }"
     >
       <FilterRail />
@@ -383,22 +380,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* Floats over the map like the other pills, as tall as the basemap switch beside it (2rem); the selected mode takes
-   the accent fill (SegmentedControl). */
-.mode-switch {
-  height: 2rem;
-  box-shadow: var(--shadow);
-  font-size: 0.8125rem;
-}
-.mode-switch :deep(label) {
-  display: flex;
-  align-items: center;
-  padding-block: 0;
-}
-.phone-btn {
-  flex-shrink: 0;
-}
-
 .count-badge {
   display: inline-grid;
   place-items: center;
@@ -409,13 +390,6 @@ onBeforeUnmount(() => {
   background: var(--accent);
   color: var(--accent-contrast);
   font-size: 0.6875rem;
-}
-
-/* A 360px phone's top row is tight, so its pieces sit closer there. */
-@media (max-width: 399.98px) {
-  .top-bar {
-    gap: 0.25rem;
-  }
 }
 
 /* Phones: the mode's list button and Filters, 44px tall for thumbs, squared like the design's buttons. */
@@ -517,13 +491,6 @@ onBeforeUnmount(() => {
   }
 }
 
-/* Phone-only controls (scoped display would otherwise beat a rail:hidden utility). */
-@media (min-width: 768px) {
-  .phone-btn {
-    display: none;
-  }
-}
-
 /* The legend dock sits above the List and Filters row (0.75rem margin + 2.75rem row + 0.5rem gap). */
 @media (max-width: 767.98px) {
   .explorer-overlay:has(.phone-bottom-row) .bottom-dock {
@@ -533,7 +500,7 @@ onBeforeUnmount(() => {
 
 /* The rail's region spans the map's height; only the rail and flyout take clicks. */
 .rail-region {
-  /* Rail (3.75rem + borders) plus gaps, so the flyout never reaches the right edge. */
+  /* Rail (3rem + borders) plus gaps, so the flyout never reaches the right edge. */
   --flyout-max: calc(100vw - 6.5rem);
 }
 
@@ -559,23 +526,13 @@ onBeforeUnmount(() => {
   }
 }
 
-/* Desktop: the switches sit left of an open side panel and slide with it when it's tucked aside, the same distance
-   and timing as SidePanel's .collapsed, so they move as one. The chips stay at the left and stop short of the panel;
-   the status note stays centred on the map beside it. A panel that appears or goes (a mode change) moves nothing. */
+/* Desktop: the status note stays centred on the map beside an open side panel, moving with SidePanel's slide as it
+   opens, closes or is tucked aside (a closing panel stays in the page while it slides out, so it no longer counts). */
 @media (min-width: 768px) {
-  .bar-end {
-    transition: transform var(--dur-slow) var(--ease);
-  }
   .bar-status {
     transition: margin-left var(--dur-slow) var(--ease);
   }
-  .explorer-overlay:has(.side-panel:not(.collapsed)) .bar-end {
-    transform: translateX(calc(-1 * (var(--panel-width) + 0.75rem)));
-  }
-  .explorer-overlay:has(.side-panel:not(.collapsed)) .chip-area {
-    margin-right: calc(var(--panel-width) + 0.75rem);
-  }
-  .explorer-overlay:has(.side-panel:not(.collapsed)) .bar-status {
+  .explorer-overlay:has(.side-panel:not(.collapsed, .slide-leave-active)) .bar-status {
     margin-left: calc(-1 * (var(--panel-width) + 0.75rem) / 2);
     /* Keeps a long note from running under the panel or rail. */
     --map-status-max-width: calc(100vw - var(--panel-width) - 8rem);

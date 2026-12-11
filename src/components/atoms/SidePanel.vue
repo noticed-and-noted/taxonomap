@@ -5,6 +5,7 @@
  * edge until only the tab shows, and back again; `closable` keeps the close
  * button alongside it. `tabLabel` writes a word up the tab and names the tab
  * "<word> panel" (`aria-expanded` says whether the panel is out).
+ * `instant` shows or removes it without sliding.
  */
 import { computed } from 'vue';
 
@@ -16,6 +17,7 @@ const props = defineProps<{
   closable?: boolean;
   closeLabel?: string | undefined;
   tabLabel?: string | undefined;
+  instant?: boolean;
 }>();
 const emit = defineEmits<{ close: []; collapse: []; expand: [] }>();
 
@@ -26,7 +28,8 @@ const tabName = computed(() =>
 </script>
 
 <template>
-  <Transition name="slide">
+  <!-- appear: a mode's panel mounts with the mode, and should still slide in (unless swapping for an open one). -->
+  <Transition name="slide" appear :css="!instant">
     <div
       v-if="open"
       class="side-panel absolute bottom-3 right-3 top-3 z-20 w-[var(--panel-width)]"
@@ -99,15 +102,9 @@ const tabName = computed(() =>
   letter-spacing: 0.04em;
   white-space: nowrap;
 }
-.slide-enter-active,
-.slide-leave-active {
-  transition:
-    transform var(--dur-slow) var(--ease),
-    opacity var(--dur-slow) var(--ease);
-}
+/* Opening and closing slide the panel in from and out past the screen edge, as tucking it aside does. */
 .slide-enter-from,
 .slide-leave-to {
-  transform: translateX(24px);
-  opacity: 0;
+  transform: translateX(calc(100% + 0.75rem));
 }
 </style>

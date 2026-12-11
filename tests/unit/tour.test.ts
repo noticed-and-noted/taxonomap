@@ -21,7 +21,7 @@ describe('the spotlight path', () => {
       ],
       viewport,
     );
-    expect(path).toContain('M10 0H90A10 10 0 0 1 100 10');
+    expect(path).toContain('M8 0H92A8 8 0 0 1 100 8');
     expect(path).toContain('M204 200H204A4 4 0 0 1 208 204');
     expect(path.match(/Z/g)).toHaveLength(3);
   });

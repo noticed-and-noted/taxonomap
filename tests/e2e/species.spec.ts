@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures';
+import { expect, test, openSiteMenu } from './fixtures';
 
 test('a pre-rendered species page has metadata, charts and attribution', async ({ page, request }) => {
   // The fake world pre-renders one species: the blackbird.
@@ -141,7 +141,7 @@ test('a species page’s charts show a tip for the year, bar or month under the 
   const yearsBox = (await years.boundingBox())!;
   for (const share of [0.6, 0.7, 0.8])
     await page.mouse.move(yearsBox.x + yearsBox.width * share, yearsBox.y + yearsBox.height / 2);
-  await expect(page.locator('[popover]').first()).toBeVisible();
+  await expect(page.locator('[popover="manual"]').first()).toBeVisible();
   await page.mouse.down();
   await page.mouse.up();
   await page.mouse.move(0, 0);
@@ -150,7 +150,7 @@ test('a species page’s charts show a tip for the year, bar or month under the 
   await months.scrollIntoViewIfNeeded();
   const monthsBox = (await months.boundingBox())!;
   await page.mouse.move(monthsBox.x + monthsBox.width / 2, monthsBox.y + monthsBox.height * 0.2);
-  await expect(page.locator('[popover]').first()).toBeVisible();
+  await expect(page.locator('[popover="manual"]').first()).toBeVisible();
   // Outside the ring, the tip goes.
   await page.mouse.move(monthsBox.x + 1, monthsBox.y + 1);
   await page.mouse.move(0, 0);
@@ -215,6 +215,7 @@ test('a species page without photos, map tiles or its chart library still reads'
     page.getByText('The chart could not be drawn; the data table below has the same figures.').first(),
   ).toBeVisible();
   // Leaving through the header keeps the page's islands until they are swapped out.
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Tree of Life' }).click();
+  await openSiteMenu(page);
+  await page.getByRole('navigation', { name: 'Taxonomap' }).getByRole('link', { name: 'Tree of Life' }).click();
   await expect(page.getByRole('heading', { name: 'Tree of Life' })).toBeVisible();
 });

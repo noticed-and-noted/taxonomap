@@ -129,7 +129,7 @@ const nullable = <T>(
  */
 export const FILTERS: readonly Filter[] = [
   list($taxonKeys, 'what', (taxonKeys) => ({ taxonKeys })),
-  flag($exactTaxon, 'what', { exactTaxon: true }, 'Exact taxon only'),
+  flag($exactTaxon, 'what', { exactTaxon: true }, 'No subspecies'),
   list(
     $iucn,
     'what',
@@ -263,6 +263,11 @@ export const $groupCounts = computed(filterValues, (values) => {
 export function clearFilters(): void {
   clearHexSelection();
   for (const filterDef of FILTERS) filterDef.clear();
+}
+
+/** Clears every filter in one rail group (taxa too, for What), leaving the other groups as they are. */
+export function clearFilterGroup(group: FilterGroupId): void {
+  for (const filterDef of FILTERS) if (filterDef.group === group) filterDef.clear();
 }
 
 /** Clears the filters Analyse doesn't offer, leaving the ones it does. */

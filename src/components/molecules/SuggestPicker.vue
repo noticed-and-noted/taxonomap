@@ -28,7 +28,6 @@ const props = defineProps<{
   selected: readonly { key: string; name: string }[];
   max: number;
   search: (text: string, signal: AbortSignal) => Promise<Suggestion[]>;
-  hint: string;
 }>();
 
 const emit = defineEmits<{ pick: [suggestion: Suggestion]; remove: [key: string]; clear: [] }>();
@@ -48,6 +47,10 @@ const active = ref(-1);
 let abort: AbortController | undefined;
 
 const isFull = computed(() => props.selected.length >= props.max);
+const placeholder = computed(() => {
+  if (isFull.value) return `Up to ${props.max} at once`;
+  return props.selected.length ? `Add another ${props.plural.replace(/s$/, '')}` : `Search ${props.plural}`;
+});
 const options = computed(() => {
   const pickedKeys = new Set(props.selected.map((item) => item.key));
   return suggestions.value.filter((suggestion) => !pickedKeys.has(suggestion.key));
@@ -130,26 +133,13 @@ function onKey(event: KeyboardEvent) {
       <button v-if="selected.length" type="button" class="link-btn" @click="emit('clear')">Clear</button>
     </div>
 
-    <SelectedList
-      v-if="selected.length"
-      class="mb-2"
-      :items="selected"
-      :label="`Selected ${plural}`"
-      :remove-label="(item) => `Remove ${item.name}`"
-      @remove="(key) => emit('remove', key)"
-    >
-      <template #default="{ item }">
-        <span class="min-w-0 truncate font-medium" :title="item.name">{{ item.name }}</span>
-      </template>
-    </SelectedList>
-
     <div class="relative">
       <SearchInput
         :id="`${uniqueId}-input`"
         v-model="query"
         role="combobox"
         autocomplete="off"
-        :placeholder="isFull ? `Up to ${max} at once` : `Search ${plural}`"
+        :placeholder="placeholder"
         :disabled="isFull"
         :loading="loading"
         :loading-label="`Looking up ${plural}`"
@@ -190,21 +180,26 @@ function onKey(event: KeyboardEvent) {
       </ul>
     </div>
 
-    <p class="hint">{{ hint }}</p>
+    <SelectedList
+      class="mt-2"
+      :items="selected"
+      :label="`Selected ${plural}`"
+      :empty-text="`Picked ${plural} show here`"
+      :remove-label="(item) => `Remove ${item.name}`"
+      @remove="(key) => emit('remove', key)"
+    >
+      <template #default="{ item }">
+        <span class="min-w-0 truncate font-medium" :title="item.name">{{ item.name }}</span>
+      </template>
+    </SelectedList>
   </fieldset>
 </template>
 
 <style scoped>
 .group-label {
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 500;
-  color: var(--text-muted);
-}
-
-.hint {
-  margin-top: 0.375rem;
-  font-size: 0.75rem;
-  color: var(--text-subtle);
+  color: var(--text);
 }
 
 .link-btn {

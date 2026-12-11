@@ -50,7 +50,7 @@ test(
     await expect(years.locator('svg').first()).toBeVisible();
     const yearsBox = (await years.boundingBox())!;
     await page.touchscreen.tap(yearsBox.x + yearsBox.width * 0.8, yearsBox.y + yearsBox.height / 2);
-    await expect(page.locator('[popover]').first()).toBeVisible();
+    await expect(page.locator('[popover="manual"]').first()).toBeVisible();
     await page.touchscreen.tap(yearsBox.x + yearsBox.width * 0.8, yearsBox.y + yearsBox.height / 2);
     // A tap elsewhere puts the tip away.
     await page.touchscreen.tap(5, yearsBox.y - 40);
@@ -59,6 +59,6 @@ test(
     await months.scrollIntoViewIfNeeded();
     const monthsBox = (await months.boundingBox())!;
     await page.touchscreen.tap(monthsBox.x + monthsBox.width / 2, monthsBox.y + monthsBox.height * 0.2);
-    await expect(page.locator('[popover]').first()).toBeVisible();
+    await expect(page.locator('[popover="manual"]').first()).toBeVisible();
   },
 );

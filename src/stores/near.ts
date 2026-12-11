@@ -60,6 +60,8 @@ export const $nearPanelOpen = atom(true);
 
 /** Records within the radius of the pin, for the phone's bottom button; null until an area has loaded. */
 export const $nearTotal = atom<number | null>(null);
+/** Whether the area's records could not be counted, so nothing waits on $nearTotal. */
+export const $nearCountFailed = atom(false);
 
 /** Leave near-me mode, dropping its params from the URL (one history step). */
 export function exitNearMode(): void {

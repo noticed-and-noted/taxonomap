@@ -48,7 +48,7 @@ const emit = defineEmits<{
     @click="emit('toggle')"
   >
     <td v-if="!isExpanded" class="py-1.5 pl-4 pr-2">
-      <span class="relative block size-8 overflow-hidden rounded bg-photo" :style="photoStyle">
+      <span class="relative block size-8 overflow-hidden rounded-sm bg-photo" :style="photoStyle">
         <template v-if="photo">
           <SkeletonBlock v-if="!isPhotoLoaded" class="absolute inset-0" height="100%" rounded="sm" aria-hidden="true" />
           <ThumbImage

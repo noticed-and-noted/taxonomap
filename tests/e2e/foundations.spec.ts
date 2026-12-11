@@ -1,14 +1,22 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures';
+import { expect, test, openSiteMenu } from './fixtures';
 
 test('theme toggle persists across navigation', async ({ page }) => {
-  await page.goto('/');
+  // Starting on the tree, so the choice has to survive the move to the map.
+  await page.goto('/tree/');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.locator('[data-theme-toggle]').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await page.getByRole('link', { name: 'Tree of Life' }).click();
-  await expect(page).toHaveURL(/\/tree/);
+  await openSiteMenu(page);
+  await page.getByRole('navigation', { name: 'Taxonomap' }).getByRole('link', { name: 'Map', exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+});
+
+test('a mouse click on the logo goes back to the map', async ({ page }) => {
+  await page.goto('/tree');
+  await page.getByRole('button', { name: 'Taxonomap menu' }).click();
+  await expect(page).toHaveURL(/\/$/);
 });
 
 test(
@@ -21,9 +29,14 @@ test(
     // Tag the live DOM node; a remount would replace it.
     await map.evaluate((element) => ((element as HTMLElement).dataset['marker'] = 'first'));
 
-    await page.getByRole('link', { name: 'Tree of Life' }).click();
+    const siteMenu = page.getByRole('navigation', { name: 'Taxonomap' });
+    await openSiteMenu(page);
+    await siteMenu.getByRole('link', { name: 'Tree of Life' }).click();
     await expect(page).toHaveURL(/\/tree\/$/);
-    await page.getByRole('link', { name: 'Map', exact: true }).click();
+    // The address changes before the new header is in, and a key press, unlike a click, would not wait for it.
+    await expect(page.getByRole('heading', { name: 'Tree of Life' })).toBeVisible();
+    await openSiteMenu(page);
+    await siteMenu.getByRole('link', { name: 'Map', exact: true }).click();
     await expect(page).toHaveURL(/\/\?photo=1&taxon=2492462/);
     await expect(page.getByTestId('map')).toHaveAttribute('data-marker', 'first');
   },

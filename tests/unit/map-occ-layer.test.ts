@@ -306,6 +306,29 @@ describe('occurrence layer', () => {
     expect([layer.levelAt(5.2, 0), layer.levelAt(5.2, 60)]).toEqual([5, 5]);
   });
 
+  it('has its cells drawn by the next frame a listener asks for on hearing that loading finished', async () => {
+    // The first tile arrives alone, after the rest, so no earlier arrival has a draw queued already.
+    const held = gate();
+    let isFirst = true;
+    network((request) => {
+      if (!isFirst) return undefined;
+      isFirst = false;
+      return held.hold(request);
+    });
+    const { o } = callbacks();
+    const cellsSeen: number[] = [];
+    const layer: OccLayer = createOccLayer(fakeMap().map, {
+      ...o,
+      onProgress: (done, total) => {
+        if (done && done === total) requestAnimationFrame(() => cellsSeen.push(layer.collection().features.length));
+      },
+    });
+    await settle();
+    held.release();
+    await settle();
+    expect(cellsSeen[0]).toBeGreaterThan(0);
+  });
+
   it('loads the view’s tiles centre first, then the ring around them, and draws them as one set', async () => {
     const asked = network();
     const map = fakeMap();

@@ -43,7 +43,9 @@ test('skipping the tour leaves the checklist, which ticks itself', async ({ page
   const checklist = page.getByRole('region', { name: 'Try this' });
   await expect(checklist).toContainText('Next: Find a species by name');
 
-  await page.getByRole('button', { name: /^Switch to (light|dark) theme$/ }).click();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByText('Light', { exact: true }).click();
+  await page.getByRole('button', { name: 'Hide settings' }).click();
   await expect(checklist).toContainText('1 of 7');
   await checklist.getByRole('button', { name: /^Try this/ }).click();
   await expect(checklist.getByText('Make it yours (done)')).toBeVisible();
@@ -52,7 +54,8 @@ test('skipping the tour leaves the checklist, which ticks itself', async ({ page
   await expect(checklist).toHaveCount(0);
 
   // Settings brings back the checklist, then the tour.
-  await page.getByRole('button', { name: 'Settings' }).click();
+  // Exact: the closing flyout's "Hide settings" can still be in the page on a slow machine.
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Show Try this' }).click();
   await expect(checklist).toContainText('1 of 7');
   await expect(page.getByRole('button', { name: 'Show Try this' })).toHaveCount(0);
@@ -107,13 +110,13 @@ test('finishing the last item grows the fern, then the list is gone for good', a
   const checklist = page.getByRole('region', { name: 'Try this' });
   await expect(checklist).toContainText('6 of 7');
 
-  await page.getByRole('button', { name: /^Switch to (light|dark) theme$/ }).click();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByText('Light', { exact: true }).click();
   await expect(checklist.getByRole('status')).toContainText("You've found your way around");
   await checklist.getByRole('button', { name: 'Close' }).click();
   await expect(checklist).toHaveCount(0);
 
-  // Settings starts it over: the only way back to a finished list.
-  await page.getByRole('button', { name: 'Settings' }).click();
+  // Settings (still open from the theme) starts it over: the only way back to a finished list.
   await page.getByRole('button', { name: 'Reset Try this' }).click();
   await expect(checklist).toContainText('0 of 7');
 });
@@ -138,7 +141,7 @@ test.describe('on a dense screen', () => {
     await tour.getByRole('button', { name: /Reading and display options/ }).click();
     await page.locator('label', { has: page.getByRole('radio', { name: 'Larger' }) }).click();
     await expect(page.locator('html')).toHaveAttribute('data-text-size', 'larger');
-    await page.getByRole('checkbox', { name: /No italics/ }).check();
+    await page.getByRole('switch', { name: /No italics/ }).click();
     await expect(page.locator('html')).toHaveAttribute('data-no-italics', /.*/);
     await page.locator('label', { hasText: 'Max' }).click();
     await page.getByLabel('Map colours').selectOption({ index: 2 });

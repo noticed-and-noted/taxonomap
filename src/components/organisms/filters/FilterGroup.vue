@@ -7,9 +7,11 @@
 import { useStore } from '@nanostores/vue';
 import type { WritableAtom } from 'nanostores';
 import { computed, ref, useId, watch } from 'vue';
+import SegmentedControl from '~/components/atoms/SegmentedControl.vue';
+import ToggleSwitch from '~/components/atoms/ToggleSwitch.vue';
 import { CITIZEN_SCIENCE_NAMES } from '~/lib/analyse/citizen-science';
 import type { FilterGroupId } from '~/lib/filter-groups';
-import { BASIS_LABELS, CONTINENT_LABELS, distance, IUCN_LABELS, MONTH_NAMES, MONTHS } from '~/lib/format';
+import { BASIS_LABELS, CONTINENT_LABELS, distance, MONTH_NAMES, MONTHS } from '~/lib/format';
 import {
   BASIS_OF_RECORD,
   $basisOfRecord,
@@ -20,8 +22,6 @@ import {
   $exactTaxon,
   $hasPhoto,
   $hasSound,
-  $iucn,
-  IUCN_CATEGORIES,
   MAX_TAXA,
   $maxUncertainty,
   $months,
@@ -32,6 +32,7 @@ import {
 import { $mode } from '~/stores/mode';
 import { markDone } from '~/stores/onboarding';
 import { TAXON_GROUPS, toggleTaxa, type TaxonGroup } from '~/stores/taxon';
+import IucnScale from './IucnScale.vue';
 import PublisherPicker from './PublisherPicker.vue';
 import RecorderPicker from './RecorderPicker.vue';
 import TaxaPicker from './TaxaPicker.vue';
@@ -44,7 +45,6 @@ defineProps<{ group: FilterGroupId }>();
 const uniqueId = useId();
 const mode = useStore($mode);
 
-const iucn = useStore($iucn);
 const exact = useStore($exactTaxon);
 const dateRange = useStore($dateRange);
 const months = useStore($months);
@@ -76,43 +76,50 @@ function toggleIn<T>(store: WritableAtom<T[]>, value: T, sort?: (left: T, right:
 }
 
 // Vue does not expose $-prefixed setup bindings to templates in dev mode.
-const toggleIucn = (value: (typeof IUCN_CATEGORIES)[number]) => toggleIn($iucn, value);
+const clearDates = () => $dateRange.set(null);
 const toggleMonth = (month: number) => toggleIn($months, month, (left, right) => left - right);
 const toggleContinent = (value: (typeof CONTINENTS)[number]) => toggleIn($continents, value);
 const toggleBasis = (value: (typeof BASIS_OF_RECORD)[number]) => toggleIn($basisOfRecord, value);
-const setUncert = (metres: number | null) => $maxUncertainty.set(metres);
-const toggleExact = () => $exactTaxon.set(!exact.value);
-const togglePhoto = () => $hasPhoto.set(!photo.value);
-const toggleSound = () => $hasSound.set(!sound.value);
-const toggleCitizenScience = () => $citizenScience.set(!citizenScience.value);
-const clearMonths = () => $months.set([]);
+const setSubspecies = (isIncluded: boolean) => $exactTaxon.set(!isIncluded);
+const setPhoto = (isOn: boolean) => $hasPhoto.set(isOn);
+const setSound = (isOn: boolean) => $hasSound.set(isOn);
+const setCitizenScience = (isOn: boolean) => $citizenScience.set(isOn);
 
-const clearDates = () => $dateRange.set(null);
+const ACCURACY_ANY = 'any';
+const accuracyOptions = [
+  { value: ACCURACY_ANY, label: 'Any' },
+  ...UNCERTAINTY_STEPS_M.map((metres) => ({ value: String(metres), label: distance(metres) })),
+];
+/** Location accuracy as the segmented control's string value. */
+const accuracy = computed({
+  get: () => String(uncert.value ?? ACCURACY_ANY),
+  set: (value) => $maxUncertainty.set(value === ACCURACY_ANY ? null : Number(value)),
+});
 </script>
 
 <template>
-  <div class="filter-group space-y-5 text-sm">
+  <div class="filter-group space-y-[1.375rem] text-sm">
     <template v-if="group === 'what'">
       <TaxaPicker />
 
       <fieldset>
-        <legend class="group-label">Groups</legend>
+        <legend class="filter-label">Groups</legend>
         <!-- Three across: the nine animal groups fill three rows, plants, mosses and fungi the fourth. -->
-        <div class="grid grid-cols-3 gap-0.5">
+        <div class="grid grid-cols-3 gap-1">
           <button
             v-for="taxonGroup in TAXON_GROUPS"
             :key="taxonGroup.label"
             type="button"
-            class="group-tile"
+            class="filter-key group-tile"
             :aria-pressed="groupOn(taxonGroup)"
             @click="toggleGroup(taxonGroup)"
           >
             <svg
               viewBox="0 0 24 24"
-              class="size-5"
+              class="size-3.5 shrink-0"
               fill="none"
               stroke="currentColor"
-              stroke-width="1.7"
+              stroke-width="1.5"
               stroke-linecap="round"
               stroke-linejoin="round"
               aria-hidden="true"
@@ -122,34 +129,24 @@ const clearDates = () => $dateRange.set(null);
             {{ taxonGroup.label }}
           </button>
         </div>
-        <p v-if="groupsFull" class="hint" role="alert">
+        <p v-if="groupsFull" class="filter-hint" role="alert">
           Up to {{ MAX_TAXA }} taxa at once. Remove one to add this group.
         </p>
       </fieldset>
 
-      <fieldset>
-        <legend class="group-label">Taxon match</legend>
-        <label class="check-row">
-          <input type="checkbox" :checked="exact" @change="toggleExact" />
-          Exact taxon only
-        </label>
-        <p class="hint">Leaves out subspecies and lower ranks, e.g. domestic dogs filed under gray wolf.</p>
-      </fieldset>
+      <IucnScale />
 
-      <fieldset>
-        <legend class="group-label">IUCN Red List</legend>
-        <label v-for="category in IUCN_CATEGORIES" :key="category" class="check-row">
-          <input type="checkbox" :checked="iucn.includes(category)" @change="toggleIucn(category)" />
-          <span class="iucn-code">{{ category }}</span>
-          {{ IUCN_LABELS[category] }}
-        </label>
-        <p class="hint">Global category of each record's species.</p>
-      </fieldset>
+      <ToggleSwitch
+        label="Include subspecies"
+        detail="Such as domestic dogs, filed under grey wolf"
+        :model-value="!exact"
+        @update:model-value="setSubspecies"
+      />
     </template>
 
     <template v-else-if="group === 'when'">
-      <fieldset>
-        <legend class="group-label flex w-full justify-between">
+      <fieldset class="min-w-0">
+        <legend class="filter-label dates flex w-full justify-between">
           Dates
           <button v-if="dateRange" type="button" class="link-btn" @click="clearDates">Clear</button>
         </legend>
@@ -158,17 +155,14 @@ const clearDates = () => $dateRange.set(null);
         </TimeSlider>
       </fieldset>
 
-      <fieldset :disabled="!monthsOn" :aria-describedby="`${uniqueId}-months-hint`">
-        <legend class="group-label flex w-full justify-between">
-          Months
-          <button v-if="months.length" type="button" class="link-btn" @click="clearMonths">Clear</button>
-        </legend>
-        <div class="grid grid-cols-6 gap-1">
+      <fieldset :disabled="!monthsOn" :aria-describedby="monthsOn ? undefined : `${uniqueId}-months-hint`">
+        <legend class="filter-label">Months</legend>
+        <div class="grid grid-cols-6 gap-1.5">
           <button
             v-for="(monthLabel, index) in MONTHS"
             :key="monthLabel"
             type="button"
-            class="toggle month"
+            class="filter-key"
             :aria-pressed="months.includes(index + 1)"
             :aria-label="MONTH_NAMES[index]"
             @click="toggleMonth(index + 1)"
@@ -176,47 +170,28 @@ const clearDates = () => $dateRange.set(null);
             {{ monthLabel }}
           </button>
         </div>
-        <p :id="`${uniqueId}-months-hint`" class="hint">
-          {{ monthsOn ? 'In any year. Pick several for a season.' : 'Select a date range in years to filter by month' }}
+        <p v-if="!monthsOn" :id="`${uniqueId}-months-hint`" class="filter-hint">
+          Pick a range of a year or more to filter by month.
         </p>
       </fieldset>
     </template>
 
     <template v-else-if="group === 'where'">
       <fieldset v-if="!isAnalyse">
-        <legend class="group-label">Continent</legend>
-        <label v-for="continent in CONTINENTS" :key="continent" class="check-row">
-          <input type="checkbox" :checked="continents.includes(continent)" @change="toggleContinent(continent)" />
-          {{ CONTINENT_LABELS[continent] }}
-        </label>
-      </fieldset>
-
-      <fieldset>
-        <legend class="group-label">Location accuracy</legend>
-        <div class="flex flex-wrap gap-1">
-          <label class="toggle radio">
-            <input
-              type="radio"
-              class="sr-only"
-              :name="`${uniqueId}-uncert`"
-              :checked="uncert === null"
-              @change="setUncert(null)"
-            />
-            Any
-          </label>
-          <label v-for="metres in UNCERTAINTY_STEPS_M" :key="metres" class="toggle radio">
-            <input
-              type="radio"
-              class="sr-only"
-              :name="`${uniqueId}-uncert`"
-              :checked="uncert === metres"
-              @change="setUncert(metres)"
-            />
-            ≤ {{ distance(metres) }}
+        <legend class="filter-label">Continent</legend>
+        <div class="grid grid-cols-2 gap-x-4">
+          <label v-for="continent in CONTINENTS" :key="continent" class="check-row">
+            <input type="checkbox" :checked="continents.includes(continent)" @change="toggleContinent(continent)" />
+            {{ CONTINENT_LABELS[continent] }}
           </label>
         </div>
-        <p class="hint">Hides records without a stated uncertainty.</p>
       </fieldset>
+
+      <div>
+        <p class="filter-label" aria-hidden="true">Location accuracy</p>
+        <SegmentedControl v-model="accuracy" class="accuracy" legend="Location accuracy" :options="accuracyOptions" />
+        <p class="filter-hint">Hides records without a stated uncertainty.</p>
+      </div>
     </template>
 
     <template v-else-if="group === 'how'">
@@ -224,156 +199,119 @@ const clearDates = () => $dateRange.set(null);
       <RecorderPicker />
 
       <fieldset>
-        <legend class="group-label">Record type</legend>
+        <legend class="filter-label">Record type</legend>
         <label v-for="recordBasis in BASIS_OF_RECORD" :key="recordBasis" class="check-row">
           <input type="checkbox" :checked="basis.includes(recordBasis)" @change="toggleBasis(recordBasis)" />
           {{ BASIS_LABELS[recordBasis] }}
         </label>
       </fieldset>
 
-      <fieldset>
-        <legend class="group-label">Media</legend>
-        <div class="flex flex-wrap gap-1">
-          <button type="button" class="toggle" :aria-pressed="photo" @click="togglePhoto">Has photo</button>
-          <button type="button" class="toggle" :aria-pressed="sound" @click="toggleSound">Has sound</button>
-        </div>
-        <p class="hint">With both on, records with either are kept.</p>
-      </fieldset>
-
-      <!-- Analyse sets its sources in its own settings. -->
-      <fieldset v-if="!isAnalyse">
-        <legend class="group-label">Sources</legend>
-        <div class="flex flex-wrap gap-1">
-          <button type="button" class="toggle" :aria-pressed="citizenScience" @click="toggleCitizenScience">
-            Citizen science only
-          </button>
-        </div>
-        <p class="hint">Records the public shared through {{ CITIZEN_SCIENCE_NAMES }}.</p>
-      </fieldset>
+      <div class="filter-switches">
+        <ToggleSwitch
+          label="Has a photo"
+          detail="Records with at least one picture"
+          :model-value="photo"
+          @update:model-value="setPhoto"
+        />
+        <ToggleSwitch
+          label="Has a sound"
+          detail="Kept as well as photo records when both are on"
+          :model-value="sound"
+          @update:model-value="setSound"
+        />
+        <!-- Analyse sets its sources in its own settings. -->
+        <ToggleSwitch
+          v-if="!isAnalyse"
+          label="Citizen science only"
+          :detail="`Shared by the public through ${CITIZEN_SCIENCE_NAMES}`"
+          :model-value="citizenScience"
+          @update:model-value="setCitizenScience"
+        />
+      </div>
     </template>
   </div>
 </template>
 
 <style scoped>
-.group-label {
-  margin-bottom: 0.375rem;
+.filter-label.dates {
   font-size: 0.75rem;
-  font-weight: 500;
   color: var(--text-muted);
 }
-
-.hint {
-  margin-top: 0.375rem;
-  font-size: 0.75rem;
-  color: var(--text-subtle);
-}
-
-.check-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin: 0 -0.5rem;
-  padding: 0.3125rem 0.5rem;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-.check-row:hover {
-  background: var(--surface-2);
-}
-.check-row input {
-  accent-color: var(--accent);
-}
-
-.iucn-code {
-  min-width: 1.75rem;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  color: var(--text-muted);
-}
-
 .link-btn {
-  font-size: 0.75rem;
   font-weight: 400;
-  color: var(--text-muted);
 }
 .link-btn:hover {
   color: var(--text);
   text-decoration: underline;
 }
 
-.toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 1.875rem;
-  padding: 0 0.625rem;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-muted);
-  font-size: 0.8125rem;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    color var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease),
-    background var(--dur-fast) var(--ease);
-}
-.toggle:hover {
-  color: var(--text);
-  border-color: var(--border-strong);
-}
-.toggle:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-  pointer-events: none;
-}
-.toggle.month {
-  padding: 0;
-  border-radius: var(--radius-sm);
-  font-size: 0.75rem;
-}
-.toggle[aria-pressed='true'],
-.toggle.radio:has(:checked) {
-  color: var(--text);
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
-}
-.group-tile {
+.check-row {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 0.125rem;
-  /* The 44 px touch target; no taller, so all twelve groups stay compact. */
-  min-height: 2.75rem;
-  padding: 0.1875rem 0 0.125rem;
-  line-height: 1rem;
+  gap: 0.625rem;
+  min-height: 2.25rem;
+  /* Pulled out by its padding, so the box lines up with the heading and the hover fill clears it. */
+  margin: 0 -0.5rem;
+  padding: 0 0.5rem;
   border-radius: var(--radius);
-  border: 1px solid transparent;
   color: var(--text-muted);
-  font-size: 0.6875rem;
-  white-space: nowrap;
   cursor: pointer;
-  transition:
-    color var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease),
-    background var(--dur-fast) var(--ease);
 }
-.group-tile:hover {
+.check-row:hover {
   color: var(--text);
   background: var(--surface-2);
 }
-.group-tile[aria-pressed='true'] {
+.check-row:has(:checked) {
   color: var(--text);
+}
+.check-row input {
+  display: grid;
+  place-content: center;
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  appearance: none;
+  cursor: pointer;
+}
+.check-row input:checked {
   border-color: var(--accent);
-  background: var(--accent-soft);
+  background: var(--accent);
+}
+/* The tick: two borders of a turned box, so it takes the theme's colour. */
+.check-row input:checked::after {
+  content: '';
+  width: 0.3125rem;
+  height: 0.5625rem;
+  margin-top: -0.125rem;
+  border: solid var(--accent-contrast);
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+}
+
+.group-tile {
+  display: flex;
+  align-items: center;
+  gap: 0.3125rem;
+  min-width: 0;
+  padding: 0 0.375rem;
+  font-size: 0.75rem;
 }
 .group-tile[aria-pressed='true'] svg {
   color: var(--accent);
 }
-.toggle.radio:has(:focus-visible) {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
+
+/* Equal steps across the whole width. */
+.accuracy {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  width: 100%;
+  text-align: center;
+  font-size: 0.75rem;
+}
+.accuracy :deep(label) {
+  padding-inline: 0;
 }
 </style>

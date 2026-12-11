@@ -25,8 +25,6 @@ const { map = 'full', search } = Astro.props;
 ---
 
 <div class="app-shell" data-map={map}>
-  <SiteHeader search={search} />
-
   <div class="app-body">
     <div class="map-region" aria-hidden={map === 'hidden' ? 'true' : undefined}>
       <div id="map-slot" class="size-full" transition:persist="map">
@@ -34,9 +32,14 @@ const { map = 'full', search } = Astro.props;
       </div>
     </div>
 
-    <main id="main" class="app-main" tabindex="-1">
-      <slot />
-    </main>
+    {/* Everything that floats over the map, in one layer, so on the map page it casts one shadow (see below). */}
+    <div class="floating-layer">
+      <SiteHeader search={search} isInColumn={map === 'hidden'} />
+
+      <main id="main" class="app-main" tabindex="-1">
+        <slot />
+      </main>
+    </div>
   </div>
 
   <StaleNotice client:idle onMap={map === 'full'} />
@@ -52,6 +55,18 @@ const { map = 'full', search } = Astro.props;
     overscroll-behavior: none;
   }
 
+  /* The tree's column (max-w-7xl, px-3 sm:px-5), which the header lines up with. */
+  .app-shell[data-map='hidden'] {
+    --column-width: 80rem;
+    --column-pad: 0.75rem;
+  }
+
+  @media (min-width: 640px) {
+    .app-shell[data-map='hidden'] {
+      --column-pad: 1.25rem;
+    }
+  }
+
   .app-shell {
     position: relative;
     display: grid;
@@ -60,10 +75,42 @@ const { map = 'full', search } = Astro.props;
     overflow: clip;
   }
 
+  /* Over the map, filling the body; clicks pass through to the map wherever nothing floats. */
+  .floating-layer {
+    grid-area: 1 / 1;
+    position: relative;
+    display: grid;
+    min-height: 0;
+    pointer-events: none;
+  }
+
   /* The header floats over the full-bleed map. */
-  .app-shell > :global(.app-header) {
+  .floating-layer > :global(.app-header) {
     position: absolute;
     inset: 0 0 auto;
+  }
+
+  /* On the map, the floating pieces (and MapLibre's controls, a layer of their own) cast one shadow as a layer
+     rather than each its own, so it falls on the map and never on a neighbouring piece. */
+  .app-shell[data-map='full'] .floating-layer,
+  .app-shell[data-map='full'] :global(.maplibregl-control-container) {
+    --shadow: none;
+    --shadow-panel: none;
+    filter: var(--shadow-drop);
+  }
+
+  /* A filter makes the controls' container the box their corners are placed in, so it fills the map (and lets
+     clicks through to it) rather than sitting empty at its top. */
+  .app-shell[data-map='full'] :global(.maplibregl-control-container) {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  /* Popovers and modal dialogs sit in the top layer, out of reach of the layer's filter, so they keep their own. */
+  .app-shell[data-map='full'] :global(:is(:popover-open, dialog:modal)) {
+    --shadow: var(--shadow-lifted);
+    --shadow-panel: var(--shadow-lifted);
   }
 
   .app-body {
@@ -86,7 +133,6 @@ const { map = 'full', search } = Astro.props;
   }
 
   .app-main {
-    grid-area: 1 / 1;
     margin-top: var(--header-offset);
     min-height: 0;
     position: relative;

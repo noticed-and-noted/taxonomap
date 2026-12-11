@@ -1,7 +1,9 @@
 <script setup lang="ts">
-/** The phone Filters sheet's Map tab: basemap, theme, map, reading and search settings, the legal links and the version. */
+/**
+ * The map's settings, laid out as the filter groups are: basemap (phones only), theme, map, reading and search
+ * settings, then the version. Shown in the rail's Settings flyout and the phone sheet's Map tab.
+ */
 import BuildInfo from '~/components/atoms/BuildInfo.vue';
-import LegalLinks from '~/components/atoms/LegalLinks.vue';
 import BasemapSwitcher from '~/components/organisms/settings/BasemapSwitcher.vue';
 import HexOpacitySetting from '~/components/organisms/settings/HexOpacitySetting.vue';
 import MapSettings from '~/components/organisms/settings/MapSettings.vue';
@@ -12,28 +14,22 @@ import ThemePicker from '~/components/organisms/settings/ThemePicker.vue';
 </script>
 
 <template>
-  <div class="space-y-6">
+  <div class="space-y-[1.375rem] text-sm">
     <!-- From sm up the basemap pill sits on the map instead. -->
     <div class="sm:hidden">
-      <p class="mb-2 text-sm font-medium">Basemap</p>
+      <p class="filter-label">Basemap</p>
       <BasemapSwitcher class="w-fit" />
     </div>
-    <!-- From sm up the header's theme pill shows instead (SiteHeader.astro). -->
-    <div class="sm:hidden">
-      <p class="mb-2 text-sm font-medium">Theme</p>
+    <!-- Phones have no theme toggle in the header, so Settings holds it, at every width. -->
+    <div>
+      <p class="filter-label">Theme</p>
       <ThemePicker />
     </div>
     <MapSettings />
     <HexOpacitySetting />
-    <section aria-labelledby="reading-settings-sheet-title">
-      <h3 id="reading-settings-sheet-title" class="mb-2 font-sans text-sm font-medium">Reading and display</h3>
-      <ReadingSettings in-settings />
-    </section>
+    <ReadingSettings in-settings />
     <SearchFitSetting />
     <OnboardingSettings />
-    <div>
-      <LegalLinks />
-      <BuildInfo />
-    </div>
+    <BuildInfo />
   </div>
 </template>

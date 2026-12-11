@@ -10,7 +10,7 @@ import StaleNotice from '~/components/organisms/site/StaleNotice.vue';
 ---
 
 <div class="page-shell">
-  <SiteHeader search="about" />
+  <SiteHeader search="about" isInColumn />
   <main id="main" tabindex="-1">
     <slot />
   </main>
@@ -21,9 +21,18 @@ import StaleNotice from '~/components/organisms/site/StaleNotice.vue';
 
 <style>
   .page-shell {
+    /* The species page's column (max-w-6xl, px-4 sm:px-6), which the header lines up with. */
+    --column-width: 72rem;
+    --column-pad: 1rem;
     min-height: 100dvh;
     display: grid;
     grid-template-rows: auto 1fr auto;
+  }
+
+  @media (min-width: 640px) {
+    .page-shell {
+      --column-pad: 1.5rem;
+    }
   }
 
   .page-shell :global(.app-header) {

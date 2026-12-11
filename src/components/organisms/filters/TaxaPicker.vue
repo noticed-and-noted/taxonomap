@@ -94,37 +94,10 @@ function onKey(event: KeyboardEvent) {
   <div class="taxa-picker">
     <div class="mb-1.5 flex items-baseline justify-between">
       <label :for="`${uniqueId}-input`" class="group-label">
-        Species and groups<span v-if="taxa.length > SCROLL_AFTER" class="tabular-nums"> ({{ taxa.length }})</span>
+        Species<span v-if="taxa.length > SCROLL_AFTER" class="tabular-nums"> ({{ taxa.length }})</span>
       </label>
       <button v-if="taxa.length" type="button" class="link-btn" @click="clearAll">Clear</button>
     </div>
-
-    <SelectedList
-      v-if="taxa.length"
-      class="mb-2"
-      :items="taxa"
-      label="Selected taxa"
-      :remove-label="(taxon) => `Remove ${nameOf(taxon)}`"
-      @remove="removeTaxon"
-    >
-      <template #default="{ item: taxon }">
-        <Transition name="name-in" @leave="(_element, done) => done()">
-          <SkeletonBlock v-if="taxon.loading" width="8rem" height="0.75rem" rounded="full" label="Loading taxon name" />
-          <span v-else class="min-w-0 truncate">
-            <a
-              :href="speciesPath(taxon.key, manifest)"
-              class="taxon-link"
-              :class="taxon.commonName ? 'font-medium' : 'sci-name'"
-              :title="`About ${nameOf(taxon)}`"
-              >{{ nameOf(taxon) }}</a
-            >
-            <span v-if="taxon.commonName" class="sci-name ml-1 text-xs text-muted">{{ taxon.scientificName }}</span>
-          </span>
-        </Transition>
-        <span class="ml-auto shrink-0 text-[0.6875rem] text-subtle">{{ rankLabel(taxon.rank) }}</span>
-      </template>
-    </SelectedList>
-    <p v-else class="mb-2 text-muted">All life.</p>
 
     <div class="relative">
       <SearchInput
@@ -176,21 +149,39 @@ function onKey(event: KeyboardEvent) {
       </ul>
     </div>
 
-    <p class="hint">Shows records of any selected species or group. The search at the top adds here too.</p>
+    <SelectedList
+      class="mt-2"
+      :items="taxa"
+      label="Selected taxa"
+      empty-text="Picked species and groups show here"
+      :remove-label="(taxon) => `Remove ${nameOf(taxon)}`"
+      @remove="removeTaxon"
+    >
+      <template #default="{ item: taxon }">
+        <Transition name="name-in" @leave="(_element, done) => done()">
+          <SkeletonBlock v-if="taxon.loading" width="8rem" height="0.75rem" rounded="full" label="Loading taxon name" />
+          <span v-else class="min-w-0 truncate">
+            <a
+              :href="speciesPath(taxon.key, manifest)"
+              class="taxon-link"
+              :class="taxon.commonName ? 'font-medium' : 'sci-name'"
+              :title="`About ${nameOf(taxon)}`"
+              >{{ nameOf(taxon) }}</a
+            >
+            <span v-if="taxon.commonName" class="sci-name ml-1 text-xs text-muted">{{ taxon.scientificName }}</span>
+          </span>
+        </Transition>
+        <span class="ml-auto shrink-0 text-[0.6875rem] text-subtle">{{ rankLabel(taxon.rank) }}</span>
+      </template>
+    </SelectedList>
   </div>
 </template>
 
 <style scoped>
 .group-label {
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 500;
-  color: var(--text-muted);
-}
-
-.hint {
-  margin-top: 0.375rem;
-  font-size: 0.75rem;
-  color: var(--text-subtle);
+  color: var(--text);
 }
 
 .link-btn {

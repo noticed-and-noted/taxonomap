@@ -6,6 +6,7 @@
  */
 import { useStore } from '@nanostores/vue';
 import { computed, onMounted, ref, useId } from 'vue';
+import ToggleSwitch from '~/components/atoms/ToggleSwitch.vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import { RAMPS, type RampId } from '~/lib/ramp';
 import { $ramp, setRamp } from '~/stores/ramp';
@@ -56,11 +57,14 @@ const id = useId();
     <div class="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-4 @lg:grid-cols-2 @lg:grid-rows-1">
       <!-- Scrolls on its own in a short card, so the preview above stays in view; in Settings the flyout scrolls, and a contained scroller here would swallow the wheel. -->
       <div
-        class="space-y-3"
-        :class="{ 'fade-list fade-scroll -mx-2 overflow-y-auto overscroll-contain px-2': !props.inSettings }"
+        :class="
+          props.inSettings
+            ? 'space-y-[1.375rem]'
+            : 'fade-list fade-scroll -mx-2 space-y-3 overflow-y-auto overscroll-contain px-2'
+        "
       >
         <fieldset>
-          <legend class="mb-1.5 text-sm font-medium">Text size</legend>
+          <legend class="filter-label">Text size</legend>
           <div class="flex w-fit rounded-md border border-border bg-surface p-0.5">
             <label v-for="size in TEXT_SIZES" :key="size.id" class="size-option">
               <input
@@ -76,23 +80,19 @@ const id = useId();
           </div>
         </fieldset>
 
-        <div>
-          <label v-for="toggle in TOGGLES" :key="toggle.key" class="check-row">
-            <input
-              type="checkbox"
-              :checked="reading[toggle.key]"
-              :aria-describedby="`${id}-${toggle.key}`"
-              @change="setReading({ [toggle.key]: ($event.target as HTMLInputElement).checked })"
-            />
-            <span>
-              <span class="block text-sm">{{ toggle.label }}</span>
-              <span :id="`${id}-${toggle.key}`" class="block text-xs text-muted">{{ toggle.hint }}</span>
-            </span>
-          </label>
+        <div class="filter-switches">
+          <ToggleSwitch
+            v-for="toggle in TOGGLES"
+            :key="toggle.key"
+            :label="toggle.label"
+            :detail="toggle.hint"
+            :model-value="reading[toggle.key]"
+            @update:model-value="(isOn) => setReading({ [toggle.key]: isOn })"
+          />
         </div>
 
         <fieldset v-if="renderScales.length > 1" :aria-describedby="`${id}-scale-hint`">
-          <legend class="mb-1.5 text-sm font-medium">Render scale</legend>
+          <legend class="filter-label">Render scale</legend>
           <div class="flex w-fit rounded-md border border-border bg-surface p-0.5">
             <label v-for="scale in renderScales" :key="scale.id" class="size-option">
               <input
@@ -105,13 +105,13 @@ const id = useId();
               <span>{{ scale.label }}</span>
             </label>
           </div>
-          <p :id="`${id}-scale-hint`" class="mt-1 text-xs text-muted">
+          <p :id="`${id}-scale-hint`" class="filter-hint">
             How sharp the map is drawn. Low runs smoother on older phones.
           </p>
         </fieldset>
 
         <div v-if="!props.inSettings">
-          <label :for="`${id}-ramp`" class="mb-1.5 block text-sm font-medium">Map colours</label>
+          <label :for="`${id}-ramp`" class="filter-label">Map colours</label>
           <div class="relative">
             <select
               :id="`${id}-ramp`"
@@ -176,26 +176,6 @@ const id = useId();
 
 .size-option:has(:focus-visible) {
   outline: 2px solid var(--focus);
-}
-
-.check-row {
-  position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
-  margin: 0 -0.5rem;
-  padding: 0.5rem;
-  min-height: 2.75rem;
-  border-radius: var(--radius-sm);
-}
-
-.check-row:hover {
-  background: var(--surface-2);
-}
-
-.check-row input {
-  margin-top: 0.25rem;
-  accent-color: var(--accent);
 }
 
 .ramp-select {
