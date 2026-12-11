@@ -27,7 +27,7 @@ import { readMapColors } from '~/lib/map/mapColors';
 import { PIN_CURSOR } from '~/lib/map/pinCursors';
 import { createRecordFit } from '~/lib/map/recordFit';
 import { createShareControl } from '~/lib/map/shareControl';
-import { sizeRecordLayers } from '~/lib/map/recordZoom';
+import { sizeRecordLayers, zoomShowingArea } from '~/lib/map/recordZoom';
 import { hasCellInView, viewBounds } from '~/lib/map/screen';
 import {
   buildStyle,
@@ -820,6 +820,8 @@ function followRecord() {
   // The zoom where the grid turns finer moves with the centre's latitude and the filters.
   recordMap.on('moveend', sizeRecordPlace);
   cleanups.push(
+    // Sized first, so the fit sees where the new area shows from.
+    $recordPlace.listen(sizeRecordPlace),
     $recordPlace.listen((place) => isStyleLoaded && fit(place)),
     $hexGeometry.listen(sizeRecordPlace),
     $gridLevel.listen(sizeRecordPlace),
@@ -830,7 +832,7 @@ function followRecord() {
 /** Size the expanded record's area for the selected cell (lib/map/recordZoom.ts). */
 function sizeRecordPlace() {
   if (!map) return;
-  sizeRecordLayers(map, $hexGeometry.get() ? gridFinerZoom() : Infinity);
+  sizeRecordLayers(map, $hexGeometry.get() ? gridFinerZoom() : Infinity, zoomShowingArea($recordPlace.get()?.area));
 }
 
 /** The zoom where the grid at the map's latitude turns finer than the selected cell; Infinity if never or unknown. */

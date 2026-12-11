@@ -1,7 +1,7 @@
 /** The zooms an expanded record's area shows from. */
 import type { Map as MlMap } from 'maplibre-gl';
-import { sizeRecordLayers } from '~/lib/map/recordZoom';
-import { RECORD_DOT_LAYER, RECORD_MIN_ZOOM } from '~/lib/map/style';
+import { sizeRecordLayers, zoomShowingArea } from '~/lib/map/recordZoom';
+import { RECORD_DOT_DIAMETER_PX, RECORD_DOT_LAYER, RECORD_MIN_ZOOM } from '~/lib/map/style';
 
 const MAX_ZOOM = 22;
 
@@ -38,5 +38,35 @@ describe('sizeRecordLayers', () => {
     const map = fakeMap();
     sizeRecordLayers(asMap(map), 3);
     expect(map.ranges.get('record-area')).toEqual([3, MAX_ZOOM + 1]);
+  });
+});
+
+describe('area zoom', () => {
+  it('shows a wide area from where it is as wide as the dot', () => {
+    const map = fakeMap();
+    sizeRecordLayers(asMap(map), Infinity, 5);
+    expect(map.ranges.get('record-area')).toEqual([5, MAX_ZOOM + 1]);
+  });
+
+  it('finds the zoom where an area spans the dot', () => {
+    const area: GeoJSON.Polygon = {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 1],
+          [0, 0],
+        ],
+      ],
+    };
+    const zoom = zoomShowingArea(area);
+    const widthPx = (512 * 2 ** zoom) / 360;
+    expect(widthPx).toBeCloseTo(RECORD_DOT_DIAMETER_PX, 5);
+  });
+
+  it('has no zoom without an area', () => {
+    expect(zoomShowingArea(null)).toBe(Infinity);
   });
 });
