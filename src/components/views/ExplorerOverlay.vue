@@ -243,23 +243,17 @@ onBeforeUnmount(() => {
       <!-- Below the row, centred on the page. -->
       <MapProgress v-if="!near" class="bar-status absolute left-1/2 top-9 -translate-x-1/2 rail:top-11" />
       <!-- The header's right end, level with the search: the basemap from 640px (phones have it in the sheet),
-           the modes from 768px. -->
+           and the modes at every width. -->
       <Teleport defer to="#header-map">
         <div class="hidden h-full sm:block"><BasemapMenu /></div>
       </Teleport>
       <Teleport defer to="#header-mode">
-        <div class="hidden h-full rail:block"><ModeSwitcher /></div>
+        <div class="h-full"><ModeSwitcher /></div>
       </Teleport>
-      <!-- From 768px, the records and filters under the search; phones have both in the bottom row. -->
+      <!-- The records and filters, under the search. -->
       <Teleport defer to="#header-below-search">
-        <div class="hidden rail:block">
-          <FilterSummary v-if="!isAnalyse" :total="modeTotal" :has-count="hasRecordCount" />
-        </div>
+        <FilterSummary v-if="!isAnalyse" :total="modeTotal" :has-count="hasRecordCount" />
       </Teleport>
-      <!-- Phone: the mode switch (the rail is hidden); Filters sits in the bottom row. -->
-      <div class="bar-end phone-row ml-auto flex shrink-0 rail:hidden">
-        <ModeSwitcher />
-      </div>
     </div>
 
     <!-- Phones: the mode's own list and Filters along the bottom, within a thumb's reach. The first button opens
@@ -396,13 +390,6 @@ onBeforeUnmount(() => {
   background: var(--accent);
   color: var(--accent-contrast);
   font-size: 0.6875rem;
-}
-
-/* A 360px phone's top row is tight, so its pieces sit closer there. */
-@media (max-width: 399.98px) {
-  .top-bar {
-    gap: 0.25rem;
-  }
 }
 
 /* Phones: the mode's list button and Filters, 44px tall for thumbs, squared like the design's buttons. */

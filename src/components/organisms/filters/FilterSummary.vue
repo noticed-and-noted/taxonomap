@@ -324,6 +324,15 @@ const filtersText = (count: number) => `${count} ${count === 1 ? 'filter' : 'fil
   color: var(--accent);
 }
 
+/* Phones: the pill is at the left, so its list opens rightwards, never wider than the screen. */
+@media (max-width: 767.98px) {
+  .list {
+    right: auto;
+    left: 0;
+    max-width: calc(100vw - 2 * var(--header-gap));
+  }
+}
+
 .list-enter-active,
 .list-leave-active {
   transition:
