@@ -63,7 +63,8 @@ watch(selected, () => nextTick(placeHighlight));
 </template>
 
 <style scoped>
-.segmented {
+/* :where() on the base rules, so a parent's class overrides them whichever stylesheet loads last. */
+:where(.segmented) {
   position: relative;
   display: inline-flex;
   border: 1px solid var(--border);
@@ -71,7 +72,7 @@ watch(selected, () => nextTick(placeHighlight));
   padding: 2px;
   background: var(--surface);
 }
-.segmented label {
+:where(.segmented label) {
   position: relative;
   cursor: pointer;
   padding: 0.25rem 0.625rem;
