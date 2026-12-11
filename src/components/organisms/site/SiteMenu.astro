@@ -1,7 +1,7 @@
 ---
 /**
- * The fern mark at the search bar's start, opening a menu as wide as the search: a brand column beside this
- * app's pages and taxonomap.com's. A native
+ * The fern mark at the search bar's start, opening a menu as wide as the search (the whole header on phones): a
+ * brand column beside this app's pages and taxonomap.com's. A native
  * popover: it sits in the top layer, and the browser closes it on Escape or a click elsewhere. A mouse opens it by
  * hovering over the mark, and a click on the mark goes to the map; touch screens and the keyboard open it by pressing.
  */
@@ -160,7 +160,7 @@ const groups = [
     rotate: 180deg;
   }
 
-  /* Placed under the search bar, as wide as it, by the script below. */
+  /* Placed under the search bar by the script below. */
   #site-menu {
     position: fixed;
     inset: auto;
@@ -320,19 +320,23 @@ const groups = [
 <script>
   import { navigate } from 'astro:transitions/client';
 
+  import { PHONE_QUERY } from '~/lib/breakpoints';
   import { isReleaseUnseen, markReleaseSeen } from '~/stores/release-dot';
 
   /** Gap between the search bar and the menu, in px. */
   const MENU_OFFSET = 6;
 
-  /** Drops the menu under the search bar, matching its width. */
+  /** Drops the menu under the search bar, matching its width, or the header's on phones. */
   const placeMenu = (menu: HTMLElement) => {
     const searchBox = document.querySelector('[popovertarget="site-menu"]')?.closest('.omnibox');
     if (!searchBox) return;
 
     const searchBounds = searchBox.getBoundingClientRect();
-    menu.style.left = `${searchBounds.left}px`;
-    menu.style.width = `${searchBounds.width}px`;
+    // On phones the mode switch narrows the search, so span the header instead.
+    const widthSource = window.matchMedia(PHONE_QUERY).matches ? searchBox.closest('.app-header') : null;
+    const { left, width } = widthSource?.getBoundingClientRect() ?? searchBounds;
+    menu.style.left = `${left}px`;
+    menu.style.width = `${width}px`;
     menu.style.top = `${searchBounds.bottom + MENU_OFFSET}px`;
   };
 
