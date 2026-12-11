@@ -52,7 +52,6 @@ const path = trimSlash(Astro.url.pathname);
     height: var(--header-height);
     margin: var(--header-gap) var(--header-gap) 0;
     pointer-events: none;
-    z-index: 30;
   }
 
   .app-header > :global(*),
@@ -78,6 +77,14 @@ const path = trimSlash(Astro.url.pathname);
     top: calc(100% + 6px);
     right: 0;
     pointer-events: none;
+    /* Under the map's side panel and sheets (the overlay is at 10). The header has no z-index of its own, or the
+       summary could not go below them while the header's menus stay above. */
+    z-index: 5;
+  }
+
+  /* Its open list goes over them. */
+  .app-header > .search-slot > .below-search:has(:global([aria-expanded='true'])) {
+    z-index: 30;
   }
 
   .below-search > :global(*) {
@@ -102,6 +109,8 @@ const path = trimSlash(Astro.url.pathname);
     justify-content: flex-end;
     gap: inherit;
     height: 100%;
+    position: relative;
+    z-index: 30;
   }
 
   /* The search in the middle of the page and the controls on the right. Where they need more room than their half, they

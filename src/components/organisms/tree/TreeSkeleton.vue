@@ -107,13 +107,13 @@ function rect(ghost: Ghost) {
     class="absolute inset-0 size-full"
     aria-hidden="true"
   >
-    <rect v-if="narrow" :width="VIEW" :height="HEAD - HEAD_GAP" rx="4" class="ghost still" />
-    <rect v-else :width="columnWidth() - CELL_GAP" :height="VIEW" rx="4" class="ghost still" />
+    <rect v-if="narrow" :width="VIEW" :height="HEAD - HEAD_GAP" rx="2" class="ghost still" />
+    <rect v-else :width="columnWidth() - CELL_GAP" :height="VIEW" rx="2" class="ghost still" />
     <rect
       v-for="(ghost, index) in ghosts"
       :key="index"
       v-bind="rect(ghost)"
-      rx="2"
+      rx="0"
       class="ghost"
       :style="iceDelay(ghost)"
     />

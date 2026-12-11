@@ -59,7 +59,7 @@ watch(visibleChildren, updateFade, { flush: 'post' });
       <li v-for="child in visibleChildren" :key="child.key">
         <button
           type="button"
-          class="grid min-h-11 w-full grid-cols-[1fr_auto] items-center gap-2 rounded px-1.5 py-1 text-left hover:bg-surface-2 md:min-h-0"
+          class="grid min-h-11 w-full grid-cols-[1fr_auto] items-center gap-2 rounded-sm px-1.5 py-1 text-left hover:bg-surface-2 md:min-h-0"
           :aria-current="selectedKey === child.key ? 'true' : undefined"
           :class="{ 'bg-accent-soft': selectedKey === child.key }"
           @click="emit('pick', child)"

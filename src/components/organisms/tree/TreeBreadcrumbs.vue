@@ -12,7 +12,7 @@ const emit = defineEmits<{ go: [node: TreeNode] }>();
       <li v-for="(crumb, index) in crumbs" :key="crumb.key" class="flex items-center gap-1">
         <button
           type="button"
-          class="rounded px-1 py-0.5 text-muted hover:bg-surface-2 hover:text-text"
+          class="rounded-sm px-1 py-0.5 text-muted hover:bg-surface-2 hover:text-text"
           :aria-current="index === crumbs.length - 1 ? 'location' : undefined"
           @click="emit('go', crumb)"
         >

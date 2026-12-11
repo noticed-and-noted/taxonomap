@@ -1298,6 +1298,10 @@ onBeforeUnmount(() => {
     flex-direction: column;
     align-items: flex-end;
   }
+  /* Open credits are full width here, so they take the same margin on the left as on the right. */
+  .map-canvas .maplibregl-ctrl-attrib.maplibregl-compact-show {
+    margin-left: 0.75rem;
+  }
   /* No room beside the legend dock here, so it steps aside while the credits are open. */
   .app-shell:has(.maplibregl-compact-show) .bottom-dock {
     visibility: hidden;

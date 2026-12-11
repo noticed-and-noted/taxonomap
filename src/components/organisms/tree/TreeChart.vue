@@ -272,7 +272,7 @@ const centreLabel = computed(() => props.focus.common ?? props.focus.name);
       :aria-label="`Icicle chart of ${centreLabel}, sized by ${metric}. Use the list beside the chart to navigate.`"
     >
       <g v-if="narrow" class="cursor-pointer" @pointerenter="tip = null" @click="emit('up')">
-        <rect :width="width - 2" :height="HEAD - 4" rx="4" fill="var(--surface-2)" stroke="var(--border)" />
+        <rect :width="width - 2" :height="HEAD - 4" rx="2" fill="var(--surface-2)" stroke="var(--border)" />
         <UiIcon v-if="focus.parent" name="arrow-left" :size="12" x="10" y="15" class="text-[var(--text)]" />
         <text :x="focus.parent ? 26 : 10" :y="25" class="fill-[var(--text)] font-display text-sm">
           {{ centreLabel.length > 22 ? `${centreLabel.slice(0, 21)}…` : centreLabel }}
@@ -282,7 +282,7 @@ const centreLabel = computed(() => props.focus.common ?? props.focus.name);
         </text>
       </g>
       <g v-else class="cursor-pointer" @pointerenter="tip = null" @click="emit('up')">
-        <rect :width="columnWidth - 2" :height="height - 1" rx="4" fill="var(--surface-2)" stroke="var(--border)" />
+        <rect :width="columnWidth - 2" :height="height - 1" rx="2" fill="var(--surface-2)" stroke="var(--border)" />
         <text :x="10" :y="20" class="fill-[var(--text)] font-display text-sm">{{ centreLabel }}</text>
         <text :x="10" :y="38" class="fill-[var(--text-subtle)] text-xs">{{ compact(focusTotal) }} {{ metric }}</text>
         <g v-if="focus.parent" class="text-[var(--text-subtle)]">
@@ -302,7 +302,7 @@ const centreLabel = computed(() => props.focus.common ?? props.focus.name);
           :y="rect(shape).y"
           :width="rect(shape).w"
           :height="rect(shape).h"
-          rx="2"
+          rx="0"
           :fill="colourOf(shape.node)"
           :fill-opacity="opacity(shape)"
           :stroke="shape.node.key === selectedKey ? 'var(--accent)' : 'none'"

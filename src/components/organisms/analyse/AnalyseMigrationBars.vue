@@ -43,7 +43,7 @@ const bars = computed(() => {
         @click="$analyseMonth.set(bar.month)"
       >
         <span
-          class="block w-full rounded-t-[3px]"
+          class="block w-full rounded-t-[1px]"
           :class="bar.month === month ? 'bg-accent' : 'bg-[var(--ramp-4)]'"
           :style="{ height: `${bar.height}px` }"
         />

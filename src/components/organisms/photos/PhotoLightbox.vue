@@ -391,7 +391,7 @@ kbd {
   min-width: 1.125rem;
   height: 1.125rem;
   padding: 0 0.25rem;
-  border-radius: 4px;
+  border-radius: 2px;
   border: 1px solid rgb(255 255 255 / 0.4);
   font-family: inherit;
   font-size: 0.625rem;
@@ -434,7 +434,7 @@ kbd {
 .locator-frame {
   position: absolute;
   border: 1.5px solid white;
-  border-radius: 2px;
+  border-radius: 0;
   box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.5);
 }
 @media (min-width: 640px) {

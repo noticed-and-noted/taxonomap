@@ -94,7 +94,7 @@ watch(
 
 <template>
   <div class="grid grid-cols-2 items-start gap-3">
-    <div class="photo-box relative aspect-square overflow-hidden rounded bg-photo" :style="photoStyle">
+    <div class="photo-box relative aspect-square overflow-hidden rounded-sm bg-photo" :style="photoStyle">
       <template v-if="photo">
         <!-- The row's 200x thumbnail is already cached: show it at once, and fade the sharper 400x in over it. -->
         <SkeletonBlock v-if="!isPhotoLoaded" class="absolute inset-0" height="100%" rounded="sm" aria-hidden="true" />

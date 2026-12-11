@@ -125,7 +125,7 @@ const barWidth = (count: number) => `${total.value ? (count / total.value) * 100
 .list-switch:has(select:focus-visible) {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
-  border-radius: 3px;
+  border-radius: 1px;
 }
 
 /* A bigger hit area on phones, without moving the word. */
