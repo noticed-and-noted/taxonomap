@@ -500,6 +500,13 @@ test('a click or Enter on the map selects the cell there, and Escape or a click 
 
 test('a cell found to hold no records drops its count from the tooltip', async ({ page }, info) => {
   test.skip(info.project.name === 'mobile', 'touch has no hover tooltip');
+  // The count is held back until the tip is seen: answered at once, the tip can come and go between two checks.
+  let releaseCount!: () => void;
+  const isTipSeen = new Promise<void>((resolve) => (releaseCount = resolve));
+  await page.route(/\/v1\/occurrence\/search\?.*geometry=/, async (route) => {
+    await isTipSeen;
+    await route.fallback();
+  });
   // No species falls under this taxon, so every cell's exact count comes back as 0.
   await page.goto('/?taxon=999999&view=-1.50,52.50,5.0');
   const canvas = page.locator('.maplibregl-canvas');
@@ -509,6 +516,7 @@ test('a cell found to hold no records drops its count from the tooltip', async (
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await expect(page.getByTestId('map').getByText(/records?$/)).toBeVisible({ timeout: 500 });
   }).toPass();
+  releaseCount();
   await expect(page.getByTestId('map').getByText(/records?$/)).toBeHidden();
   // Back on the cell, perhaps before the map has redrawn without it, there is still no tip to show.
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 1);
