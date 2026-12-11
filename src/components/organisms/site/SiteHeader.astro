@@ -111,15 +111,15 @@ const path = trimSlash(Astro.url.pathname);
     .header-end {
       grid-column: 3;
     }
+
+    .in-column > .search-slot {
+      max-width: 36rem;
+    }
   }
 
   .app-header.in-column {
     width: calc(min(100%, var(--column-width)) - 2 * var(--column-pad));
     margin-inline: auto;
-  }
-
-  .in-column > .search-slot {
-    max-width: 36rem;
   }
 
   .in-column > .header-end {

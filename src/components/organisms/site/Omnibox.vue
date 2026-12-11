@@ -518,6 +518,7 @@ onMounted(() => {
 @media (max-width: 639.98px) {
   .omnibox {
     position: static;
+    max-width: none;
   }
 }
 

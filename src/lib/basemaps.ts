@@ -46,7 +46,7 @@ export function plainStyleUrl(theme: Theme): string {
 export const BASEMAPS: Record<BasemapId, BasemapDef> = {
   plain: {
     id: 'plain',
-    label: 'Plain',
+    label: 'Default',
     source: (theme) => ({ kind: 'vector', styleUrl: plainStyleUrl(theme) }),
   },
   satellite: {

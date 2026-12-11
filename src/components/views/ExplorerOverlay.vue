@@ -8,7 +8,6 @@
  */
 import { useStore } from '@nanostores/vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import BasemapSwitcher from '~/components/organisms/settings/BasemapSwitcher.vue';
 import BasemapMenu from '~/components/organisms/settings/BasemapMenu.vue';
 import ResponsivePanel from '~/components/molecules/ResponsivePanel.vue';
 import AnalysePanel from '~/components/organisms/analyse/AnalysePanel.vue';
@@ -243,9 +242,10 @@ onBeforeUnmount(() => {
     >
       <!-- Below the row, centred on the page. -->
       <MapProgress v-if="!near" class="bar-status absolute left-1/2 top-9 -translate-x-1/2 rail:top-11" />
-      <!-- From 768px, the basemap and the modes take the header's right end, level with the search. -->
+      <!-- The header's right end, level with the search: the basemap from 640px (phones have it in the sheet),
+           the modes from 768px. -->
       <Teleport defer to="#header-map">
-        <div class="hidden h-full rail:block"><BasemapMenu /></div>
+        <div class="hidden h-full sm:block"><BasemapMenu /></div>
       </Teleport>
       <Teleport defer to="#header-mode">
         <div class="hidden h-full rail:block"><ModeSwitcher /></div>
@@ -260,8 +260,6 @@ onBeforeUnmount(() => {
       <div class="bar-end phone-row ml-auto flex shrink-0 rail:hidden">
         <ModeSwitcher />
       </div>
-      <!-- From 640px to the rail, in every mode, so changing mode never redraws it; phones have it in the sheet. -->
-      <div class="bar-end hidden shrink-0 max-rail:ml-2 sm:block rail:hidden"><BasemapSwitcher /></div>
     </div>
 
     <!-- Phones: the mode's own list and Filters along the bottom, within a thumb's reach. The first button opens

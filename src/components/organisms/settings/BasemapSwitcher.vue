@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** The basemap choice (Plain, Satellite) as a segmented toggle. */
+/** The basemap choice (Default, Satellite) as a segmented toggle. */
 import { useStore } from '@nanostores/vue';
 import { computed } from 'vue';
 import SegmentedControl from '~/components/atoms/SegmentedControl.vue';
