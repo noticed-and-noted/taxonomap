@@ -73,6 +73,17 @@ const fill = computed(() => {
   const right = Math.min(100, (high.value - view.value[0] + 1) * barShare);
   return { left: `${left}%`, width: `${Math.max(0, right - left)}%` };
 });
+const handles = ref<HTMLElement>();
+
+/** Moves a handle's value away and back, so the browser draws its thumb afresh. */
+function redrawThumb(input: HTMLInputElement) {
+  const { value } = input;
+  input.value = value === input.min ? input.max : input.min;
+  input.value = value;
+}
+// iPhone Safari can leave a thumb where it was when a zoom moves the input's min but not its value.
+watch(view, () => handles.value?.querySelectorAll('input').forEach(redrawThumb), { flush: 'post' });
+
 /** True while a handle is dragged (the store only updates on release). */
 const dragging = ref(false);
 function commit() {
@@ -167,7 +178,7 @@ const label = computed(() =>
           <span class="font-medium text-text">{{ hover.year }}</span>
           <span class="text-subtle"> · {{ full(hover.count) }} records</span>
         </ChartTip>
-        <div class="range-wrap" :class="{ 'opacity-50': loading }" :style="{ '--n': years.length }">
+        <div ref="handles" class="range-wrap" :class="{ 'opacity-50': loading }" :style="{ '--n': years.length }">
           <span class="range-track" aria-hidden="true"><span :style="fill"></span></span>
           <input
             type="range"
