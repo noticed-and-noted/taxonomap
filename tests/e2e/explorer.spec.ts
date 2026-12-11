@@ -606,7 +606,10 @@ test('open filters move between the rail and the sheet as the window crosses the
   await page.setViewportSize({ width: 700, height: 800 });
   await expect(page).toHaveURL(/panel=filters/);
   // The sheet clears every filter in one go.
-  await page.getByRole('button', { name: 'Clear all filters' }).click();
+  await page
+    .getByRole('region', { name: 'Filters', exact: true })
+    .getByRole('button', { name: 'Clear all filters' })
+    .click();
   await expect(page).not.toHaveURL(/taxon=/);
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(page).not.toHaveURL(/panel=filters/);
