@@ -44,11 +44,13 @@ function pickHex() {
   if ($panel.get() === 'hex') $panel.set('none');
   if (didSelectHex || requestHex()) return;
   stopWaitingForCells();
-  stopWaitingForCells = $mapLoad.listen((load) => {
-    if (load.loading || stepIndex.value !== 0) return;
-    stopWaitingForCells();
+  // subscribe, not listen: the tiles may be in already, their cells still a frame from being drawn.
+  stopWaitingForCells = $mapLoad.subscribe((load) => {
+    if (load.loading) return;
     // The layer stores new cells on its next frame's draw, queued before this one.
-    requestAnimationFrame(requestHex);
+    requestAnimationFrame(() => {
+      if (stepIndex.value === 0 && !didSelectHex) requestHex();
+    });
   });
 }
 

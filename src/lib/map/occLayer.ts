@@ -523,11 +523,12 @@ class OccLayerController {
       this.#running--;
       if (this.#inflight.get(job.key)?.controller === controller) this.#inflight.delete(job.key);
       if (hexes && !signal.aborted) this.#remember(job.key, hexes);
+      // Queued before progress is reported, so a listener's own next frame finds these cells drawn.
+      this.#drawSoon();
       if (this.#progress.keys.has(job.key)) {
         this.#progress.done++;
         this.#options.onProgress(this.#progress.done, this.#progress.total);
       }
-      this.#drawSoon();
       this.#pump();
     });
   }
