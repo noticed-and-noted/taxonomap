@@ -34,9 +34,20 @@ watch(
     const added = next.find((key) => !previous.includes(key));
     if (added === undefined) return;
     await nextTick();
-    list.value?.querySelector(`[data-key="${CSS.escape(String(added))}"]`)?.scrollIntoView({ block: 'nearest' });
+    revealRow(added);
   },
 );
+
+/** Scrolls the list, and only the list, to show a row: scrollIntoView would move the sheet around it too. */
+function revealRow(key: Item['key']) {
+  const row = list.value?.querySelector(`[data-key="${CSS.escape(String(key))}"]`);
+  if (!list.value || !row) return;
+
+  const rowBounds = row.getBoundingClientRect();
+  const listBounds = list.value.getBoundingClientRect();
+  list.value.scrollTop +=
+    Math.min(0, rowBounds.top - listBounds.top) + Math.max(0, rowBounds.bottom - listBounds.bottom);
+}
 </script>
 
 <template>
