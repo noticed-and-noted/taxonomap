@@ -538,6 +538,8 @@ function pickAt(point: ScreenPoint, lngLat: LngLatPoint) {
     onMove({ point });
     return;
   }
+  // A tap fires a hover tip first, which would sit over the sheet the selection opens.
+  if (hasSheetLayout()) clearHover();
   selectAt(point, lngLat);
 }
 

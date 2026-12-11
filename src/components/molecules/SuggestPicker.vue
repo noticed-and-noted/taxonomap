@@ -14,7 +14,7 @@ export interface Suggestion {
  * many records it has under the other filters. ARIA 1.2 combobox, as in TaxaPicker,
  * and the picked values in a SelectedList.
  */
-import { computed, nextTick, onScopeDispose, ref, useId } from 'vue';
+import { computed, nextTick, onScopeDispose, ref, useId, useTemplateRef } from 'vue';
 import { compact } from '~/lib/format';
 import { debounce, SEARCH_DEBOUNCE_MS } from '~/lib/util/debounce';
 import SearchInput from './SearchInput.vue';
@@ -44,6 +44,7 @@ const loading = ref(false);
 const isFocused = ref(false);
 const failed = ref(false);
 const active = ref(-1);
+const searchInput = useTemplateRef('searchInput');
 let abort: AbortController | undefined;
 
 const isFull = computed(() => props.selected.length >= props.max);
@@ -98,6 +99,12 @@ function pick(suggestion: Suggestion) {
   onInput();
 }
 
+/** A click on an option: pick it and leave the box, or its empty, focused state would list the biggest again. */
+function pickByClick(suggestion: Suggestion) {
+  pick(suggestion);
+  searchInput.value?.input?.blur();
+}
+
 /** Move the highlighted option up or down, wrapping at the ends. */
 function move(delta: number) {
   const count = options.value.length;
@@ -136,6 +143,7 @@ function onKey(event: KeyboardEvent) {
     <div class="relative">
       <SearchInput
         :id="`${uniqueId}-input`"
+        ref="searchInput"
         v-model="query"
         role="combobox"
         autocomplete="off"
@@ -166,7 +174,7 @@ function onKey(event: KeyboardEvent) {
           :class="{ active: index === active }"
           :aria-selected="index === active"
           @mousedown.prevent
-          @click="pick(suggestion)"
+          @click="pickByClick(suggestion)"
           @mousemove="active = index"
         >
           <span class="min-w-0">{{ suggestion.title }}</span>

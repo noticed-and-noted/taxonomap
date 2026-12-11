@@ -38,5 +38,7 @@ import StaleNotice from '~/components/organisms/site/StaleNotice.vue';
   .page-shell :global(.app-header) {
     position: sticky;
     top: var(--header-gap);
+    /* Over the page as it scrolls under: images and other positioned content would otherwise paint above it. */
+    z-index: 20;
   }
 </style>

@@ -159,6 +159,15 @@ const path = trimSlash(Astro.url.pathname);
     animation-timing-function: var(--ease);
   }
 
+  /* The search is a different width on the map and on content pages (the map's controls share its row), so the group
+     resizes as it slides. Scaling the snapshots with it would stretch the text; keep them at their own size and let
+     the cross-fade hide the change. */
+  :global(::view-transition-old(header-search)),
+  :global(::view-transition-new(header-search)) {
+    inline-size: auto;
+    block-size: auto;
+  }
+
   .pill {
     height: 100%;
     border: 1px solid var(--border);
