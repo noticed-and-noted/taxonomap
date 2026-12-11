@@ -27,7 +27,7 @@ const aboutHref = computed(() => speciesPath(props.node.key, manifest.value));
 
 <template>
   <div class="flex gap-3">
-    <div class="relative size-20 shrink-0 overflow-hidden rounded-md bg-photo">
+    <div class="relative grid size-20 shrink-0 place-items-center overflow-hidden rounded-md bg-photo">
       <SkeletonBlock v-if="isPhotoLoading" height="100%" class="absolute inset-0" label="Loading photo" />
       <ThumbImage
         v-if="photo"
@@ -45,6 +45,7 @@ const aboutHref = computed(() => speciesPath(props.node.key, manifest.value));
         title="The Blue Marble, Apollo 17 (NASA, public domain)"
         class="size-full object-cover"
       />
+      <span v-else-if="!isPhotoLoading" class="text-xs text-subtle">No photo</span>
     </div>
     <div class="min-w-0">
       <p class="text-[0.6875rem] uppercase tracking-wide text-subtle">
