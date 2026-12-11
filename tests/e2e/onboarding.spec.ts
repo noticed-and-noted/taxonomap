@@ -54,7 +54,8 @@ test('skipping the tour leaves the checklist, which ticks itself', async ({ page
   await expect(checklist).toHaveCount(0);
 
   // Settings brings back the checklist, then the tour.
-  await page.getByRole('button', { name: 'Settings' }).click();
+  // Exact: the closing flyout's "Hide settings" can still be in the page on a slow machine.
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Show Try this' }).click();
   await expect(checklist).toContainText('1 of 7');
   await expect(page.getByRole('button', { name: 'Show Try this' })).toHaveCount(0);
