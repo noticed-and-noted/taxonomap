@@ -54,11 +54,6 @@ export interface UnderRecordedSpecies {
   nearbyCells: number;
 }
 
-/** How many neighbouring cells (of those with records) have fewer species than this one. */
-export function richerThan(speciesCount: number, neighbours: readonly Neighbour[]): number {
-  return neighbours.filter((neighbour) => neighbour.speciesCount < speciesCount).length;
-}
-
 /** One class's species pooled over the neighbouring cells. */
 interface PooledClass {
   records: number;

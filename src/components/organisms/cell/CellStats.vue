@@ -8,19 +8,8 @@ import StatsLookFor from './StatsLookFor.vue';
 import StatsRecording from './StatsRecording.vue';
 import StatsRichness from './StatsRichness.vue';
 
-const {
-  loading,
-  error,
-  summary,
-  blocks,
-  richer,
-  neighboursLoading,
-  underRecorded,
-  span,
-  notSeenLoading,
-  notSeen,
-  reload,
-} = useCellStats();
+const { loading, error, summary, blocks, neighboursLoading, underRecorded, span, notSeenLoading, notSeen, reload } =
+  useCellStats();
 </script>
 
 <template>
@@ -39,7 +28,7 @@ const {
   </div>
 
   <div v-else class="stats divide-y divide-border">
-    <StatsRichness :summary="summary" :blocks="blocks" :richer="richer" :neighbours-loading="neighboursLoading" />
+    <StatsRichness :summary="summary" :blocks="blocks" />
     <StatsRecording :summary="summary" />
     <StatsLookFor
       v-model:span="span"

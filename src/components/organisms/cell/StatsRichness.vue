@@ -4,8 +4,6 @@
  * how it compares with the cells around it, and its species split by class as blocks sized by share.
  */
 import { computed } from 'vue';
-import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
-import type { RicherThan } from '~/composables/useCellStats';
 import { full, percent } from '~/lib/format';
 import type { ClassBlock } from '~/lib/stats/classBlocks';
 import type { CellSummary } from '~/lib/stats/summary';
@@ -13,8 +11,6 @@ import type { CellSummary } from '~/lib/stats/summary';
 const props = defineProps<{
   summary: CellSummary;
   blocks: readonly ClassBlock[];
-  richer: RicherThan | null;
-  neighboursLoading: boolean;
 }>();
 
 /** The ring's radius in its 88-unit box, and the length of its circle. */
@@ -71,10 +67,6 @@ function colourOf(block: ClassBlock, index: number) {
           <template v-if="estimate">likely species found · {{ estimate.level }}</template>
           <template v-else>species recorded</template>
         </p>
-        <p v-if="richer" class="mt-1 text-sm">
-          Richer than {{ richer.count }} of {{ richer.of }} neighbouring cell{{ richer.of === 1 ? '' : 's' }}
-        </p>
-        <SkeletonBlock v-else-if="neighboursLoading" height="0.875rem" width="12rem" class="mt-2" />
       </div>
     </div>
 

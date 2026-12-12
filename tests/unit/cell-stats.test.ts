@@ -3,7 +3,7 @@ import { CELL_SPECIES_LIMIT, type CellStats } from '~/lib/gbif';
 import { hexNeighbours } from '~/lib/map/hexNeighbours';
 import type { LngLat } from '~/lib/map/occGrid';
 import { classBlocks } from '~/lib/stats/classBlocks';
-import { richerThan, underRecorded, type Neighbour } from '~/lib/stats/neighbourhood';
+import { underRecorded, type Neighbour } from '~/lib/stats/neighbourhood';
 import { longestGaps, notSeenCandidates, sinceYear } from '~/lib/stats/notSeen';
 import { recentYears, recordKinds, YEARS_SHOWN } from '~/lib/stats/recording';
 import {
@@ -133,10 +133,6 @@ describe('neighbourhood', () => {
     records,
     speciesCount,
     classes: [{ key: 212, records, species: species.map(([key, count]) => ({ key, records: count })) }],
-  });
-
-  it('counts the neighbours with fewer species', () => {
-    expect(richerThan(10, [neighbour(5, [], 4), neighbour(5, [], 12), neighbour(5, [], 9)])).toBe(2);
   });
 
   it('finds species common around the cell but rare in it, scaled by its records of their class', () => {

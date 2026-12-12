@@ -87,7 +87,6 @@ describe('useCellStats', () => {
     // A plain name first, then the tree's common name, then the scientific name.
     expect(cellStats.blocks.value.map((block) => block.label)).toEqual(['Birds', 'Insects', 'Hagfishes', 'Insecta']);
     expect(mocks.neighbourStats.mock.calls[0]![0]).toHaveLength(6);
-    expect(cellStats.richer.value).toEqual({ count: 6, of: 6 });
     expect(cellStats.underRecorded.value).toEqual([{ key: 9, records: 0, scientificName: 'Species 9', expected: 300 }]);
     expect(cellStats.notSeen.value).toEqual([{ key: 2, records: 99, scientificName: 'Species 2', lastYear: 2001 }]);
     const thisYear = new Date().getFullYear();
@@ -115,18 +114,15 @@ describe('useCellStats', () => {
     );
     const { stores, cellStats, stop } = await setup();
     await settle();
-    expect(cellStats.richer.value).toBeNull();
     stores.$hexGeometry.set(null);
     await nextTick();
     expect(cellStats.summary.value).toBeNull();
     stop();
   });
 
-  it('compares with no neighbours when no cell is selected, and counts listed species without GBIF’s estimate', async () => {
-    mocks.cellStats.mockResolvedValue({ ...STATS, speciesCount: null });
-    const { stores, cellStats, stop } = await setup();
+  it('compares with no neighbours when no cell is selected', async () => {
+    const { stores, stop } = await setup();
     await settle();
-    expect(cellStats.richer.value).toEqual({ count: 6, of: 6 });
     stores.$selectedHex.set(null);
     stores.$hexGeometry.set(null);
     await nextTick();

@@ -1,8 +1,7 @@
 /**
  * The Stats tab's figures for the selected cell. Three loads, each superseding its own last run:
  *   cell        → one GraphQL query (cellStats): records, species, recorders, classes, years, bases
- *   neighbours  → after it, one query of the six cells around it (neighbourStats), for "richer than"
- *                 and under-recorded species
+ *   neighbours  → after it, one query of the six cells around it (neighbourStats), for under-recorded species
  *   not seen    → after it, and again when the span changes: species recorded lately (speciesKeys),
  *                 then the last year of the best recorded of the rest (lastRecordYears)
  * The species lists then fetch names and photos (speciesRows). The tab mounts only while shown, so nothing
@@ -22,7 +21,7 @@ import {
 import { hexNeighbours } from '~/lib/map/hexNeighbours';
 import { namedClasses, type SpeciesRow } from '~/lib/species/groups';
 import { classBlocks, plainClassName, type ClassBlock } from '~/lib/stats/classBlocks';
-import { richerThan, underRecorded } from '~/lib/stats/neighbourhood';
+import { underRecorded } from '~/lib/stats/neighbourhood';
 import {
   DEFAULT_NOT_SEEN_SPAN,
   longestGaps,
@@ -40,12 +39,6 @@ import { useLatestLoad } from './useLatestLoad';
 export type UnderRecordedRow = SpeciesRow & { expected: number };
 /** A species row with the last year it was recorded here. */
 export type NotSeenRow = SpeciesRow & { lastYear: number };
-
-/** How this cell's species compare with its neighbours'. */
-export interface RicherThan {
-  count: number;
-  of: number;
-}
 
 /** The cell's class blocks, named from the tree snapshot. */
 async function namedBlocks(stats: CellStats, speciesCount: number): Promise<ClassBlock[]> {
@@ -76,14 +69,7 @@ async function fetchUnderRecorded(stats: CellStats, signal: AbortSignal) {
     missed.map(({ key, here }) => ({ key, records: here })),
     signal,
   );
-  const compared = neighbours.filter((neighbour) => neighbour.records > 0);
-  return {
-    // GBIF's estimate on both sides, as the neighbours' species are counted the same way.
-    richer: compared.length
-      ? { count: richerThan(stats.speciesCount ?? stats.species.length, compared), of: compared.length }
-      : null,
-    rows: rows.map((row, index): UnderRecordedRow => ({ ...row, expected: missed[index]!.expected })),
-  };
+  return rows.map((row, index): UnderRecordedRow => ({ ...row, expected: missed[index]!.expected }));
 }
 
 /** Species recorded in the cell but not in the span's years, longest gap first, named. */
@@ -104,23 +90,19 @@ async function fetchNotSeen(area: OccurrenceFilter, stats: CellStats, span: NotS
 /** The comparison with the cells around the selected one. */
 function useNeighbourComparison() {
   const { loading, run, cancel } = useLatestLoad();
-  const richer = shallowRef<RicherThan | null>(null);
   const rows = shallowRef<UnderRecordedRow[]>([]);
 
   /** Compares a cell with its neighbours, or forgets the last comparison (null). */
   function compare(cell: CellStats | null) {
-    richer.value = null;
     rows.value = [];
     if (!cell) return cancel();
     void run(async (signal) => {
       const found = await fetchUnderRecorded(cell, signal);
-      if (signal.aborted) return;
-      richer.value = found.richer;
-      rows.value = found.rows;
+      if (!signal.aborted) rows.value = found;
     });
   }
 
-  return { loading, richer, rows, compare };
+  return { loading, rows, compare };
 }
 
 /** The species not seen lately in the selected cell, for the span picked. */
@@ -181,7 +163,6 @@ export function useCellStats() {
     error,
     summary,
     blocks,
-    richer: neighbours.richer,
     neighboursLoading: neighbours.loading,
     underRecorded: neighbours.rows,
     span: notSeen.span,
