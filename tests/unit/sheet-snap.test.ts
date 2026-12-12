@@ -1,0 +1,74 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { useSheetSnap } from '~/composables/useSheetSnap';
+
+const HEIGHTS = [100, 400, 800];
+
+/** A press on the handle at a screen height, as the composable reads it. */
+const pointerAt = (clientY: number) =>
+  ({ clientY, pointerId: 1, currentTarget: { setPointerCapture: () => undefined } }) as unknown as PointerEvent;
+
+/** Presses at one height, drags to another and lets go. */
+function drag(sheet: ReturnType<typeof useSheetSnap>, fromY: number, toY: number) {
+  sheet.dragEvents.pointerdown(pointerAt(fromY));
+  sheet.dragEvents.pointermove(pointerAt(toY));
+  sheet.dragEvents.pointerup();
+}
+
+describe('useSheetSnap', () => {
+  it('snaps a drag to the nearest point', () => {
+    const sheet = useSheetSnap({ snapCount: 3, initial: 0, heightAt: (index) => HEIGHTS[index]! });
+    drag(sheet, 700, 350);
+    expect(sheet.snap.value).toBe(1);
+    expect(sheet.dragOffset.value).toBe(0);
+  });
+
+  it('stays at the lowest point without a way to dismiss', () => {
+    const sheet = useSheetSnap({ snapCount: 3, initial: 0, heightAt: (index) => HEIGHTS[index]! });
+    drag(sheet, 700, 790);
+    expect(sheet.snap.value).toBe(0);
+  });
+
+  it('dismisses a sheet dragged well below its lowest point', () => {
+    const onDismiss = vi.fn();
+    const sheet = useSheetSnap({ snapCount: 3, initial: 0, heightAt: (index) => HEIGHTS[index]!, onDismiss });
+    drag(sheet, 700, 790);
+    expect(onDismiss).toHaveBeenCalledOnce();
+  });
+
+  it('steps up on a tap and wraps round after the highest', () => {
+    const sheet = useSheetSnap({ snapCount: 3, initial: 2, heightAt: (index) => HEIGHTS[index]! });
+    sheet.onHandleClick();
+    expect(sheet.snap.value).toBe(0);
+  });
+
+  it('steps with the arrow keys and dismisses below the lowest', () => {
+    const onDismiss = vi.fn();
+    const sheet = useSheetSnap({ snapCount: 3, initial: 0, heightAt: (index) => HEIGHTS[index]!, onDismiss });
+    const press = (key: string) => sheet.onKeydown({ key, preventDefault: () => undefined } as KeyboardEvent);
+    press('ArrowUp');
+    press('ArrowUp');
+    press('ArrowUp');
+    expect(sheet.snap.value).toBe(2);
+    press('ArrowDown');
+    expect(sheet.snap.value).toBe(1);
+    press('Enter');
+    expect(sheet.snap.value).toBe(1);
+    press('ArrowDown');
+    press('ArrowDown');
+    expect(onDismiss).toHaveBeenCalledOnce();
+  });
+
+  it('ignores moves and releases without a press, and a tap after a drag', () => {
+    const sheet = useSheetSnap({ snapCount: 3, initial: 0, heightAt: (index) => HEIGHTS[index]! });
+    sheet.dragEvents.pointermove(pointerAt(10));
+    sheet.dragEvents.pointerup();
+    expect(sheet.dragOffset.value).toBe(0);
+    drag(sheet, 700, 350);
+    sheet.onHandleClick();
+    expect(sheet.snap.value).toBe(1);
+    drag(sheet, 700, 702);
+    sheet.onHandleClick();
+    expect(sheet.snap.value).toBe(2);
+  });
+});

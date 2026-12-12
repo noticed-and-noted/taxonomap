@@ -4,29 +4,33 @@ import { expect, test } from './fixtures';
 
 const INATURALIST_DATASET = '50c9509d-22c7-4a22-a47d-8c48425ef4a7';
 
-test('the header search and the What filter add to one list of taxa', { tag: '@mobile' }, async ({ page }, info) => {
-  await page.goto('/?taxon=212');
-  // The header search adds rather than replaces, from the baked name index.
-  const box = page.getByRole('combobox', { name: 'Search species or places' });
-  await box.fill('european robin');
-  await page
-    .getByRole('option', { name: /^European Robin/i })
-    .first()
-    .click();
-  await expect(page).toHaveURL(/taxon=212%2C2492462/);
-  test.skip(info.project.name === 'mobile', 'the sheet shares the same picker');
+test(
+  'the header search replaces the taxa and the What filter adds to them',
+  { tag: '@mobile' },
+  async ({ page }, info) => {
+    await page.goto('/?taxon=212');
+    // The header search replaces what is applied, from the baked name index.
+    const box = page.getByRole('combobox', { name: 'Search species or places' });
+    await box.fill('european robin');
+    await page
+      .getByRole('option', { name: /^European Robin/i })
+      .first()
+      .click();
+    await expect(page).toHaveURL(/taxon=2492462(&|$)/);
+    test.skip(info.project.name === 'mobile', 'the sheet shares the same picker');
 
-  await page.getByRole('button', { name: 'What, 2 active' }).click();
-  const picker = page.getByRole('combobox', { name: 'Species', exact: true });
-  await picker.fill('blackbird');
-  await page
-    .getByRole('option', { name: /Common Blackbird/i })
-    .first()
-    .click();
-  await expect(page).toHaveURL(/taxon=212%2C2490719%2C2492462/);
-  await page.getByRole('button', { name: 'Remove Birds' }).click();
-  await expect(page).toHaveURL(/taxon=2490719%2C2492462/);
-});
+    await page.getByRole('button', { name: 'What, 1 active' }).click();
+    const picker = page.getByRole('combobox', { name: 'Species', exact: true });
+    await picker.fill('blackbird');
+    await page
+      .getByRole('option', { name: /Common Blackbird/i })
+      .first()
+      .click();
+    await expect(page).toHaveURL(/taxon=2490719%2C2492462/);
+    await page.getByRole('button', { name: /^Remove European Robin/ }).click();
+    await expect(page).toHaveURL(/taxon=2490719(&|$)/);
+  },
+);
 
 test('Enter straight after typing picks what is typed, not the results still on screen', async ({ page }) => {
   await page.goto('/');
@@ -574,17 +578,6 @@ test('the header search steps with the arrows, switches to places and back, and 
   await expect(page).toHaveURL(/\/species\//);
 });
 
-test('a pick past the What list’s limit says why it was not added', async ({ page }) => {
-  await page.goto('/?taxon=1,2,3,4,5,6,7,8,9,10');
-  const box = page.getByRole('combobox', { name: 'Search species or places' });
-  await box.fill('european robin');
-  await page
-    .getByRole('option', { name: /^European Robin/i })
-    .first()
-    .click();
-  await expect(page.getByText('You can show up to 10 species or groups.', { exact: false }).first()).toBeVisible();
-});
-
 test('the legend and the results panel slide away and back, the panel keeping its cell', async ({ page }) => {
   await page.goto('/?taxon=2492462&view=-1.50,52.50,5.0&hex=-1.5000,52.5000&panel=hex');
   await page.getByRole('button', { name: 'Slide legend away' }).click();
@@ -685,7 +678,7 @@ test('a photo GBIF’s image cache misses at first is asked for again', async ({
 
 test('a search box’s own clear button empties it', async ({ page }) => {
   await page.goto('/tree?focus=729');
-  const filter = page.getByRole('searchbox', { name: 'Filter groups' });
+  const filter = page.getByRole('searchbox', { name: /^Filter / });
   await filter.fill('thrush');
   await page.getByRole('button', { name: 'Clear search' }).click();
   await expect(filter).toHaveValue('');

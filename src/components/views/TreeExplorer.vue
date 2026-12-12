@@ -2,23 +2,25 @@
 /**
  * Tree of Life browser (client:only). Baked kingdom→order levels, live
  * lazy-loading below; sunburst or icicle (icicle by default on narrow
- * screens); records vs species sizing.
+ * screens); records vs species sizing. Below 768px the details are a sheet
+ * along the foot of the page, its bar naming the picked group.
  * Selecting a node only moves the tree; it leaves the shared taxon filter
  * alone ("view on map" applies it). The child list is the keyboard path and data-table fallback.
  */
 import { useStore } from '@nanostores/vue';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import GbifStatusLink from '~/components/atoms/GbifStatusLink.vue';
-import SegmentedControl from '~/components/atoms/SegmentedControl.vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import TreeBreadcrumbs from '~/components/organisms/tree/TreeBreadcrumbs.vue';
 import TreeChart from '~/components/organisms/tree/TreeChart.vue';
 import TreeChildList from '~/components/organisms/tree/TreeChildList.vue';
 import TreeNodeDetails from '~/components/organisms/tree/TreeNodeDetails.vue';
+import TreeNodeLinks from '~/components/organisms/tree/TreeNodeLinks.vue';
+import TreePhoneSheet, { SHEET_BAR_PX, SHEET_HALF_SHARE } from '~/components/organisms/tree/TreePhoneSheet.vue';
 import TreeSkeleton from '~/components/organisms/tree/TreeSkeleton.vue';
-import { PHONE_QUERY } from '~/lib/breakpoints';
+import TreeViewMenus from '~/components/organisms/tree/TreeViewMenus.vue';
+import { PHONE_QUERY, SHEET_QUERY } from '~/lib/breakpoints';
 import { RANK_BY_CODE } from '~/lib/data/ranks';
-import { compact, RANK_LABELS } from '~/lib/format';
 import { classifyError, type UiErrorKind, type UsableImage } from '~/lib/gbif';
 import { leadPhoto } from '~/lib/photos/taxon-photos';
 import { loadSpeciesManifest } from '~/lib/species/links';
@@ -46,21 +48,35 @@ const focus = shallowRef<TreeNode | null>(null);
 const selected = shallowRef<TreeNode | null>(null);
 const version = ref(0);
 const loadingKey = ref<number | null>(null);
+/**
+ * While the tree finds a group named by the URL or a search pick, loading the levels between:
+ * the page shows its loading state. Opening a group from the chart or list has its own.
+ */
+const isJumping = ref(false);
+/** The group under the pointer, in the chart or the list; each lights it in the other. */
+const hoverKey = ref<number | null>(null);
 const error = ref<UiErrorKind | 'no-data' | null>(null);
 const photo = shallowRef<UsableImage | null>(null);
 /** From the click until the photo has drawn (or there turns out to be none): shows the skeleton. */
 const isPhotoLoading = ref(false);
 const narrow = ref(false);
+/** Below 768px: the details are the phone sheet rather than the side panel. */
+const isSheet = ref(false);
+const SHEET_HALF = 1;
+const SHEET_FULL = 2;
+/** The phone sheet's snap: 0 its bar alone, then half and full height. */
+const sheetSnap = ref(0);
+/**
+ * Room kept under the chart on phones: the sheet's bar, or half the page while it is raised (at full height it covers
+ * the chart, which keeps its half-height size underneath). Less the page's bottom padding and the gap above.
+ */
+const sheetRoom = computed(() =>
+  sheetSnap.value === 0
+    ? `calc(${SHEET_BAR_PX}px - 1.5rem)`
+    : `calc(${SHEET_HALF_SHARE} * (100dvh - var(--header-offset)) - 1.5rem)`,
+);
 let mediaQuery: MediaQueryList | undefined;
-
-const METRIC_OPTIONS = [
-  { value: 'records', label: 'Records' },
-  { value: 'species', label: 'Species' },
-] as const;
-const LAYOUT_OPTIONS = [
-  { value: 'sunburst', label: 'Sunburst' },
-  { value: 'icicle', label: 'Icicle' },
-] as const;
+let sheetQuery: MediaQueryList | undefined;
 
 /** The chosen layout, or the screen's default; choosing one stores it. */
 const layout = computed({
@@ -73,6 +89,16 @@ const metric = computed({
 });
 const crumbs = computed(() => (focus.value ? pathTo(focus.value) : []));
 const detail = computed(() => selected.value ?? focus.value);
+
+/**
+ * The pick to mark in the chart and list: only one that stays a slice. A group being opened
+ * (loading, or the new centre the chart zooms into) would flash the selected state otherwise.
+ */
+const markedKey = computed(() => {
+  const picked = selected.value;
+  if (!picked || picked === focus.value || picked.key === loadingKey.value) return null;
+  return picked.key;
+});
 const children = computed(() => {
   void version.value;
   return [...(focus.value?.children ?? [])].sort((left, right) => metricOf(right) - metricOf(left));
@@ -102,6 +128,7 @@ async function syncFocus() {
     return;
   }
   loadingKey.value = wanted;
+  isJumping.value = true;
   try {
     const node = await resolve(rootNode, wanted);
     version.value++;
@@ -123,6 +150,7 @@ async function syncFocus() {
     focus.value ??= rootNode;
   } finally {
     loadingKey.value = null;
+    isJumping.value = false;
   }
 }
 
@@ -148,12 +176,10 @@ async function pick(node: TreeNode) {
   }
 }
 
-/** Moves the tree up to the focus's parent. */
+/** Moves the tree up to the focus's parent, selecting it so the details show the level you're on. */
 function up() {
   const parentNode = focus.value?.parent;
-  if (!parentNode) return;
-  focus.value = parentNode;
-  $treeFocus.set(parentNode.key === ROOT_KEY ? null : parentNode.key);
+  if (parentNode) goTo(parentNode);
 }
 
 /** Moves the tree to a breadcrumb, selecting it. */
@@ -179,6 +205,14 @@ watch(selected, async (node) => {
   }
 });
 
+// A hovered group from the last level would light nothing, or the wrong thing, in the next.
+watch(focus, () => (hoverKey.value = null));
+
+// A group opened from the full sheet drops it to half, so the chart shows the level it moved to.
+watch(focus, () => {
+  if (sheetSnap.value === SHEET_FULL) sheetSnap.value = SHEET_HALF;
+});
+
 // Back/forward, and header-search picks (which move the tree, not the filter).
 watch(focusKey, (key) => {
   if (!root.value) return;
@@ -188,46 +222,55 @@ watch(focusKey, (key) => {
   else void syncFocus();
 });
 
-/** Follows the screen crossing the narrow width. */
-function onNarrowChange() {
+/** Follows the screen crossing the narrow and sheet widths. */
+function onWidthChange() {
   narrow.value = !!mediaQuery?.matches;
+  isSheet.value = !!sheetQuery?.matches;
 }
 
 onMounted(() => {
   mediaQuery = window.matchMedia(PHONE_QUERY);
-  narrow.value = mediaQuery.matches;
-  mediaQuery.addEventListener('change', onNarrowChange);
+  sheetQuery = window.matchMedia(SHEET_QUERY);
+  onWidthChange();
+  mediaQuery.addEventListener('change', onWidthChange);
+  sheetQuery.addEventListener('change', onWidthChange);
   void loadSpeciesManifest();
   void build();
 });
-onBeforeUnmount(() => mediaQuery?.removeEventListener('change', onNarrowChange));
+onBeforeUnmount(() => {
+  mediaQuery?.removeEventListener('change', onWidthChange);
+  sheetQuery?.removeEventListener('change', onWidthChange);
+});
 
-/** A node's share of its parent by the chosen metric, 0 to 1. */
+/**
+ * A node's share of its siblings together by the chosen metric, 0 to 1. Not of the parent's own
+ * count: that also holds records filed at the parent itself, so the list's shares wouldn't add up.
+ */
 const share = (node: TreeNode) => {
-  const parent = node.parent;
-  const total = parent
-    ? metricOf(parent) || (parent.children ?? []).reduce((subtotal, child) => subtotal + metricOf(child), 0)
-    : 0;
+  const siblings = node.parent?.children ?? [];
+  const total = siblings.reduce((subtotal, sibling) => subtotal + metricOf(sibling), 0);
   return total ? metricOf(node) / total : 0;
 };
 </script>
 
 <template>
   <section
-    class="tree-explorer mx-auto flex max-w-7xl flex-col gap-3 px-3 py-3 sm:px-5 md:h-full"
+    class="tree-explorer relative mx-auto flex h-full max-w-7xl flex-col gap-3 px-3 pb-3 pt-6 sm:px-5 md:grid md:h-full md:grid-cols-[minmax(0,1fr)_22rem] lg:grid-cols-[minmax(0,1fr)_26rem] md:grid-rows-[auto_auto_minmax(0,1fr)] md:gap-x-4"
     aria-labelledby="tree-h"
   >
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <h1 id="tree-h" class="font-display text-2xl">Tree of Life</h1>
-      <div class="flex flex-wrap items-center gap-2 text-xs">
-        <SegmentedControl v-model="metric" legend="Size by" :options="METRIC_OPTIONS" />
-        <SegmentedControl v-model="layout" legend="Layout" :options="LAYOUT_OPTIONS" />
+    <!-- Header pills at the search's right; on phones (.on-phones keeps them there) their icons alone. -->
+    <Teleport defer to="#header-map">
+      <div class="on-phones flex h-full gap-2">
+        <TreeViewMenus v-model:metric="metric" v-model:layout="layout" :is-compact="narrow" />
       </div>
-    </div>
+    </Teleport>
 
-    <TreeBreadcrumbs :crumbs="crumbs" @go="goTo" />
+    <!-- From 768px the details panel runs the page's full height at the right, beside the title, path and chart. -->
+    <h1 id="tree-h" class="font-display text-2xl md:col-start-1">Tree of Life</h1>
 
-    <div v-if="error && !root" class="grid flex-1 place-items-center" role="alert">
+    <TreeBreadcrumbs class="md:col-start-1" :crumbs="crumbs" @go="goTo" />
+
+    <div v-if="error && !root" class="grid flex-1 place-items-center md:col-span-2" role="alert">
       <div class="text-center">
         <p class="text-muted">
           <template v-if="error === 'no-data'">The tree data could not be loaded.</template>
@@ -241,29 +284,36 @@ const share = (node: TreeNode) => {
     </div>
 
     <div
-      v-else-if="!root || !focus"
-      class="grid flex-1 gap-4 md:grid-cols-[1fr_22rem]"
+      v-else-if="!root || !focus || isJumping"
+      class="flex min-h-0 flex-1 flex-col gap-3 md:contents"
       role="status"
       aria-label="Loading the tree"
     >
-      <div class="relative h-[55dvh] min-h-[20rem] md:h-auto md:min-h-[22rem]">
+      <div class="relative min-h-0 flex-1 md:col-start-1 md:h-auto md:min-h-[22rem]">
         <TreeSkeleton :layout="layout" :narrow="narrow" />
       </div>
-      <SkeletonBlock height="20rem" />
+      <div
+        class="shrink-0 md:col-start-2 md:row-span-3 md:row-start-1 md:h-auto"
+        :style="isSheet ? { height: sheetRoom } : undefined"
+      >
+        <SkeletonBlock height="100%" />
+      </div>
     </div>
 
-    <div v-else class="grid grid-cols-[minmax(0,1fr)] gap-4 md:min-h-0 md:flex-1 md:grid-cols-[minmax(0,1fr)_22rem]">
-      <div class="relative h-[55dvh] min-h-[20rem] md:h-auto md:min-h-[22rem]">
+    <div v-else class="flex min-h-0 flex-1 flex-col gap-3 md:contents">
+      <div class="relative min-h-0 flex-1 md:col-start-1 md:h-auto md:min-h-[22rem]">
         <TreeChart
           :root="root"
           :focus="focus"
           :version="version"
           :metric="metric"
           :layout="layout"
-          :selected-key="selected?.key ?? null"
+          :selected-key="markedKey"
           :loading-key="loadingKey"
+          :hover-key="hoverKey"
           @pick="pick"
           @up="up"
+          @hover="hoverKey = $event"
         />
         <p
           v-if="error"
@@ -274,30 +324,39 @@ const share = (node: TreeNode) => {
         </p>
       </div>
 
-      <!-- Phones: the details panel is below the fold, so echo the selection here. -->
-      <div
-        v-if="detail && detail.rank !== 'ROOT'"
-        class="-mt-2 flex items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 md:hidden"
-        aria-live="polite"
-      >
-        <div class="min-w-0 flex-1">
-          <p class="truncate text-sm font-medium">
-            {{ detail.common ?? detail.name }}
-            <span class="text-xs font-normal text-subtle">{{ RANK_LABELS[detail.rank] }}</span>
-          </p>
-          <p class="text-xs text-muted">
-            {{ compact(detail.records) }} records · {{ compact(detail.species) }} species
-          </p>
-        </div>
-        <a
-          :href="`/?taxon=${detail.key}`"
-          class="shrink-0 rounded-md bg-accent px-2.5 py-1.5 text-xs font-medium text-accent-contrast"
-          >View on map</a
-        >
-      </div>
+      <template v-if="isSheet">
+        <div class="shrink-0" :style="{ height: sheetRoom }" aria-hidden="true" />
+        <TreePhoneSheet v-model:snap="sheetSnap" label="Details">
+          <template #summary>
+            <TreeNodeDetails
+              v-if="detail"
+              :node="detail"
+              :photo="photo"
+              :is-photo-loading="isPhotoLoading"
+              :metric="metric"
+              :share="share(detail)"
+              is-compact
+              @photo-settled="isPhotoLoading = false"
+            />
+          </template>
+          <TreeNodeLinks v-if="detail && detail.rank !== 'ROOT'" :node="detail" />
+          <TreeChildList
+            :focus="focus"
+            :children="children"
+            :metric="metric"
+            :selected-key="markedKey"
+            :loading-key="loadingKey"
+            :hover-key="hoverKey"
+            @pick="pick"
+            @go="goTo"
+            @hover="hoverKey = $event"
+          />
+        </TreePhoneSheet>
+      </template>
 
       <aside
-        class="flex flex-col gap-4 md:min-h-0 md:overflow-hidden rounded-lg border border-border bg-surface p-4"
+        v-else
+        class="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 md:col-start-2 md:row-span-3 md:row-start-1 md:min-h-0 md:overflow-hidden"
         aria-label="Details"
       >
         <TreeNodeDetails
@@ -305,6 +364,7 @@ const share = (node: TreeNode) => {
           :node="detail"
           :photo="photo"
           :is-photo-loading="isPhotoLoading"
+          :metric="metric"
           :share="share(detail)"
           @photo-settled="isPhotoLoading = false"
         />
@@ -312,9 +372,12 @@ const share = (node: TreeNode) => {
           :focus="focus"
           :children="children"
           :metric="metric"
-          :selected-key="selected?.key ?? null"
+          :selected-key="markedKey"
           :loading-key="loadingKey"
+          :hover-key="hoverKey"
           @pick="pick"
+          @go="goTo"
+          @hover="hoverKey = $event"
         />
       </aside>
     </div>

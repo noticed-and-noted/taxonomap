@@ -2,19 +2,20 @@
 /**
  * Results summary for the selected cell, or for every record the filters match
  * when no cell is selected: record count, a sortable species table that can be
- * narrowed to one group, and radial seasonality.
+ * narrowed to one group, the records, and radial seasonality; for a selected cell, its stats too.
  */
 import { useStore } from '@nanostores/vue';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, watch } from 'vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import InlineAlert from '~/components/molecules/InlineAlert.vue';
 import RadialSeasonality from '~/components/molecules/RadialSeasonality.vue';
 import { HEX_SPECIES, useHexSummary } from '~/composables/useHexSummary';
 import { full } from '~/lib/format';
 import { loadSpeciesManifest } from '~/lib/species/links';
-import { $openRecord, $selectedHex } from '~/stores/explorer';
+import { $hexTab, $openRecord, $selectedHex, type HexTab } from '~/stores/explorer';
 import { $hexGeometry } from '~/stores/map-messages';
 import { $taxa } from '~/stores/taxon';
+import CellStats from './CellStats.vue';
 import HexRecords from './HexRecords.vue';
 import SpeciesTable from './SpeciesTable.vue';
 
@@ -35,7 +36,13 @@ onMounted(() => void loadSpeciesManifest());
 const geometry = useStore($hexGeometry);
 const hex = useStore($selectedHex);
 // A link or reload with a record open opens the records on it.
-const tab = ref<'species' | 'records'>($openRecord.get() === null ? 'species' : 'records');
+if ($openRecord.get() !== null) $hexTab.set('records');
+const TAB_LABELS: Readonly<Record<HexTab, string>> = { species: 'Species', records: 'Records', stats: 'Stats' };
+const storedTab = useStore($hexTab);
+const tabs = computed((): HexTab[] => (hex.value ? ['species', 'records', 'stats'] : ['species', 'records']));
+/** The tab shown: Stats falls back to Species while no cell is selected. */
+const tab = computed(() => (tabs.value.includes(storedTab.value) ? storedTab.value : 'species'));
+const pickTab = (mode: HexTab) => $hexTab.set(mode);
 watch(tab, (mode) => mode === 'species' && $openRecord.set(null));
 </script>
 
@@ -82,16 +89,16 @@ watch(tab, (mode) => mode === 'species' && $openRecord.set(null));
       <section v-if="loading || count">
         <div role="tablist" aria-label="Cell lists" class="mb-2 flex gap-1 border-b border-border text-sm">
           <button
-            v-for="mode in ['species', 'records'] as const"
+            v-for="mode in tabs"
             :key="mode"
             role="tab"
             type="button"
             :aria-selected="tab === mode"
             class="-mb-px border-b-2 px-3 py-1.5"
             :class="tab === mode ? 'border-accent text-text' : 'border-transparent text-muted hover:text-text'"
-            @click="tab = mode"
+            @click="pickTab(mode)"
           >
-            {{ mode === 'species' ? 'Species' : 'Records' }}
+            {{ TAB_LABELS[mode] }}
           </button>
         </div>
         <div v-if="tab === 'species'" role="tabpanel" aria-label="Species">
@@ -105,12 +112,15 @@ watch(tab, (mode) => mode === 'species' && $openRecord.set(null));
             @update:group="pickGroup"
           />
         </div>
-        <div v-else role="tabpanel" aria-label="Records">
+        <div v-else-if="tab === 'records'" role="tabpanel" aria-label="Records">
           <HexRecords :species="cellSpecies" />
+        </div>
+        <div v-else role="tabpanel" aria-label="Stats">
+          <CellStats />
         </div>
       </section>
 
-      <RadialSeasonality v-if="count" :counts="months" title="Records by month" />
+      <RadialSeasonality v-if="count && tab !== 'stats'" :counts="months" title="Records by month" />
     </template>
   </div>
 </template>

@@ -18,18 +18,17 @@ import SearchInput from '~/components/molecules/SearchInput.vue';
 import { useKeyboardFit } from '~/composables/useKeyboardFit';
 import { useNameSearch } from '~/composables/useNameSearch';
 import { usePlaceSearch } from '~/composables/usePlaceSearch';
-import { useTimedNotice } from '~/composables/useTimedNotice';
 import { loadNameIndex } from '~/lib/data/name-index';
 import { sortByRank, type NameHit } from '~/lib/gbif';
 import type { Place } from '~/lib/geocode';
 import { $speciesManifest, loadSpeciesManifest, speciesPath } from '~/lib/species/links';
-import { MAX_TAXA, viewParam } from '~/stores/explorer';
+import { viewParam } from '~/stores/explorer';
 import { $occurrenceFilter } from '~/stores/filters';
 import { $flyTo } from '~/stores/map-messages';
 import { flyToRecords, shouldFitTaxa } from '~/stores/fly-to-taxa';
 import { exitNearMode } from '~/stores/near';
 import { markDone } from '~/stores/onboarding';
-import { addTaxon, taxonFromHit } from '~/stores/taxon';
+import { replaceTaxa, taxonFromHit } from '~/stores/taxon';
 import { $treeFocus } from '~/stores/tree';
 import { hrefWith } from '~/stores/url-sync';
 import OmniboxHintBar from './OmniboxHintBar.vue';
@@ -44,8 +43,6 @@ const props = defineProps<{ mode: SearchMode }>();
 
 /** Species and group results shown at once. */
 const MAX_RESULTS = 20;
-/** How long a notice under the box stays. */
-const NOTICE_MS = 5000;
 /** Rows the list fills to with placeholders while results load. */
 const MIN_ROWS = 3;
 /** Typed characters before the switch to places (or species) is offered. */
@@ -88,7 +85,6 @@ const searchBox = useTemplateRef('searchBox');
 const input = computed(() => searchBox.value?.input);
 
 /** Short note shown under the box when a pick could not be applied (the What list is full). */
-const { notice, announce } = useTimedNotice(NOTICE_MS);
 
 /** What is loading, if anything: shown in the place row's spot. */
 const searching = computed(() =>
@@ -246,11 +242,7 @@ async function pickTaxon(hit: NameHit) {
     $treeFocus.set(hit.key);
     return;
   }
-  const result = addTaxon(taxonFromHit(hit));
-  if (result === 'full') {
-    announce(`You can show up to ${MAX_TAXA} species or groups. Remove one in the What filter first.`);
-    return;
-  }
+  replaceTaxa(taxonFromHit(hit));
   markDone('search');
   // Just the picked taxon's records, under the other filters.
   if (shouldFitTaxa()) void flyToRecords({ ...$occurrenceFilter.get(), taxonKeys: [hit.key] });
@@ -500,14 +492,8 @@ onMounted(() => {
         :switch-label="isSwitchHighlighted ? undefined : inPlaces ? 'Species' : 'Places'"
       />
     </div>
-    <p
-      v-if="notice && !open"
-      class="notice absolute left-0 right-0 top-full z-40 mt-1 rounded-md border border-border bg-surface px-3 py-2 text-xs text-muted shadow-panel"
-    >
-      {{ notice }}
-    </p>
     <p class="sr-only" aria-live="polite">
-      {{ open ? `${taxa.length} species result${taxa.length === 1 ? '' : 's'}` : notice }}
+      {{ open ? `${taxa.length} species result${taxa.length === 1 ? '' : 's'}` : '' }}
     </p>
   </div>
 </template>

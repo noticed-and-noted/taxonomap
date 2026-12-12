@@ -19,11 +19,16 @@ test('deep links lazy-load levels below order', async ({ page }) => {
 test('layout and metric live in the URL', { tag: '@mobile' }, async ({ page }, info) => {
   await page.goto('/tree');
   // Narrow screens default to the icicle, so switch to the other layout.
-  const [label, value, chart] =
-    info.project.name === 'mobile' ? ['Sunburst', 'sunburst', /Sunburst of/] : ['Icicle', 'icicle', /Icicle chart/];
+  const isPhone = info.project.name === 'mobile';
+  const [label, value, chart] = isPhone
+    ? ['Sunburst', 'sunburst', /Sunburst of/]
+    : ['Icicle', 'icicle', /Icicle chart/];
+  // Both pick from the header's menus (icons alone on phones).
+  await page.getByRole('button', { name: /^Layout:/ }).click();
   await page.getByText(label, { exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`layout=${value}`));
-  await page.getByText('Species', { exact: true }).click();
+  await page.getByRole('button', { name: /^Size by:/ }).click();
+  await page.getByRole('button', { name: 'Species', exact: true }).click();
   await expect(page).toHaveURL(/metric=species/);
   await page.reload();
   await expect(page.getByRole('img', { name: chart })).toHaveAttribute('aria-label', /sized by species/);
@@ -45,7 +50,7 @@ test('the hidden map waits until the map is shown', async ({ page }) => {
 test('the groups list filters by common or scientific name', async ({ page }) => {
   await page.goto('/tree?focus=729');
   const details = page.getByRole('complementary', { name: 'Details' });
-  const filter = details.getByRole('searchbox', { name: 'Filter groups' });
+  const filter = details.getByRole('searchbox', { name: /^Filter / });
   await expect(details.getByRole('button', { name: /Corvidae/ })).toBeVisible();
   await filter.fill('thrush');
   await expect(details.getByRole('button', { name: /Turdidae/ })).toBeVisible();
@@ -57,7 +62,7 @@ test('the groups list filters by common or scientific name', async ({ page }) =>
   await expect(details.getByRole('button', { name: /Turdidae/ })).toBeVisible();
 });
 
-test('the chart shows a tip on hover, picks a group, zooms out from its centre and follows the breadcrumbs', async ({
+test('the chart picks a group, shows an icicle tip on hover, zooms out from its centre and follows the breadcrumbs', async ({
   page,
 }) => {
   await page.goto('/tree?focus=729');
@@ -77,18 +82,18 @@ test('the chart shows a tip on hover, picks a group, zooms out from its centre a
       }
       return null;
     });
+  // The sunburst names a hovered slice with a leader line, so only the icicle has a tip (checked below).
   await expect(async () => {
     const point = await arcPoint();
     expect(point).not.toBeNull();
     await page.mouse.move(point!.x, point!.y);
     await page.mouse.move(point!.x + 1, point!.y);
-    await expect(page.locator('[popover="manual"]')).toBeVisible({ timeout: 500 });
   }).toPass();
   await page.mouse.down();
   await page.mouse.up();
   await page
     .getByRole('img', { name: /^Sunburst of/ })
-    .locator('circle')
+    .locator('circle.cursor-pointer')
     .click({ force: true });
   // Wherever the pick went, the centre goes up a level and the breadcrumbs go home.
   await page.getByRole('navigation', { name: 'Tree position' }).getByRole('button').first().click();
@@ -98,6 +103,8 @@ test('the chart shows a tip on hover, picks a group, zooms out from its centre a
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/tree?focus=729&layout=icicle');
   const icicle = page.getByRole('img', { name: /^Icicle chart of Perching Birds/ });
+  await icicle.locator('g.cursor-pointer').nth(1).hover();
+  await expect(page.locator('[popover="manual"]')).toBeVisible();
   await icicle.locator('g.cursor-pointer').first().click();
   await expect(page).not.toHaveURL(/focus=729/);
   // Back returns to the group; narrowing the window turns the icicle's head into a row.

@@ -30,7 +30,7 @@ const path = trimSlash(Astro.url.pathname);
     </Omnibox>
   </div>
 
-  {/* The map's own controls (its modes and basemap) are teleported in here by ExplorerOverlay. */}
+  {/* The map's own controls (its modes and basemap) are teleported in here by ExplorerOverlay, the tree's by TreeExplorer. */}
   <div id="header-end" class="header-end">
     {/* Ahead of the theme toggle, so it stays at the end; other pages leave this empty. */}
     <div id="header-map" class="header-map"></div>
@@ -91,6 +91,14 @@ const path = trimSlash(Astro.url.pathname);
     pointer-events: auto;
   }
 
+  /* Phones: the search's list (Omnibox) and the summary anchor to the header rather than the slot, so the list spans
+     the whole header, across the controls beside the search; the header starts where the search does. */
+  @media (max-width: 639.98px) {
+    .search-slot {
+      position: static;
+    }
+  }
+
   /* Phones: from the search's left end, clear of the panels and map buttons on the right. */
   @media (max-width: 767.98px) {
     .app-header > .search-slot > .below-search {
@@ -102,6 +110,11 @@ const path = trimSlash(Astro.url.pathname);
   .header-map {
     display: flex;
     gap: inherit;
+  }
+
+  /* An empty slot (the mode switch off the map) would still take a gap, leaving the controls short of the end. */
+  .header-map:not(:has(> :global(*))) {
+    display: none;
   }
 
   .header-end {
@@ -182,11 +195,11 @@ const path = trimSlash(Astro.url.pathname);
     aspect-ratio: 1;
   }
 
-  /* Phones: the search fills the row, with only the map's mode switch beside it. */
+  /* Phones: the search fills the row, with only the map's mode switch (or a page's controls marked .on-phones) beside it. */
   @media (max-width: 639.98px) {
     .theme-pill,
-    #header-map,
-    .header-end:not(:has(#header-mode > :global(*))) {
+    #header-map:not(:has(> :global(.on-phones))),
+    .header-end:not(:has(#header-mode > :global(*), #header-map > :global(.on-phones))) {
       display: none;
     }
   }
