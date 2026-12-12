@@ -3,9 +3,10 @@
  * The selected (or focused) group in the tree: its photo, names, count by the chosen metric, share of its siblings,
  * and links. Compact, for the phone sheet's bar: a small photo and a one-line title, without the scientific name or links.
  */
-import { computed } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import ThumbImage from '~/components/atoms/ThumbImage.vue';
+import PhotoLightbox from '~/components/organisms/photos/PhotoLightbox.vue';
 import TreeNodeLinks from '~/components/organisms/tree/TreeNodeLinks.vue';
 import { compact, full, percent, RANK_LABELS } from '~/lib/format';
 import type { UsableImage } from '~/lib/gbif';
@@ -30,6 +31,8 @@ const COMPACT_TITLE_PX = 20;
 /** Room beside the photo and the rank pill, and a generous guess at a serif character's width. */
 const TITLE_ROOM_PX = 230;
 const CHARACTER_WIDTH_EM = 0.55;
+
+const lightbox = useTemplateRef<InstanceType<typeof PhotoLightbox>>('lightbox');
 
 const isRoot = computed(() => props.node.rank === 'ROOT');
 const title = computed(() => props.node.common ?? props.node.name);
@@ -58,15 +61,25 @@ const titleSize = computed(() => {
       :class="isCompact ? 'size-14' : 'min-h-24 w-24'"
     >
       <SkeletonBlock v-if="isPhotoLoading" height="100%" class="absolute inset-0" label="Loading photo" />
-      <ThumbImage
-        v-if="photo"
-        :key="photo.url"
-        :image="photo"
-        size="200x"
-        class="absolute inset-0 size-full object-cover"
-        @loaded="emit('photo-settled')"
-        @broken="emit('photo-settled')"
-      />
+      <template v-if="photo">
+        <ThumbImage
+          :key="photo.url"
+          :image="photo"
+          size="200x"
+          class="absolute inset-0 size-full object-cover"
+          @loaded="emit('photo-settled')"
+          @broken="emit('photo-settled')"
+        />
+        <!-- Stops the phone sheet's drag handling, which would otherwise capture the tap. -->
+        <button
+          type="button"
+          class="absolute inset-0 cursor-zoom-in focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus)]"
+          :aria-label="`Enlarge photo of ${title}`"
+          @pointerdown.stop
+          @click="lightbox?.open(0)"
+        ></button>
+        <PhotoLightbox ref="lightbox" :images="[photo]" :name="title" />
+      </template>
       <img
         v-else-if="isRoot"
         src="/images/blue-marble.webp"
