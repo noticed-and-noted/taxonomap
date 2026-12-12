@@ -1,6 +1,8 @@
 /**
  * The Stats tab's figures for the selected cell. Three loads, each superseding its own last run:
  *   cell        → one GraphQL query (cellStats): records, species, recorders, classes, years, bases
+ *   yardstick   → beside it, the species counts of the rings of cells around it (cellSpeciesCounts), more
+ *                 rings for smaller cells, a few cells per request
  *   neighbours  → after it, one query of the six cells around it (neighbourStats), for under-recorded species
  *   not seen    → after it, and again when the span changes: species recorded lately (speciesKeys),
  *                 then the last year of the best recorded of the rest (lastRecordYears)
@@ -10,6 +12,7 @@
 import { useStore } from '@nanostores/vue';
 import { ref, shallowRef, watch } from 'vue';
 import {
+  cellSpeciesCounts,
   cellStats,
   lastRecordYears,
   neighbourStats,
@@ -18,10 +21,11 @@ import {
   type CellStats,
   type OccurrenceFilter,
 } from '~/lib/gbif';
-import { hexNeighbours } from '~/lib/map/hexNeighbours';
+import { hexHeightKm, hexNeighbours, hexRings } from '~/lib/map/hexNeighbours';
+import type { LngLat } from '~/lib/map/occGrid';
 import { namedClasses, type SpeciesRow } from '~/lib/species/groups';
 import { classBlocks, plainClassName, type ClassBlock } from '~/lib/stats/classBlocks';
-import { underRecorded } from '~/lib/stats/neighbourhood';
+import { neighbourBenchmark, underRecorded, type Neighbour, type NeighbourBenchmark } from '~/lib/stats/neighbourhood';
 import {
   DEFAULT_NOT_SEEN_SPAN,
   longestGaps,
@@ -50,16 +54,30 @@ async function namedBlocks(stats: CellStats, speciesCount: number): Promise<Clas
   return classBlocks(classes, speciesCount);
 }
 
-/** Filters for the cells around the selected one, under the same filters as it. */
+/** Rings of neighbours to span about this width, so small cells are judged against more of them. */
+const NEIGHBOURHOOD_KM = 30;
+/** At most three rings: 36 cells, about as long to count as the cell's own query takes. */
+const MAX_RINGS = 3;
+
+/** A neighbouring cell's search: the selected cell's filters over the neighbour's outline. */
+function cellFilter(cell: readonly LngLat[]): OccurrenceFilter {
+  return { ...$occurrenceFilter.get(), geometry: polygonToWkt(cell) };
+}
+
+/** Filters for the six cells around the selected one, compared with it species by species. */
 function neighbourFilters(): OccurrenceFilter[] {
+  return hexNeighbours($hexGeometry.get()?.ring ?? []).map(cellFilter);
+}
+
+/** Filters for the rings of cells whose species counts make the yardstick: more rings as the cell gets smaller. */
+function yardstickFilters(): OccurrenceFilter[] {
   const ring = $hexGeometry.get()?.ring ?? [];
-  const filter = $occurrenceFilter.get();
-  return hexNeighbours(ring).map((neighbour) => ({ ...filter, geometry: polygonToWkt(neighbour) }));
+  const rings = Math.min(Math.max(Math.ceil((NEIGHBOURHOOD_KM / hexHeightKm(ring) - 1) / 2), 1), MAX_RINGS);
+  return hexRings(ring, rings).map(cellFilter);
 }
 
 /** Species common around the cell but rare in it, named, with their expected records. */
-async function fetchUnderRecorded(stats: CellStats, signal: AbortSignal) {
-  const neighbours = await neighbourStats(neighbourFilters(), { signal });
+async function underRecordedRows(stats: CellStats, neighbours: readonly Neighbour[], signal: AbortSignal) {
   const cell = {
     classRecords: new Map(stats.classes.map(({ key, records }) => [key, records])),
     speciesRecords: new Map(stats.species.map(({ key, records }) => [key, records])),
@@ -87,6 +105,27 @@ async function fetchNotSeen(area: OccurrenceFilter, stats: CellStats, span: NotS
   return rows.map((row, index): NotSeenRow => ({ ...row, lastYear: gaps[index]!.lastYear }));
 }
 
+/**
+ * The species counts of the cells around the selected one, as a yardstick. It needs only their outlines and light
+ * counts, so it loads beside the cell's own query rather than after it, or the heavier comparison.
+ */
+function useNeighbourBenchmark() {
+  const { loading, run, cancel } = useLatestLoad();
+  const benchmark = shallowRef<NeighbourBenchmark | null>(null);
+
+  /** Measures the cells around the selected cell, or forgets the last measure (false). */
+  function measure(hasCell: boolean) {
+    benchmark.value = null;
+    if (!hasCell) return cancel();
+    void run(async (signal) => {
+      const counts = await cellSpeciesCounts(yardstickFilters(), { signal });
+      if (!signal.aborted) benchmark.value = neighbourBenchmark(counts);
+    });
+  }
+
+  return { loading, benchmark, measure };
+}
+
 /** The comparison with the cells around the selected one. */
 function useNeighbourComparison() {
   const { loading, run, cancel } = useLatestLoad();
@@ -97,7 +136,9 @@ function useNeighbourComparison() {
     rows.value = [];
     if (!cell) return cancel();
     void run(async (signal) => {
-      const found = await fetchUnderRecorded(cell, signal);
+      const neighbours = await neighbourStats(neighbourFilters(), { signal });
+      if (signal.aborted) return;
+      const found = await underRecordedRows(cell, neighbours, signal);
       if (!signal.aborted) rows.value = found;
     });
   }
@@ -133,6 +174,7 @@ export function useCellStats() {
   const area = useStore($resultsFilter);
   const { loading, error, run } = useLatestLoad();
   const neighbours = useNeighbourComparison();
+  const yardstick = useNeighbourBenchmark();
   const notSeen = useNotSeen();
   const summary = shallowRef<CellSummary | null>(null);
   const blocks = shallowRef<ClassBlock[]>([]);
@@ -144,6 +186,7 @@ export function useCellStats() {
     blocks.value = [];
     neighbours.compare(null);
     notSeen.find(null);
+    yardstick.measure(!!areaFilter);
     if (!areaFilter) return;
     void run(async (signal) => {
       const cell = await cellStats(areaFilter, { signal });
@@ -165,6 +208,8 @@ export function useCellStats() {
     blocks,
     neighboursLoading: neighbours.loading,
     underRecorded: neighbours.rows,
+    neighbourBenchmark: yardstick.benchmark,
+    benchmarkLoading: yardstick.loading,
     span: notSeen.span,
     notSeenLoading: notSeen.loading,
     notSeen: notSeen.rows,

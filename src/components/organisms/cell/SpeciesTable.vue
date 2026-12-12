@@ -18,7 +18,6 @@ import SearchInput from '~/components/molecules/SearchInput.vue';
 import PhotoLightbox from '~/components/organisms/photos/PhotoLightbox.vue';
 import { useCellNameSearch } from '~/composables/useCellNameSearch';
 import { useRowDetails } from '~/composables/useRowDetails';
-import { useScrollFade } from '~/composables/useScrollFade';
 import { normalise } from '~/lib/data/name-index';
 import { compact, initials } from '~/lib/format';
 import type { ClassGroup, SpeciesRow } from '~/lib/species/groups';
@@ -89,10 +88,6 @@ const sorted = computed(() => {
 });
 
 const visible = computed(() => sorted.value.slice(0, limit.value));
-
-// Soft fade at the bottom of the results while there's more to scroll to.
-const { fadeBottom: resultsFade, update: updateResultsFade } = useScrollFade(scroller);
-watch([visible, scroller], () => void nextTick(updateResultsFade), { immediate: true });
 
 // Settles after scrolling pauses, so rows flicked past aren't looked up.
 let intersectionObserver: IntersectionObserver | undefined;
@@ -234,12 +229,11 @@ watch([query, group, sortKey, sortDesc], () => {
         <!-- Scrolls on its own so whatever follows (e.g. the seasonality chart) stays close. -->
         <div
           ref="scroller"
-          class="fade-list -mx-4 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
-          :class="[fill ? 'min-h-48 flex-1' : 'max-h-[min(23rem,65dvh)]', { 'fade-bottom': resultsFade }]"
+          class="-mx-4 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
+          :class="[fill ? '-mb-3 min-h-48 flex-1 pb-3' : 'max-h-[min(23rem,65dvh)]']"
           tabindex="0"
           aria-label="Species results"
           role="region"
-          @scroll.passive="updateResultsFade"
         >
           <table class="w-full table-fixed text-sm">
             <colgroup>

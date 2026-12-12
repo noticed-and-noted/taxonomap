@@ -13,6 +13,8 @@ const MIN_CELLS_COMPARED = 3;
 const MIN_EXPECTED = 20;
 /** A species is under-recorded when this cell has under this share of its expected records. */
 const UNDER_RECORDED_RATIO = 0.25;
+/** The neighbours' high mark, by the nearest-rank method. */
+const HIGH_PERCENTILE = 0.9;
 /** Species listed. */
 const SHOWN_SPECIES = 5;
 
@@ -102,4 +104,32 @@ export function underRecorded(cell: CellRecords, neighbours: readonly Neighbour[
     .flatMap(([classKey, pooled]) => underRecordedIn(classKey, pooled, cell, minCells))
     .sort((first, second) => second.expected - second.here - (first.expected - first.here))
     .slice(0, SHOWN_SPECIES);
+}
+
+/** The cells around one as a yardstick for its species count. */
+export interface NeighbourBenchmark {
+  /** Species in a well-recorded cell around here: the 90th percentile, so one hotspot doesn't set it. */
+  high: number;
+  median: number;
+  /** Neighbouring cells with records. */
+  cells: number;
+}
+
+/**
+ * The species the neighbouring cells with records have recorded, as a yardstick: a cell far below them is probably
+ * under-recorded, as habitats rarely change that much from one cell to the next. Null with too few to judge by.
+ * @param neighbours The cells around, of the same size; with six, the high mark is the richest of them.
+ */
+export function neighbourBenchmark(
+  neighbours: readonly { records: number; speciesCount: number }[],
+): NeighbourBenchmark | null {
+  const counts = neighbours
+    .filter((neighbour) => neighbour.records > 0)
+    .map((neighbour) => neighbour.speciesCount)
+    .sort((first, second) => first - second);
+  if (counts.length < MIN_CELLS_COMPARED) return null;
+  const middle = Math.floor(counts.length / 2);
+  const median = counts.length % 2 ? counts[middle]! : (counts[middle - 1]! + counts[middle]!) / 2;
+  const high = counts[Math.ceil(counts.length * HIGH_PERCENTILE) - 1]!;
+  return { high, median, cells: counts.length };
 }

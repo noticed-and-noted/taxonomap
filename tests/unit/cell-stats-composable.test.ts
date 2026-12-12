@@ -6,6 +6,7 @@ import type { CellStats, OccurrenceFilter } from '~/lib/gbif';
 const mocks = vi.hoisted(() => ({
   cellStats: vi.fn(),
   neighbourStats: vi.fn(),
+  cellSpeciesCounts: vi.fn(),
   speciesKeys: vi.fn(),
   lastRecordYears: vi.fn(),
 }));
@@ -38,10 +39,10 @@ const STATS: CellStats = {
     { key: 3, records: 1 },
   ],
   classes: [
-    { key: 212, records: 600, species: 2 },
-    { key: 216, records: 400, species: 1 },
-    { key: 9, records: 1, species: 1 },
-    { key: 8, records: 1, species: 1 },
+    { key: 212, records: 600, species: 2, speciesRecords: [500, 100] },
+    { key: 216, records: 400, species: 1, speciesRecords: [400] },
+    { key: 9, records: 1, species: 1, speciesRecords: [1] },
+    { key: 8, records: 1, species: 1, speciesRecords: [1] },
   ],
   years: [],
   basisOfRecord: [],
@@ -70,6 +71,9 @@ async function setup() {
 beforeEach(() => {
   mocks.cellStats.mockResolvedValue(STATS);
   mocks.neighbourStats.mockImplementation(async (filters: OccurrenceFilter[]) => filters.map(() => NEIGHBOUR));
+  mocks.cellSpeciesCounts.mockImplementation(async (filters: OccurrenceFilter[]) =>
+    filters.map(() => ({ records: 0, speciesCount: 0 })),
+  );
   mocks.speciesKeys.mockResolvedValue(new Set([1]));
   mocks.lastRecordYears.mockResolvedValue(
     new Map([

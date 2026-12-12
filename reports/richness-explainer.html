@@ -1,0 +1,1132 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Honest cell richness</title>
+    <meta
+      name="claude:search"
+      content="A visual review of how a biodiversity map should estimate the number of species in a grid cell from opportunistic records. A simulator draws records from a made-up cell and shows how today's Chao1 figure, a corrected lower bound and sample coverage behave as records grow, next to mock-ups of the cell's ring. Further sections compare estimators, survey-completeness rules, neighbour-based expectations and a staged plan."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Lexend:wght@300..600&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        color-scheme: dark light;
+        --bg: light-dark(#f5efe3, #0c120f);
+        --surface: light-dark(#fdfaf3, #121a16);
+        --s2: light-dark(#efe7d7, #18231e);
+        --s3: light-dark(#e5dbc6, #202d26);
+        --border: light-dark(#d8ccb5, #2b3c33);
+        --ink: light-dark(#0e1813, #f2ede2);
+        --muted: light-dark(#3f5c4c, #a8b8ae);
+        --subtle: light-dark(#556159, #93a79b);
+        --accent: light-dark(#a45710, #e89141);
+        --danger: light-dark(#b3261e, #ff8a7a);
+        --good: light-dark(#2f7a52, #6fab6f);
+        --band: light-dark(#9cc27b, #45916a);
+        --fair: light-dark(#b38500, #d9c25c);
+        --serif: 'Source Serif 4', Georgia, serif;
+        --sans: 'Lexend', system-ui, sans-serif;
+      }
+      :root[data-theme='light'] {
+        color-scheme: light;
+      }
+      :root[data-theme='dark'] {
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+        min-width: 0;
+      }
+      html {
+        scroll-padding-top: 24px;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font: 16px/1.55 var(--sans);
+        font-weight: 350;
+        overflow-x: clip;
+      }
+      .band {
+        padding-block: clamp(28px, 4vw, 56px);
+        padding-inline: max(5vw, 16px);
+      }
+      .wrap {
+        max-width: 1180px;
+        margin: 0 auto;
+      }
+      h1,
+      h2,
+      h3 {
+        font-family: var(--serif);
+        font-weight: 600;
+        line-height: 1.08;
+        margin: 0 0 0.4em;
+      }
+      h1 {
+        font-size: clamp(32px, 5vw, 50px);
+        max-width: 20ch;
+      }
+      h2 {
+        font-size: clamp(26px, 3.4vw, 36px);
+        max-width: 26ch;
+      }
+      h3 {
+        font-size: 20px;
+      }
+      p {
+        max-width: 68ch;
+        margin: 0 0 1em;
+      }
+      .lede {
+        font-size: 18px;
+        color: var(--muted);
+      }
+      .muted {
+        color: var(--muted);
+      }
+      .small {
+        font-size: 14px;
+      }
+      a {
+        color: var(--accent);
+      }
+      .scroll {
+        overflow-x: auto;
+        display: flex;
+        gap: 8px 20px;
+        flex-wrap: wrap;
+        margin-top: 18px;
+        font-size: 15px;
+      }
+      .scroll a {
+        flex: none;
+        text-decoration: none;
+        border-bottom: 1px solid currentColor;
+      }
+      .alt {
+        background: var(--surface);
+      }
+      .sim {
+        display: grid;
+        grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+        gap: 24px;
+        margin-top: 20px;
+      }
+      @media (max-width: 820px) {
+        .sim {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .panel {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 18px;
+      }
+      svg text {
+        font-family: var(--sans);
+        font-size: 12px;
+      }
+      #chart {
+        width: 100%;
+        height: 320px;
+        display: block;
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px 20px;
+        align-items: center;
+        margin-top: 14px;
+      }
+      .controls label {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        min-height: 44px;
+        cursor: pointer;
+      }
+      input[type='range'] {
+        width: min(100%, 340px);
+        accent-color: var(--accent);
+        height: 44px;
+      }
+      input[type='checkbox'] {
+        width: 22px;
+        height: 22px;
+        accent-color: var(--accent);
+      }
+      button {
+        font: inherit;
+        min-height: 44px;
+        padding: 0 16px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--s2);
+        color: var(--ink);
+        cursor: pointer;
+      }
+      button:focus-visible,
+      input:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .count {
+        font-family: var(--serif);
+        font-size: 26px;
+        font-variant-numeric: tabular-nums;
+      }
+      .rings {
+        display: grid;
+        gap: 16px;
+      }
+      .ring {
+        display: flex;
+        gap: 14px;
+        align-items: center;
+      }
+      .ring svg {
+        width: 92px;
+        height: 92px;
+        flex: none;
+      }
+      .ring b {
+        display: block;
+        font-family: var(--serif);
+        font-weight: 600;
+        font-size: 22px;
+        line-height: 1.15;
+      }
+      .tag {
+        display: inline-block;
+        font-size: 13px;
+        padding: 2px 9px;
+        border-radius: 99px;
+        background: var(--s3);
+        color: var(--muted);
+        margin-bottom: 6px;
+      }
+      .tag.bad {
+        background: color-mix(in srgb, var(--danger) 18%, transparent);
+        color: var(--danger);
+      }
+      .tag.ok {
+        background: color-mix(in srgb, var(--good) 20%, transparent);
+        color: var(--good);
+      }
+      .tag.later {
+        background: color-mix(in srgb, var(--accent) 18%, transparent);
+        color: var(--accent);
+      }
+      .facts {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 10px;
+        margin-top: 14px;
+      }
+      @media (max-width: 560px) {
+        .facts {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      .facts div {
+        background: var(--s2);
+        border-radius: 10px;
+        padding: 8px 10px;
+      }
+      .facts span {
+        display: block;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .facts strong {
+        font-family: var(--serif);
+        font-size: 20px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 15px;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--border);
+        vertical-align: top;
+      }
+      th {
+        font-weight: 500;
+        color: var(--muted);
+      }
+      td:first-child {
+        font-weight: 500;
+      }
+      .two {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 28px;
+        align-items: start;
+      }
+      @media (max-width: 820px) {
+        .two {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .bars {
+        display: grid;
+        gap: 14px;
+        margin-top: 8px;
+      }
+      .bar {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 64px;
+        gap: 4px 12px;
+        align-items: center;
+      }
+      .bar > span {
+        grid-column: 1/-1;
+        font-size: 15px;
+      }
+      .track {
+        height: 14px;
+        background: var(--s3);
+        border-radius: 7px;
+        overflow: hidden;
+      }
+      .fill {
+        height: 100%;
+        background: var(--good);
+        border-radius: 7px;
+      }
+      .fill.hi {
+        background: var(--accent);
+      }
+      .bar b {
+        font-family: var(--serif);
+        font-size: 20px;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .rules {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+        margin-top: 10px;
+      }
+      @media (max-width: 560px) {
+        .rules {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .rules div {
+        border-radius: 12px;
+        padding: 12px 14px;
+        background: var(--s2);
+      }
+      .rules h3 {
+        margin-bottom: 6px;
+      }
+      .rules ul {
+        margin: 0;
+        padding-left: 18px;
+        font-size: 15px;
+      }
+      figure {
+        margin: 0;
+      }
+      figcaption {
+        font-size: 14px;
+        color: var(--muted);
+        margin-top: 8px;
+        max-width: 60ch;
+      }
+      .hex {
+        width: 100%;
+        max-width: 520px;
+        height: auto;
+        display: block;
+        color: var(--ink);
+      }
+      .cols {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 16px;
+      }
+      @media (max-width: 700px) {
+        .cols {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .cols ul {
+        margin: 0;
+        padding-left: 20px;
+      }
+      .cols li {
+        margin-bottom: 6px;
+      }
+      .steps {
+        display: grid;
+        gap: 12px;
+        margin-top: 14px;
+        counter-reset: step;
+      }
+      .step {
+        display: grid;
+        grid-template-columns: 44px minmax(0, 1fr);
+        gap: 14px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 14px 16px;
+      }
+      .step::before {
+        counter-increment: step;
+        content: counter(step);
+        display: grid;
+        place-items: center;
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        background: var(--s3);
+        font-family: var(--serif);
+        font-size: 20px;
+        font-weight: 600;
+      }
+      .step:first-child::before {
+        background: var(--accent);
+        color: var(--bg);
+      }
+      .step h3 {
+        margin-bottom: 4px;
+      }
+      .step p {
+        margin: 0;
+      }
+      .caveats li {
+        margin-bottom: 8px;
+        max-width: 70ch;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="band">
+      <div class="wrap">
+        <h1>Stop promising likely species from thin data</h1>
+        <p class="lede">
+          The "X of ~Y likely species" ring makes under-recorded cells look well known. A better estimator won't fix
+          that on its own. Every method in the literature gives only a minimum, and with a handful of records each falls
+          back to what has already been seen. The fix is to decide when an estimate is worth showing, what to call it,
+          and what neighbouring cells can add.
+        </p>
+        <nav class="scroll" aria-label="Sections">
+          <a href="#simulator">Simulator</a><a href="#estimators">Estimators</a><a href="#surveyed">Well surveyed?</a
+          ><a href="#neighbours">Neighbours</a><a href="#data">What our data allows</a><a href="#plan">Plan</a
+          ><a href="#caveats">Caveats</a>
+        </nav>
+      </div>
+    </header>
+
+    <section class="band alt" id="simulator">
+      <div class="wrap">
+        <h2>Watch a thin cell look complete</h2>
+        <p class="muted">
+          A made-up cell holds 510 species: 60 birds, 150 plants and 300 insects, with uneven abundance. Records are
+          drawn one at a time. Drag the slider to see what today's ring says at each point, and what the proposed one
+          would say. With a single record, today's ring says 100%, well recorded. After that, while no species has been
+          seen exactly twice, its fallback formula swings wildly.
+        </p>
+        <div class="sim">
+          <div class="panel">
+            <svg
+              id="chart"
+              role="img"
+              aria-label="Species against records on a log scale. True richness stays at 510. The observed count, today's Chao1 and a corrected lower bound with its range all rise slowly. With few records today's figure sits close to the observed count."
+            ></svg>
+            <div class="controls">
+              <label for="records">Records <span class="count" id="recordsOut">40</span></label>
+              <input type="range" id="records" min="0" max="59" value="18" />
+              <label for="bias"><input type="checkbox" id="bias" /> Recorders skip insects</label>
+              <button type="button" id="reseed">Draw a new cell</button>
+            </div>
+            <p class="small muted">
+              Simulated data, not a real cell. The shaded area is where the proposed gate shows no estimate.
+            </p>
+          </div>
+          <div class="rings">
+            <div class="panel">
+              <span class="tag bad">Today</span>
+              <div class="ring" id="ringNow"></div>
+            </div>
+            <div class="panel">
+              <span class="tag ok">Proposed</span>
+              <div class="ring" id="ringNew"></div>
+            </div>
+            <div class="facts" id="facts"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="estimators">
+      <div class="wrap">
+        <h2>Every estimator is a floor built on species seen once or twice</h2>
+        <p>
+          Chao1, iChao, ACE and the jackknives all estimate missing species from the rarest records. On GBIF, a record
+          isn't an individual. Duplicates turn true singletons into doubletons, bulk uploads pile records onto common
+          species, and misidentifications add fake singletons. None of them can see a group nobody records.
+        </p>
+        <p>
+          Our code has a specific bug: when no species has exactly two records, <code>chao1</code> adds
+          <code>f1(f1−1)/2</code>. One record of one species gives "1 of ~1", 100%, coloured green.
+        </p>
+        <div class="scroll" style="display: block">
+          <table class="stack">
+            <thead>
+              <tr>
+                <th>Estimator</th>
+                <th>Needs</th>
+                <th>Fit for GBIF cells</th>
+                <th>Verdict</th>
+              </tr>
+            </thead>
+            <tbody id="estRows"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="band alt" id="surveyed">
+      <div class="wrap two">
+        <div>
+          <h2>Only about 1 in 20 GBIF cells counts as well surveyed</h2>
+          <p>
+            Published studies don't trust one estimated number. They label a cell well surveyed only if it passes
+            several tests together, applied to each taxonomic group separately. The cut-offs are conventions, not
+            validated measurements.
+          </p>
+          <div class="bars" id="passBars"></div>
+          <p class="small muted" style="margin-top: 12px">
+            Troia &amp; McManamay 2016 (US, 0.1° cells); Meyer et al. 2015 (110 km cells, terrestrial vertebrates, ≥80%
+            complete).
+          </p>
+        </div>
+        <div>
+          <h3>KnowBR's default labels (Lobo et al. 2018)</h3>
+          <div class="rules">
+            <div>
+              <span class="tag ok">Good</span>
+              <ul>
+                <li>Curve slope &lt; 0.02 (1 new species per 50 records)</li>
+                <li>Completeness &gt; 90%</li>
+                <li>&gt; 15 records per species</li>
+              </ul>
+            </div>
+            <div>
+              <span class="tag">Fair</span>
+              <ul>
+                <li>Anything between Good and Poor</li>
+              </ul>
+            </div>
+            <div>
+              <span class="tag bad">Poor</span>
+              <ul>
+                <li>Slope &gt; 0.3</li>
+                <li>Completeness &lt; 50%</li>
+                <li>&lt; 3 records per species</li>
+              </ul>
+            </div>
+          </div>
+          <p class="small muted" style="margin-top: 12px">
+            Kusumoto et al. 2023 compare cells at sample coverage 0.82 and flag cells below 0.52. They drop cells with
+            fewer than 6 species or 6 sampling units, or with only singletons.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="neighbours">
+      <div class="wrap two">
+        <figure>
+          <svg
+            class="hex"
+            viewBox="0 0 560 400"
+            role="img"
+            aria-label="A thinly recorded cell surrounded by six neighbours. Three are well recorded and pass the gate, three are thin and are ignored. The trusted neighbours average about 420 species, against 8 recorded in the cell."
+          >
+            <defs>
+              <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <line x1="0" y1="0" x2="0" y2="8" stroke="currentColor" stroke-opacity=".35" stroke-width="2" />
+              </pattern>
+              <marker
+                id="arr"
+                viewBox="0 0 10 10"
+                refX="9"
+                refY="5"
+                markerWidth="7"
+                markerHeight="7"
+                orient="auto-start-reverse"
+              >
+                <path d="M0,0 L10,5 L0,10 z" fill="var(--accent)" />
+              </marker>
+            </defs>
+            <g id="hexes"></g>
+          </svg>
+          <figcaption>
+            The cell's own numbers can't reveal what nobody has looked for. Only trusted neighbours can say what is
+            probably missing. Example figures.
+          </figcaption>
+        </figure>
+        <div>
+          <h2>Neighbours show what a cell is missing; beta diversity alone can't</h2>
+          <p>
+            Turnover between cells is confused by uneven sampling, and nothing validates it as a test. What works is
+            combining two signals:
+          </p>
+          <ul>
+            <li><b>Low coverage and a big gap to the neighbours</b>: probably under-recorded.</li>
+            <li>
+              <b>High coverage and different from the neighbours</b>: genuinely different, such as a coast, a town or an
+              upland.
+            </li>
+          </ul>
+          <p>
+            Only trust neighbours that pass the gate, weighted by distance. Frescalo and the hypergeometric "dark
+            diversity" method are the published versions of borrowing from neighbours; the hypergeometric one beats
+            Beals smoothing.
+          </p>
+          <h3>Groups with no records are unknown, not absent</h3>
+          <div class="bars" id="groupBars"></div>
+          <p class="small muted" style="margin-top: 10px">
+            Ruete's ignorance score (2015) turns a group's record count into 0 to 1. Zero records scores 1, total
+            ignorance. Example figures.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="band alt" id="data">
+      <div class="wrap">
+        <h2>Most of the fix uses data we already fetch</h2>
+        <p>
+          Chao2 and the incidence jackknife suit GBIF better because they count how many sampling units each species
+          appears in, not raw records. But they need species lists per unit (sub-cell, day or visit), which our facet
+          counts don't give. Records per year say how many, not which species.
+        </p>
+        <div class="cols">
+          <div class="panel">
+            <span class="tag ok">From species × record counts we have now</span>
+            <ul id="haveList"></ul>
+          </div>
+          <div class="panel">
+            <span class="tag later">Needs per-unit lists or offline modelling</span>
+            <ul id="needList"></ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="plan">
+      <div class="wrap">
+        <h2>The plan, cheapest first</h2>
+        <div class="steps" id="steps"></div>
+      </div>
+    </section>
+
+    <section class="band alt" id="caveats">
+      <div class="wrap">
+        <h2>Caveats</h2>
+        <ul class="caveats">
+          <li>
+            No method here has been validated against true richness on GBIF grid cells. Thresholds of 6 species, 3
+            records per species, and coverage of 0.52 and 0.82 are borrowed conventions. Breeding-bird atlas squares
+            could be used to calibrate our own.
+          </li>
+          <li>
+            The incidence formulas (Chao2, Jack1, Jack2, iChao2, incidence coverage) came from secondary sources. Check
+            them against Chao et al. 2009, Chiu et al. 2014 and Hsieh, Ma &amp; Chao 2016 before coding.
+          </li>
+          <li>
+            The 2022 jackknife benchmark, the 2025 JRSS C paper and Chanachai et al. 2024 were read as abstracts or
+            snippets only.
+          </li>
+          <li>GBIF facet limits, and whether multi-dimensional facets exist, weren't checked.</li>
+          <li>
+            A 3×3 block of cells is a small sample for co-occurrence statistics, and a habitat edge inside the ring
+            breaks the premise.
+          </li>
+        </ul>
+        <p class="small muted">Full report with sources: reports/Species richness estimation for GBIF cells.md</p>
+      </div>
+    </section>
+
+    <script>
+      {
+        const NS = 'http://www.w3.org/2000/svg';
+        const MAX_RECORDS = 5000;
+        const STEPS = 60;
+        const checkpoints = Array.from({ length: STEPS }, (_u, step) =>
+          Math.max(1, Math.round(MAX_RECORDS ** (step / (STEPS - 1)))),
+        ).filter((value, index, all) => index === 0 || value > all[index - 1]);
+        const groups = [
+          { name: 'Birds', species: 60, boost: 6 },
+          { name: 'Plants', species: 150, boost: 1 },
+          { name: 'Insects', species: 300, boost: 0.02 },
+        ];
+        const trueTotal = groups.reduce((sum, group) => sum + group.species, 0);
+        const slider = document.getElementById('records');
+        slider.max = checkpoints.length - 1;
+        slider.value = 0;
+        let seed = 7;
+        let series = [];
+
+        function random(state) {
+          return () => {
+            state |= 0;
+            state = (state + 0x6d2b79f5) | 0;
+            let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+            mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+            return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
+          };
+        }
+
+        function weights(rand, isBiased) {
+          const list = [];
+          for (const group of groups) {
+            for (let index = 0; index < group.species; index++) {
+              const normal = Math.sqrt(-2 * Math.log(rand() || 1e-9)) * Math.cos(2 * Math.PI * rand());
+              list.push(Math.exp(1.6 * normal) * (isBiased ? group.boost : 1));
+            }
+          }
+          return list;
+        }
+
+        function estimates(state) {
+          const { species, f1, f2, records } = state;
+          const today = species + (f2 > 0 ? (f1 * f1) / (2 * f2) : (f1 * (f1 - 1)) / 2);
+          const unseen = (((records - 1) / records) * (f1 * (f1 - 1))) / (2 * (f2 + 1));
+          const corrected = species + unseen;
+          const variance =
+            f2 > 0
+              ? (f1 * (f1 - 1)) / (2 * (f2 + 1)) +
+                (f1 * (2 * f1 - 1) ** 2) / (4 * (f2 + 1) ** 2) +
+                (f1 ** 2 * f2 * (f1 - 1) ** 2) / (4 * (f2 + 1) ** 4)
+              : (f1 * (f1 - 1)) / 2 + (f1 * (2 * f1 - 1) ** 2) / 4 - f1 ** 4 / (4 * corrected);
+          const spread = unseen > 0 ? Math.exp(1.96 * Math.sqrt(Math.log(1 + Math.max(variance, 0) / unseen ** 2))) : 1;
+          const tail =
+            f2 > 0
+              ? ((records - 1) * f1) / ((records - 1) * f1 + 2 * f2)
+              : ((records - 1) * (f1 - 1)) / ((records - 1) * (f1 - 1) + 2 || 1);
+          const coverage = records < 2 ? 0 : 1 - (f1 / records) * tail;
+          const isGated = species < 6 || records / species < 3 || f2 < 1 || f1 >= species;
+          return {
+            ...state,
+            today,
+            corrected,
+            low: species + unseen / spread,
+            high: species + unseen * spread,
+            coverage,
+            isGated,
+          };
+        }
+
+        function simulate() {
+          const rand = random(seed);
+          const list = weights(rand, document.getElementById('bias').checked);
+          const cumulative = [];
+          list.reduce((sum, weight, index) => (cumulative[index] = sum + weight), 0);
+          const total = cumulative.at(-1);
+          const counts = new Uint32Array(list.length);
+          const state = { species: 0, f1: 0, f2: 0, records: 0 };
+          series = [];
+          let next = 0;
+          for (let record = 1; record <= MAX_RECORDS; record++) {
+            const target = rand() * total;
+            let low = 0,
+              high = cumulative.length - 1;
+            while (low < high) {
+              const middle = (low + high) >> 1;
+              if (cumulative[middle] < target) low = middle + 1;
+              else high = middle;
+            }
+            const before = counts[low]++;
+            if (before === 0) {
+              state.species++;
+              state.f1++;
+            }
+            if (before === 1) {
+              state.f1--;
+              state.f2++;
+            }
+            if (before === 2) state.f2--;
+            state.records = record;
+            if (record === checkpoints[next]) {
+              series.push(estimates({ ...state }));
+              next++;
+            }
+          }
+        }
+
+        function element(name, attributes, parent) {
+          const node = document.createElementNS(NS, name);
+          for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+          parent?.appendChild(node);
+          return node;
+        }
+
+        function text(parent, x, y, content, attributes = {}) {
+          const node = element('text', { x, y, fill: 'var(--subtle)', ...attributes }, parent);
+          node.textContent = content;
+          return node;
+        }
+
+        const chart = document.getElementById('chart');
+        function draw() {
+          const width = chart.clientWidth,
+            height = chart.clientHeight;
+          if (!width || !series.length) return;
+          chart.replaceChildren();
+          const left = 42,
+            right = width < 480 ? 74 : 112,
+            top = 14,
+            bottom = 30;
+          const plotWidth = width - left - right,
+            plotHeight = height - top - bottom;
+          const yMax = trueTotal * 1.15;
+          const xOf = (records) => left + (Math.log10(records) / Math.log10(MAX_RECORDS)) * plotWidth;
+          const yOf = (species) => top + plotHeight - (Math.min(species, yMax) / yMax) * plotHeight;
+          for (const tick of [0, 100, 200, 300, 400, 500]) {
+            element(
+              'line',
+              { x1: left, x2: left + plotWidth, y1: yOf(tick), y2: yOf(tick), stroke: 'var(--border)' },
+              chart,
+            );
+            text(chart, left - 6, yOf(tick) + 4, tick, { 'text-anchor': 'end' });
+          }
+          for (const tick of [1, 10, 100, 1000, 5000])
+            text(chart, xOf(tick), height - 10, tick.toLocaleString('en-GB'), { 'text-anchor': 'middle' });
+          const lastGated = series.findLastIndex((point) => point.isGated);
+          if (lastGated >= 0)
+            element(
+              'rect',
+              {
+                x: left,
+                y: top,
+                width: xOf(series[lastGated].records) - left,
+                height: plotHeight,
+                fill: 'var(--s3)',
+                opacity: 0.7,
+              },
+              chart,
+            );
+          const open = series.filter((point) => !point.isGated);
+          if (open.length > 1) {
+            const band = open
+              .map((point) => `${xOf(point.records)},${yOf(point.high)}`)
+              .concat(
+                open
+                  .slice()
+                  .reverse()
+                  .map((point) => `${xOf(point.records)},${yOf(point.low)}`),
+              );
+            element('polygon', { points: band.join(' '), fill: 'var(--band)', opacity: 0.28 }, chart);
+          }
+          const path = (points, key) =>
+            points
+              .map(
+                (point, index) => `${index ? 'L' : 'M'}${xOf(point.records).toFixed(1)},${yOf(point[key]).toFixed(1)}`,
+              )
+              .join(' ');
+          element(
+            'line',
+            {
+              x1: left,
+              x2: left + plotWidth,
+              y1: yOf(trueTotal),
+              y2: yOf(trueTotal),
+              stroke: 'var(--ink)',
+              'stroke-dasharray': '5 5',
+            },
+            chart,
+          );
+          element(
+            'path',
+            { d: path(series, 'today'), fill: 'none', stroke: 'var(--danger)', 'stroke-width': 2 },
+            chart,
+          );
+          element(
+            'path',
+            { d: path(series, 'species'), fill: 'none', stroke: 'var(--muted)', 'stroke-width': 2 },
+            chart,
+          );
+          if (open.length)
+            element(
+              'path',
+              { d: path(open, 'corrected'), fill: 'none', stroke: 'var(--good)', 'stroke-width': 2.5 },
+              chart,
+            );
+          const last = series.at(-1);
+          const labels = [
+            { y: yOf(trueTotal), text: 'True: 510', colour: 'var(--ink)' },
+            { y: yOf(last.today), text: 'Today', colour: 'var(--danger)' },
+            { y: yOf(last.corrected), text: 'Lower bound', colour: 'var(--good)' },
+            { y: yOf(last.species), text: 'Recorded', colour: 'var(--muted)' },
+          ].sort((first, second) => first.y - second.y);
+          labels.forEach((label, index) => {
+            if (index && label.y - labels[index - 1].y < 15) label.y = labels[index - 1].y + 15;
+          });
+          for (const label of labels)
+            text(chart, left + plotWidth + 6, label.y + 4, label.text, { fill: label.colour });
+          const point = series[slider.value];
+          element(
+            'line',
+            {
+              x1: xOf(point.records),
+              x2: xOf(point.records),
+              y1: top,
+              y2: top + plotHeight,
+              stroke: 'var(--accent)',
+              'stroke-width': 1.5,
+            },
+            chart,
+          );
+          element('circle', { cx: xOf(point.records), cy: yOf(point.species), r: 4, fill: 'var(--accent)' }, chart);
+        }
+
+        function ring(share, colour, label) {
+          const length = 2 * Math.PI * 38;
+          const dash = share === null ? '' : `stroke-dasharray="${share * length} ${length}"`;
+          const track = share === null ? 'stroke-dasharray="4 5"' : '';
+          return `<svg viewBox="0 0 88 88" aria-hidden="true"><circle cx="44" cy="44" r="38" fill="none" stroke="var(--s3)" stroke-width="8" ${track}/>${share === null ? '' : `<circle cx="44" cy="44" r="38" fill="none" stroke="${colour}" stroke-width="8" stroke-linecap="round" ${dash} transform="rotate(-90 44 44)"/>`}<text x="44" y="50" text-anchor="middle" font-size="17" fill="var(--ink)">${label}</text></svg>`;
+        }
+
+        const whole = (value) => Math.round(value).toLocaleString('en-GB');
+        function update() {
+          const point = series[slider.value];
+          document.getElementById('recordsOut').textContent = whole(point.records);
+          const share = point.species / point.today;
+          const level =
+            share >= 0.8
+              ? ['well recorded', 'var(--good)']
+              : share >= 0.5
+                ? ['fair', 'var(--fair)']
+                : ['patchy', 'var(--danger)'];
+          document.getElementById('ringNow').innerHTML =
+            `${ring(share, level[1], `${Math.round(share * 100)}%`)}<div><b>${whole(point.species)} of ~${whole(point.today)}</b><span class="muted">likely species found · ${level[0]}</span></div>`;
+          document.getElementById('ringNew').innerHTML = point.isGated
+            ? `${ring(null, '', '?')}<div><b>${whole(point.species)} species recorded</b><span class="muted">Too few records to estimate how many are missing</span></div>`
+            : `${ring(point.coverage, 'var(--good)', `${Math.round(point.coverage * 100)}%`)}<div><b>At least ${whole(point.low)}</b><span class="muted">species (likely ${whole(point.low)}–${whole(point.high)}). Next record: ${Math.round(point.coverage * 100)}% chance it's a species already listed</span></div>`;
+          const facts = [
+            ['True species', '510'],
+            ['Seen once', whole(point.f1)],
+            ['Seen twice', whole(point.f2)],
+            ['Records per species', (point.records / Math.max(point.species, 1)).toFixed(1)],
+          ];
+          document.getElementById('facts').innerHTML = facts
+            .map(([label, value]) => `<div><span>${label}</span><strong>${value}</strong></div>`)
+            .join('');
+          draw();
+        }
+
+        function rebuild() {
+          simulate();
+          update();
+        }
+        slider.addEventListener('input', update);
+        document.getElementById('bias').addEventListener('change', rebuild);
+        document.getElementById('reseed').addEventListener('click', () => {
+          seed = (seed * 48271 + 11) % 2147483647;
+          rebuild();
+        });
+        const chartObserver = new ResizeObserver(draw);
+        chartObserver.observe(chart);
+        rebuild();
+
+        const estimators = [
+          [
+            'Chao1 (today)',
+            'Records per species',
+            'Treats records as individuals; very sensitive to singletons',
+            'Keep only as a gated lower bound with a range',
+          ],
+          ['iChao1', 'Species seen 1–4 times', 'Same weaknesses, noisier', 'No real gain'],
+          ['ACE / ICE', 'Counts split at 10', 'The split means nothing for records', 'Skip'],
+          [
+            'Chao2 / iChao2',
+            'Species per sampling unit',
+            'Unaffected by duplicates and bulk uploads',
+            'Preferred once units exist',
+          ],
+          [
+            'Jack1 (incidence)',
+            'Units holding a species once',
+            'Stable; best in one 62-inventory benchmark',
+            'Strong alternative',
+          ],
+          [
+            'Coverage-based (iNEXT)',
+            'Counts or incidence',
+            'Compares cells at equal completeness',
+            'The way to compare cells',
+          ],
+          ['KnowBR curve fit', 'Records per species', 'Records stand in for effort', 'Use for slope-based labels'],
+        ];
+        document.getElementById('estRows').innerHTML = estimators
+          .map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join('')}</tr>`)
+          .join('');
+
+        const passes = [
+          ['GBIF cells passing Troia & McManamay tests', 5.2, false],
+          ['Systematic-survey cells passing the same tests', 82.5, true],
+          ['Cells ≥ 80% complete (Meyer et al.)', 4.2, false],
+        ];
+        document.getElementById('passBars').innerHTML = passes
+          .map(
+            ([label, value, isHigh]) =>
+              `<div class="bar"><span>${label}</span><div class="track"><div class="fill${isHigh ? ' hi' : ''}" style="width:${value}%"></div></div><b>${value}%</b></div>`,
+          )
+          .join('');
+
+        const ignorance = [
+          ['Birds · 140 records', 0.12],
+          ['Plants · 18 records', 0.55],
+          ['Insects · 0 records', 1],
+        ];
+        document.getElementById('groupBars').innerHTML = ignorance
+          .map(
+            ([label, value]) =>
+              `<div class="bar"><span>${label}</span><div class="track"><div class="fill${value === 1 ? ' hi' : ''}" style="width:${value * 100}%"></div></div><b>${value === 1 ? 'unknown' : value.toFixed(2)}</b></div>`,
+          )
+          .join('');
+
+        const have = [
+          'Observed species, records, records per species',
+          'Species seen once and twice, corrected Chao1 with a range',
+          'Sample coverage (Chao–Jost)',
+          'Accumulation curve, extrapolation to twice the records, final slope',
+          'Per-class ignorance from the class facet',
+          'Neighbour pool and "likely here, not yet recorded" list (extra requests, same GBIF host)',
+        ];
+        const need = [
+          'Chao2, iChao2, ICE, incidence jackknives',
+          'Incidence coverage and Kusumoto-style comparison at equal coverage',
+          'Visit-based accumulation curves',
+          'Occupancy-detection models',
+          'Environmental richness models, stacked SDMs, kriging',
+          'Species by year (we only have records by year)',
+        ];
+        document.getElementById('haveList').innerHTML = have.map((item) => `<li>${item}</li>`).join('');
+        document.getElementById('needList').innerHTML = need.map((item) => `<li>${item}</li>`).join('');
+
+        const steps = [
+          [
+            'Fix Chao1 and gate the ring',
+            'Use the bias-corrected formula everywhere. Show an estimate only with at least 6 species, 3 records per species, one species seen twice, and not every species seen once. Otherwise an unfilled ring: "too few records to estimate".',
+            ['ok', 'Existing data'],
+          ],
+          [
+            'Change what the ring means',
+            'Lead with sample coverage: "next record: N% chance it\'s a species already listed". Show Chao1 as "at least Y (range)". Label cells on slope and records per species, and say they are conventions.',
+            ['ok', 'Existing data'],
+          ],
+          [
+            'Fix the accumulation curve',
+            'Extend it dashed to at most twice the records, with the range band, and state "1 new species per N records".',
+            ['ok', 'Existing data'],
+          ],
+          [
+            'Work per group',
+            'Compute coverage and the gate per class from the class facet. Show groups with few or no records as "unknown" with an ignorance bar.',
+            ['ok', 'Existing data'],
+          ],
+          [
+            'Add neighbour context',
+            '"Well-recorded neighbours average Z species", plus a short "likely here, not yet recorded" list, per group.',
+            ['later', 'Extra GBIF requests'],
+          ],
+          [
+            'Move to incidence offline',
+            'In the bake pipeline, build sub-cell incidence, switch to Chao2 or Jack1 with incidence coverage, and compare cells at equal coverage.',
+            ['later', 'Bake pipeline'],
+          ],
+        ];
+        document.getElementById('steps').innerHTML = steps
+          .map(
+            ([title, body, [kind, tag]]) =>
+              `<div class="step"><div><span class="tag ${kind}">${tag}</span><h3>${title}</h3><p>${body}</p></div></div>`,
+          )
+          .join('');
+
+        const hexGroup = document.getElementById('hexes');
+        const size = 66;
+        const hexPoints = (cx, cy) =>
+          Array.from({ length: 6 }, (_u, corner) => {
+            const angle = (Math.PI / 180) * (60 * corner - 30);
+            return `${(cx + size * Math.cos(angle)).toFixed(1)},${(cy + size * Math.sin(angle)).toFixed(1)}`;
+          }).join(' ');
+        const centreX = 200,
+          centreY = 200,
+          step = size * Math.sqrt(3);
+        const ringCells = [
+          [0, 'Thin · 3', false],
+          [60, '440 species', true],
+          [120, 'Thin · 12', false],
+          [180, '390 species', true],
+          [240, 'Thin · 5', false],
+          [300, '430 species', true],
+        ];
+        for (const [degrees, label, isTrusted] of ringCells) {
+          const angle = (degrees * Math.PI) / 180;
+          const cx = centreX + step * Math.cos(angle),
+            cy = centreY + step * Math.sin(angle);
+          element(
+            'polygon',
+            {
+              points: hexPoints(cx, cy),
+              fill: isTrusted ? 'var(--band)' : 'url(#hatch)',
+              'fill-opacity': isTrusted ? 0.45 : 1,
+              stroke: 'var(--border)',
+              'stroke-width': 2,
+            },
+            hexGroup,
+          );
+          text(hexGroup, cx, cy + 4, label, { 'text-anchor': 'middle', fill: 'currentColor' });
+        }
+        element(
+          'polygon',
+          { points: hexPoints(centreX, centreY), fill: 'var(--surface)', stroke: 'var(--accent)', 'stroke-width': 3 },
+          hexGroup,
+        );
+        text(hexGroup, centreX, centreY - 6, '8 recorded', {
+          'text-anchor': 'middle',
+          fill: 'currentColor',
+          'font-size': 14,
+        });
+        text(hexGroup, centreX, centreY + 14, 'coverage 31%', { 'text-anchor': 'middle' });
+        element(
+          'path',
+          {
+            d: 'M420,72 C 430,120 330,150 268,180',
+            fill: 'none',
+            stroke: 'var(--accent)',
+            'stroke-width': 2,
+            'marker-end': 'url(#arr)',
+          },
+          hexGroup,
+        );
+        text(hexGroup, 360, 40, 'Trusted neighbours: ~420', { fill: 'var(--accent)', 'font-size': 14 });
+        text(hexGroup, 360, 58, 'Thin ones are ignored', {});
+      }
+    </script>
+  </body>
+</html>

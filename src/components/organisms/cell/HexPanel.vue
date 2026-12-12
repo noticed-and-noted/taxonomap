@@ -2,13 +2,12 @@
 /**
  * Results summary for the selected cell, or for every record the filters match
  * when no cell is selected: record count, a sortable species table that can be
- * narrowed to one group, the records, and radial seasonality; for a selected cell, its stats too.
+ * narrowed to one group and the records; for a selected cell, its stats and records by month too.
  */
 import { useStore } from '@nanostores/vue';
 import { computed, onMounted, watch } from 'vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import InlineAlert from '~/components/molecules/InlineAlert.vue';
-import RadialSeasonality from '~/components/molecules/RadialSeasonality.vue';
 import { HEX_SPECIES, useHexSummary } from '~/composables/useHexSummary';
 import { full } from '~/lib/format';
 import { loadSpeciesManifest } from '~/lib/species/links';
@@ -52,7 +51,7 @@ watch(tab, (mode) => mode === 'species' && $openRecord.set(null));
     <p class="mt-1 text-sm text-subtle">Finding the selected cell on the map…</p>
   </div>
 
-  <div v-else class="hex-panel space-y-5">
+  <div v-else class="hex-panel flex h-full flex-col gap-5">
     <InlineAlert v-if="error" :kind="error" @retry="reload">
       {{
         error === 'unavailable'
@@ -86,7 +85,7 @@ watch(tab, (mode) => mode === 'species' && $openRecord.set(null));
         No records match the current filters here. Try widening the year range or removing a filter.
       </p>
 
-      <section v-if="loading || count">
+      <section v-if="loading || count" class="flex min-h-0 flex-1 flex-col">
         <div role="tablist" aria-label="Cell lists" class="mb-2 flex gap-1 border-b border-border text-sm">
           <button
             v-for="mode in tabs"
@@ -101,7 +100,7 @@ watch(tab, (mode) => mode === 'species' && $openRecord.set(null));
             {{ TAB_LABELS[mode] }}
           </button>
         </div>
-        <div v-if="tab === 'species'" role="tabpanel" aria-label="Species">
+        <div v-if="tab === 'species'" role="tabpanel" aria-label="Species" class="flex min-h-0 flex-1 flex-col">
           <SpeciesTable
             :rows="species"
             :groups="classes"
@@ -109,18 +108,17 @@ watch(tab, (mode) => mode === 'species' && $openRecord.set(null));
             :selected="selectedKeys"
             :note="tableNote"
             :group="group"
+            fill
             @update:group="pickGroup"
           />
         </div>
-        <div v-else-if="tab === 'records'" role="tabpanel" aria-label="Records">
-          <HexRecords :species="cellSpecies" />
+        <div v-else-if="tab === 'records'" role="tabpanel" aria-label="Records" class="flex min-h-0 flex-1 flex-col">
+          <HexRecords :species="cellSpecies" fill />
         </div>
         <div v-else role="tabpanel" aria-label="Stats">
-          <CellStats />
+          <CellStats :months="months" />
         </div>
       </section>
-
-      <RadialSeasonality v-if="count && tab !== 'stats'" :counts="months" title="Records by month" />
     </template>
   </div>
 </template>

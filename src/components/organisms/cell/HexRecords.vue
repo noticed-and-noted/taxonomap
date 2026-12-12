@@ -13,7 +13,6 @@ import InlineAlert from '~/components/molecules/InlineAlert.vue';
 import ListSkeleton from '~/components/molecules/ListSkeleton.vue';
 import PhotoLightbox from '~/components/organisms/photos/PhotoLightbox.vue';
 import { useLatestLoad } from '~/composables/useLatestLoad';
-import { useScrollFade } from '~/composables/useScrollFade';
 import { full } from '~/lib/format';
 import {
   MAX_DATED_RECORDS,
@@ -66,7 +65,6 @@ const isResorting = ref(false);
 /** Expanded row's occurrence key, kept in the URL. */
 const { expanded, withOpenRecord } = useOpenRecord();
 const scroller = ref<HTMLElement>();
-const { fadeBottom, update: updateFade } = useScrollFade(scroller);
 
 const detailsId = (key: number) => `${uniqueId}-rec-${key}`;
 const aboutHref = (occurrence: Occurrence) => {
@@ -144,7 +142,6 @@ watch(
 );
 watch(speciesKey, () => void load());
 watch(dateOrder, () => void load('resort'));
-watch(records, () => void nextTick(updateFade));
 
 // Mark the expanded record on the map, when it has coordinates: once it's listed, so one opened from the URL too.
 const expandedRecord = computed(() => records.value.find((occurrence) => occurrence.key === expanded.value));
@@ -305,12 +302,11 @@ function toggle(occurrence: Occurrence) {
       </div>
       <div
         ref="scroller"
-        class="fade-list -mx-4 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
+        class="-mx-4 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
         :class="[
-          fill ? 'min-h-48 flex-1' : 'max-h-[min(23rem,65dvh)]',
-          { 'fade-bottom': fadeBottom, 'clips-transition': animating !== null },
+          fill ? '-mb-3 min-h-48 flex-1 pb-3' : 'max-h-[min(23rem,65dvh)]',
+          { 'clips-transition': animating !== null },
         ]"
-        @scroll.passive="updateFade"
       >
         <table v-if="!isResorting" class="w-full table-fixed text-sm" aria-label="Records">
           <colgroup>

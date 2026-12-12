@@ -8,8 +8,22 @@ import StatsLookFor from './StatsLookFor.vue';
 import StatsRecording from './StatsRecording.vue';
 import StatsRichness from './StatsRichness.vue';
 
-const { loading, error, summary, blocks, neighboursLoading, underRecorded, span, notSeenLoading, notSeen, reload } =
-  useCellStats();
+const props = defineProps<{ months: readonly number[] }>();
+
+const {
+  loading,
+  error,
+  summary,
+  blocks,
+  neighboursLoading,
+  underRecorded,
+  neighbourBenchmark,
+  benchmarkLoading,
+  span,
+  notSeenLoading,
+  notSeen,
+  reload,
+} = useCellStats();
 </script>
 
 <template>
@@ -28,8 +42,13 @@ const { loading, error, summary, blocks, neighboursLoading, underRecorded, span,
   </div>
 
   <div v-else class="stats divide-y divide-border">
-    <StatsRichness :summary="summary" :blocks="blocks" />
-    <StatsRecording :summary="summary" />
+    <StatsRichness
+      :summary="summary"
+      :blocks="blocks"
+      :neighbours="neighbourBenchmark"
+      :is-comparing="benchmarkLoading"
+    />
+    <StatsRecording :summary="summary" :months="props.months" :ceiling="neighbourBenchmark?.high ?? null" />
     <StatsLookFor
       v-model:span="span"
       :under-recorded="underRecorded"

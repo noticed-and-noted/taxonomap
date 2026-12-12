@@ -1,14 +1,18 @@
 /** One cell's figures from GBIF, worked into what the Stats tab shows. */
 import { CELL_SPECIES_LIMIT, type CellStats } from '~/lib/gbif';
 import { recentYears, recordKinds, type RecordKindShare, type YearRecords } from './recording';
+import { recordingByGroup, type GroupRecording } from './groups';
 import {
   accumulationCurve,
+  canEstimate,
   chao1,
-  completeness,
-  completenessLevel,
+  curveExtension,
+  finalSlope,
   recentGain,
-  type CompletenessLevel,
+  recordingLevel,
+  recordingTier,
   type CurvePoint,
+  type RecordingLevel,
 } from './richness';
 
 /** The share of the latest records the curve's "new species lately" covers. */
@@ -19,34 +23,50 @@ export interface CellSummary {
   records: number;
   speciesCount: number;
   /**
-   * The richness estimate and what follows from it, null when the species list was cut short, as the estimate
-   * rests on the rarest species.
+   * The richness estimate and what follows from it, null when the species list was cut short (the estimate rests on
+   * the rarest species) or is too thin to estimate from.
    */
   estimate: {
+    /** Chao1: the fewest species the cell likely holds. */
     species: number;
-    completeness: number;
-    level: CompletenessLevel;
+    level: RecordingLevel;
+    /** Troia & McManamay's tier met, 0 to `RECORDING_TIERS`, which the ring fills by. */
+    tier: number;
+    /** New species per record, now. */
+    slope: number;
     curve: CurvePoint[];
+    /** The curve carried on to twice the records. */
+    extension: CurvePoint[];
     recentGain: number;
     seenOnce: number;
   } | null;
+  /** True when the whole species list is here but too thin to say how many species are missing. */
+  isTooThin: boolean;
+  /** True when the cell has more species than one query returns, so its rarest, which an estimate needs, are cut. */
+  isTooMany: boolean;
+  /** Records in each group of life most cells are recorded for, those with none included. */
+  groups: GroupRecording[];
   recorders: number | null;
   latestYear: number | null;
   years: YearRecords[];
   kinds: RecordKindShare[];
 }
 
-/** The richness estimate, or null when the species list is empty or was cut at GBIF's limit. */
+/** True when the species list is whole: not empty and not cut at GBIF's limit. */
+function isWholeList(recordCounts: readonly number[]): boolean {
+  return recordCounts.length > 0 && recordCounts.length < CELL_SPECIES_LIMIT;
+}
+
+/** The richness estimate, or null when the species list isn't whole or is too thin to estimate from. */
 function estimateOf(recordCounts: readonly number[]): CellSummary['estimate'] {
-  const isWholeList = recordCounts.length > 0 && recordCounts.length < CELL_SPECIES_LIMIT;
-  if (!isWholeList) return null;
-  const species = chao1(recordCounts);
-  const share = completeness(recordCounts.length, species);
+  if (!isWholeList(recordCounts) || !canEstimate(recordCounts)) return null;
   return {
-    species,
-    completeness: share,
-    level: completenessLevel(share),
+    species: chao1(recordCounts),
+    level: recordingLevel(recordCounts),
+    tier: recordingTier(recordCounts),
+    slope: finalSlope(recordCounts),
     curve: accumulationCurve(recordCounts),
+    extension: curveExtension(recordCounts),
     recentGain: recentGain(recordCounts, RECENT_RECORDS_SHARE),
     seenOnce: recordCounts.filter((count) => count === 1).length,
   };
@@ -60,6 +80,9 @@ export function summariseCell(stats: CellStats, thisYear: number): CellSummary {
     records: stats.records,
     speciesCount: isCut ? (stats.speciesCount ?? recordCounts.length) : recordCounts.length,
     estimate: estimateOf(recordCounts),
+    isTooThin: isWholeList(recordCounts) && !canEstimate(recordCounts),
+    isTooMany: isCut,
+    groups: recordingByGroup(stats.classes),
     recorders: stats.recorders,
     latestYear: stats.latestYear,
     years: recentYears(stats.years, thisYear),

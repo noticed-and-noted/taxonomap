@@ -1,34 +1,61 @@
 /** The Stats tab's sums: richness estimates, class blocks, recording, neighbours and species not seen lately. */
 import { CELL_SPECIES_LIMIT, type CellStats } from '~/lib/gbif';
-import { hexNeighbours } from '~/lib/map/hexNeighbours';
+import { hexHeightKm, hexNeighbours, hexRings } from '~/lib/map/hexNeighbours';
 import type { LngLat } from '~/lib/map/occGrid';
 import { classBlocks } from '~/lib/stats/classBlocks';
-import { underRecorded, type Neighbour } from '~/lib/stats/neighbourhood';
+import { recordingByGroup } from '~/lib/stats/groups';
+import { neighbourBenchmark, underRecorded, type Neighbour } from '~/lib/stats/neighbourhood';
 import { longestGaps, notSeenCandidates, sinceYear } from '~/lib/stats/notSeen';
-import { recentYears, recordKinds, YEARS_SHOWN } from '~/lib/stats/recording';
+import { recentYears, recordKinds, yearSpans, YEARS_SHOWN } from '~/lib/stats/recording';
 import {
   accumulationCurve,
+  canEstimate,
   chao1,
-  completeness,
-  completenessLevel,
+  curveExtension,
   expectedSpecies,
+  finalSlope,
   recentGain,
+  recordingLevel,
+  recordingTier,
 } from '~/lib/stats/richness';
 import { summariseCell } from '~/lib/stats/summary';
 
 describe('richness', () => {
-  it('adds the species missed, estimated from those seen once and twice', () => {
-    expect(chao1([1, 1, 1, 1, 2, 2, 5])).toBe(7 + 16 / 4);
-    expect(chao1([1, 1, 1, 5])).toBe(4 + 3);
+  it('adds the species missed by the bias-corrected Chao1, from those seen once and twice', () => {
+    expect(chao1([1, 1, 1, 1, 2, 2, 5])).toBeCloseTo(7 + (12 / 13) * 2);
+    expect(chao1([1, 1, 1, 5])).toBeCloseTo(4 + (7 / 8) * 3);
     expect(chao1([3, 4])).toBe(2);
+    expect(chao1([])).toBe(0);
   });
 
-  it('puts the share found in words', () => {
-    expect(completeness(87, 100)).toBe(0.87);
-    expect(completeness(0, 0)).toBe(0);
-    expect(completenessLevel(0.87)).toBe('well recorded');
-    expect(completenessLevel(0.6)).toBe('fair');
-    expect(completenessLevel(0.2)).toBe('patchy');
+  it('estimates only with enough species, records per species, a species seen twice, and not all seen once', () => {
+    expect(canEstimate([10, 5, 2, 1, 1, 1])).toBe(true);
+    expect(canEstimate([1])).toBe(false);
+    expect(canEstimate([3, 3, 3, 3, 3, 3])).toBe(false);
+    expect(canEstimate([10, 2, 1, 1, 1])).toBe(false);
+    expect(canEstimate([2, 2, 1, 1, 1, 1, 1, 1, 1, 1])).toBe(false);
+  });
+
+  it('puts recording in words by the curve’s final slope, the share found and records per species', () => {
+    expect(finalSlope([10, 5, 2, 1, 1, 1])).toBe(3 / 20);
+    // 20 records, 81% found, slope 0.15: only the low tier, which is fair.
+    expect(recordingLevel([10, 5, 2, 1, 1, 1])).toBe('fairly recorded');
+    expect(recordingLevel([...Array.from({ length: 20 }, () => 20), 2])).toBe('well recorded');
+    // Everything found and a flat curve, but under 50 records: not the high tier.
+    expect(recordingLevel([20, 10, 5, 2, 1])).toBe('fairly recorded');
+    expect(recordingLevel([1, 1, 1, 1, 1, 2, 3])).toBe('poorly recorded');
+    expect(recordingTier([10, 5, 2, 1, 1, 1])).toBe(1);
+    expect(recordingTier([...Array.from({ length: 20 }, () => 20), 2])).toBe(3);
+    expect(recordingTier([1, 1, 1, 1, 1, 2, 3])).toBe(0);
+  });
+
+  it('carries the curve on from the records found to twice as many, levelling off below Chao1', () => {
+    const counts = [10, 5, 2, 1, 1, 1];
+    const extension = curveExtension(counts);
+    expect(extension[0]).toEqual({ records: 20, species: 6 });
+    expect(extension.at(-1)!.records).toBe(40);
+    expect(extension.at(-1)!.species).toBeGreaterThan(6);
+    expect(extension.at(-1)!.species).toBeLessThan(chao1(counts));
   });
 
   it('rarefies to the species a smaller sample would hold', () => {
@@ -99,6 +126,20 @@ describe('recording', () => {
     expect(years[0]).toEqual({ year: 2007, records: 0 });
     expect(years.at(-1)).toEqual({ year: 2026, records: 4 });
   });
+
+  it('places each year in the records, oldest first, after those from before the shown years', () => {
+    const spans = yearSpans(
+      [
+        { year: 2025, records: 3 },
+        { year: 2026, records: 4 },
+      ],
+      17,
+    );
+    expect(spans).toEqual([
+      { year: 2025, from: 10, to: 13 },
+      { year: 2026, from: 13, to: 17 },
+    ]);
+  });
 });
 
 describe('summariseCell', () => {
@@ -116,14 +157,48 @@ describe('summariseCell', () => {
   it('estimates richness from the whole species list', () => {
     const summary = summariseCell(stats, 2026);
     expect(summary.speciesCount).toBe(6);
-    expect(summary.estimate).toMatchObject({ species: 6 + 9 / 2, seenOnce: 3, level: 'fair' });
+    expect(summary.isTooThin).toBe(false);
+    expect(summary.estimate).toMatchObject({ seenOnce: 3, level: 'fairly recorded', slope: 3 / 20 });
+    expect(summary.estimate!.species).toBeCloseTo(6 + (19 / 20) * 1.5);
+  });
+
+  it('gives no estimate for a thin list, and says it is too thin', () => {
+    const thin = summariseCell({ ...stats, species: [{ key: 1, records: 1 }] }, 2026);
+    expect(thin).toMatchObject({ estimate: null, isTooThin: true });
   });
 
   it('gives no estimate for a list cut at the limit, and takes GBIF’s species count instead', () => {
     const species = Array.from({ length: CELL_SPECIES_LIMIT }, (_unused, index) => ({ key: index, records: 2 }));
     expect(summariseCell({ ...stats, species }, 2026)).toMatchObject({ speciesCount: 5, estimate: null });
     expect(summariseCell({ ...stats, species, speciesCount: null }, 2026).speciesCount).toBe(CELL_SPECIES_LIMIT);
-    expect(summariseCell({ ...stats, species: [] }, 2026).estimate).toBeNull();
+    expect(summariseCell({ ...stats, species: [] }, 2026)).toMatchObject({ estimate: null, isTooThin: false });
+  });
+});
+
+describe('recordingByGroup', () => {
+  it('sums each group’s classes, marks thin ones, and keeps groups with no records', () => {
+    const groups = recordingByGroup([
+      { key: 212, records: 50, species: 30, speciesRecords: [] },
+      { key: 220, records: 10, species: 8, speciesRecords: [] },
+      { key: 196, records: 5, species: 4, speciesRecords: [] },
+    ]);
+    expect(groups.find((group) => group.label === 'Birds')).toMatchObject({ records: 50, species: 30, isThin: true });
+    expect(groups.find((group) => group.label === 'Flowering plants')).toMatchObject({ records: 15, species: 12 });
+    expect(groups.find((group) => group.label === 'Insects')).toMatchObject({ records: 0, isThin: true });
+    const birds = (records: number) => ({ key: 212, records, species: 300, speciesRecords: [] });
+    expect(recordingByGroup([birds(1000)])[0]!.isThin).toBe(false);
+  });
+
+  it('estimates each group from its own species, across the classes it joins', () => {
+    const groups = recordingByGroup([
+      { key: 212, records: 3, species: 3, speciesRecords: [1, 1, 1] },
+      { key: 220, records: 14, species: 3, speciesRecords: [10, 2, 2] },
+      { key: 196, records: 6, species: 3, speciesRecords: [3, 2, 1] },
+    ]);
+    expect(groups.find((group) => group.label === 'Birds')!.estimate).toBeNull();
+    const plants = groups.find((group) => group.label === 'Flowering plants')!.estimate!;
+    expect(plants.species).toBeCloseTo(chao1([10, 2, 2, 3, 2, 1]));
+    expect(plants.slope).toBe(1 / 20);
   });
 });
 
@@ -133,6 +208,16 @@ describe('neighbourhood', () => {
     records,
     speciesCount,
     classes: [{ key: 212, records, species: species.map(([key, count]) => ({ key, records: count })) }],
+  });
+
+  it('gives the neighbours’ median and most species, leaving out cells with no records', () => {
+    const counts = [neighbour(10, [], 40), neighbour(10, [], 10), neighbour(10, [], 25), neighbour(10, [], 30)];
+    expect(neighbourBenchmark([...counts, neighbour(0, [], 0)])).toEqual({ high: 40, median: 27.5, cells: 4 });
+    expect(neighbourBenchmark(counts.slice(0, 3))).toEqual({ high: 40, median: 25, cells: 3 });
+    expect(neighbourBenchmark(counts.slice(0, 2))).toBeNull();
+    // Twenty cells: the 90th percentile is the 18th, so the two richest don't set it.
+    const twenty = Array.from({ length: 20 }, (_unused, index) => ({ records: 1, speciesCount: (index + 1) * 10 }));
+    expect(neighbourBenchmark(twenty)!.high).toBe(180);
   });
 
   it('finds species common around the cell but rare in it, scaled by its records of their class', () => {
@@ -208,6 +293,17 @@ describe('hexNeighbours', () => {
       const centreLng = ring.reduce((sum, [lng]) => sum + lng, 0) / 6;
       expect(Math.abs(centreLng)).toBeLessThan(2);
     }
+  });
+
+  it('builds rings of 6, 12 and 18 more hexes, each counted once', () => {
+    const cell = hex([0, 0], 1);
+    expect(hexRings(cell, 1)).toHaveLength(6);
+    expect(hexRings(cell, 2)).toHaveLength(18);
+    expect(hexRings(cell, 3)).toHaveLength(36);
+  });
+
+  it('measures a hex’s height in kilometres', () => {
+    expect(hexHeightKm(hex([0, 0], 1))).toBeCloseTo(2 * Math.sin(Math.PI / 3) * 0.6 * 111.32);
   });
 
   it('gives none for a ring that isn’t a whole hex, and leaves out neighbours past the map’s edge', () => {

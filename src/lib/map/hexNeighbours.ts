@@ -55,3 +55,43 @@ export function hexNeighbours(ring: readonly LngLat[]): LngLat[][] {
     return neighbour ? [neighbour] : [];
   });
 }
+
+/** Kilometres in a degree of latitude. */
+const KM_PER_DEGREE = 111.32;
+/** A hex's centre in Mercator. */
+function mercatorCentre(ring: readonly LngLat[]): MercatorPoint {
+  const points = corners(ring).map(project);
+  const centreX = points.reduce((sum, [pointX]) => sum + pointX, 0) / points.length;
+  const centreY = points.reduce((sum, [, pointY]) => sum + pointY, 0) / points.length;
+  return [centreX, centreY];
+}
+
+/**
+ * The hexes within some steps of this one, nearest ring first: 6, then 12 more, then 18 more. A hex reached from
+ * two sides can land a hair apart, so one whose centre is within half a hex of another's is the same hex.
+ * @param rings Steps out from the hex, 1 for its six neighbours.
+ */
+export function hexRings(ring: readonly LngLat[], rings: number): (readonly LngLat[])[] {
+  const heights = corners(ring).map((corner) => project(corner)[1]);
+  const sameHexDistance = (Math.max(...heights) - Math.min(...heights)) / 2;
+  const seen: MercatorPoint[] = [mercatorCentre(ring)];
+  const isNew = (cell: readonly LngLat[]) => {
+    const [centreX, centreY] = mercatorCentre(cell);
+    if (seen.some(([seenX, seenY]) => Math.hypot(centreX - seenX, centreY - seenY) < sameHexDistance)) return false;
+    seen.push([centreX, centreY]);
+    return true;
+  };
+  const found: (readonly LngLat[])[] = [];
+  let edge: (readonly LngLat[])[] = [ring];
+  for (let step = 0; step < rings; step += 1) {
+    edge = edge.flatMap(hexNeighbours).filter(isNew);
+    found.push(...edge);
+  }
+  return found;
+}
+
+/** A hex's height, north to south, in kilometres. */
+export function hexHeightKm(ring: readonly LngLat[]): number {
+  const lats = ring.map(([, lat]) => lat);
+  return (Math.max(...lats) - Math.min(...lats)) * KM_PER_DEGREE;
+}

@@ -349,7 +349,11 @@ describe('cell stats queries', () => {
           facet: {
             speciesKey: [{ key: '5', count: 7 }],
             classKey: [
-              { key: 212, count: 8, occurrences: { cardinality: { speciesKey: 2 } } },
+              {
+                key: 212,
+                count: 8,
+                occurrences: { cardinality: { speciesKey: 2 }, facet: { speciesKey: [{ count: 6 }, { count: 2 }] } },
+              },
               { key: 216, count: 1, occurrences: null },
             ],
             year: [{ key: 2025, count: 9 }],
@@ -366,8 +370,8 @@ describe('cell stats queries', () => {
       latestYear: 2025,
       species: [{ key: 5, records: 7 }],
       classes: [
-        { key: 212, records: 8, species: 2 },
-        { key: 216, records: 1, species: 0 },
+        { key: 212, records: 8, species: 2, speciesRecords: [6, 2] },
+        { key: 216, records: 1, species: 0, speciesRecords: [] },
       ],
       years: [{ name: '2025', count: 9 }],
       basisOfRecord: [{ name: 'HUMAN_OBSERVATION', count: 9 }],
@@ -416,6 +420,35 @@ describe('cell stats queries', () => {
     expect(query).toContain('cell1: occurrenceSearch(predicate: $cell1)');
     expect(Object.keys(variables)).toEqual(['cell0', 'cell1']);
     expect(await neighbourStats([])).toEqual([]);
+  });
+
+  it('counts records and species for many cells in one query, with nothing else', async () => {
+    const calls = stubNetwork(() => ({
+      data: {
+        cell0: { documents: { total: 4 }, cardinality: { speciesKey: 3 } },
+        cell1: { documents: { total: 0 }, cardinality: null },
+      },
+    }));
+    const { cellSpeciesCounts } = await gbif();
+    expect(await cellSpeciesCounts([{ geometry: 'POLYGON((a))' }, { geometry: 'POLYGON((b))' }])).toEqual([
+      { records: 4, speciesCount: 3 },
+      { records: 0, speciesCount: 0 },
+    ]);
+    expect(sent(calls[0]!).query).not.toContain('facet');
+    expect(await cellSpeciesCounts([])).toEqual([]);
+
+    const batches = stubNetwork((url) => ({
+      data: Object.fromEntries(
+        Object.keys(sent(url).variables).map((name) => [
+          name,
+          { documents: { total: 1 }, cardinality: { speciesKey: 1 } },
+        ]),
+      ),
+    }));
+    const { cellSpeciesCounts: countMany } = await gbif();
+    const thirteen = Array.from({ length: 13 }, (_unused, index) => ({ geometry: `POLYGON((${index}))` }));
+    expect(await countMany(thirteen)).toHaveLength(13);
+    expect(batches.map((call) => Object.keys(sent(call).variables).length)).toEqual([6, 6, 1]);
   });
 
   it('lists the species under a filter, and the last year of each asked for', async () => {

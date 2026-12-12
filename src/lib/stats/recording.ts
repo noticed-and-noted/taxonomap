@@ -55,3 +55,24 @@ export function recentYears(yearFacet: readonly FacetCount[], thisYear: number):
     return { year, records: byYear.get(year) ?? 0 };
   });
 }
+
+/** The run of records, counted from the first ever made, that fell in one year. */
+export interface YearSpan {
+  year: number;
+  from: number;
+  to: number;
+}
+
+/**
+ * Where each shown year sits in the cell's records counted oldest first. Records from before the first shown year
+ * come first, as GBIF gives no year for them here.
+ */
+export function yearSpans(years: readonly YearRecords[], totalRecords: number): YearSpan[] {
+  const shownRecords = years.reduce((sum, { records }) => sum + records, 0);
+  let counted = Math.max(totalRecords - shownRecords, 0);
+  return years.map(({ year, records }) => {
+    const span = { year, from: counted, to: counted + records };
+    counted = span.to;
+    return span;
+  });
+}

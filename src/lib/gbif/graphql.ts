@@ -557,8 +557,11 @@ export async function findRecorders(
     .slice(0, MAX_RECORDER_RESULTS);
 }
 
-/** More species than any one map cell holds; a cell that fills it has its rarest species cut off. */
-export const CELL_SPECIES_LIMIT = 20000;
+/**
+ * Species fetched for a cell, most recorded first: more than all but continent-sized cells hold. A cell that fills it
+ * has its rarest species cut off, which an estimate rests on. GBIF's facets go this far; a full list is about 700 KB.
+ */
+export const CELL_SPECIES_LIMIT = 50000;
 /** Classes counted for a cell's blocks. */
 const CELL_CLASS_LIMIT = 50;
 /** Bases of record GBIF has (about ten). */
@@ -575,7 +578,10 @@ interface CountBucket {
 
 /** A class bucket with its distinct species nested. */
 interface ClassSpeciesBucket extends CountBucket {
-  occurrences?: { cardinality?: { speciesKey?: number | null } | null } | null;
+  occurrences?: {
+    cardinality?: { speciesKey?: number | null } | null;
+    facet?: { speciesKey?: { count: number }[] | null } | null;
+  } | null;
 }
 
 /** A class bucket with its most recorded species nested. */
@@ -597,6 +603,8 @@ export interface KeyedCount {
 /** A class's records and distinct species. */
 export interface ClassCount extends KeyedCount {
   species: number;
+  /** Each of its species' records, most first, cut at `CELL_SPECIES_LIMIT`. */
+  speciesRecords: number[];
 }
 
 /** What the Stats tab shows of one cell. Distinct counts are GBIF's estimates, null where it gave none. */
@@ -662,7 +670,9 @@ export async function cellStats(filter: OccurrenceFilter, options: { signal?: Ab
         stats { year { max } }
         facet {
           speciesKey(size: ${CELL_SPECIES_LIMIT}) { key count }
-          classKey(size: ${CELL_CLASS_LIMIT}) { key count occurrences { cardinality { speciesKey } } }
+          classKey(size: ${CELL_CLASS_LIMIT}) {
+            key count occurrences { cardinality { speciesKey } facet { speciesKey(size: ${CELL_SPECIES_LIMIT}) { count } } }
+          }
           year(size: ${YEAR_FACET_SIZE}) { key count }
           basisOfRecord(size: ${BASIS_FACET_SIZE}) { key count }
         }
@@ -681,6 +691,7 @@ export async function cellStats(filter: OccurrenceFilter, options: { signal?: Ab
     classes: (facet.classKey ?? []).map((bucket) => ({
       ...keyedCount(bucket),
       species: bucket.occurrences?.cardinality?.speciesKey ?? 0,
+      speciesRecords: (bucket.occurrences?.facet?.speciesKey ?? []).map((species) => species.count),
     })),
     years: (facet.year ?? []).map(facetCount),
     basisOfRecord: (facet.basisOfRecord ?? []).map(facetCount),
@@ -705,24 +716,68 @@ function toNeighbourStats({ documents, cardinality, facet }: NeighbourSearch): N
   };
 }
 
+/** One search per filter, aliased into a single request, each selecting the same fields. */
+async function aliasedSearches<Search>(
+  filters: readonly OccurrenceFilter[],
+  selection: string,
+  signal: AbortSignal | undefined,
+): Promise<Search[]> {
+  if (!filters.length) return [];
+  const names = filters.map((_unused, index) => `cell${index}`);
+  const declarations = names.map((name) => `$${name}: Predicate`).join(', ');
+  const searches = names.map((name) => `${name}: occurrenceSearch(predicate: $${name}) { ${selection} }`);
+  const variables = Object.fromEntries(
+    filters.map((filter, index) => [names[index], toPredicate(filterToParams(filter))]),
+  );
+  const data = await runQuery<Record<string, Search>>(
+    `query Cells(${declarations}) { ${searches.join(' ')} }`,
+    variables,
+    {
+      signal,
+    },
+  );
+  return names.map((name) => data[name]!);
+}
+
 /** The cells around one, in one request: an aliased search per filter. */
 export async function neighbourStats(
   filters: readonly OccurrenceFilter[],
   options: { signal?: AbortSignal } = {},
 ): Promise<NeighbourStats[]> {
-  if (!filters.length) return [];
-  const names = filters.map((_unused, index) => `cell${index}`);
-  const declarations = names.map((name) => `$${name}: Predicate`).join(', ');
-  const searches = names.map((name) => `${name}: occurrenceSearch(predicate: $${name}) { ${NEIGHBOUR_SELECTION} }`);
-  const variables = Object.fromEntries(
-    filters.map((filter, index) => [names[index], toPredicate(filterToParams(filter))]),
+  const searches = await aliasedSearches<NeighbourSearch>(filters, NEIGHBOUR_SELECTION, options.signal);
+  return searches.map(toNeighbourStats);
+}
+
+/** A cell's records and distinct species, GBIF's estimate of the latter. */
+export interface CellSpeciesCount {
+  records: number;
+  speciesCount: number;
+}
+
+/** Cells per request: queries go in the URL, and each cell's outline adds to it, so a few dozen would be too long. */
+const COUNTED_CELLS_PER_REQUEST = 6;
+
+/** Records and species for many cells, with nothing else, a few cells per request, so dozens stay cheap. */
+export async function cellSpeciesCounts(
+  filters: readonly OccurrenceFilter[],
+  options: { signal?: AbortSignal } = {},
+): Promise<CellSpeciesCount[]> {
+  const batches = Array.from({ length: Math.ceil(filters.length / COUNTED_CELLS_PER_REQUEST) }, (_unused, index) =>
+    filters.slice(index * COUNTED_CELLS_PER_REQUEST, (index + 1) * COUNTED_CELLS_PER_REQUEST),
   );
-  const data = await runQuery<Record<string, NeighbourSearch>>(
-    `query Neighbours(${declarations}) { ${searches.join(' ')} }`,
-    variables,
-    { signal: options.signal },
+  const answers = await Promise.all(
+    batches.map((batch) =>
+      aliasedSearches<Pick<NeighbourSearch, 'documents' | 'cardinality'>>(
+        batch,
+        'documents(size: 0) { total } cardinality { speciesKey }',
+        options.signal,
+      ),
+    ),
   );
-  return names.map((name) => toNeighbourStats(data[name]!));
+  return answers.flat().map(({ documents, cardinality }) => ({
+    records: documents.total,
+    speciesCount: cardinality?.speciesKey ?? 0,
+  }));
 }
 
 /** The keys of every species with a record under a filter. */
