@@ -154,8 +154,10 @@ export const $panel = urlAtom(codecs.enumOf('panel', PANELS, 'none', { scope: 'm
 /** The record open in the cell's (or near me's) record list. Replaced, not pushed: stepping through rows adds no history. */
 export const $openRecord = urlAtom(codecs.int('record', null, { history: 'replace', scope: 'map' }));
 
-/** The cell panel's list, kept here so it survives the sidebar closing and opening again. */
-export const $hexTab = atom<'species' | 'records'>('species');
+/** The cell panel's tabs. Stats is for a selected cell only, not for every record the filters match. */
+export type HexTab = 'species' | 'records' | 'stats';
+/** The cell panel's tab, kept here so it survives the sidebar closing and opening again. */
+export const $hexTab = atom<HexTab>('species');
 export const $basemap = urlAtom(codecs.enumOf('base', BASEMAP_IDS, 'plain', { history: 'replace', scope: 'map' }));
 
 /** Clear the hex selection and anything that depends on it. */

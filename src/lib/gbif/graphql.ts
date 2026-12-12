@@ -556,3 +556,212 @@ export async function findRecorders(
     .filter((hit) => nameMatches(hit.name, query))
     .slice(0, MAX_RECORDER_RESULTS);
 }
+
+/** More species than any one map cell holds; a cell that fills it has its rarest species cut off. */
+export const CELL_SPECIES_LIMIT = 20000;
+/** Classes counted for a cell's blocks. */
+const CELL_CLASS_LIMIT = 50;
+/** Bases of record GBIF has (about ten). */
+const BASIS_FACET_SIZE = 20;
+/** Classes, and species within each, compared in each neighbouring cell. */
+const NEIGHBOUR_CLASS_LIMIT = 10;
+const NEIGHBOUR_SPECIES_LIMIT = 100;
+
+/** A facet bucket that carries one count. */
+interface CountBucket {
+  key: string | number;
+  count: number;
+}
+
+/** A class bucket with its distinct species nested. */
+interface ClassSpeciesBucket extends CountBucket {
+  occurrences?: { cardinality?: { speciesKey?: number | null } | null } | null;
+}
+
+/** A class bucket with its most recorded species nested. */
+interface ClassTopSpeciesBucket extends CountBucket {
+  occurrences?: { facet?: { speciesKey?: CountBucket[] | null } | null } | null;
+}
+
+/** A species bucket with the latest year of its records nested. */
+interface SpeciesYearBucket extends CountBucket {
+  occurrences?: { stats?: { year?: { max?: number | null } | null } | null } | null;
+}
+
+/** A taxon's records, by its key. */
+export interface KeyedCount {
+  key: number;
+  records: number;
+}
+
+/** A class's records and distinct species. */
+export interface ClassCount extends KeyedCount {
+  species: number;
+}
+
+/** What the Stats tab shows of one cell. Distinct counts are GBIF's estimates, null where it gave none. */
+export interface CellStats {
+  records: number;
+  speciesCount: number | null;
+  recorders: number | null;
+  latestYear: number | null;
+  /** Every species' records, most first, cut at `CELL_SPECIES_LIMIT`. */
+  species: KeyedCount[];
+  classes: ClassCount[];
+  years: FacetCount[];
+  basisOfRecord: FacetCount[];
+}
+
+/** A neighbouring cell, for the Stats tab's comparison. */
+export interface NeighbourStats {
+  records: number;
+  speciesCount: number;
+  classes: (KeyedCount & { species: KeyedCount[] })[];
+}
+
+/** One cell's search as the Stats tab's query answers it. */
+interface CellStatsSearch {
+  documents: { total: number };
+  cardinality?: { speciesKey?: number | null; recordedBy?: number | null } | null;
+  stats?: { year?: { max?: number | null } | null } | null;
+  facet: {
+    speciesKey: CountBucket[] | null;
+    classKey: ClassSpeciesBucket[] | null;
+    year: CountBucket[] | null;
+    basisOfRecord: CountBucket[] | null;
+  };
+}
+
+/** A neighbouring cell's search as GraphQL answers it. */
+interface NeighbourSearch {
+  documents: { total: number };
+  cardinality?: { speciesKey?: number | null } | null;
+  facet: { classKey: ClassTopSpeciesBucket[] | null };
+}
+
+/** A bucket as a key and its records. */
+function keyedCount(bucket: CountBucket): KeyedCount {
+  return { key: Number(bucket.key), records: bucket.count };
+}
+
+/** A bucket as REST's facet count. */
+function facetCount(bucket: CountBucket): FacetCount {
+  return { name: String(bucket.key), count: bucket.count };
+}
+
+/**
+ * One cell's figures for the Stats tab, in one request: its records, species and recorders (GBIF's estimates of
+ * distinct values), the latest year, every species' records, each class's species, records by year and by basis.
+ */
+export async function cellStats(filter: OccurrenceFilter, options: { signal?: AbortSignal } = {}): Promise<CellStats> {
+  const data = await runQuery<{ occurrenceSearch: CellStatsSearch }>(
+    `query CellStats($predicate: Predicate) {
+      occurrenceSearch(predicate: $predicate) {
+        documents(size: 0) { total }
+        cardinality { speciesKey recordedBy }
+        stats { year { max } }
+        facet {
+          speciesKey(size: ${CELL_SPECIES_LIMIT}) { key count }
+          classKey(size: ${CELL_CLASS_LIMIT}) { key count occurrences { cardinality { speciesKey } } }
+          year(size: ${YEAR_FACET_SIZE}) { key count }
+          basisOfRecord(size: ${BASIS_FACET_SIZE}) { key count }
+        }
+      }
+    }`,
+    { predicate: toPredicate(filterToParams(filter)) },
+    { signal: options.signal },
+  );
+  const { documents, cardinality, stats, facet } = data.occurrenceSearch;
+  return {
+    records: documents.total,
+    speciesCount: cardinality?.speciesKey ?? null,
+    recorders: cardinality?.recordedBy ?? null,
+    latestYear: stats?.year?.max ?? null,
+    species: (facet.speciesKey ?? []).map(keyedCount),
+    classes: (facet.classKey ?? []).map((bucket) => ({
+      ...keyedCount(bucket),
+      species: bucket.occurrences?.cardinality?.speciesKey ?? 0,
+    })),
+    years: (facet.year ?? []).map(facetCount),
+    basisOfRecord: (facet.basisOfRecord ?? []).map(facetCount),
+  };
+}
+
+/** One aliased search of a neighbouring cell: its records, species, and its top classes' top species. */
+const NEIGHBOUR_SELECTION =
+  'documents(size: 0) { total } cardinality { speciesKey } ' +
+  `facet { classKey(size: ${NEIGHBOUR_CLASS_LIMIT}) { key count occurrences { facet { ` +
+  `speciesKey(size: ${NEIGHBOUR_SPECIES_LIMIT}) { key count } } } } }`;
+
+/** A neighbouring cell's search as the Stats tab reads it. */
+function toNeighbourStats({ documents, cardinality, facet }: NeighbourSearch): NeighbourStats {
+  return {
+    records: documents.total,
+    speciesCount: cardinality?.speciesKey ?? 0,
+    classes: (facet.classKey ?? []).map((bucket) => ({
+      ...keyedCount(bucket),
+      species: (bucket.occurrences?.facet?.speciesKey ?? []).map(keyedCount),
+    })),
+  };
+}
+
+/** The cells around one, in one request: an aliased search per filter. */
+export async function neighbourStats(
+  filters: readonly OccurrenceFilter[],
+  options: { signal?: AbortSignal } = {},
+): Promise<NeighbourStats[]> {
+  if (!filters.length) return [];
+  const names = filters.map((_unused, index) => `cell${index}`);
+  const declarations = names.map((name) => `$${name}: Predicate`).join(', ');
+  const searches = names.map((name) => `${name}: occurrenceSearch(predicate: $${name}) { ${NEIGHBOUR_SELECTION} }`);
+  const variables = Object.fromEntries(
+    filters.map((filter, index) => [names[index], toPredicate(filterToParams(filter))]),
+  );
+  const data = await runQuery<Record<string, NeighbourSearch>>(
+    `query Neighbours(${declarations}) { ${searches.join(' ')} }`,
+    variables,
+    { signal: options.signal },
+  );
+  return names.map((name) => toNeighbourStats(data[name]!));
+}
+
+/** The keys of every species with a record under a filter. */
+export async function speciesKeys(
+  filter: OccurrenceFilter,
+  options: { signal?: AbortSignal } = {},
+): Promise<Set<number>> {
+  const data = await runQuery<{ occurrenceSearch: { facet: { speciesKey: CountBucket[] | null } } }>(
+    `query SpeciesKeys($predicate: Predicate) {
+      occurrenceSearch(predicate: $predicate) {
+        facet { speciesKey(size: ${CELL_SPECIES_LIMIT}) { key count } }
+      }
+    }`,
+    { predicate: toPredicate(filterToParams(filter)) },
+    { signal: options.signal },
+  );
+  return new Set((data.occurrenceSearch.facet.speciesKey ?? []).map((bucket) => Number(bucket.key)));
+}
+
+/** The latest year each species was recorded under a filter, null for a species with no dated record. */
+export async function lastRecordYears(
+  filter: OccurrenceFilter,
+  keys: readonly number[],
+  options: { signal?: AbortSignal } = {},
+): Promise<Map<number, number | null>> {
+  if (!keys.length) return new Map();
+  const data = await runQuery<{ occurrenceSearch: { facet: { speciesKey: SpeciesYearBucket[] | null } } }>(
+    `query LastYears($predicate: Predicate) {
+      occurrenceSearch(predicate: $predicate) {
+        facet { speciesKey(size: ${keys.length}) { key count occurrences { stats { year { max } } } } }
+      }
+    }`,
+    { predicate: toPredicate(filterToParams({ ...filter, taxonKey: undefined, taxonKeys: keys })) },
+    { signal: options.signal },
+  );
+  return new Map(
+    (data.occurrenceSearch.facet.speciesKey ?? []).map((bucket) => [
+      Number(bucket.key),
+      bucket.occurrences?.stats?.year?.max ?? null,
+    ]),
+  );
+}

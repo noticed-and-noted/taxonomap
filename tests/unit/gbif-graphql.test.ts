@@ -337,3 +337,119 @@ describe('vernacularNamesByTaxon', () => {
     expect(calls).toHaveLength(0);
   });
 });
+
+describe('cell stats queries', () => {
+  it("reads a cell's figures from one query, with gaps as empty", async () => {
+    const calls = stubNetwork(() => ({
+      data: {
+        occurrenceSearch: {
+          documents: { total: 9 },
+          cardinality: { speciesKey: 2, recordedBy: 4 },
+          stats: { year: { max: 2025 } },
+          facet: {
+            speciesKey: [{ key: '5', count: 7 }],
+            classKey: [
+              { key: 212, count: 8, occurrences: { cardinality: { speciesKey: 2 } } },
+              { key: 216, count: 1, occurrences: null },
+            ],
+            year: [{ key: 2025, count: 9 }],
+            basisOfRecord: [{ key: 'HUMAN_OBSERVATION', count: 9 }],
+          },
+        },
+      },
+    }));
+    const { cellStats } = await gbif();
+    expect(await cellStats({ geometry: 'POLYGON((a))' })).toEqual({
+      records: 9,
+      speciesCount: 2,
+      recorders: 4,
+      latestYear: 2025,
+      species: [{ key: 5, records: 7 }],
+      classes: [
+        { key: 212, records: 8, species: 2 },
+        { key: 216, records: 1, species: 0 },
+      ],
+      years: [{ name: '2025', count: 9 }],
+      basisOfRecord: [{ name: 'HUMAN_OBSERVATION', count: 9 }],
+    });
+    expect(sent(calls[0]!).query).toContain('speciesKey(size: 20000)');
+
+    stubNetwork(() => ({
+      data: {
+        occurrenceSearch: {
+          documents: { total: 0 },
+          facet: { speciesKey: null, classKey: null, year: null, basisOfRecord: null },
+        },
+      },
+    }));
+    const { cellStats: emptyStats } = await gbif();
+    expect(await emptyStats({})).toMatchObject({ speciesCount: null, recorders: null, latestYear: null, species: [] });
+  });
+
+  it('asks for every neighbour in one query, a search each', async () => {
+    const cell = (total: number) => ({
+      documents: { total },
+      cardinality: total ? { speciesKey: 3 } : null,
+      facet: {
+        classKey: total
+          ? [
+              { key: 212, count: 5, occurrences: { facet: { speciesKey: [{ key: 7, count: 5 }] } } },
+              { key: 216, count: 1, occurrences: null },
+            ]
+          : null,
+      },
+    });
+    const calls = stubNetwork(() => ({ data: { cell0: cell(5), cell1: cell(0) } }));
+    const { neighbourStats } = await gbif();
+    expect(await neighbourStats([{ geometry: 'POLYGON((a))' }, { geometry: 'POLYGON((b))' }])).toEqual([
+      {
+        records: 5,
+        speciesCount: 3,
+        classes: [
+          { key: 212, records: 5, species: [{ key: 7, records: 5 }] },
+          { key: 216, records: 1, species: [] },
+        ],
+      },
+      { records: 0, speciesCount: 0, classes: [] },
+    ]);
+    const { query, variables } = sent(calls[0]!);
+    expect(query).toContain('cell1: occurrenceSearch(predicate: $cell1)');
+    expect(Object.keys(variables)).toEqual(['cell0', 'cell1']);
+    expect(await neighbourStats([])).toEqual([]);
+  });
+
+  it('lists the species under a filter, and the last year of each asked for', async () => {
+    stubNetwork((url) => {
+      const { query } = sent(url);
+      const buckets = query.includes('LastYears')
+        ? [
+            { key: '5', count: 2, occurrences: { stats: { year: { max: 1999 } } } },
+            { key: '6', count: 1, occurrences: null },
+          ]
+        : null;
+      return {
+        data: {
+          occurrenceSearch: {
+            facet: { speciesKey: query.includes('SpeciesKeys') ? [{ key: '5', count: 1 }] : buckets },
+          },
+        },
+      };
+    });
+    const { speciesKeys, lastRecordYears } = await gbif();
+    expect(await speciesKeys({ year: [2017, 2026] })).toEqual(new Set([5]));
+    expect(await lastRecordYears({ taxonKey: 3 }, [5, 6])).toEqual(
+      new Map([
+        [5, 1999],
+        [6, null],
+      ]),
+    );
+    expect(await lastRecordYears({}, [])).toEqual(new Map());
+  });
+
+  it('reads no species as none', async () => {
+    stubNetwork(() => ({ data: { occurrenceSearch: { facet: { speciesKey: null } } } }));
+    const { speciesKeys, lastRecordYears } = await gbif();
+    expect((await speciesKeys({})).size).toBe(0);
+    expect((await lastRecordYears({}, [1])).size).toBe(0);
+  });
+});
