@@ -57,7 +57,7 @@ const titleSize = computed(() => {
 <template>
   <div class="flex items-stretch" :class="isCompact ? 'gap-3' : 'gap-3.5'">
     <div
-      class="relative grid shrink-0 place-items-center overflow-hidden rounded-md bg-photo"
+      class="photo relative grid shrink-0 place-items-center overflow-hidden rounded-md bg-photo"
       :class="isCompact ? 'size-14' : 'min-h-24 w-24'"
     >
       <SkeletonBlock v-if="isPhotoLoading" height="100%" class="absolute inset-0" label="Loading photo" />
@@ -73,7 +73,7 @@ const titleSize = computed(() => {
         <!-- Stops the phone sheet's drag handling, which would otherwise capture the tap. -->
         <button
           type="button"
-          class="absolute inset-0 cursor-zoom-in focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus)]"
+          class="enlarge absolute inset-0 cursor-zoom-in focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus)]"
           :aria-label="`Enlarge photo of ${title}`"
           @pointerdown.stop
           @click="lightbox?.open(0)"
@@ -114,3 +114,19 @@ const titleSize = computed(() => {
   </div>
   <TreeNodeLinks v-if="!isRoot && !isCompact" :node="node" />
 </template>
+
+<style scoped>
+/* The house photo hover, as on the other photos that open the lightbox: a frame and a slight zoom. */
+.photo :deep(img) {
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+/* Inset, since the box clips an outer frame. */
+.enlarge:hover {
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.photo:has(.enlarge:hover) :deep(img) {
+  transform: scale(1.1);
+}
+</style>
