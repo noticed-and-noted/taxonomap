@@ -25,6 +25,8 @@ const props = defineProps<{
 const FROM = 1900;
 const BAR_ROW_HEIGHT = 26;
 const BAR_CHART_PADDING = 34;
+/** Plot's default band padding leaves bars about this share of a row's top edge in. */
+const BAR_PADDING_SHARE = 0.1;
 const box = ref<HTMLDivElement>();
 const drawn = ref(false);
 const failed = ref(false);
@@ -141,6 +143,25 @@ function barsChart(Plot: PlotModule, width: number): Element {
 type Hovered = { year: number; count: number } | PlotBar | null;
 const hovered = shallowRef<Hovered>(null);
 const pointerAt = ref<{ x: number; y: number } | null>(null);
+/** Top-centre of the hovered bar, in viewport pixels, where its tip sits. */
+const tipAnchor = ref<{ x: number; y: number } | null>(null);
+
+type PlotScale = { apply: (value: unknown) => number; bandwidth?: number };
+type PlotFigure = Element & { value: unknown; scale: (name: 'x' | 'y') => PlotScale };
+
+/** Where the hovered bar sits on screen, from the chart's own scales. */
+function anchorOf(figure: PlotFigure, datum: NonNullable<Hovered>): { x: number; y: number } {
+  const frame = figure.getBoundingClientRect();
+  const [xScale, yScale] = [figure.scale('x'), figure.scale('y')];
+  if ('year' in datum) {
+    const left = xScale.apply(datum.year);
+    return { x: frame.left + (left + xScale.apply(datum.year + 1)) / 2, y: frame.top + yScale.apply(datum.count) };
+  }
+  return {
+    x: frame.left + xScale.apply(datum.value) / 2,
+    y: frame.top + yScale.apply(datum.label) + (yScale.bandwidth ?? 0) * BAR_PADDING_SHARE,
+  };
+}
 const tipText = computed(() => {
   const datum = hovered.value;
   if (!datum) return null;
@@ -185,7 +206,10 @@ async function draw() {
     const Plot = await import('~/lib/plot');
     const figure = props.kind === 'years' ? yearsChart(Plot, width) : barsChart(Plot, width);
     // Plot's pointer marks report the hovered datum as the figure's value.
-    figure.addEventListener('input', () => (hovered.value = (figure as Element & { value: unknown }).value as Hovered));
+    figure.addEventListener('input', () => {
+      hovered.value = (figure as PlotFigure).value as Hovered;
+      tipAnchor.value = hovered.value ? anchorOf(figure as PlotFigure, hovered.value) : null;
+    });
     element.replaceChildren(figure);
     drawn.value = true;
   } catch {
@@ -232,7 +256,7 @@ onBeforeUnmount(() => {
         }}
       </p>
     </div>
-    <ChartTip v-if="pointerAt && tipText" :x="pointerAt.x" :y="pointerAt.y" @dismiss="pointerAt = null">
+    <ChartTip v-if="pointerAt && tipText && tipAnchor" :x="tipAnchor.x" :y="tipAnchor.y" @dismiss="pointerAt = null">
       <span class="font-medium text-text">{{ tipText.label }}</span>
       <span class="whitespace-nowrap text-subtle"> · {{ full(tipText.count) }} records</span>
     </ChartTip>

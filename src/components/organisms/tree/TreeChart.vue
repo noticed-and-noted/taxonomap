@@ -209,7 +209,8 @@ const labelText = (node: TreeNode) => node.common ?? node.name;
 const tip = ref<{ x: number; y: number; node: TreeNode; value: number } | null>(null);
 function onMove(event: PointerEvent, shape: Shape) {
   if (event.pointerType === 'touch' || props.layout === 'sunburst') return;
-  tip.value = { x: event.clientX, y: event.clientY, node: shape.node, value: shape.value };
+  const box = (event.currentTarget as Element).getBoundingClientRect();
+  tip.value = { x: box.left + box.width / 2, y: box.top, node: shape.node, value: shape.value };
 }
 
 /** The slice under the pointer here, to tell this chart's hovers from the list's. */

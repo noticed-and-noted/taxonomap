@@ -88,7 +88,8 @@ const hover = ref<{ x: number; y: number; year: number; count: number } | null>(
 function onHover(event: PointerEvent) {
   if (!counts.value.size) return;
   const bar = bars.value[yearAt(event) - MIN_YEAR]!;
-  hover.value = { x: event.clientX, y: chart.value!.getBoundingClientRect().top, year: bar.year, count: bar.count };
+  const box = chart.value!.getBoundingClientRect();
+  hover.value = { x: box.left + ((bar.x + 0.5) / (span + 1)) * box.width, y: box.top, year: bar.year, count: bar.count };
 }
 
 // Touch fires pointerleave as the finger lifts; keep the tapped year's tip until ChartTip dismisses it.

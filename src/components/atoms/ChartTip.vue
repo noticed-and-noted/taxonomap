@@ -14,6 +14,8 @@ defineProps<{
   x: number;
   /** Viewport y (clientY). */
   y: number;
+  /** Hang below the point instead of above it. */
+  below?: boolean;
 }>();
 
 /** Scrolled or tapped away: the chart should drop its hover state, so the next hover or tap mounts a fresh tip. */
@@ -59,7 +61,8 @@ onBeforeUnmount(() => {
   <div
     ref="tip"
     popover="manual"
-    class="pointer-events-none fixed bottom-auto right-auto m-0 w-max max-w-64 -translate-x-1/2 -translate-y-[115%] overflow-visible rounded-md border border-border bg-surface px-3 py-2 text-xs text-text shadow-panel"
+    class="pointer-events-none fixed bottom-auto right-auto m-0 w-max max-w-64 -translate-x-1/2 overflow-visible rounded-md border border-border bg-surface px-3 py-2 text-xs text-text shadow-panel"
+    :class="below ? 'translate-y-[15%]' : '-translate-y-[115%]'"
     :style="{ left: `${x + nudge}px`, top: `${y}px` }"
   >
     <slot />

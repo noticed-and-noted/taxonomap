@@ -106,7 +106,7 @@ function barAt(event: PointerEvent) {
   const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
   const count = years.value.length;
   const index = Math.min(count - 1, Math.max(0, Math.floor(((event.clientX - box.left) / box.width) * count)));
-  return { bar: bars.value[index]!, box };
+  return { bar: bars.value[index]!, box, index, count };
 }
 
 const hover = ref<{ x: number; y: number; year: number; count: number } | null>(null);
@@ -115,8 +115,8 @@ const onLeave = (event: PointerEvent) => event.pointerType !== 'touch' && (hover
 
 function onHover(event: PointerEvent) {
   if (!counts.value.size) return;
-  const { bar, box } = barAt(event);
-  hover.value = { x: event.clientX, y: box.top, year: bar.y, count: bar.c };
+  const { bar, box, index, count } = barAt(event);
+  hover.value = { x: box.left + ((index + 0.5) / count) * box.width, y: box.top, year: bar.y, count: bar.c };
 }
 
 /** A click on the chart moves the nearer handle to the clicked year's edge. */
