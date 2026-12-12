@@ -6,16 +6,20 @@
 import { computed } from 'vue';
 import ChartTip from '~/components/atoms/ChartTip.vue';
 import { useChartHover } from '~/composables/useChartHover';
-import { full, percent } from '~/lib/format';
+import { full } from '~/lib/format';
 import type { ClassBlock } from '~/lib/stats/classBlocks';
 import type { GroupRecording } from '~/lib/stats/groups';
+import { RECORDING_COLOURS } from '~/lib/stats/recordingColours';
 import type { NeighbourBenchmark } from '~/lib/stats/neighbourhood';
 import { RECORDING_TIERS, type RecordingLevel } from '~/lib/stats/richness';
 import type { CellSummary } from '~/lib/stats/summary';
+import GroupRecordingTable from './GroupRecordingTable.vue';
 
 const props = defineProps<{
   summary: CellSummary;
   blocks: readonly ClassBlock[];
+  /** Each group of life's recording, empty while the class names load. */
+  groups: readonly GroupRecording[];
   /** The neighbouring cells' species, null until they load or when too few have records. */
   neighbours: NeighbourBenchmark | null;
   /** True while the neighbouring cells' counts load. */
@@ -46,23 +50,10 @@ const BLOCK_COLOURS = [
   { fill: 'var(--ramp-2)', text: 'var(--ramp-7)' },
   { fill: 'var(--ramp-5)', text: 'var(--ramp-0)' },
 ];
-/** The ring's colour by how well recorded the cell is. */
-const RING_COLOURS: Record<RecordingLevel, string> = {
-  'poorly recorded': 'var(--iucn-cr)',
-  'fairly recorded': 'var(--iucn-nt)',
-  'well recorded': 'var(--iucn-scale-lc)',
-};
 const OTHER_COLOUR = { fill: 'var(--surface-3)', text: 'var(--text-muted)' };
 
 const blockHover = useChartHover();
 const estimate = computed(() => props.summary.estimate);
-/** Records for each new species now, so cells sharing a label still differ; null when none look missing. */
-const recordsPerNewSpecies = computed(() => (estimate.value?.slope ? Math.round(1 / estimate.value.slope) : null));
-
-/** A group's species, and the fewest it likely holds when it can be estimated. */
-function groupSpecies({ species, estimate }: GroupRecording): string {
-  return estimate ? `${full(species)} of ${full(Math.round(estimate.species))}` : `${full(species)} sp.`;
-}
 
 /**
  * The ring: how well recorded the cell is, one segment per tier met; a thin cell meets none. A cell with too many
@@ -73,9 +64,6 @@ const ring = computed((): { level: RecordingLevel | null; tier: number } | null 
   if (props.summary.isTooThin) return { level: 'poorly recorded', tier: 0 };
   return props.summary.isTooMany ? { level: null, tier: 0 } : null;
 });
-
-/** The cell's species as a share of a well-recorded neighbour's. */
-const nearbyShare = computed(() => (props.neighbours ? props.summary.speciesCount / props.neighbours.high : 0));
 
 /** The cell's likely species: Chao1 as the floor and a well-recorded nearby cell as the ceiling, when it is higher. */
 const likelyRange = computed(() => {
@@ -108,7 +96,7 @@ function colourOf(block: ClassBlock, index: number) {
             cy="44"
             :r="RING_RADIUS"
             fill="none"
-            :stroke="ring.level && segment <= ring.tier ? RING_COLOURS[ring.level] : 'var(--surface-3)'"
+            :stroke="ring.level && segment <= ring.tier ? RECORDING_COLOURS[ring.level] : 'var(--surface-3)'"
             stroke-width="8"
             :stroke-dasharray="`${SEGMENT_LENGTH} ${RING_LENGTH}`"
             :transform="`rotate(${segmentAngle(segment)} 44 44)`"
@@ -132,17 +120,6 @@ function colourOf(block: ClassBlock, index: number) {
         </p>
         <p v-else-if="summary.isTooMany" class="mt-1 text-xs text-subtle">
           Too many species to estimate at this size; zoom in, or see each group below.
-        </p>
-        <p v-if="recordsPerNewSpecies" class="mt-1 text-xs text-subtle tabular-nums">
-          1 new species per {{ full(recordsPerNewSpecies) }} records.
-        </p>
-        <p v-if="isComparing" class="text-xs text-subtle">Comparing with nearby cells…</p>
-        <p v-else-if="neighbours" class="text-xs text-subtle tabular-nums">
-          <template v-if="nearbyShare < 1">
-            {{ percent(nearbyShare) }} of the species of a well-recorded cell nearby;
-          </template>
-          <template v-else>More species than most cells nearby;</template>
-          the {{ neighbours.cells }} around record {{ full(Math.round(neighbours.median)) }} typically.
         </p>
       </div>
     </div>
@@ -190,28 +167,10 @@ function colourOf(block: ClassBlock, index: number) {
 
     <div>
       <h4 class="text-sm font-medium">Recording by group</h4>
-      <p class="mb-2 text-xs text-muted">Species found of the fewest likely, per group. Under 1,000 records is thin.</p>
-      <ul class="space-y-1 text-xs">
-        <li
-          v-for="group in summary.groups"
-          :key="group.label"
-          class="grid grid-cols-[minmax(0,1fr)_auto_5.5rem] items-center gap-3"
-        >
-          <span class="flex items-center gap-2">
-            <span
-              class="size-2 shrink-0 rounded-full"
-              :style="{ background: group.estimate ? RING_COLOURS[group.estimate.level] : 'var(--surface-3)' }"
-              aria-hidden="true"
-            />
-            {{ group.label }}
-            <span v-if="group.estimate" class="sr-only">, {{ group.estimate.level }}</span>
-          </span>
-          <span class="text-right tabular-nums text-muted">{{ group.records ? groupSpecies(group) : '' }}</span>
-          <span class="text-right tabular-nums" :class="group.isThin ? 'text-subtle' : 'text-muted'">
-            {{ group.records ? `${full(group.records)} rec.` : 'unknown' }}
-          </span>
-        </li>
-      </ul>
+      <p class="mb-2 text-xs text-muted">
+        Species found against the fewest likely, per group. Under 1,000 records is thin.
+      </p>
+      <GroupRecordingTable :groups="groups" />
     </div>
   </section>
 </template>

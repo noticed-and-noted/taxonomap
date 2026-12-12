@@ -25,6 +25,7 @@ import { hexHeightKm, hexNeighbours, hexRings } from '~/lib/map/hexNeighbours';
 import type { LngLat } from '~/lib/map/occGrid';
 import { namedClasses, type SpeciesRow } from '~/lib/species/groups';
 import { classBlocks, plainClassName, type ClassBlock } from '~/lib/stats/classBlocks';
+import { recordingByGroup, type GroupRecording } from '~/lib/stats/groups';
 import { neighbourBenchmark, underRecorded, type Neighbour, type NeighbourBenchmark } from '~/lib/stats/neighbourhood';
 import {
   DEFAULT_NOT_SEEN_SPAN,
@@ -44,14 +45,20 @@ export type UnderRecordedRow = SpeciesRow & { expected: number };
 /** A species row with the last year it was recorded here. */
 export type NotSeenRow = SpeciesRow & { lastYear: number };
 
-/** The cell's class blocks, named from the tree snapshot. */
-async function namedBlocks(stats: CellStats, speciesCount: number): Promise<ClassBlock[]> {
+/** Each of the cell's classes' plain names where they have one, else their names from the tree snapshot or GBIF. */
+async function classLabels(stats: CellStats): Promise<Map<number, string>> {
   const named = await namedClasses(stats.classes.map(({ key, records }) => ({ name: String(key), count: records })));
-  const classes = stats.classes.map(({ key, species }, index) => ({
-    label: plainClassName(key) ?? named[index]!.common ?? named[index]!.name,
-    species,
-  }));
-  return classBlocks(classes, speciesCount);
+  return new Map(
+    stats.classes.map(({ key }, index) => [key, plainClassName(key) ?? named[index]!.common ?? named[index]!.name]),
+  );
+}
+
+/** The cell's class blocks, one for each of the classes with the most species. */
+function blocksOf(stats: CellStats, labels: ReadonlyMap<number, string>, speciesCount: number): ClassBlock[] {
+  return classBlocks(
+    stats.classes.map(({ key, species }) => ({ label: labels.get(key)!, species })),
+    speciesCount,
+  );
 }
 
 /** Rings of neighbours to span about this width, so small cells are judged against more of them. */
@@ -178,12 +185,14 @@ export function useCellStats() {
   const notSeen = useNotSeen();
   const summary = shallowRef<CellSummary | null>(null);
   const blocks = shallowRef<ClassBlock[]>([]);
+  const groups = shallowRef<GroupRecording[]>([]);
 
   /** Loads the cell's figures, then its neighbours' and the species not seen lately. */
   function load() {
     const areaFilter = area.value;
     summary.value = null;
     blocks.value = [];
+    groups.value = [];
     neighbours.compare(null);
     notSeen.find(null);
     yardstick.measure(!!areaFilter);
@@ -194,8 +203,10 @@ export function useCellStats() {
       summary.value = summariseCell(cell, new Date().getFullYear());
       neighbours.compare(cell);
       notSeen.find({ area: areaFilter, cell });
-      const named = await namedBlocks(cell, summary.value.speciesCount);
-      if (!signal.aborted) blocks.value = named;
+      const labels = await classLabels(cell);
+      if (signal.aborted) return;
+      blocks.value = blocksOf(cell, labels, summary.value.speciesCount);
+      groups.value = recordingByGroup(cell.classes, labels);
     });
   }
 
@@ -206,6 +217,7 @@ export function useCellStats() {
     error,
     summary,
     blocks,
+    groups,
     neighboursLoading: neighbours.loading,
     underRecorded: neighbours.rows,
     neighbourBenchmark: yardstick.benchmark,

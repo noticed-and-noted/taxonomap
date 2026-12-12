@@ -3,7 +3,7 @@ import { CELL_SPECIES_LIMIT, type CellStats } from '~/lib/gbif';
 import { hexHeightKm, hexNeighbours, hexRings } from '~/lib/map/hexNeighbours';
 import type { LngLat } from '~/lib/map/occGrid';
 import { classBlocks } from '~/lib/stats/classBlocks';
-import { recordingByGroup } from '~/lib/stats/groups';
+import { recordingByGroup, sortGroups, type GroupRecording } from '~/lib/stats/groups';
 import { neighbourBenchmark, underRecorded, type Neighbour } from '~/lib/stats/neighbourhood';
 import { longestGaps, notSeenCandidates, sinceYear } from '~/lib/stats/notSeen';
 import { recentYears, recordKinds, yearSpans, YEARS_SHOWN } from '~/lib/stats/recording';
@@ -176,29 +176,64 @@ describe('summariseCell', () => {
 });
 
 describe('recordingByGroup', () => {
-  it('sums each group’s classes, marks thin ones, and keeps groups with no records', () => {
-    const groups = recordingByGroup([
-      { key: 212, records: 50, species: 30, speciesRecords: [] },
-      { key: 220, records: 10, species: 8, speciesRecords: [] },
-      { key: 196, records: 5, species: 4, speciesRecords: [] },
-    ]);
-    expect(groups.find((group) => group.label === 'Birds')).toMatchObject({ records: 50, species: 30, isThin: true });
-    expect(groups.find((group) => group.label === 'Flowering plants')).toMatchObject({ records: 15, species: 12 });
-    expect(groups.find((group) => group.label === 'Insects')).toMatchObject({ records: 0, isThin: true });
-    const birds = (records: number) => ({ key: 212, records, species: 300, speciesRecords: [] });
-    expect(recordingByGroup([birds(1000)])[0]!.isThin).toBe(false);
+  const labels = new Map([
+    [212, 'Birds'],
+    [220, 'Flowering plants'],
+    [196, 'Flowering plants'],
+    [359, 'Mammals'],
+  ]);
+
+  it('gives a group for each class, sums classes sharing a label, marks thin ones and puts the most recorded first', () => {
+    const groups = recordingByGroup(
+      [
+        { key: 212, records: 50, species: 30, speciesRecords: [] },
+        { key: 220, records: 10, species: 8, speciesRecords: [] },
+        { key: 196, records: 5, species: 4, speciesRecords: [] },
+        { key: 999, records: 2000, species: 90, speciesRecords: [] },
+      ],
+      labels,
+    );
+    expect(groups.map((group) => group.label)).toEqual(['Class 999', 'Birds', 'Flowering plants']);
+    expect(groups[1]).toMatchObject({ records: 50, species: 30, isThin: true });
+    expect(groups[2]).toMatchObject({ records: 15, species: 12 });
+    expect(groups[0]!.isThin).toBe(false);
   });
 
   it('estimates each group from its own species, across the classes it joins', () => {
-    const groups = recordingByGroup([
-      { key: 212, records: 3, species: 3, speciesRecords: [1, 1, 1] },
-      { key: 220, records: 14, species: 3, speciesRecords: [10, 2, 2] },
-      { key: 196, records: 6, species: 3, speciesRecords: [3, 2, 1] },
-    ]);
+    const groups = recordingByGroup(
+      [
+        { key: 212, records: 3, species: 3, speciesRecords: [1, 1, 1] },
+        { key: 220, records: 14, species: 3, speciesRecords: [10, 2, 2] },
+        { key: 196, records: 6, species: 3, speciesRecords: [3, 2, 1] },
+      ],
+      labels,
+    );
     expect(groups.find((group) => group.label === 'Birds')!.estimate).toBeNull();
     const plants = groups.find((group) => group.label === 'Flowering plants')!.estimate!;
     expect(plants.species).toBeCloseTo(chao1([10, 2, 2, 3, 2, 1]));
     expect(plants.slope).toBe(1 / 20);
+  });
+});
+
+describe('sortGroups', () => {
+  const group = (label: string, records: number, likely: number | null): GroupRecording => ({
+    label,
+    records,
+    species: records,
+    isThin: false,
+    estimate: likely === null ? null : { species: likely, level: 'well recorded', slope: 0 },
+  });
+  const groups = [group('Birds', 5, 9), group('Fish', 20, null), group('Ants', 1, 3)];
+  const labelsOf = (sorted: GroupRecording[]) => sorted.map((entry) => entry.label);
+
+  it('sorts by name and by number, either way round', () => {
+    expect(labelsOf(sortGroups(groups, 'label', false))).toEqual(['Ants', 'Birds', 'Fish']);
+    expect(labelsOf(sortGroups(groups, 'records', true))).toEqual(['Fish', 'Birds', 'Ants']);
+  });
+
+  it('keeps groups with no estimate last whichever way the likely column runs', () => {
+    expect(labelsOf(sortGroups(groups, 'likely', false))).toEqual(['Ants', 'Birds', 'Fish']);
+    expect(labelsOf(sortGroups(groups, 'likely', true))).toEqual(['Birds', 'Ants', 'Fish']);
   });
 });
 

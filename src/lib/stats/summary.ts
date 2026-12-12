@@ -1,7 +1,6 @@
 /** One cell's figures from GBIF, worked into what the Stats tab shows. */
 import { CELL_SPECIES_LIMIT, type CellStats } from '~/lib/gbif';
 import { recentYears, recordKinds, type RecordKindShare, type YearRecords } from './recording';
-import { recordingByGroup, type GroupRecording } from './groups';
 import {
   accumulationCurve,
   canEstimate,
@@ -44,8 +43,6 @@ export interface CellSummary {
   isTooThin: boolean;
   /** True when the cell has more species than one query returns, so its rarest, which an estimate needs, are cut. */
   isTooMany: boolean;
-  /** Records in each group of life most cells are recorded for, those with none included. */
-  groups: GroupRecording[];
   recorders: number | null;
   latestYear: number | null;
   years: YearRecords[];
@@ -82,7 +79,6 @@ export function summariseCell(stats: CellStats, thisYear: number): CellSummary {
     estimate: estimateOf(recordCounts),
     isTooThin: isWholeList(recordCounts) && !canEstimate(recordCounts),
     isTooMany: isCut,
-    groups: recordingByGroup(stats.classes),
     recorders: stats.recorders,
     latestYear: stats.latestYear,
     years: recentYears(stats.years, thisYear),

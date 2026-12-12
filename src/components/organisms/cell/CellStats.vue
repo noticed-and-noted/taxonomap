@@ -15,6 +15,7 @@ const {
   error,
   summary,
   blocks,
+  groups,
   neighboursLoading,
   underRecorded,
   neighbourBenchmark,
@@ -45,6 +46,7 @@ const {
     <StatsRichness
       :summary="summary"
       :blocks="blocks"
+      :groups="groups"
       :neighbours="neighbourBenchmark"
       :is-comparing="benchmarkLoading"
     />
@@ -63,7 +65,8 @@ const {
 .stats > * {
   padding-block: 1.25rem;
 }
+/* Richness ends in the groups' list, which runs down to the hairline under it. */
 .stats > :first-child {
-  padding-top: 0.5rem;
+  padding-block: 0.5rem 0;
 }
 </style>
