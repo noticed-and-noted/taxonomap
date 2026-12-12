@@ -66,6 +66,25 @@ describe('area zoom', () => {
     expect(widthPx).toBeCloseTo(RECORD_DOT_DIAMETER_PX, 5);
   });
 
+  it('reads a multi-polygon, and has no zoom for a single point', () => {
+    const multi: GeoJSON.MultiPolygon = {
+      type: 'MultiPolygon',
+      coordinates: [
+        [
+          [
+            [0, 0],
+            [1, 0],
+            [1, 1],
+            [0, 0],
+          ],
+        ],
+      ],
+    };
+    const point: GeoJSON.Polygon = { type: 'Polygon', coordinates: [[[5, 5]]] };
+    expect(zoomShowingArea(multi)).toBeLessThan(Infinity);
+    expect(zoomShowingArea(point)).toBe(Infinity);
+  });
+
   it('has no zoom without an area', () => {
     expect(zoomShowingArea(null)).toBe(Infinity);
   });

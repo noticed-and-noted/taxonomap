@@ -19,10 +19,15 @@ test('deep links lazy-load levels below order', async ({ page }) => {
 test('layout and metric live in the URL', { tag: '@mobile' }, async ({ page }, info) => {
   await page.goto('/tree');
   // Narrow screens default to the icicle, so switch to the other layout.
-  const [label, value, chart] =
-    info.project.name === 'mobile' ? ['Sunburst', 'sunburst', /Sunburst of/] : ['Icicle', 'icicle', /Icicle chart/];
+  const isPhone = info.project.name === 'mobile';
+  const [label, value, chart] = isPhone
+    ? ['Sunburst', 'sunburst', /Sunburst of/]
+    : ['Icicle', 'icicle', /Icicle chart/];
+  // Both pick from the header's menus (icons alone on phones).
+  await page.getByRole('button', { name: /^Layout:/ }).click();
   await page.getByText(label, { exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`layout=${value}`));
+  await page.getByRole('button', { name: /^Size by:/ }).click();
   await page.getByText('Species', { exact: true }).click();
   await expect(page).toHaveURL(/metric=species/);
   await page.reload();
@@ -45,7 +50,7 @@ test('the hidden map waits until the map is shown', async ({ page }) => {
 test('the groups list filters by common or scientific name', async ({ page }) => {
   await page.goto('/tree?focus=729');
   const details = page.getByRole('complementary', { name: 'Details' });
-  const filter = details.getByRole('searchbox', { name: 'Filter groups' });
+  const filter = details.getByRole('searchbox', { name: /^Filter / });
   await expect(details.getByRole('button', { name: /Corvidae/ })).toBeVisible();
   await filter.fill('thrush');
   await expect(details.getByRole('button', { name: /Turdidae/ })).toBeVisible();

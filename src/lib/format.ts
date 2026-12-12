@@ -16,6 +16,16 @@ export function full(value: number): string {
   return fullFmt.format(value);
 }
 
+const TENTH_OF_A_PERCENT = 0.001;
+const TEN_PERCENT = 0.1;
+
+/** A share as a percentage: "<0.1%" for slivers, one decimal under 10% ("4.2%"), whole above ("37%"). */
+export function percent(fraction: number): string {
+  if (fraction > 0 && fraction < TENTH_OF_A_PERCENT) return '<0.1%';
+  const digits = fraction < TEN_PERCENT ? 1 : 0;
+  return `${(fraction * 100).toFixed(digits)}%`;
+}
+
 /** "1 record" / "12,345 records" */
 let regionNames: Intl.DisplayNames | undefined;
 

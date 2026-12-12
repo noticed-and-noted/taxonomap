@@ -1,4 +1,4 @@
-import { compact, countryName, distance, full, initials } from '~/lib/format';
+import { compact, countryName, distance, full, initials, percent } from '~/lib/format';
 
 describe('format', () => {
   it('formats counts compactly and in full', () => {
@@ -17,6 +17,13 @@ describe('format', () => {
     expect(distance(100)).toBe('100 m');
     expect(distance(10_000)).toBe('10 km');
     expect(distance(26_293)).toBe('26.3 km');
+  });
+
+  it('shows shares as slivers, tenths under 10% and whole percents above', () => {
+    expect(percent(0)).toBe('0.0%');
+    expect(percent(0.0004)).toBe('<0.1%');
+    expect(percent(0.042)).toBe('4.2%');
+    expect(percent(0.374)).toBe('37%');
   });
 
   it('takes up to two initials', () => {
