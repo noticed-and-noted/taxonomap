@@ -73,7 +73,7 @@ const titleSize = computed(() => {
         <!-- Stops the phone sheet's drag handling, which would otherwise capture the tap. -->
         <button
           type="button"
-          class="enlarge absolute inset-0 cursor-zoom-in focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus)]"
+          class="enlarge absolute inset-0 cursor-zoom-in rounded-[inherit] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus)]"
           :aria-label="`Enlarge photo of ${title}`"
           @pointerdown.stop
           @click="lightbox?.open(0)"
