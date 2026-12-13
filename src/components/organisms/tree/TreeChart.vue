@@ -34,7 +34,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ pick: [node: TreeNode]; up: []; hover: [key: number | null] }>();
 
-type HNode = HierarchyRectangularNode<TreeNode>;
+type PartitionNode = HierarchyRectangularNode<TreeNode>;
 const LEVELS = 3;
 /** Room kept around the sunburst for the picked group's leader line. */
 const CALLOUT_ROOM_PX = 24;
@@ -51,6 +51,21 @@ const STACKED_LABEL_HALF_WIDTH_PX = 80;
 const STACKED_ABOVE_BASELINES = { name: -28, share: -12 } as const;
 const STACKED_BELOW_BASELINES = { name: 18, share: 34 } as const;
 const DIMMED_OPACITY = 0.3;
+const MIN_BOX_PX = 240;
+const FOCUS_TWEEN_MS = 650;
+/** Slices narrower than this share of the focus are too thin to draw. */
+const MIN_SLICE_SHARE = 0.0015;
+/** An arc shorter than this has no room for a label. */
+const MIN_LABEL_ARC_PX = 18;
+/** A label character's width, roughly, for fitting names into a ring. */
+const LABEL_CHAR_PX = 6.2;
+/** How much fainter each ring is than the one inside it. */
+const RING_FADE = 0.22;
+/** Gap left at a ring's outer edge. */
+const RING_GAP_PX = 1.5;
+/** Below this box width the icicle stacks its columns under a header row. */
+const NARROW_BOX_PX = 520;
+const NARROW_HEADER_PX = 44;
 
 const box = ref<HTMLDivElement>();
 const width = ref(600);
@@ -60,8 +75,8 @@ let resizeObserver: ResizeObserver | undefined;
 onMounted(() => {
   resizeObserver = new ResizeObserver(([entry]) => {
     if (!entry) return;
-    width.value = Math.max(240, entry.contentRect.width);
-    height.value = Math.max(240, entry.contentRect.height);
+    width.value = Math.max(MIN_BOX_PX, entry.contentRect.width);
+    height.value = Math.max(MIN_BOX_PX, entry.contentRect.height);
   });
   if (box.value) resizeObserver.observe(box.value);
 });
@@ -70,6 +85,7 @@ onBeforeUnmount(() => {
   cancelAnimationFrame(animationFrameId);
 });
 
+/** A node's size under the chosen metric, never negative. */
 const value = (node: TreeNode) => Math.max(0, props.metric === 'records' ? node.records : node.species);
 
 /** Partition of the whole loaded tree: x in [0,1], y in depth units. */
@@ -82,7 +98,7 @@ const layoutRoot = computed(() => {
 });
 
 const byKey = computed(() => {
-  const lookup = new Map<number, HNode>();
+  const lookup = new Map<number, PartitionNode>();
   layoutRoot.value.each((node) => lookup.set(node.data.key, node));
   return lookup;
 });
@@ -91,25 +107,25 @@ const byKey = computed(() => {
 const viewWindow = shallowRef({ x0: 0, x1: 1, depth: 0 });
 let animationFrameId = 0;
 
+/** The focus window that frames a node, or the whole tree when it is not laid out. */
 function targetFor(focus: TreeNode) {
   const node = byKey.value.get(focus.key);
   return node ? { x0: node.x0, x1: node.x1, depth: node.depth } : { x0: 0, x1: 1, depth: 0 };
 }
 
+/** Eases the focus window to the target, or jumps there when motion is reduced. */
 function animateTo(target: { x0: number; x1: number; depth: number }) {
   cancelAnimationFrame(animationFrameId);
-  const reduce = prefersReducedMotion();
   const from = viewWindow.value;
-  if (reduce) {
+  if (prefersReducedMotion()) {
     viewWindow.value = target;
     return;
   }
   const start = performance.now();
-  const durationMs = 650;
   const ease = (progress: number) =>
     progress < 0.5 ? 4 * progress * progress * progress : 1 - (-2 * progress + 2) ** 3 / 2;
   const step = (now: number) => {
-    const eased = ease(Math.min(1, (now - start) / durationMs));
+    const eased = ease(Math.min(1, (now - start) / FOCUS_TWEEN_MS));
     viewWindow.value = {
       x0: from.x0 + (target.x0 - from.x0) * eased,
       x1: from.x1 + (target.x1 - from.x1) * eased,
@@ -149,7 +165,7 @@ const shapes = computed<Shape[]>(() => {
     if (relativeDepth < 0.5 || relativeDepth > LEVELS + 0.5) return;
     const x0 = Math.max(0, Math.min(1, (node.x0 - focusStart) / span));
     const x1 = Math.max(0, Math.min(1, (node.x1 - focusStart) / span));
-    if (x1 - x0 < 0.0015) return;
+    if (x1 - x0 < MIN_SLICE_SHARE) return;
     out.push({ node: node.data, rel: relativeDepth, x0, x1, value: node.value ?? 0 });
   });
   return out;
@@ -165,22 +181,23 @@ const size = computed(() => {
   return Math.min(width.value, height.value) - CALLOUT_ROOM_PX * 2;
 });
 const ring = computed(() => size.value / 2 / (LEVELS + 1));
-const arcGen = arc<Shape>()
+const sliceArc = arc<Shape>()
   .startAngle((shape) => shape.x0 * 2 * Math.PI)
   .endAngle((shape) => shape.x1 * 2 * Math.PI)
   .padAngle((shape) => Math.min((shape.x1 - shape.x0) * Math.PI, 0.004))
   .padRadius(() => ring.value * 1.5)
   .innerRadius((shape) => shape.rel * ring.value)
-  .outerRadius((shape) => Math.max(shape.rel * ring.value, (shape.rel + 1) * ring.value - 1.5));
+  .outerRadius((shape) => Math.max(shape.rel * ring.value, (shape.rel + 1) * ring.value - RING_GAP_PX));
 
+/** A slice's rotated label, shortened to fit its ring; null when the arc is too short to hold one. */
 function sunLabel(shape: Shape) {
   const midAngle = ((shape.x0 + shape.x1) / 2) * 360;
   const radius = (shape.rel + 0.5) * ring.value;
   const arcLen = (shape.x1 - shape.x0) * 2 * Math.PI * radius;
-  if (arcLen < 18 || shape.rel > LEVELS) return null;
+  if (arcLen < MIN_LABEL_ARC_PX || shape.rel > LEVELS) return null;
   const rotation = midAngle - 90;
   const flip = midAngle > 180;
-  const maxChars = Math.floor((ring.value - 8) / 6.2);
+  const maxChars = Math.floor((ring.value - 8) / LABEL_CHAR_PX);
   const text = labelText(shape.node);
   return {
     transform: `rotate(${rotation}) translate(${radius},0) rotate(${flip ? 180 : 0})`,
@@ -189,28 +206,31 @@ function sunLabel(shape: Shape) {
 }
 
 /* icicle: columns by depth, focus in the first column (a header row when narrow) */
-const narrow = computed(() => width.value < 520);
-const HEAD = 44;
-const top = computed(() => (narrow.value ? HEAD : 0));
-const columnWidth = computed(() => width.value / (narrow.value ? LEVELS : LEVELS + 1));
-function rect(shape: Shape) {
-  const availableHeight = height.value - top.value;
+const isNarrow = computed(() => width.value < NARROW_BOX_PX);
+const headerHeight = computed(() => (isNarrow.value ? NARROW_HEADER_PX : 0));
+const columnWidth = computed(() => width.value / (isNarrow.value ? LEVELS : LEVELS + 1));
+
+/** The icicle cell for a shape: its column by depth, its rows by share of the focus. */
+function cellRect(shape: Shape) {
+  const availableHeight = height.value - headerHeight.value;
   return {
-    x: (narrow.value ? shape.rel - 1 : shape.rel) * columnWidth.value,
-    y: top.value + shape.x0 * availableHeight,
-    w: Math.max(0, columnWidth.value - 2),
-    h: Math.max(0, (shape.x1 - shape.x0) * availableHeight - 1),
+    x: (isNarrow.value ? shape.rel - 1 : shape.rel) * columnWidth.value,
+    y: headerHeight.value + shape.x0 * availableHeight,
+    width: Math.max(0, columnWidth.value - 2),
+    height: Math.max(0, (shape.x1 - shape.x0) * availableHeight - 1),
   };
 }
 
+/** A node's display name: its common name, else its scientific one. */
 const labelText = (node: TreeNode) => node.common ?? node.name;
 
 /* tooltip */
-const tip = ref<{ x: number; y: number; node: TreeNode; value: number } | null>(null);
+const tooltip = ref<{ x: number; y: number; node: TreeNode; value: number } | null>(null);
+/** Anchors the icicle's tooltip to the hovered cell; the sunburst names slices with a leader line instead. */
 function onMove(event: PointerEvent, shape: Shape) {
   if (event.pointerType === 'touch' || props.layout === 'sunburst') return;
   const box = (event.currentTarget as Element).getBoundingClientRect();
-  tip.value = { x: box.left + box.width / 2, y: box.top, node: shape.node, value: shape.value };
+  tooltip.value = { x: box.left + box.width / 2, y: box.top, node: shape.node, value: shape.value };
 }
 
 /** The slice under the pointer here, to tell this chart's hovers from the list's. */
@@ -225,7 +245,7 @@ function onEnter(event: PointerEvent, shape: Shape) {
 
 /** Off a slice (into a gap, the centre or out of the chart), its tip and highlight go with it. */
 function onLeave() {
-  tip.value = null;
+  tooltip.value = null;
   chartHoverKey.value = null;
   emit('hover', null);
 }
@@ -251,7 +271,7 @@ function isLit(node: TreeNode): boolean {
 }
 
 const opacity = (shape: Shape) => {
-  const depthOpacity = shape.node.key === props.selectedKey ? 1 : 0.95 - (shape.rel - 1) * 0.22;
+  const depthOpacity = shape.node.key === props.selectedKey ? 1 : 0.95 - (shape.rel - 1) * RING_FADE;
   return isLit(shape.node) ? depthOpacity : depthOpacity * DIMMED_OPACITY;
 };
 
@@ -276,7 +296,7 @@ const callout = computed(() => {
   if (!shape) return null;
   const angle = (shape.x0 + shape.x1) * Math.PI;
   const pointAt = (radius: number) => ({ x: radius * Math.sin(angle), y: -radius * Math.cos(angle) });
-  const start = pointAt((shape.rel + 1) * ring.value - 1.5);
+  const start = pointAt((shape.rel + 1) * ring.value - RING_GAP_PX);
   const outermostRing = Math.max(...shapes.value.map((visible) => (visible.rel + 1) * ring.value));
   const radialBend = pointAt(outermostRing + CALLOUT_RISE_PX);
   const line = isStacked.value
@@ -315,14 +335,15 @@ function sideLine(start: Point, radialBend: Point, isRight: boolean) {
  * along to a centred label, kept inside the box's width.
  */
 function stackedLine(start: Point, radialBend: Point, outermostRing: number, isAbove: boolean) {
+  const baselines = isAbove ? STACKED_ABOVE_BASELINES : STACKED_BELOW_BASELINES;
   const lineY = (outermostRing + CALLOUT_RISE_PX) * (isAbove ? -1 : 1);
   const reach = Math.max(0, width.value / 2 - STACKED_LABEL_HALF_WIDTH_PX);
   const textX = Math.min(reach, Math.max(-reach, radialBend.x));
   return {
     path: `M${start.x} ${start.y}L${radialBend.x} ${radialBend.y}L${radialBend.x} ${lineY}L${textX} ${lineY}`,
     textX,
-    nameY: lineY + (isAbove ? STACKED_ABOVE_BASELINES : STACKED_BELOW_BASELINES).name,
-    shareY: lineY + (isAbove ? STACKED_ABOVE_BASELINES : STACKED_BELOW_BASELINES).share,
+    nameY: lineY + baselines.name,
+    shareY: lineY + baselines.share,
     anchor: 'middle',
   };
 }
@@ -343,7 +364,7 @@ const centreLabel = computed(() => props.focus.common ?? props.focus.name);
         <path
           v-for="shape in shapes"
           :key="shape.node.key"
-          :d="arcGen(shape) ?? ''"
+          :d="sliceArc(shape) ?? ''"
           :fill="colourOf(shape.node)"
           :fill-opacity="opacity(shape)"
           :stroke="shape.node.key === selectedKey ? 'var(--accent)' : 'var(--bg)'"
@@ -388,7 +409,7 @@ const centreLabel = computed(() => props.focus.common ?? props.focus.name);
           fill="var(--surface)"
           stroke="var(--border)"
           class="cursor-pointer"
-          @pointerenter="tip = null"
+          @pointerenter="tooltip = null"
           @click="emit('up')"
         />
         <text text-anchor="middle" class="pointer-events-none fill-[var(--text)] font-display text-sm" y="-6">
@@ -412,8 +433,8 @@ const centreLabel = computed(() => props.focus.common ?? props.focus.name);
       role="img"
       :aria-label="`Icicle chart of ${centreLabel}, sized by ${metric}. Use the list beside the chart to navigate.`"
     >
-      <g v-if="narrow" class="cursor-pointer" @pointerenter="tip = null" @click="emit('up')">
-        <rect :width="width - 2" :height="HEAD - 4" rx="2" fill="var(--surface-2)" stroke="var(--border)" />
+      <g v-if="isNarrow" class="cursor-pointer" @pointerenter="tooltip = null" @click="emit('up')">
+        <rect :width="width - 2" :height="NARROW_HEADER_PX - 4" rx="2" fill="var(--surface-2)" stroke="var(--border)" />
         <UiIcon v-if="focus.parent" name="arrow-left" :size="12" x="10" y="15" class="text-[var(--text)]" />
         <text :x="focus.parent ? 26 : 10" :y="25" class="fill-[var(--text)] font-display text-sm">
           {{ centreLabel.length > 22 ? `${centreLabel.slice(0, 21)}…` : centreLabel }}
@@ -422,7 +443,7 @@ const centreLabel = computed(() => props.focus.common ?? props.focus.name);
           {{ compact(focusTotal) }} {{ metric }}
         </text>
       </g>
-      <g v-else class="cursor-pointer" @pointerenter="tip = null" @click="emit('up')">
+      <g v-else class="cursor-pointer" @pointerenter="tooltip = null" @click="emit('up')">
         <rect :width="columnWidth - 2" :height="height - 1" rx="2" fill="var(--surface-2)" stroke="var(--border)" />
         <text :x="10" :y="20" class="fill-[var(--text)] font-display text-sm">{{ centreLabel }}</text>
         <text :x="10" :y="38" class="fill-[var(--text-subtle)] text-xs">{{ compact(focusTotal) }} {{ metric }}</text>
@@ -441,10 +462,10 @@ const centreLabel = computed(() => props.focus.common ?? props.focus.name);
         @click="emit('pick', shape.node)"
       >
         <rect
-          :x="rect(shape).x"
-          :y="rect(shape).y"
-          :width="rect(shape).w"
-          :height="rect(shape).h"
+          :x="cellRect(shape).x"
+          :y="cellRect(shape).y"
+          :width="cellRect(shape).width"
+          :height="cellRect(shape).height"
           rx="0"
           :fill="colourOf(shape.node)"
           :fill-opacity="opacity(shape)"
@@ -454,9 +475,9 @@ const centreLabel = computed(() => props.focus.common ?? props.focus.name);
           :class="{ 'animate-pulse': shape.node.key === loadingKey }"
         />
         <text
-          v-if="rect(shape).h > 15 && rect(shape).w > 30"
-          :x="rect(shape).x + 6"
-          :y="rect(shape).y + 13"
+          v-if="cellRect(shape).height > 15 && cellRect(shape).width > 30"
+          :x="cellRect(shape).x + 6"
+          :y="cellRect(shape).y + 13"
           class="pointer-events-none text-[0.65625rem] font-medium"
           fill="var(--bg)"
         >
@@ -469,13 +490,13 @@ const centreLabel = computed(() => props.focus.common ?? props.focus.name);
       </g>
     </svg>
 
-    <ChartTip v-if="tip" :x="tip.x" :y="tip.y" @dismiss="tip = null">
-      <p v-if="tip.node.common" class="font-medium text-text">{{ tip.node.common }}</p>
-      <p class="sci-name text-muted">{{ tip.node.name }}</p>
+    <ChartTip v-if="tooltip" :x="tooltip.x" :y="tooltip.y" @dismiss="tooltip = null">
+      <p v-if="tooltip.node.common" class="font-medium text-text">{{ tooltip.node.common }}</p>
+      <p class="sci-name text-muted">{{ tooltip.node.name }}</p>
       <p class="mt-1 text-subtle">
-        {{ RANK_LABELS[tip.node.rank] ?? tip.node.rank }} · {{ full(tip.value) }} {{ metric }}
+        {{ RANK_LABELS[tooltip.node.rank] ?? tooltip.node.rank }} · {{ full(tooltip.value) }} {{ metric }}
         <span v-if="focusTotal"
-          >({{ ((tip.value / focusTotal) * 100).toFixed(tip.value / focusTotal < 0.01 ? 2 : 1) }}%)</span
+          >({{ ((tooltip.value / focusTotal) * 100).toFixed(tooltip.value / focusTotal < 0.01 ? 2 : 1) }}%)</span
         >
       </p>
     </ChartTip>

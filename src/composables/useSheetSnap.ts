@@ -57,8 +57,9 @@ export function useSheetSnap(options: SheetSnapOptions) {
   }
 
   /** A tap (not a drag) on the handle steps to the next snap, round to the lowest after the highest. */
-  function onHandleClick() {
-    if (!hasMoved) snap.value = (snap.value + 1) % options.snapCount;
+  function onHandleClick(event: MouseEvent) {
+    // A keyboard press (detail 0) has no pointer drag before it, so a drag's leftover flag must not swallow it.
+    if (event.detail === 0 || !hasMoved) snap.value = (snap.value + 1) % options.snapCount;
     hasMoved = false;
   }
 

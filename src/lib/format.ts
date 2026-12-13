@@ -22,7 +22,9 @@ const TEN_PERCENT = 0.1;
 /** A share as a percentage: "<0.1%" for slivers, one decimal under 10% ("4.2%"), whole above ("37%"). */
 export function percent(fraction: number): string {
   if (fraction > 0 && fraction < TENTH_OF_A_PERCENT) return '<0.1%';
-  const digits = fraction < TEN_PERCENT ? 1 : 0;
+  // Decide on the rounded value, so 9.96% reads "10%" rather than "10.0%".
+  const roundedTenths = Math.round(fraction * 1000) / 10;
+  const digits = roundedTenths < TEN_PERCENT * 100 ? 1 : 0;
   return `${(fraction * 100).toFixed(digits)}%`;
 }
 

@@ -23,6 +23,7 @@ describe('format', () => {
     expect(percent(0)).toBe('0.0%');
     expect(percent(0.0004)).toBe('<0.1%');
     expect(percent(0.042)).toBe('4.2%');
+    expect(percent(0.0996)).toBe('10%');
     expect(percent(0.374)).toBe('37%');
   });
 

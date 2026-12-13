@@ -15,6 +15,10 @@ function drag(sheet: ReturnType<typeof useSheetSnap>, fromY: number, toY: number
   sheet.dragEvents.pointerup();
 }
 
+/** A click from a pointer, and one from Enter or Space (which reports no click count). */
+const CLICK = { detail: 1 } as MouseEvent;
+const KEYBOARD_PRESS = { detail: 0 } as MouseEvent;
+
 describe('useSheetSnap', () => {
   it('snaps a drag to the nearest point', () => {
     const sheet = useSheetSnap({ snapCount: 3, initial: 0, heightAt: (index) => HEIGHTS[index]! });
@@ -38,8 +42,16 @@ describe('useSheetSnap', () => {
 
   it('steps up on a tap and wraps round after the highest', () => {
     const sheet = useSheetSnap({ snapCount: 3, initial: 2, heightAt: (index) => HEIGHTS[index]! });
-    sheet.onHandleClick();
+    sheet.onHandleClick(CLICK);
     expect(sheet.snap.value).toBe(0);
+  });
+
+  it('steps on a keyboard press even after a drag elsewhere left the drag flag set', () => {
+    const sheet = useSheetSnap({ snapCount: 3, initial: 0, heightAt: (index) => HEIGHTS[index]! });
+    drag(sheet, 700, 690);
+    sheet.snap.value = 0;
+    sheet.onHandleClick(KEYBOARD_PRESS);
+    expect(sheet.snap.value).toBe(1);
   });
 
   it('steps with the arrow keys and dismisses below the lowest', () => {
@@ -65,10 +77,10 @@ describe('useSheetSnap', () => {
     sheet.dragEvents.pointerup();
     expect(sheet.dragOffset.value).toBe(0);
     drag(sheet, 700, 350);
-    sheet.onHandleClick();
+    sheet.onHandleClick(CLICK);
     expect(sheet.snap.value).toBe(1);
     drag(sheet, 700, 702);
-    sheet.onHandleClick();
+    sheet.onHandleClick(CLICK);
     expect(sheet.snap.value).toBe(2);
   });
 });
