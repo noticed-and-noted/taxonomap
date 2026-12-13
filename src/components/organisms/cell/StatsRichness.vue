@@ -65,13 +65,22 @@ const ring = computed((): { level: RecordingLevel | null; tier: number } | null 
   return props.summary.isTooMany ? { level: null, tier: 0 } : null;
 });
 
-/** The cell's likely species: Chao1 as the floor and a well-recorded nearby cell as the ceiling, when it is higher. */
+/**
+ * The cell's likely species: Chao1 as the floor and a well-recorded nearby cell as the ceiling, when it is higher.
+ * `isNeighbourBased` is true when that ceiling is part of the figure.
+ */
 const likelyRange = computed(() => {
   const floor = estimate.value ? Math.round(estimate.value.species) : null;
   const ceiling = props.neighbours?.high ?? null;
   if (props.summary.isTooMany) return null;
-  if (floor === null) return ceiling && ceiling > props.summary.speciesCount ? `Likely up to ${full(ceiling)}` : null;
-  return ceiling && ceiling > floor ? `Likely ${full(floor)}–${full(ceiling)}` : `Likely ${full(floor)} or more`;
+  if (floor === null) {
+    return ceiling && ceiling > props.summary.speciesCount
+      ? { text: `Likely up to ${full(ceiling)}`, isNeighbourBased: true }
+      : null;
+  }
+  return ceiling && ceiling > floor
+    ? { text: `Likely ${full(floor)}–${full(ceiling)}`, isNeighbourBased: true }
+    : { text: `Likely ${full(floor)} or more`, isNeighbourBased: false };
 });
 /** Blocks too narrow for their name, named in the line under the row instead. */
 const captioned = computed(() => props.blocks.filter((block) => block.fits !== 'name'));
@@ -105,16 +114,22 @@ function colourOf(block: ClassBlock, index: number) {
             {{ ring.level ? LEVEL_WORDS[ring.level] : '–' }}
           </text>
         </svg>
-        <span class="text-[0.6875rem] leading-tight text-subtle">{{ ring.level ? 'recorded' : 'not estimated' }}</span>
+        <span class="text-[0.6875rem] leading-tight text-subtle">{{ ring.level ? 'sampled' : 'not estimated' }}</span>
       </div>
       <div class="min-w-0">
         <p class="font-display text-2xl leading-tight tabular-nums">{{ full(summary.speciesCount) }}</p>
         <p class="text-sm text-muted">
           species recorded<span v-if="ring?.level" class="sr-only"
-            >, {{ ring.level }}, meeting {{ ring.tier }} of {{ RECORDING_TIERS }} recording tiers</span
+            >, {{ LEVEL_WORDS[ring.level].toLowerCase() }} sampled, meeting {{ ring.tier }} of
+            {{ RECORDING_TIERS }} recording tiers</span
           >
         </p>
-        <p v-if="likelyRange" class="mt-1 text-sm tabular-nums">{{ likelyRange }}</p>
+        <p v-if="likelyRange" class="mt-1 text-sm tabular-nums">
+          {{ likelyRange.text }}
+          <span v-if="likelyRange.isNeighbourBased" class="block text-xs italic text-subtle"
+            >compared to surrounding hexes</span
+          >
+        </p>
         <p v-else-if="summary.isTooThin" class="mt-1 text-xs text-subtle">
           Too few records to estimate how many are missing.
         </p>
@@ -123,6 +138,11 @@ function colourOf(block: ClassBlock, index: number) {
         </p>
       </div>
     </div>
+
+    <p class="border-t border-border pt-2 text-xs text-muted">
+      Estimates are based on the records in this cell and its neighbours, so they undercount species nobody has
+      recorded.
+    </p>
 
     <div v-if="blocks.length">
       <div class="flex h-11 gap-0.5 overflow-hidden rounded-md" role="img" aria-label="Species by class">

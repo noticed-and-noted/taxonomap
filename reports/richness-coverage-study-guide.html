@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Richness and coverage study guide</title>
+<meta name="claude:search" content="A visual study guide to estimating species richness and sample coverage from occurrence records, opening with a plain-language introduction to the terms. A live sampling simulator shows how Chao1, the jackknife and coverage behave as records accumulate, followed by diagrams of every estimator family, rarefaction and Hill numbers, the biases of GBIF data, published completeness thresholds, studies built on GBIF records, neighbour methods, open research questions and a reading list with links." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700&display=swap" rel="stylesheet" />
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f5efe3,#0c120f);--surface:light-dark(#fdfaf3,#121a16);--s2:light-dark(#efe7d7,#18231e);--s3:light-dark(#e5dbc6,#202d26);
+--border:light-dark(#d8ccb5,#2b3c33);--ink:light-dark(#0e1813,#f2ede2);--muted:light-dark(#3f5c4c,#a8b8ae);
+--accent:light-dark(#a45710,#e89141);--danger:light-dark(#b3261e,#ff8a7a);--good:light-dark(#2f7a52,#6fab6f);--blue:light-dark(#2f5f8a,#7fb2d9);
+--serif:'Atkinson Hyperlegible Next','Atkinson Hyperlegible',Verdana,sans-serif;--sans:'Atkinson Hyperlegible Next','Atkinson Hyperlegible',Verdana,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.7 var(--sans);font-weight:400;letter-spacing:.01em;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.alt{background:var(--surface)}
+.wrap{max-width:1180px;margin:0 auto}
+h1,h2,h3{font-family:var(--serif);font-weight:700;line-height:1.08;margin:0 0 .45em}
+h1{font-size:clamp(32px,5vw,50px);max-width:20ch}
+h2{font-size:clamp(25px,3.3vw,36px);max-width:30ch}
+h3{font-size:20px}
+p{max-width:70ch;margin:0 0 1em}
+li{max-width:70ch}
+a{color:var(--accent)}
+code{font-size:14px;overflow-wrap:anywhere}
+.lede{font-size:18px;color:var(--muted)}
+.muted{color:var(--muted)}.small{font-size:14px}
+nav.scroll{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:16px;font-size:15px}
+nav.scroll a{text-decoration:none;border-bottom:1px solid currentColor}
+.scroll{overflow-x:auto}
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px}
+.alt .panel{background:var(--bg)}
+.two{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:24px;align-items:start;margin-top:18px}
+.halves{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:20px;margin-top:16px}
+@media(max-width:880px){.two{grid-template-columns:minmax(0,1fr)}}
+svg{display:block;width:100%;overflow:visible}
+svg text{font:13px var(--sans);fill:var(--muted)}
+.ctrl{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-top:12px}
+.ctrl label{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}
+input[type=range]{width:min(100%,360px);accent-color:var(--accent);height:44px}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border-radius:99px;border:1px solid var(--border);background:var(--s2);color:var(--ink);cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.nums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.nums div{background:var(--s2);border-radius:10px;padding:8px 12px}
+.nums span{display:block;font-size:13px;color:var(--muted)}
+.nums strong{font-family:var(--serif);font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+.key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;color:var(--muted);margin:8px 0 0}
+.key i{display:inline-block;width:18px;height:3px;border-radius:2px;vertical-align:4px;margin-right:6px}
+.bars{display:grid;gap:6px;margin-top:10px}
+.bar{display:grid;grid-template-columns:5.5em minmax(0,1fr) 3.5em;gap:10px;align-items:center;font-size:14px}
+.bar b{display:block;height:20px;border-radius:5px;background:var(--good)}
+.bar b.ghost{background:none;border:2px dashed var(--danger)}
+.bar b.est{background:var(--accent)}
+.bar em{font-style:normal;font-variant-numeric:tabular-nums;text-align:right}
+.formula{background:var(--s2);border-radius:10px;padding:10px 12px;margin:8px 0 10px;font-family:var(--serif);font-size:17px;overflow-x:auto;white-space:nowrap}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:16px;margin-top:16px}
+.card h3{margin-bottom:6px}
+.card dl{display:grid;grid-template-columns:6.5em minmax(0,1fr);gap:6px 10px;margin:0;font-size:15px}
+.card dt{color:var(--muted)}.card dd{margin:0}
+.tree{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:14px;margin-top:16px}
+.tree>div{border-top:4px solid var(--c);background:var(--surface);border-radius:12px;padding:14px 16px}
+.alt .tree>div{background:var(--bg)}
+.tree h3{font-size:18px}
+.tag{display:inline-block;font-size:13px;padding:3px 10px;border-radius:99px;margin:0 6px 6px 0;background:var(--s3)}
+.tag.ok{background:color-mix(in srgb,var(--good) 22%,transparent)}
+.tag.mid{background:color-mix(in srgb,var(--accent) 22%,transparent)}
+.tag.far{background:color-mix(in srgb,var(--danger) 18%,transparent)}
+.flow{display:grid;gap:10px;margin-top:16px}
+.fx{display:grid;grid-template-columns:minmax(0,1fr) 2em minmax(0,1fr) 2em minmax(0,1fr);gap:8px;align-items:center}
+.fx>div{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 12px;font-size:15px}
+.fx>span{text-align:center;color:var(--accent);font-size:20px}
+@media(max-width:700px){.fx{grid-template-columns:minmax(0,1fr)}.fx>span{transform:rotate(90deg)}}
+.matrix{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:16px;font-size:15px}
+.matrix>div{border-radius:10px;padding:12px}
+.matrix .h{color:var(--muted);font-size:14px;align-self:end}
+.matrix .q{background:var(--s2)}
+.matrix .q.warn{background:color-mix(in srgb,var(--accent) 20%,transparent)}
+.matrix .q.okq{background:color-mix(in srgb,var(--good) 20%,transparent)}
+.steps{display:grid;gap:10px;margin-top:16px;counter-reset:s}
+.step{display:grid;grid-template-columns:40px minmax(0,1fr);gap:14px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 16px}
+.alt .step{background:var(--bg)}
+.step::before{counter-increment:s;content:counter(s);display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--s3);font-family:var(--serif);font-weight:700;font-size:18px}
+.step p{margin:0}
+.time{display:grid;gap:0;margin-top:16px;border-left:3px solid var(--border);padding-left:20px}
+.time div{position:relative;padding-bottom:16px}
+.time div::before{content:"";position:absolute;left:-28px;top:6px;width:13px;height:13px;border-radius:50%;background:var(--accent)}
+.time b{font-family:var(--serif);font-size:18px;font-weight:700}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:top}
+th{font-weight:500;color:var(--muted)}
+.big{font-family:var(--serif);font-size:clamp(34px,5vw,52px);font-weight:700;line-height:1;color:var(--accent)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:16px;margin-top:16px}
+.stats p{margin:6px 0 0;font-size:15px}
+.refs{columns:2 340px;column-gap:32px;font-size:15px}
+.refs h3{break-after:avoid;margin-top:14px;font-size:18px}
+.refs li{break-inside:avoid;margin-bottom:6px}
+.tip{border-bottom:1.5px dotted var(--accent);cursor:help;position:relative;font-style:normal}
+.tip:hover::after,.tip:focus::after{content:attr(data-tip);position:absolute;left:0;bottom:calc(100% + 6px);width:max-content;max-width:min(280px,80vw);background:var(--ink);color:var(--bg);font:400 14px/1.45 var(--sans);padding:8px 10px;border-radius:8px;z-index:5;white-space:normal;pointer-events:none}
+.tip.end:hover::after,.tip.end:focus::after{left:auto;right:0}
+.tip:focus{outline:2px solid var(--accent);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+dl.gloss{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr);gap:8px 18px;margin:16px 0 0}
+dl.gloss dt{font-weight:500}dl.gloss dd{margin:0;max-width:70ch}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted)}.stack td:empty{display:none}dl.gloss{grid-template-columns:minmax(0,1fr)}dl.gloss dd{margin-bottom:8px}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band">
+<div class="wrap">
+<h1>You never count every species: the rare ones tell you what you missed</h1>
+<p class="lede">Every richness estimator reads the unseen from the species seen once or twice, and every one gives a floor, not a total. Coverage, the share of the community your sample already represents, can be estimated far better than richness itself. Learn those two facts and the rest of the field follows.</p>
+<nav class="scroll">
+<a href="#intro">Start here</a><a href="#sim">Simulator</a><a href="#tail">The rare tail</a><a href="#coverage">Coverage</a><a href="#family">Estimators</a><a href="#rarefy">Rarefaction</a><a href="#hill">Hill numbers</a><a href="#gbif">GBIF data</a><a href="#labels">Well surveyed?</a><a href="#studies">GBIF studies</a><a href="#neighbours">Neighbours</a><a href="#taxonomap">In Taxonomap</a><a href="#history">Our findings</a><a href="#frontier">Open questions</a><a href="#path">Study path</a><a href="#glossary">Glossary</a><a href="#sources">Sources</a>
+</nav>
+
+<div id="intro" style="margin-top:28px">
+<h2>Start here: the problem in plain words</h2>
+<p><strong>Species richness</strong> is simply how many different kinds of living thing live in a place. You can't find out by counting them all. You only ever see some of them, and the ones you miss are mostly the rare ones. So ecologists use the evidence they do have to work out roughly how many they have probably missed.</p>
+<p>Imagine a jar of sweets in many flavours, some common and some rare. You pull out sweets one at a time and note each flavour. Early on, almost every sweet is a new flavour. Later, you mostly get flavours you've had before. Two questions follow, and this whole guide is about them:</p>
+<div class="cards">
+<div class="panel card"><h3>How many flavours are in the jar?</h3><p>That is <strong>richness</strong>. It is hard to answer, because a flavour you never pulled out leaves no trace.</p></div>
+<div class="panel card"><h3>How much of the jar have my flavours covered?</h3><p>That is <strong>coverage</strong>: the chance that the next sweet is a flavour you've already had. It is much easier to answer well.</p></div>
+</div>
+<h3 style="margin-top:22px">Words used in the simulator</h3>
+<dl class="gloss">
+<dt>Record</dt><dd>One sighting or specimen of a species at a place and time: one row in GBIF. In the jar, one sweet pulled out.</dd>
+<dt>Singleton, doubleton</dt><dd>A species you've seen exactly once, or exactly twice. Lots of singletons means you keep meeting new things, so many more are probably still out there. Written f<sub>1</sub> and f<sub>2</sub>.</dd>
+<dt>Estimator</dt><dd>A formula that guesses a number you can't count directly, here the total number of species, from the counts you have.</dd>
+<dt>Chao1</dt><dd>The most widely used estimator, named after the statistician Anne Chao. It adds to what you've seen an amount based on how many singletons there are compared with doubletons. Its answer is a minimum: "at least this many".</dd>
+<dt>Jackknife</dt><dd>Another estimator, named after the pocket knife because it's a simple, all-purpose tool. It asks how many species you would lose if you had one fewer sample, and assumes about that many are still unseen. Jackknife 1 adds the number of singletons, almost exactly.</dd>
+<dt>Log-normal abundances</dt><dd>A few species are very common and most are rare, as in real communities. The simulated community is built that way.</dd>
+<dt>Floor</dt><dd>A lower limit. Every estimator here gives the fewest species likely present, never an upper limit.</dd>
+</dl>
+<p style="margin-top:16px"><strong>How to use the simulator below.</strong> The dashed line is the true number of species, which you'd never know in real life. The green line is how many you've seen so far. The amber and blue lines are Chao1 and the jackknife trying to guess the dashed line from the green one. Drag the Records slider to collect more records and watch the guesses close in, and notice that they still stay below the truth.</p>
+</div>
+
+<div class="two" id="sim">
+<div class="panel">
+<h3>Sample a community one record at a time</h3>
+<svg id="curve" height="300" role="img" aria-label="Species found and estimated against records drawn"></svg>
+<div class="key"><span><i style="background:var(--ink);opacity:.5"></i>True species</span><span><i style="background:var(--good)"></i>Seen</span><span><i style="background:var(--accent)"></i>Chao1</span><span><i style="background:var(--blue)"></i>Jackknife 1</span></div>
+<div class="ctrl">
+<label for="n">Records <strong id="nOut">300</strong></label>
+<input id="n" type="range" min="1" max="3000" value="300" />
+<label for="mirror"><input id="mirror" type="checkbox" /> Every record duplicated, as when a dataset is mirrored</label>
+<button id="redraw" type="button">Draw a new community</button>
+</div>
+<p class="small muted">Simulated data: 400 species with log-normal abundances, drawn at random.</p>
+</div>
+<div>
+<div class="nums" id="nums"></div>
+<h3 style="margin-top:18px">Coverage: estimated against true</h3>
+<div class="bars" id="covBars"></div>
+<p class="small muted" style="margin-top:12px">Watch coverage settle long before richness does. Turn on duplication: the singletons vanish, Chao1 collapses onto what was seen and coverage claims 100%. That is the commonest way GBIF data fools an estimator.</p>
+</div>
+</div>
+</div>
+</header>
+
+<section class="band alt" id="tail">
+<div class="wrap">
+<h2>The guess comes from how often each species turned up</h2>
+<p>Sort the species you found by how many times you saw each one. Some you saw once (singletons, written f<sub>1</sub>), some twice (doubletons, f<sub>2</sub>), some many times. There is also a group you can't see at all: the species you never met, written f<sub>0</sub>. That is the number we want.</p>
+<p>The trick goes back to Alan Turing and his colleague I. J. Good, who used it to crack codes in the Second World War (Good 1953). Their idea: if many things have turned up only once, you are still meeting new things often, so there must be plenty you haven't met yet. If almost everything has turned up several times, you've probably met nearly everything. Anne Chao (1984) turned that idea into the Chao1 formula: compare the singletons with the doubletons to work out roughly how many species were never seen.</p>
+<div class="two">
+<div class="panel">
+<h3>How often each species was seen, at the slider's position</h3>
+<div class="bars" id="freq"></div>
+<p class="small muted" style="margin-top:10px">The dashed bar is how many species were really never seen. The amber bar is Chao1's guess at that number, made only from the singletons and doubletons.</p>
+</div>
+<div>
+<h3>Why the guess is always a minimum</h3>
+<p>Chao1 assumes the species you missed are about as common as the ones you saw once. Some missed species are far rarer than that, so rare they haven't shown up even once. They leave no clue in the data at all, so no formula can count them. That is why Chao1 gives "at least this many", not "exactly this many". It only reaches the true number when new species have stopped turning up.</p>
+<p>Every other method in this guide has the same limit. They all work from the rarely seen species, so none of them can notice a whole group, such as beetles, that nobody has recorded.</p>
+<div class="formula">Chao1 = S<sub>obs</sub> + ((n−1)/n) · f<sub>1</sub>(f<sub>1</sub>−1) / (2(f<sub>2</sub>+1))</div>
+<p class="small muted">In words: species seen, plus an extra amount that grows when there are many singletons and few doubletons. S<sub>obs</sub> is the number of species seen and n the number of records. This is the corrected version (Chao 2005), which still works when there are no doubletons. The original was S<sub>obs</sub> + f<sub>1</sub>²/(2f<sub>2</sub>).</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="coverage">
+<div class="wrap">
+<h2>Coverage asks how likely the next record is to be a species you already have</h2>
+<p>Back to the jar of sweets. Say one flavour makes up half the jar. Once you've had that flavour, you've already "covered" half the jar, even if there are 50 rare flavours you've never tasted. Coverage is the share of the jar made up of flavours you've already met. At 95% coverage, the next sweet has a 95% chance of being a flavour you know. Hundreds of rare species can still hide in the last 5%.</p>
+<p>Coverage matters because, unlike richness, it can be worked out reliably from the records you already have (Chao &amp; Jost 2012; Chao et al. 2014). Richness depends on species you never saw; coverage depends mostly on the ones you did.</p>
+<div class="halves">
+<div class="panel">
+<h3>The same community, two ways of looking</h3>
+<svg id="covPic" height="170" role="img" aria-label="Share of species found against share of individuals they account for, in the simulated community"></svg>
+<p class="small muted">Top: every species as an equal block. Bottom: each species sized by how common it is. Green means found so far, at the slider's position. Few species found can still mean most individuals covered.</p>
+</div>
+<div>
+<h3>Two ways to estimate it</h3>
+<div class="formula">Good–Turing: coverage = 1 − f<sub>1</sub>/n</div>
+<div class="formula">Chao–Jost: coverage = 1 − (f<sub>1</sub>/n) · [(n−1)f<sub>1</sub> / ((n−1)f<sub>1</sub> + 2f<sub>2</sub>)]</div>
+<p>The first says: the share of your records that are singletons is roughly the chance the next record is a new species. If 10 of your 100 records were singletons, there's about a 10% chance the next one is new, so coverage is about 90%. The second does the same but uses the doubletons to be more accurate when you have few records.</p>
+<p>Because coverage is easy to estimate well, the modern way to compare two places fairly is to compare them at the same coverage, not at the same number of records. The next sections show why.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band alt" id="family">
+<div class="wrap">
+<h2>There are three kinds of method, depending on what you count</h2>
+<p>Some methods count how many records each species has (<strong>abundance</strong> methods). Some instead split your effort into separate visits, days or smaller patches, and count how many of those each species appeared in (<strong>incidence</strong> methods). The third kind fits a curve or a statistical model to the data (<strong>model-based</strong> methods); these need more information and more computing.</p>
+<div class="tree">
+<div style="--c:var(--good)">
+<h3>Abundance: records per species</h3>
+<span class="tag mid">Chao1</span><span class="tag mid">iChao1</span><span class="tag far">ACE</span><span class="tag mid">Jackknife 1 and 2</span><span class="tag ok">Coverage</span><span class="tag ok">Rarefaction</span>
+<p class="small muted">What Taxonomap uses today. The catch: on GBIF, one record isn't one animal or plant, so the counts can mislead.</p>
+</div>
+<div style="--c:var(--blue)">
+<h3>Incidence: patches or visits per species</h3>
+<span class="tag ok">Chao2</span><span class="tag ok">iChao2</span><span class="tag mid">ICE</span><span class="tag ok">Incidence jackknife 1 and 2</span><span class="tag ok">Incidence coverage</span>
+<p class="small muted">The best fit for GBIF. Ten copies of one sighting still count as "found in one patch", so duplicates can't fool it.</p>
+</div>
+<div style="--c:var(--accent)">
+<h3>Model-based</h3>
+<span class="tag mid">Curve fitting: Clench, Michaelis–Menten, KnowBR</span><span class="tag mid">Fitting how common species are: breakaway</span><span class="tag far">Occupancy models</span><span class="tag far">Habitat models for every species</span><span class="tag far">Spatial Ω estimator</span>
+<p class="small muted">Need repeat visits, maps of habitat or heavy computing: something to work out in advance, not live in the app.</p>
+</div>
+</div>
+<p class="small muted" style="margin-top:10px">Tag colour: green suits GBIF map cells well, amber with care, red poorly or only as offline work. Our judgement from the sources below.</p>
+
+<div class="cards">
+<div class="panel card"><h3>iChao1</h3>
+<div class="formula">Chao1 + (f<sub>3</sub>/4f<sub>4</sub>) · max(f<sub>1</sub> − f<sub>2</sub>f<sub>3</sub>/2f<sub>4</sub>, 0)</div>
+<dl><dt>In words</dt><dd>Chao1, improved by also looking at species seen three and four times. Simplified here.</dd><dt>Source</dt><dd><a href="https://doi.org/10.1111/biom.12200">Chiu et al. 2014</a></dd><dt>For GBIF</dt><dd>Fooled by duplicates just as Chao1 is, and jumpier.</dd></dl></div>
+<div class="panel card"><h3>ACE</h3>
+<div class="formula">S<sub>abund</sub> + S<sub>rare</sub>/C<sub>ace</sub> + (f<sub>1</sub>/C<sub>ace</sub>)·γ̂²</div>
+<dl><dt>In words</dt><dd>Splits species into common (more than 10 seen) and rare, works out the coverage of just the rare ones, and scales them up.</dd><dt>Source</dt><dd><a href="https://mothur.org/wiki/ace/">mothur: ACE</a></dd><dt>For GBIF</dt><dd>The "10" was meant for individuals, so it means little for records.</dd></dl></div>
+<div class="panel card"><h3>Jackknife</h3>
+<div class="formula">Jack1 = S<sub>obs</sub> + f<sub>1</sub>(n−1)/n</div>
+<dl><dt>In words</dt><dd>Species seen, plus about one more for every singleton. Jack2 also takes the doubletons into account.</dd><dt>Source</dt><dd><a href="https://doi.org/10.1093/biomet/65.3.625">Burnham &amp; Overton 1978</a></dd><dt>For GBIF</dt><dd>The patch-based version did best across 62 real surveys. It never guesses more than about twice what you've seen.</dd></dl></div>
+<div class="panel card"><h3>Chao2</h3>
+<div class="formula">S<sub>obs</sub> + ((T−1)/T) · Q<sub>1</sub>(Q<sub>1</sub>−1)/(2(Q<sub>2</sub>+1))</div>
+<dl><dt>In words</dt><dd>Chao1, but "seen once" becomes "found in only one patch" (Q<sub>1</sub>), out of T patches.</dd><dt>Source</dt><dd><a href="https://doi.org/10.1890/07-2147.1">Chao et al. 2009</a></dd><dt>For GBIF</dt><dd>The one to use once we split each hex into smaller hexes.</dd></dl></div>
+<div class="panel card"><h3>Incidence Jack2</h3>
+<div class="formula">S<sub>obs</sub> + Q<sub>1</sub>(2T−3)/T − Q<sub>2</sub>(T−2)²/(T(T−1))</div>
+<dl><dt>In words</dt><dd>A finer jackknife using species in one and in two patches. Closer to the truth on average, but more variable.</dd><dt>Source</dt><dd><a href="https://ftp.fau.de/cran/web/packages/spacc/vignettes/richness-estimation.html">spacc vignette</a></dd><dt>For GBIF</dt><dd>Check the formula against Smith &amp; van Belle 1984 before coding.</dd></dl></div>
+<div class="panel card"><h3>Curve fitting</h3>
+<div class="formula">Clench: S(n) = a·n / (1 + b·n), levelling off at a/b</div>
+<dl><dt>In words</dt><dd>Draw species found against records, fit a curve that flattens out, and read where it would level off. How steep its end still is tells you how fast new species are still appearing.</dd><dt>Source</dt><dd><a href="https://cran.r-project.org/web/packages/KnowBR/refman/KnowBR.html">KnowBR</a> (Lobo et al. 2018)</dd><dt>For GBIF</dt><dd>Treats more records as more effort; good for "well or poorly recorded" labels.</dd></dl></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="rarefy">
+<div class="wrap">
+<h2>To compare two places fairly, compare them at the same coverage</h2>
+<p>Suppose place A has 250 records and place B has 1,500. B will show more species just because more people looked. <strong>Rarefaction</strong> fixes that by asking: if B only had 250 records, chosen at random from the ones it has, how many species would we expect? That draws a curve of species against records (Hurlbert 1971; Gotelli &amp; Colwell 2001). <strong>Extrapolation</strong> does the reverse, predicting how many species more records would find; it's reliable up to about twice the records you have (Colwell et al. 2012).</p>
+<p>Even equal records isn't quite fair. A place with many species needs more records to be known equally well. So Chao &amp; Jost (2012) suggested comparing places when each is equally well covered. The free R package <a href="https://johnsonhsieh.github.io/iNEXT">iNEXT</a> does this.</p>
+<div class="halves">
+<div class="panel"><h3>Species against records</h3><svg id="rSize" height="240" role="img" aria-label="Species against records for two cells"></svg></div>
+<div class="panel"><h3>Species against coverage</h3><svg id="rCov" height="240" role="img" aria-label="Species against coverage for two cells"></svg></div>
+</div>
+<div class="key"><span><i style="background:var(--good)"></i>Cell A: really 300 species, 250 records</span><span><i style="background:var(--accent)"></i>Cell B: really 150 species, 1,500 records</span><span>Solid: from the records. Dotted: predicted, up to twice the records.</span></div>
+<p id="rNote" style="margin-top:12px"></p>
+<div class="formula">E[S<sub>m</sub>] = Σ<sub>i</sub> [1 − C(n−X<sub>i</sub>, m) / C(n, m)] &nbsp;&nbsp;&nbsp; Ĉ<sub>m</sub> = 1 − Σ<sub>i</sub> (X<sub>i</sub>/n) · C(n−X<sub>i</sub>, m) / C(n−1, m)</div>
+<p class="small muted">In words: for each species, work out the chance that at least one of its records would be picked in a random handful of m records, and add those chances up. The second formula does the same for coverage. X<sub>i</sub> is how many records species i has; C(a, b) is the number of ways to choose b things from a. The two cells are simulated. A large GBIF study compared cells at 82% coverage and flagged cells under 52% as needing more recording (Kusumoto et al. 2023).</p>
+</div>
+</section>
+
+<section class="band alt" id="hill">
+<div class="wrap">
+<h2>Counting species is one way to measure diversity; Hill numbers give a whole range</h2>
+<p>Picture two woods, each with 10 tree species. In the first, all 10 are equally common. In the second, one species makes up 91 of every 100 trees and the other nine are rare. Both have a richness of 10, but the first feels far more varied. <strong>Hill numbers</strong> capture that difference (Hill 1973; Jost 2006). Each one answers "how many equally common species would give this much variety?", with a setting, q, for how much the rare species count:</p>
+<ul>
+<li><strong>q = 0</strong>: every species counts the same, however rare. That's plain richness, and the hardest to estimate, because it depends on the rarest species.</li>
+<li><strong>q = 1</strong>: species count by how common they are (also called exponential Shannon diversity).</li>
+<li><strong>q = 2</strong>: mostly the common species count (inverse Simpson diversity). Easy to estimate, even from patchy records.</li>
+</ul>
+<p>Experts now report all three side by side.</p>
+<div class="two">
+<div class="panel"><h3>The simulated community's three Hill numbers</h3><div class="bars" id="hillBars"></div></div>
+<div>
+<h3>Why it matters for the map</h3>
+<p>A cell can be poorly known at q = 0 and well known at q = 2: its recorders have found the common species but not the rare ones. Showing only richness hides the part we do know well.</p>
+<p>Hill numbers also compare neighbouring areas. Total variety across a group of cells (γ, gamma) divided by the typical variety in one cell (α, alpha) gives β (beta): roughly, how many completely different communities the group holds (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC3946064">Chiu, Jost &amp; Chao 2014</a>). Uneven recording distorts this too, so <a href="https://cloud.r-project.org/web/packages/iNEXT.beta3D/index.html">iNEXT.beta3D</a> compares cells at equal coverage.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="gbif">
+<div class="wrap">
+<h2>On GBIF, one record isn't one animal or plant, and that throws off the counts</h2>
+<p>All these formulas assume the records are like random sweets from the jar: each species turns up in proportion to how common it really is. GBIF records are "opportunistic": people record what they happen to notice, where they happen to go. That changes the singleton and doubleton counts in five ways (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC10558125/">Kusumoto et al. 2023</a>; <a href="https://doi.org/10.1111/bij.12532">Isaac &amp; Pocock 2015</a>):</p>
+<div class="flow">
+<div class="fx"><div><strong>Duplicates</strong>: the same sighting shared through two websites, or one museum specimen listed twice</div><span>→</span><div>Species seen once now look seen twice</div><span>→</span><div>The guess drops and the cell looks complete</div></div>
+<div class="fx"><div><strong>Bulk uploads</strong>: a survey adds hundreds of records of common species</div><span>→</span><div>Lots of records, few new species</div><span>→</span><div>Looks better known than it is</div></div>
+<div class="fx"><div><strong>Wrong identifications</strong></div><span>→</span><div>Fake species seen once</div><span>→</span><div>The guess goes up (<a href="https://arxiv.org/pdf/2012.07485">arXiv 2012.07485</a>)</div></div>
+<div class="fx"><div><strong>People's favourites</strong>: birds and flowers get recorded, beetles don't</div><span>→</span><div>Whole groups leave no records at all</div><span>→</span><div>No formula can notice them</div></div>
+<div class="fx"><div><strong>Some places are easier to search</strong> than others</div><span>→</span><div>Species are found unevenly</div><span>→</span><div>The usual formulas guess too low (<a href="https://royalsocietypublishing.org/doi/10.1098/rstb.2022.0187">Phil Trans B 2023</a>)</div></div>
+</div>
+<p style="margin-top:16px">In eBird, short casual bird lists had the most singletons and the least trustworthy Chao1 (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9867693/">Shen, Ding &amp; Tsai 2023</a>). A 2025 study found the standard formulas guess far too low (<a href="https://doi.org/10.1093/jrsssc/qlaf005">JRSS C 2025</a>; we read only its summary). GBIF itself says its species counts are "an indication of richness only" (<a href="https://www.gbif.org/analytics/global">GBIF analytics</a>). The fix is the incidence approach: count how many patches or visits a species turns up in, which duplicates and bulk uploads can't inflate.</p>
+</div>
+</section>
+
+<section class="band alt" id="labels">
+<div class="wrap">
+<h2>Only about 1 in 20 GBIF map cells counts as well surveyed</h2>
+<p>Researchers don't trust one number to say a place is well recorded. They call a cell well surveyed only if it passes several checks at once, and they check each group of life (birds, plants, insects) separately. The cut-off values are agreed habits, not proven limits.</p>
+<div class="stats">
+<div class="panel"><div class="big">5.2%</div><p>of GBIF cells about 10 km across were well surveyed, against 82.5% for planned scientific surveys (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4979697">Troia &amp; McManamay 2016</a>).</p></div>
+<div class="panel"><div class="big">4.2%</div><p>of 110 km cells had at least 80% of their land vertebrates recorded, compared with experts' range maps (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4569846">Meyer et al. 2015</a>).</p></div>
+<div class="panel"><div class="big">71%</div><p>of the likely tree species were recorded, on average, in each 100 km cell (<a href="https://onlinelibrary.wiley.com/doi/10.1111/ddi.13862">Chanachai et al. 2024</a>; we read only the summary).</p></div>
+</div>
+<p style="margin-top:18px">The checks use three measures. <strong>Records</strong>: how many there are. <strong>Completeness</strong>: species found divided by the estimated total. <strong>Final slope</strong>: how many new species each extra record still finds; 0.02 means about one new species every 50 records.</p>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Rule set</th><th>Records</th><th>Completeness</th><th>Final slope</th><th>Other</th></tr></thead>
+<tbody>
+<tr><td>KnowBR "Good"</td><td></td><td>over 90%</td><td>under 0.02</td><td>over 15 records per species</td></tr>
+<tr><td>KnowBR "Poor"</td><td></td><td>under 50%</td><td>over 0.3</td><td>under 3 records per species</td></tr>
+<tr><td>Troia &amp; McManamay, high</td><td>50 or more</td><td>80% or more</td><td>0.05 or less</td><td>each group separately</td></tr>
+<tr><td>Troia &amp; McManamay, moderate</td><td>25 or more</td><td>70% or more</td><td>0.10 or less</td><td></td></tr>
+<tr><td>Troia &amp; McManamay, low</td><td>10 or more</td><td>60% or more</td><td>0.15 or less</td><td></td></tr>
+<tr><td>Kusumoto et al. 2023</td><td>6 or more patches</td><td>compare at 82% coverage; flag under 52%</td><td></td><td>6 or more species; not all seen once</td></tr>
+<tr><td>KnowBR on GBIF, 2024</td><td>over 20</td><td>over 75%</td><td></td><td>over 5 records per species (<a href="https://www.biorxiv.org/content/10.1101/2024.11.20.624468.full.pdf">bioRxiv</a>)</td></tr>
+</tbody>
+</table>
+</div>
+<p class="small muted" style="margin-top:12px">Bigger cells and longer time spans look better recorded. In Brazil, 2.1% of mosquito cells were well surveyed at about 110 km across, but only 0.8% at about 55 km (<a href="https://resjournals.onlinelibrary.wiley.com/doi/full/10.1111/icad.12827">Medeiros et al. 2025</a>). So a "well recorded" label only means something alongside the cell size and years it covers.</p>
+</div>
+</section>
+
+<section class="band" id="studies">
+<div class="wrap">
+<h2>Studies that estimate richness from GBIF records</h2>
+<p>Several research groups have measured how complete GBIF's species lists are, map cell by map cell. They agree on the big picture: most cells are poorly recorded, and the cells with the most species are usually the least complete. But they use different cell sizes and different rules for "well surveyed", so their numbers can't be compared directly. None of them checks its estimates against cells where the true number of species is known, and none compares the formulas (Chao1, Chao2, the jackknife) against each other on GBIF data.</p>
+<div class="panel" style="margin-top:16px">
+<h3>Each study chose its own cell size</h3>
+<div class="bars" id="cellSizes"></div>
+<p class="small muted" style="margin-top:10px">Width of one grid cell, roughly. Bigger cells and longer time spans make records look more complete, so a "well recorded" share means little without its cell size.</p>
+</div>
+<div class="cards">
+<div class="panel card"><h3>Troia &amp; McManamay 2016</h3><p><strong>In short:</strong> GBIF data covers the US far less thoroughly than planned surveys do.</p><dl><dt>Data</dt><dd>GBIF compared with planned US surveys, in cells about 10 km across.</dd><dt>Method</dt><dd>Chao2, share of species found and final slope, checked for each group separately.</dd><dt>Finding</dt><dd>5.2% of GBIF cells well surveyed, against 82.5% for planned surveys. Taxonomap's three recording labels come from here.</dd><dt>Link</dt><dd><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4979697/">PMC4979697</a></dd></dl></div>
+<div class="panel card"><h3>Kusumoto et al. 2023</h3><p><strong>In short:</strong> Count where a species was found, not how many records it has, and compare places when they are equally well recorded.</p><dl><dt>Data</dt><dd>14 million GBIF records of trees and shrubs worldwide.</dd><dt>Method</dt><dd>Turned records into "found or not" in 10 km patches inside 100 km cells, then compared cells at equal coverage with iNEXT.</dd><dt>Finding</dt><dd>Comparing at equal coverage removed much of the distortion from uneven recording. Taxonomap's enough-data check uses their limits.</dd><dt>Link</dt><dd><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC10558125/">PMC10558125</a></dd></dl></div>
+<div class="panel card"><h3>Meyer et al. 2015</h3><p><strong>In short:</strong> For most of the world, GBIF is missing a large share of even the well-known animals.</p><dl><dt>Data</dt><dd>GBIF records of land vertebrates in 110 km cells, in Nature Communications.</dd><dt>Method</dt><dd>Compared species recorded with experts' range maps for each cell.</dd><dt>Finding</dt><dd>Only 4.2% of cells had 80% of their species recorded. How complete a cell is depends strongly on how many records it has.</dd><dt>Link</dt><dd><a href="https://www.nature.com/articles/ncomms9221">ncomms9221</a></dd></dl></div>
+<div class="panel card"><h3>Chanachai et al. 2024</h3><p><strong>In short:</strong> Worldwide, nearly a third of each area's tree species are still missing from GBIF.</p><dl><dt>Data</dt><dd>GBIF tree records worldwide, in 100 km cells and in ecoregions.</dd><dt>Method</dt><dd>Mapped recording effort and estimated how complete each cell's tree list is.</dd><dt>Finding</dt><dd>On average about 71% of the likely tree species were recorded per cell. We read only the summary.</dd><dt>Link</dt><dd><a href="https://onlinelibrary.wiley.com/doi/10.1111/ddi.13862">Diversity and Distributions</a></dd></dl></div>
+<div class="panel card"><h3>Ferns in GBIF, 2021</h3><p><strong>In short:</strong> The places with the most kinds of fern are the ones GBIF knows least about.</p><dl><dt>Data</dt><dd>GBIF fern records worldwide.</dd><dt>Method</dt><dd>Estimated how complete each grid cell's fern list is.</dd><dt>Finding</dt><dd>Below 40% complete in most cells, and least complete where ferns are most varied. A warning not to trust rich cells.</dd><dt>Link</dt><dd><a href="https://sciencedirect.com/science/article/pii/S2468265921001281">Plant Diversity</a></dd></dl></div>
+<div class="panel card"><h3>Dung beetles and museum collections, 2025</h3><p><strong>In short:</strong> Most places have too few records to judge at all, and museum records help.</p><dl><dt>Data</dt><dd>GBIF records of African dung beetles in 100 km cells, with and without newly digitised museum specimens.</dd><dt>Method</dt><dd>KnowBR: a cell counts as well sampled with over 20 records, over 75% complete and over 5 records per species.</dd><dt>Finding</dt><dd>Only 94 of 1,867 cells (5%) had enough records to estimate at all. Adding museum records improved coverage.</dd><dt>Link</dt><dd><a href="https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11994295/">PMC11994295</a></dd></dl></div>
+<div class="panel card"><h3>El-Gabbas et al. 2026</h3><p><strong>In short:</strong> A free map of where people have looked, to set against where species were found.</p><dl><dt>Data</dt><dd>All of GBIF, split by group of life.</dd><dt>Method</dt><dd>Not an estimator: a ready-made worldwide map of recording effort, with records and species counted per cell, for correcting bias in models.</dd><dt>Finding</dt><dd>Separates cells with many records of a few groups from cells recorded broadly. Could serve Taxonomap as an effort layer.</dd><dt>Link</dt><dd><a href="https://onlinelibrary.wiley.com/doi/10.1111/ddi.70205">Diversity and Distributions</a></dd></dl></div>
+<div class="panel card"><h3>Related, not GBIF-only</h3><p><strong>In short:</strong> Two methods papers that apply to GBIF data, and one lead still to track down.</p><dl><dt>Ruete 2015</dt><dd>Ignorance maps for data taken from large biodiversity databases (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4549634/">PMC4549634</a>).</dd><dt>Shen et al. 2023</dt><dd>How Chao1 goes wrong on eBird lists, which feed into GBIF (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9867693/">PMC9867693</a>).</dd><dt>Unconfirmed</dt><dd>A 2023 study appears to measure completeness per GBIF cell with iNEXT.3D; we couldn't find its title. Try searching "iNEXT.3D GBIF sample completeness".</dd></dl></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="neighbours" style="border-top:1px solid var(--border)">
+<div class="wrap">
+<h2>A cell can't show what nobody looked for, but its neighbours can</h2>
+<p>A cell with only a few records has hardly any singletons, so every formula says "nearly complete". The cell's own numbers can't reveal the problem. Evidence from outside can: what the well-recorded cells around it hold, and how many records each group of life has.</p>
+<div class="two">
+<div class="panel">
+<h3>Read two clues together</h3>
+<div class="matrix">
+<div></div><div class="h">Similar to its neighbours</div><div class="h">Far fewer species than its neighbours</div>
+<div class="h">Low coverage</div><div class="q warn">The whole area is thinly recorded</div><div class="q warn">Probably under-recorded: the gap is species nobody has found yet</div>
+<div class="h">High coverage</div><div class="q okq">Well known and typical of the area</div><div class="q okq">Really is different or poorer, such as a coast, town or hilltop</div>
+</div>
+</div>
+<div>
+<h3>Published ways to learn from neighbours</h3>
+<ul>
+<li><strong>Frescalo</strong> works out how common each species is around a cell, giving nearer and more similar cells more weight. It then compares the cell with that to judge how hard people there have looked (<a href="https://doi.org/10.1111/j.2041-210X.2011.00146.x">Hill 2012</a>; <a href="https://estopinj.github.io/dam/contents/methods/detection/preliminary_data_correction/frescalo">notes</a>; <a href="https://ecoevorxiv.org/repository/object/9152/download/18994">Goury et al. 2025</a>).</li>
+<li><strong>Dark diversity</strong> is the list of species from the surrounding area that could live in a place but haven't been found there (<a href="https://doi.org/10.1016/j.tree.2010.12.004">Pärtel et al. 2011</a>). Working it out from which species usually turn up together beats working it out from habitat needs (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4877358">Lewis et al. 2016</a>); one statistical version, the hypergeometric method, does best (<a href="https://www.biorxiv.org/content/10.1101/636753v1.full-text">Carmona et al.</a>).</li>
+<li><strong>Ignorance scores</strong> turn a group's number of records into a score from 0 (well known) to 1 (nothing known). A group with no records reads as "unknown", not "absent" (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4549634">Ruete 2015</a>).</li>
+<li><strong>Occupancy models</strong> separate "the species isn't there" from "it's there but nobody spotted it", using repeat visits. Longer species lists stand in for more effort (<a href="https://core.ac.uk/download/33450502.pdf">Isaac et al. 2014</a>; <a href="https://link.springer.com/10.1038/s41597-019-0269-1">Outhwaite et al. 2019</a>). Versions covering many species at once also estimate richness, though often with wide uncertainty (<a href="https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6362448/">Guillera-Arroita et al. 2019</a>).</li>
+</ul>
+<p class="small muted">Only use neighbours that are themselves well recorded, and give nearer ones more weight. Comparing species lists with an almost empty cell tells you nothing. No neighbour method has yet been checked against real surveys at the scale of GBIF map cells.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band alt" id="taxonomap">
+<div class="wrap">
+<h2>What Taxonomap's Stats tab does now, step by step</h2>
+<p>Everything comes from GBIF: one request for the cell and some for the cells around it. The code is in <code>src/lib/stats</code>.</p>
+<div class="steps">
+<div class="step"><p><strong>Count.</strong> How many records each species has in the cell. If the cell has more species than GBIF will list in one go, the rarest are left off. The guess depends on the rarest, so then no guess is shown.</p></div>
+<div class="step"><p><strong>Check there's enough to go on.</strong> No guess if the cell has fewer than 6 species, fewer than 3 records per species on average, no species seen exactly twice, or every species seen only once. A thin cell says so instead of claiming to be complete.</p></div>
+<div class="step"><p><strong>The low end.</strong> Chao1 gives the fewest species the cell likely holds: "at least".</p></div>
+<div class="step"><p><strong>The high end.</strong> The species count of the richest nearby cells: the level only 1 in 10 of the 6 to 36 cells around it beat, out to about 30 km. The ring shows the cell against this.</p></div>
+<div class="step"><p><strong>Label.</strong> Troia &amp; McManamay's three checks (records, share found, final slope) give "well", "fairly" or "poorly recorded".</p></div>
+<div class="step"><p><strong>Curve.</strong> Species against records, worked out by rarefaction, then predicted on to twice the records. Plus how many new species the most recent tenth of the records found.</p></div>
+<div class="step"><p><strong>Groups.</strong> The same check and label for each group of life, such as birds or insects. A group with fewer than 1,000 records reads as thin, following Ruete.</p></div>
+<div class="step"><p><strong>Probably missed species.</strong> Species found in at least two thirds of the neighbouring cells, but with under a quarter of the records this cell should have, given how much its recorders record that group. The idea comes from Frescalo.</p></div>
+<div class="step"><p><strong>Not seen lately.</strong> Species recorded here before but not in the last 5, 10 or 20 years. Either they've gone or nobody has looked.</p></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="history">
+<div class="wrap">
+<h2>How our thinking changed over the past fortnight</h2>
+<div class="time">
+<div><b>30 November</b><p>Asked for Chao1 and ACE across places and time periods. First lesson: comparing places is only fair when they're equally well covered.</p></div>
+<div><b>6 December</b><p>Built a Coverage map mode in Analyse showing Chao1, ACE, species recorded and completeness for each hex. It's on the <code>richness-estimates</code> branch (commit <code>a2a29a1</code>), not merged.</p></div>
+<div><b>12 December, research</b><p>Reading the research showed the old "X of ~Y likely species" ring was misleading. With a single record it said 100%, well recorded, because of how it handled cells with no species seen twice. The big lesson: the question isn't which formula to use, but when a guess is worth showing at all. Two explainers and a report followed, in <code>reports/</code>.</p></div>
+<div><b>12 December, built</b><p>The Stats tab shipped: the enough-data check, Chao1 as the low end, neighbours as the high end, Troia's labels, a table per group and probably missed species (<code>609962a</code>, <code>1cfe1dd</code>, <code>064c9af</code>). A "richer than neighbouring cells" line was taken out (<code>c4f3842</code>).</p></div>
+<div><b>Still to do</b><p>Count patches instead of records, by splitting each hex into smaller ones, to use Chao2 or the jackknife. Make coverage the headline figure. Check our labels against bird atlas squares, where the real answer is roughly known.</p></div>
+</div>
+</div>
+</section>
+
+<section class="band alt" id="frontier">
+<div class="wrap">
+<h2>Questions researchers are still working on</h2>
+<div class="cards">
+<div class="panel card"><h3>Does any of it give the right answer?</h3><p>No method has been tested on GBIF map cells where the true number of species is known. Bird atlas squares, surveyed carefully by volunteers, could show which cut-offs actually work.</p></div>
+<div class="panel card"><h3>What should count as a "patch"?</h3><p>Smaller areas mix up different habitats with missed species. Days and visits are swayed by one keen recorder who goes out a lot. Years mix up rare species with newly arrived ones. Nobody has compared them properly.</p></div>
+<div class="panel card"><h3>Allowing for place</h3><p>A newer formula, Ω, did better than Chao1, ACE and the jackknife when species are easier to find in some places than others (<a href="https://royalsocietypublishing.org/doi/10.1098/rstb.2022.0187">Phil Trans B 2023</a>).</p></div>
+<div class="panel card"><h3>How far off are we?</h3><p>Treating map cells as a planned sample shows the standard formulas guess much too low (<a href="https://doi.org/10.1093/jrsssc/qlaf005">JRSS C 2025</a>).</p></div>
+<div class="panel card"><h3>Which formula is best?</h3><p>Across 62 real surveys, the patch-based jackknife beat the Chao formulas and was suggested as a "universal estimator" (<a href="https://www.biorxiv.org/content/10.1101/2022.08.23.504921v1.full">bioRxiv 2022</a>; we saw only an extract). Older comparisons also put Chao2 and the jackknife on top.</p></div>
+<div class="panel card"><h3>Mapping the bias itself</h3><p>Tools that show how records cluster near roads, towns and keen recorders: <a href="https://doi.org/10.1111/ecog.05102">sampbias</a>, and a study of the gaps in worldwide plant records (<a href="https://doi.org/10.1111/ele.12624">Meyer, Weigelt &amp; Kreft 2016</a>).</p></div>
+<div class="panel card"><h3>Fairer comparisons between cells</h3><p>Measuring how different neighbouring cells are, at equal coverage, and a four-step iNEXT routine for reporting diversity (<a href="https://cran.r-project.org/web/packages/iNEXT.4steps/index.html">iNEXT.4steps</a>).</p></div>
+<div class="panel card"><h3>Is rarefaction wasteful?</h3><p>Microbiologists argue that cutting samples down throws information away, and that every guess needs a range of uncertainty (<a href="https://doi.org/10.3389/fmicb.2019.02407">Willis 2019</a>). A readable guide to choosing a diversity measure: <a href="https://doi.org/10.1111/oik.07202">Roswell, Dushoff &amp; Winfree 2021</a>.</p></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="path">
+<div class="wrap">
+<h2>What to read, in order</h2>
+<div class="steps">
+<div class="step"><p><strong>The unseen species problem.</strong> Start with <a href="https://doi.org/10.1098/rstb.1994.0091">Colwell &amp; Coddington 1994</a>, the friendliest overview. Then <a href="https://doi.org/10.1093/biomet/40.3-4.237">Good 1953</a> and <a href="https://typeset.io/papers/nonparametric-estimation-of-the-number-of-classes-in-a-qqef08vpdq">Chao 1984</a>, which are more mathematical. Try it: work out Chao1 by hand for a list of 20 species.</p></div>
+<div class="step"><p><strong>Rarefaction and its traps.</strong> <a href="https://www.uvm.edu/~ngotelli/manuscriptpdfs/EcologyLetters4p379.pdf">Gotelli &amp; Colwell 2001</a>, then <a href="https://doi.org/10.1093/jpe/rtr044">Colwell et al. 2012</a>. Try it: rarefy one cell to half its records with the formula above.</p></div>
+<div class="step"><p><strong>Coverage and Hill numbers.</strong> <a href="https://doi.org/10.1111/j.2006.0030-1299.14714.x">Jost 2006</a>, <a href="https://doi.org/10.1890/11-1952.1">Chao &amp; Jost 2012</a>, <a href="https://www.uvm.edu/~ngotelli/manuscriptpdfs/ChaoHill.pdf">Chao et al. 2014</a>, <a href="https://doi.org/10.1111/1440-1703.12102">Chao et al. 2020</a>. Try it: run <a href="https://doi.org/10.1111/2041-210X.12613">iNEXT</a> on one cell's records.</p></div>
+<div class="step"><p><strong>Wildlife records and their biases.</strong> <a href="https://doi.org/10.1111/bij.12532">Isaac &amp; Pocock 2015</a>, <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4549634">Ruete 2015</a>, <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4979697">Troia &amp; McManamay 2016</a>, <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC10558125/">Kusumoto et al. 2023</a>.</p></div>
+<div class="step"><p><strong>Learning from neighbours and models.</strong> <a href="https://doi.org/10.1111/j.2041-210X.2011.00146.x">Hill 2012</a> (Frescalo), <a href="https://doi.org/10.1016/j.tree.2010.12.004">Pärtel et al. 2011</a> (dark diversity), <a href="https://doi.org/10.1890/0012-9658(2002)083[2248:ESORWD]2.0.CO;2">MacKenzie et al. 2002</a> (occupancy), <a href="https://doi.org/10.1198/016214505000000015">Dorazio &amp; Royle 2005</a> (many species at once).</p></div>
+<div class="step"><p><strong>The open questions above.</strong> A good first project of your own: compare Chao1, Chao2 from smaller hexes, and the jackknife against UK bird atlas squares.</p></div>
+</div>
+</div>
+</section>
+
+<section class="band alt" id="glossary">
+<div class="wrap">
+<h2>Words you'll meet</h2>
+<dl class="gloss">
+<dt>S<sub>obs</sub></dt><dd>The number of species you've actually seen.</dd>
+<dt>f<sub>1</sub>, f<sub>2</sub></dt><dd>Species seen exactly once and exactly twice: singletons and doubletons.</dd>
+<dt>Q<sub>1</sub>, Q<sub>2</sub></dt><dd>The same idea for patches: species found in exactly one or exactly two patches or visits.</dd>
+<dt>n, T</dt><dd>The number of records; the number of patches or visits.</dd>
+<dt>Coverage</dt><dd>How much of the community your species list already accounts for. One minus coverage is the chance the next record is a new species.</dd>
+<dt>Completeness</dt><dd>Species seen divided by the estimated total. Because the estimate is a minimum, this flatters.</dd>
+<dt>Accumulation curve</dt><dd>Species found plotted against records. It rises steeply, then flattens as you stop finding new ones. Its final slope is new species per extra record.</dd>
+<dt>Rarefaction, extrapolation</dt><dd>Working out how many species fewer records would have found; predicting how many more records would find, safely up to twice as many.</dd>
+<dt>Hill numbers</dt><dd>A family of diversity measures. q = 0 is plain richness; q = 1 and q = 2 give common species more weight.</dd>
+<dt>Alpha, beta, gamma</dt><dd>Variety in one place; how different places are from each other; variety across the whole area.</dd>
+<dt>Opportunistic records</dt><dd>Sightings people make when and where they choose, rather than in a planned survey. Most of GBIF.</dd>
+<dt>Dark diversity</dt><dd>Species from the surrounding area that could live in a place but haven't been found there.</dd>
+<dt>Occupancy model</dt><dd>A method that uses repeat visits to tell "not there" apart from "there but not spotted".</dd>
+</dl>
+</div>
+</section>
+
+<section class="band" id="sources">
+<div class="wrap">
+<h2>Sources</h2>
+<p class="small muted">Read as abstracts or snippets only: JRSS C 2025, bioRxiv 2022, Chanachai et al. 2024. The incidence formulas came via secondary sources: check them against Chao et al. 2009 and Chiu et al. 2014 before coding. Full notes: <code>reports/Species richness estimation for GBIF cells.md</code>.</p>
+<div class="refs">
+<h3>Foundations</h3>
+<ul>
+<li><a href="https://doi.org/10.1093/biomet/40.3-4.237">Good 1953, population frequencies of species</a></li>
+<li><a href="https://typeset.io/papers/nonparametric-estimation-of-the-number-of-classes-in-a-qqef08vpdq">Chao 1984, number of classes</a></li>
+<li><a href="https://doi.org/10.1093/biomet/65.3.625">Burnham &amp; Overton 1978, jackknife</a></li>
+<li><a href="https://doi.org/10.1098/rstb.1994.0091">Colwell &amp; Coddington 1994</a></li>
+<li><a href="https://www.uvm.edu/~ngotelli/manuscriptpdfs/EcologyLetters4p379.pdf">Gotelli &amp; Colwell 2001</a></li>
+<li><a href="https://doi.org/10.2307/1934352">Hill 1973, diversity and evenness</a></li>
+<li><a href="https://doi.org/10.1111/j.2006.0030-1299.14714.x">Jost 2006, entropy and diversity</a></li>
+</ul>
+<h3>Coverage, Hill numbers, iNEXT</h3>
+<ul>
+<li><a href="https://doi.org/10.1890/11-1952.1">Chao &amp; Jost 2012</a></li>
+<li><a href="https://doi.org/10.1093/jpe/rtr044">Colwell et al. 2012</a></li>
+<li><a href="https://www.uvm.edu/~ngotelli/manuscriptpdfs/ChaoHill.pdf">Chao et al. 2014, Ecological Monographs</a></li>
+<li><a href="https://www.uvm.edu/~ngotelli/manuscriptpdfs/ChaoEcolMon2015.pdf">Chao et al. 2015</a></li>
+<li><a href="https://doi.org/10.1111/1440-1703.12102">Chao et al. 2020, sample completeness</a></li>
+<li><a href="https://doi.org/10.1111/2041-210X.12613">Hsieh, Ma &amp; Chao 2016, iNEXT</a></li>
+<li><a href="https://doi.org/10.1890/07-2147.1">Chao et al. 2009, Chao2</a></li>
+<li><a href="https://doi.org/10.1111/biom.12200">Chiu et al. 2014, iChao1</a></li>
+<li><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC3946064">Chiu, Jost &amp; Chao 2014, partitioning</a></li>
+<li><a href="https://cloud.r-project.org/web/packages/iNEXT.beta3D/index.html">iNEXT.beta3D</a> · <a href="https://cran.r-project.org/web/packages/iNEXT.4steps/index.html">iNEXT.4steps</a></li>
+<li><a href="https://mothur.org/wiki/chao/">mothur: Chao1</a> · <a href="https://mothur.org/wiki/ace/">ACE</a></li>
+<li><a href="https://ftp.fau.de/cran/web/packages/spacc/vignettes/richness-estimation.html">spacc richness vignette</a></li>
+<li><a href="https://doi.org/10.1111/oik.07202">Roswell, Dushoff &amp; Winfree 2021</a></li>
+<li><a href="https://doi.org/10.3389/fmicb.2019.02407">Willis 2019</a></li>
+</ul>
+<h3>Opportunistic and GBIF data</h3>
+<ul>
+<li><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC10558125/">Kusumoto et al. 2023</a></li>
+<li><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4979697">Troia &amp; McManamay 2016</a></li>
+<li><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4569846">Meyer et al. 2015</a></li>
+<li><a href="https://doi.org/10.1111/ele.12624">Meyer, Weigelt &amp; Kreft 2016</a></li>
+<li><a href="https://cran.r-project.org/web/packages/KnowBR/refman/KnowBR.html">KnowBR manual</a></li>
+<li><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4549634">Ruete 2015, ignorance scores</a></li>
+<li><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9867693/">Shen, Ding &amp; Tsai 2023</a></li>
+<li><a href="https://doi.org/10.1111/bij.12532">Isaac &amp; Pocock 2015</a></li>
+<li><a href="https://onlinelibrary.wiley.com/doi/10.1111/ddi.13862">Chanachai et al. 2024</a></li>
+<li><a href="https://resjournals.onlinelibrary.wiley.com/doi/full/10.1111/icad.12827">Medeiros et al. 2025</a></li>
+<li><a href="https://www.biorxiv.org/content/10.1101/2024.11.20.624468.full.pdf">bioRxiv 2024, KnowBR on GBIF</a></li>
+<li><a href="https://doi.org/10.1111/ecog.05102">Zizka et al. 2021, sampbias</a></li>
+<li><a href="https://www.nature.com/articles/ncomms9221">Meyer et al. 2015, Nature Communications</a></li>
+<li><a href="https://sciencedirect.com/science/article/pii/S2468265921001281">Fern data in GBIF, 2021</a></li>
+<li><a href="https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11994295/">Dung beetles and collections, 2025</a></li>
+<li><a href="https://onlinelibrary.wiley.com/doi/10.1111/ddi.70205">El-Gabbas et al. 2026, effort dataset</a></li>
+<li><a href="https://www.gbif.org/analytics/global">GBIF global analytics</a></li>
+<li><a href="https://arxiv.org/pdf/2012.07485">arXiv 2012.07485, identity error</a></li>
+</ul>
+<h3>Neighbours and models</h3>
+<ul>
+<li><a href="https://doi.org/10.1111/j.2041-210X.2011.00146.x">Hill 2012, Frescalo</a></li>
+<li><a href="https://estopinj.github.io/dam/contents/methods/detection/preliminary_data_correction/frescalo">Frescalo notes</a></li>
+<li><a href="https://ecoevorxiv.org/repository/object/9152/download/18994">Goury et al. 2025</a></li>
+<li><a href="https://doi.org/10.1016/j.tree.2010.12.004">Pärtel et al. 2011, dark diversity</a></li>
+<li><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4877358">Lewis et al. 2016</a></li>
+<li><a href="https://www.biorxiv.org/content/10.1101/636753v1.full-text">Carmona et al., hypergeometric</a></li>
+<li><a href="https://core.ac.uk/download/33450502.pdf">Isaac et al. 2014, occupancy</a></li>
+<li><a href="https://link.springer.com/10.1038/s41597-019-0269-1">Outhwaite et al. 2019</a></li>
+<li><a href="https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6362448/">Guillera-Arroita et al. 2019</a></li>
+<li><a href="https://doi.org/10.1890/0012-9658(2002)083[2248:ESORWD]2.0.CO;2">MacKenzie et al. 2002</a></li>
+<li><a href="https://doi.org/10.1198/016214505000000015">Dorazio &amp; Royle 2005</a></li>
+<li><a href="https://www.biometrie.uni-freiburg.de/mitarbeiter/dormann/calabrese2014globalecolbiogeogr.pdf">Calabrese et al. 2014, stacked SDMs</a></li>
+<li><a href="https://repositorio.bc.ufg.br/items/b3272afa-7dd6-4969-9682-1ebf866ef474">Alves et al. 2020</a></li>
+</ul>
+<h3>Benchmarks and new methods</h3>
+<ul>
+<li><a href="https://royalsocietypublishing.org/doi/10.1098/rstb.2022.0187">Phil Trans R Soc B 2023, Ω</a></li>
+<li><a href="https://doi.org/10.1093/jrsssc/qlaf005">JRSS C 2025, design-based</a></li>
+<li><a href="https://www.biorxiv.org/content/10.1101/2022.08.23.504921v1.full">bioRxiv 2022, 62 inventories</a></li>
+</ul>
+</div>
+</div>
+</section>
+
+<script>
+{
+const NS = 'http://www.w3.org/2000/svg';
+const MAX_N = 3000;
+const TRUE_S = 400;
+
+const rng = (seed) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const normal = (rand) => Math.sqrt(-2 * Math.log(rand() || 1e-9)) * Math.cos(2 * Math.PI * rand());
+
+function community(species, spread, rand) {
+  const raw = Array.from({ length: species }, () => Math.exp(spread * normal(rand))).sort((a, b) => b - a);
+  const total = raw.reduce((sum, value) => sum + value, 0);
+  return raw.map((value) => value / total);
+}
+
+function sampler(shares, rand) {
+  const cumulative = [];
+  shares.reduce((sum, share) => (cumulative.push(sum + share), sum + share), 0);
+  return () => {
+    const target = rand() * cumulative[cumulative.length - 1];
+    let low = 0, high = cumulative.length - 1;
+    while (low < high) { const mid = (low + high) >> 1; if (cumulative[mid] < target) low = mid + 1; else high = mid; }
+    return low;
+  };
+}
+
+function estimates(species, records, f1, f2) {
+  const unseen = records > 0 ? ((records - 1) / records) * f1 * (f1 - 1) / (2 * (f2 + 1)) : 0;
+  const denominator = (records - 1) * f1 + 2 * f2;
+  const coverage = records === 0 ? 0 : 1 - (f1 / records) * (denominator > 0 ? ((records - 1) * f1) / denominator : 1);
+  return { chao1: species + unseen, jack1: species + (records > 0 ? f1 * (records - 1) / records : 0), coverage, good: records ? 1 - f1 / records : 0 };
+}
+
+let shares, series, draws;
+
+function simulate(seed) {
+  const rand = rng(seed);
+  shares = community(TRUE_S, 1.6, rand);
+  const draw = sampler(shares, rand);
+  const counts = new Array(TRUE_S).fill(0);
+  const tally = [0, 0, 0];
+  let seen = 0, seenShare = 0;
+  draws = [];
+  series = [{ n: 0, seen: 0, plain: estimates(0, 0, 0, 0), mirror: estimates(0, 0, 0, 0), trueCov: 0 }];
+  for (let n = 1; n <= MAX_N; n++) {
+    const species = draw();
+    draws.push(species);
+    const before = counts[species]++;
+    if (before === 0) { seen++; seenShare += shares[species]; }
+    if (before <= 2) tally[before]--;
+    if (before + 1 <= 2) tally[before + 1]++;
+    const f1 = tally[1], f2 = tally[2];
+    series.push({ n, seen, f1, f2, plain: estimates(seen, n, f1, f2), mirror: estimates(seen, 2 * n, 0, f1), trueCov: seenShare });
+  }
+}
+
+function countsAt(n) {
+  const counts = new Array(TRUE_S).fill(0);
+  for (let index = 0; index < n; index++) counts[draws[index]]++;
+  return counts;
+}
+
+function el(name, attrs, parent) {
+  const node = document.createElementNS(NS, name);
+  for (const key in attrs) node.setAttribute(key, attrs[key]);
+  if (parent) parent.appendChild(node);
+  return node;
+}
+
+function axes(svg, width, height, pad, xMax, yMax, xLabel, yLabel, xFormat) {
+  el('line', { x1: pad.l, y1: height - pad.b, x2: width - pad.r, y2: height - pad.b, stroke: 'var(--border)' }, svg);
+  for (let step = 0; step <= 4; step++) {
+    const y = height - pad.b - (step / 4) * (height - pad.t - pad.b);
+    el('line', { x1: pad.l, y1: y, x2: width - pad.r, y2: y, stroke: 'var(--border)', 'stroke-dasharray': '2 4' }, svg);
+    el('text', { x: pad.l - 6, y: y + 4, 'text-anchor': 'end' }, svg).textContent = Math.round((yMax * step) / 4);
+    const x = pad.l + (step / 4) * (width - pad.l - pad.r);
+    el('text', { x, y: height - pad.b + 18, 'text-anchor': 'middle' }, svg).textContent = xFormat((xMax * step) / 4);
+  }
+  el('text', { x: width - pad.r, y: height - pad.b - 8, 'text-anchor': 'end' }, svg).textContent = xLabel;
+  el('text', { x: pad.l, y: pad.t - 8 }, svg).textContent = yLabel;
+}
+
+function path(points, sx, sy) {
+  return points.map((point, index) => (index ? 'L' : 'M') + sx(point[0]).toFixed(1) + ',' + sy(point[1]).toFixed(1)).join('');
+}
+
+const nInput = document.getElementById('n');
+const mirrorInput = document.getElementById('mirror');
+const fmt = (value) => Math.round(value).toLocaleString();
+const pct = (value) => Math.round(value * 100) + '%';
+
+function drawCurve() {
+  const svg = document.getElementById('curve');
+  svg.replaceChildren();
+  const width = svg.clientWidth, height = 300, pad = { l: 40, r: 10, t: 22, b: 30 };
+  const key = mirrorInput.checked ? 'mirror' : 'plain';
+  const yMax = TRUE_S * 1.5;
+  const sx = (n) => pad.l + (n / MAX_N) * (width - pad.l - pad.r);
+  const sy = (value) => height - pad.b - (Math.min(value, yMax) / yMax) * (height - pad.t - pad.b);
+  axes(svg, width, height, pad, MAX_N, yMax, 'records', 'species', fmt);
+  el('line', { x1: pad.l, x2: width - pad.r, y1: sy(TRUE_S), y2: sy(TRUE_S), stroke: 'var(--ink)', opacity: 0.5, 'stroke-dasharray': '6 5', 'stroke-width': 2 }, svg);
+  const thin = series.filter((point) => point.n % 10 === 0);
+  const lines = [['var(--blue)', (point) => point[key].jack1], ['var(--accent)', (point) => point[key].chao1], ['var(--good)', (point) => point.seen]];
+  for (const [colour, pick] of lines) el('path', { d: path(thin.map((point) => [point.n, pick(point)]), sx, sy), fill: 'none', stroke: colour, 'stroke-width': 2.5 }, svg);
+  const n = +nInput.value;
+  el('line', { x1: sx(n), x2: sx(n), y1: pad.t, y2: height - pad.b, stroke: 'var(--ink)', 'stroke-width': 1 }, svg);
+}
+
+function drawNumbers() {
+  const n = +nInput.value;
+  const point = series[n];
+  const est = point[mirrorInput.checked ? 'mirror' : 'plain'];
+  document.getElementById('nOut').textContent = fmt(n);
+  const cells = [['Species seen', fmt(point.seen)], ['True species', TRUE_S], ['Chao1', fmt(est.chao1)], ['Jackknife 1', fmt(est.jack1)], ['Seen once, f₁', mirrorInput.checked ? 0 : point.f1], ['Seen twice, f₂', mirrorInput.checked ? point.f1 : point.f2]];
+  document.getElementById('nums').innerHTML = cells.map(([label, value]) => `<div><span>${label}</span><strong>${value}</strong></div>`).join('');
+  const bars = [['True', point.trueCov, ''], ['Chao–Jost', est.coverage, 'est'], ['Good–Turing', est.good, 'est']];
+  document.getElementById('covBars').innerHTML = bars.map(([label, value, cls]) => `<div class="bar"><span>${label}</span><b class="${cls}" style="width:${Math.max(0, value) * 100}%"></b><em>${pct(value)}</em></div>`).join('');
+}
+
+function drawFrequencies() {
+  const n = +nInput.value;
+  const counts = countsAt(n).map((count) => (mirrorInput.checked ? count * 2 : count));
+  const freq = new Array(12).fill(0);
+  for (const count of counts) if (count > 0) freq[Math.min(count, 11)]++;
+  const est = series[n][mirrorInput.checked ? 'mirror' : 'plain'];
+  const rows = [['Never, f₀', TRUE_S - series[n].seen, 'ghost'], ['Chao1 f₀', est.chao1 - series[n].seen, 'est']];
+  for (let k = 1; k <= 11; k++) rows.push([k === 11 ? '11 or more' : k === 1 ? 'Once, f₁' : k === 2 ? 'Twice, f₂' : k + ' times', freq[k], '']);
+  const top = Math.max(...rows.map((row) => row[1]), 1);
+  document.getElementById('freq').innerHTML = rows.map(([label, value, cls]) => `<div class="bar"><span>${label}</span><b class="${cls}" style="width:${(value / top) * 100}%"></b><em>${fmt(value)}</em></div>`).join('');
+}
+
+function drawCoveragePicture() {
+  const svg = document.getElementById('covPic');
+  svg.replaceChildren();
+  const width = svg.clientWidth, n = +nInput.value;
+  const found = new Set(draws.slice(0, n));
+  const rows = [['Species, equal blocks', () => 1 / TRUE_S, 20], ['Species by abundance', (index) => shares[index], 100]];
+  for (const [label, size, y] of rows) {
+    el('text', { x: 0, y: y - 6 }, svg).textContent = label;
+    let x = 0;
+    shares.forEach((_share, index) => {
+      const blockWidth = size(index) * width;
+      el('rect', { x, y, width: Math.max(blockWidth, 0.3), height: 36, fill: found.has(index) ? 'var(--good)' : 'var(--s3)' }, svg);
+      x += blockWidth;
+    });
+  }
+  const speciesShare = found.size / TRUE_S, abundanceShare = series[n].trueCov;
+  el('text', { x: 0, y: 72 }, svg).textContent = pct(speciesShare) + ' of species found';
+  el('text', { x: 0, y: 152 }, svg).textContent = pct(abundanceShare) + ' of individuals belong to them: the coverage';
+}
+
+const logFactorials = [0];
+function lf(value) { while (logFactorials.length <= value) logFactorials.push(logFactorials[logFactorials.length - 1] + Math.log(logFactorials.length)); return logFactorials[value]; }
+const logChoose = (total, chosen) => (chosen < 0 || chosen > total ? -Infinity : lf(total) - lf(chosen) - lf(total - chosen));
+
+function rarefied(counts) {
+  const total = counts.reduce((sum, count) => sum + count, 0);
+  const f1 = counts.filter((count) => count === 1).length, f2 = counts.filter((count) => count === 2).length;
+  const points = [];
+  for (let step = 1; step <= 40; step++) {
+    const m = Math.max(1, Math.round((total * step) / 40));
+    let species = 0, coverage = 1;
+    for (const count of counts) {
+      species += 1 - Math.exp(logChoose(total - count, m) - logChoose(total, m));
+      if (m < total) coverage -= (count / total) * Math.exp(logChoose(total - count, m) - logChoose(total - 1, m));
+    }
+    points.push({ m, species, coverage: m < total ? coverage : null });
+  }
+  const est = estimates(counts.length, total, f1, f2);
+  const unseen = est.chao1 - counts.length;
+  const ratio = (total - 1) * f1 / ((total - 1) * f1 + 2 * f2 || 1);
+  points[points.length - 1].coverage = est.coverage;
+  const extra = [];
+  for (let step = 0; step <= 10; step++) {
+    const added = Math.round((total * step) / 10);
+    const missed = unseen > 0 ? 1 - f1 / (total * unseen + f1) : 1;
+    extra.push({ m: total + added, species: counts.length + unseen * (1 - missed ** added), coverage: 1 - (f1 / total) * ratio ** (added + 1) });
+  }
+  return { points, extra };
+}
+
+function sampleCounts(species, records, seed) {
+  const rand = rng(seed);
+  const draw = sampler(community(species, 1.4, rand), rand);
+  const counts = new Map();
+  for (let index = 0; index < records; index++) { const pick = draw(); counts.set(pick, (counts.get(pick) || 0) + 1); }
+  return [...counts.values()];
+}
+
+const cellA = rarefied(sampleCounts(300, 250, 11));
+const cellB = rarefied(sampleCounts(150, 1500, 23));
+
+function drawRarefaction(id, xKey) {
+  const svg = document.getElementById(id);
+  svg.replaceChildren();
+  const width = svg.clientWidth, height = 240, pad = { l: 40, r: 12, t: 22, b: 30 };
+  const all = [cellA, cellB].flatMap((cell) => [...cell.points, ...cell.extra]);
+  const xMax = xKey === 'm' ? 3000 : 1, xMin = xKey === 'm' ? 0 : 0;
+  const yMax = Math.ceil(Math.max(...all.map((point) => point.species)) / 50) * 50;
+  const sx = (value) => pad.l + ((value - xMin) / (xMax - xMin)) * (width - pad.l - pad.r);
+  const sy = (value) => height - pad.b - (value / yMax) * (height - pad.t - pad.b);
+  axes(svg, width, height, pad, xMax, yMax, xKey === 'm' ? 'records' : 'coverage', 'species', xKey === 'm' ? fmt : pct);
+  [[cellA, 'var(--good)'], [cellB, 'var(--accent)']].forEach(([cell, colour]) => {
+    const pick = (list) => list.filter((point) => point[xKey] != null).map((point) => [point[xKey], point.species]);
+    el('path', { d: path(pick(cell.points), sx, sy), fill: 'none', stroke: colour, 'stroke-width': 2.5 }, svg);
+    el('path', { d: path(pick(cell.extra), sx, sy), fill: 'none', stroke: colour, 'stroke-width': 2.5, 'stroke-dasharray': '3 4' }, svg);
+  });
+}
+
+function nearest(cell, key, target) {
+  return [...cell.points, ...cell.extra].filter((point) => point[key] != null).reduce((best, point) => (Math.abs(point[key] - target) < Math.abs(best[key] - target) ? point : best));
+}
+
+function rarefactionNote() {
+  const atSizeA = nearest(cellA, 'm', 250), atSizeB = nearest(cellB, 'm', 250);
+  const target = Math.min(cellA.extra[cellA.extra.length - 1].coverage, 0.9);
+  const atCovA = nearest(cellA, 'coverage', target), atCovB = nearest(cellB, 'coverage', target);
+  document.getElementById('rNote').textContent = `At 250 records, A has about ${fmt(atSizeA.species)} species and B about ${fmt(atSizeB.species)}, but A's records cover only ${pct(atSizeA.coverage)} of its community against B's ${pct(atSizeB.coverage)}, so A is less well known. Compared when both are ${pct(target)} covered, A has about ${fmt(atCovA.species)} and B about ${fmt(atCovB.species)}: a fairer comparison, and a bigger gap.`;
+}
+
+function drawHill() {
+  const q0 = shares.length;
+  const q1 = Math.exp(-shares.reduce((sum, share) => sum + share * Math.log(share), 0));
+  const q2 = 1 / shares.reduce((sum, share) => sum + share * share, 0);
+  const rows = [['q = 0', q0, 'Every species counts the same: richness'], ['q = 1', q1, 'Species count by how common they are'], ['q = 2', q2, 'Mostly the common species count']];
+  document.getElementById('hillBars').innerHTML = rows.map(([label, value, note]) => `<div class="bar"><span>${label}</span><b style="width:${(value / q0) * 100}%"></b><em>${fmt(value)}</em></div><p class="small muted" style="margin:0 0 6px 6.4em">${note}</p>`).join('');
+}
+
+const sizes = [['Troia 2016', 10], ['Kusumoto 2023', 100], ['Chanachai 2024', 100], ['Dung beetles 2025', 100], ['Meyer 2015', 110]];
+document.getElementById('cellSizes').innerHTML = sizes.map(([label, km]) => `<div class="bar" style="grid-template-columns:9em minmax(0,1fr) 4.5em"><span>${label}</span><b style="width:${(km / 110) * 100}%"></b><em>${km} km</em></div>`).join('');
+
+function drawSimulator() { drawCurve(); drawNumbers(); drawFrequencies(); drawCoveragePicture(); }
+
+let seed = 7;
+simulate(seed);
+drawSimulator();
+drawHill();
+rarefactionNote();
+
+nInput.addEventListener('input', drawSimulator);
+mirrorInput.addEventListener('change', drawSimulator);
+document.getElementById('redraw').addEventListener('click', () => { simulate(++seed); drawSimulator(); drawHill(); });
+
+const resizer = new ResizeObserver(() => { drawCurve(); drawCoveragePicture(); drawRarefaction('rSize', 'm'); drawRarefaction('rCov', 'coverage'); });
+['curve', 'covPic', 'rSize', 'rCov'].forEach((id) => resizer.observe(document.getElementById(id)));
+}
+</script>
+<script>
+{
+const TERMS = [
+  ['singletons?', 'A species seen exactly once.'],
+  ['doubletons?', 'A species seen exactly twice.'],
+  ['estimators?', 'A formula that guesses a number you can\'t count directly, here the total species.'],
+  ['Chao1', 'A guess at total species from the singletons and doubletons. Gives a minimum.'],
+  ['iChao1', 'Chao1 improved by also using species seen three and four times.'],
+  ['Chao2', 'Chao1 for patches: uses species found in only one or two patches or visits.'],
+  ['jackknife', 'A guess at total species: roughly species seen plus one per singleton.'],
+  ['ACE', 'Abundance-based Coverage Estimator: scales up the rare species by how well they are covered.'],
+  ['coverage', 'The share of the community your species already account for: the chance the next record is a species you have.'],
+  ['completeness', 'Species seen divided by the estimated total.'],
+  ['rarefaction', 'Working out how many species a smaller random handful of the records would have found.'],
+  ['extrapolation', 'Predicting how many species more records would find.'],
+  ['abundance', 'How common a species is: how many individuals, or here, records.'],
+  ['incidence', 'Whether a species turned up in a patch or visit, not how many times.'],
+  ['opportunistic', 'Recorded when and where people chose, not in a planned survey.'],
+  ['GBIF', 'The Global Biodiversity Information Facility: a free worldwide database of species records.'],
+  ['Good–Turing', 'The rule that the share of singletons among your records is the chance the next one is new.'],
+  ['Hill numbers?', 'A family of diversity measures, each an "effective number of species".'],
+  ['Shannon', 'A classic diversity index that weighs species by how common they are.'],
+  ['Simpson', 'A classic diversity index driven by the commonest species.'],
+  ['accumulation curve', 'Species found plotted against records collected.'],
+  ['final slope', 'New species per extra record at the end of the curve. 0.02 is one new species per 50 records.'],
+  ['occupancy models?', 'Models that use repeat visits to tell "not there" from "there but not spotted".'],
+  ['Frescalo', 'A method that judges a place\'s recording effort by comparing it with its neighbours.'],
+  ['dark diversity', 'Species from the surrounding area that could live in a place but haven\'t been found there.'],
+  ['ignorance scores?', 'A score from 0 (well known) to 1 (nothing known) for a group, based on its records.'],
+  ['hypergeometric', 'A probability calculation for picking items from a pool without putting them back.'],
+  ['eBird', 'A bird-recording app whose sightings feed into GBIF.'],
+  ['iNEXT', 'A free R package for rarefaction, extrapolation and coverage.'],
+  ['R package', 'A free add-on for R, a programming language widely used for statistics.'],
+  ['log-normal', 'A shape where a few species are very common and most are rare.'],
+  ['bias', 'A steady lean in one direction, such as guessing too low every time.'],
+  ['hex(es)?', 'A six-sided map cell, the shape Taxonomap divides the world into.'],
+  ['taxonomic group', 'A group of related living things, such as birds or beetles.'],
+  ['atlas squares', 'Grid squares surveyed carefully by volunteers for a national atlas, so their species are well known.'],
+  ['β|beta', 'How different places are from each other.'],
+  ['γ|gamma', 'Variety across a whole area.'],
+  ['α|alpha', 'Variety in one place.'],
+];
+const SKIP = 'a, code, sub, sup, .formula, .tip, h1, h2, h3, button, label';
+const scopes = document.querySelectorAll('#sim, section:not(#glossary):not(#sources)');
+
+function wrapFirst(scope, pattern, tip) {
+  const regex = new RegExp('(^|[^\\p{L}])(' + pattern + ')(?![\\p{L}])', 'iu');
+  const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT, { acceptNode: (node) => (node.parentElement.closest(SKIP) || !node.parentElement.closest('p, li, dd, td') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const match = regex.exec(node.data);
+    if (!match) continue;
+    const start = match.index + match[1].length;
+    const word = node.splitText(start);
+    word.splitText(match[2].length);
+    const span = document.createElement('span');
+    span.className = 'tip';
+    span.tabIndex = 0;
+    span.dataset.tip = tip;
+    const hidden = document.createElement('span');
+    hidden.className = 'sr';
+    hidden.textContent = ' (' + tip + ')';
+    word.replaceWith(span);
+    span.append(word, hidden);
+    return;
+  }
+}
+
+scopes.forEach((scope) => TERMS.forEach(([pattern, tip]) => wrapFirst(scope, pattern, tip)));
+
+const flip = (event) => { const tip = event.target.closest('.tip'); if (tip) tip.classList.toggle('end', tip.getBoundingClientRect().left > innerWidth - 300); };
+document.addEventListener('mouseover', flip);
+document.addEventListener('focusin', flip);
+}
+</script>
+</body>
+</html>

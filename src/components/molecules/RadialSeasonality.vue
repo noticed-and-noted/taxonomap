@@ -109,7 +109,14 @@ function onHover(event: PointerEvent) {
         {{ wedge.m[0] }}
       </text>
     </svg>
-    <ChartTip v-if="hover" :x="hover.x" :y="hover.y" :below="hover.below" class="whitespace-nowrap" @dismiss="hover = null">
+    <ChartTip
+      v-if="hover"
+      :x="hover.x"
+      :y="hover.y"
+      :below="hover.below"
+      class="whitespace-nowrap"
+      @dismiss="hover = null"
+    >
       <span class="font-medium text-text">{{ MONTHS[hover.index] }}</span>
       <span class="text-subtle"> · {{ full(counts[hover.index] ?? 0) }} records</span>
     </ChartTip>

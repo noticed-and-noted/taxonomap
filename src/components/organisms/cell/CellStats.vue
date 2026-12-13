@@ -42,7 +42,7 @@ const {
     <ListSkeleton label="Loading stats" :rows="4" />
   </div>
 
-  <div v-else class="stats divide-y divide-border">
+  <div v-else class="stats">
     <StatsRichness
       :summary="summary"
       :blocks="blocks"
@@ -65,8 +65,11 @@ const {
 .stats > * {
   padding-block: 1.25rem;
 }
-/* Richness ends in the groups' list, which runs down to the hairline under it. */
+/* Richness ends in the groups' list, which draws its own bottom border, so no hairline follows its legend. */
 .stats > :first-child {
-  padding-block: 0.5rem 0;
+  padding-block: 0.5rem 1.25rem;
+}
+.stats > :nth-child(n + 3) {
+  border-top: 1px solid var(--border);
 }
 </style>
