@@ -7,8 +7,9 @@ const flights = vi.hoisted(() => [] as unknown[]);
 
 vi.mock('~/stores/fly-to-taxa', () => ({ flyToRecords: async (filter: unknown) => void flights.push(filter) }));
 
-vi.mock('~/lib/species/groups', () => ({
-  photosForKeys: async (keys: number[]) => {
+vi.mock('~/lib/photos/taxon-photos', () => ({
+  leadPhotos: async (taxa: { key: number }[]) => {
+    const keys = taxa.map((taxon) => taxon.key);
     lookups.asked.push(keys);
     if (lookups.shouldFail) throw new Error('photos down');
     return {
@@ -19,6 +20,8 @@ vi.mock('~/lib/species/groups', () => ({
     };
   },
 }));
+
+const speciesTaxon = (key: number) => ({ key, rank: 'SPECIES' as const });
 
 async function loadAnalyseStores(search = '') {
   vi.resetModules();
@@ -158,7 +161,7 @@ describe('useLeadPhotos', () => {
 
   it('asks for each key once and keeps the photos and common names found', async () => {
     const { useLeadPhotos } = await import('~/composables/useLeadPhotos');
-    const keys = ref([1, 2]);
+    const keys = ref([1, 2].map(speciesTaxon));
     const scope = effectScope();
     const photos = scope.run(() => useLeadPhotos(() => keys.value))!;
     expect(photos.isPending(1)).toBe(true);
@@ -167,10 +170,10 @@ describe('useLeadPhotos', () => {
     expect(photos.commonNames.value.get(2)).toBe('Two');
     expect(photos.isPending(2)).toBe(false);
 
-    keys.value = [2, 3];
+    keys.value = [2, 3].map(speciesTaxon);
     await nextTick();
     await flush();
-    keys.value = [3];
+    keys.value = [3].map(speciesTaxon);
     await nextTick();
     expect(lookups.asked).toEqual([[1, 2], [3]]);
     scope.stop();
@@ -180,7 +183,7 @@ describe('useLeadPhotos', () => {
     lookups.shouldFail = true;
     const { useLeadPhotos } = await import('~/composables/useLeadPhotos');
     const scope = effectScope();
-    const photos = scope.run(() => useLeadPhotos(() => [1]))!;
+    const photos = scope.run(() => useLeadPhotos(() => [speciesTaxon(1)]))!;
     await flush();
     expect(photos.isPending(1)).toBe(false);
     expect(photos.images.value.size).toBe(0);
@@ -190,7 +193,7 @@ describe('useLeadPhotos', () => {
   it('drops an answer that comes back after the component has gone', async () => {
     const { useLeadPhotos } = await import('~/composables/useLeadPhotos');
     const scope = effectScope();
-    const photos = scope.run(() => useLeadPhotos(() => [1]))!;
+    const photos = scope.run(() => useLeadPhotos(() => [speciesTaxon(1)]))!;
     scope.stop();
     await flush();
     expect(photos.images.value.size).toBe(0);

@@ -82,7 +82,9 @@ watch(
 );
 
 const allRows = computed(() => [...pickedRows.value, ...gbifRows.value]);
-const { images, commonNames, isPending } = useLeadPhotos(() => allRows.value.map((row) => row.key));
+const { images, commonNames, isPending } = useLeadPhotos(() =>
+  allRows.value.map((row) => ({ key: row.key, rank: 'SPECIES' as const })),
+);
 
 /** Only while typing: with nothing typed, the list is the view's examples and needs no count. */
 const countLabel = computed(() => {

@@ -3,77 +3,38 @@
  * Mobile bottom sheet with three snap points (peek / half / full). Drag the
  * handle or header (pointer events) or use the handle button / arrow keys to snap.
  */
-import { computed, ref, watch } from 'vue';
+import { computed, watch } from 'vue';
+
+import { useSheetSnap } from '~/composables/useSheetSnap';
 
 const props = defineProps<{ title: string; open: boolean; closeLabel?: string | undefined }>();
 /** `closed` fires once the sheet has slid away. */
 const emit = defineEmits<{ close: []; closed: [] }>();
 
 const SNAPS = [0.22, 0.55, 0.92] as const;
-const snap = ref(1);
-const dragOffset = ref(0);
-const dragging = ref(false);
-let startY = 0;
-let moved = false;
-let startHeight = 0;
+const HALF = 1;
+
+const { snap, dragOffset, isDragging, dragEvents, onHandleClick, onKeydown } = useSheetSnap({
+  snapCount: SNAPS.length,
+  initial: HALF,
+  heightAt: (index) => (SNAPS[index] ?? SNAPS[HALF]) * window.innerHeight,
+  onDismiss: () => emit('close'),
+});
 
 watch(
   () => props.open,
   (isOpen) => {
-    if (isOpen) snap.value = 1;
+    if (isOpen) snap.value = HALF;
   },
 );
 
-const height = computed(() => `calc(${(SNAPS[snap.value] ?? 0.55) * 100}dvh - ${dragOffset.value}px)`);
+const height = computed(() => `calc(${(SNAPS[snap.value] ?? SNAPS[HALF]) * 100}dvh - ${dragOffset.value}px)`);
 const snapLabel = computed(() => ['collapsed', 'half height', 'full height'][snap.value]);
 
-function onDown(event: PointerEvent) {
-  dragging.value = true;
-  moved = false;
-  startY = event.clientY;
-  startHeight = (SNAPS[snap.value] ?? 0.55) * window.innerHeight;
-  (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-}
-
-function onMoveDrag(event: PointerEvent) {
-  if (!dragging.value) return;
-  dragOffset.value = event.clientY - startY;
-  if (Math.abs(dragOffset.value) > 4) moved = true;
-}
-
-function onUp() {
-  if (!dragging.value) return;
-  dragging.value = false;
-  const sheetHeight = startHeight - dragOffset.value;
-  dragOffset.value = 0;
-  // Dragged well below the lowest snap: close.
-  if (sheetHeight < SNAPS[0] * window.innerHeight * 0.6) {
-    emit('close');
-    return;
-  }
-  const frac = sheetHeight / window.innerHeight;
-  let best = 0;
-  SNAPS.forEach((snapPoint, index) => {
-    if (Math.abs(snapPoint - frac) < Math.abs((SNAPS[best] ?? 0) - frac)) best = index;
-  });
-  snap.value = best;
-}
-
-/** A tap (not a drag) on the handle cycles through the snap points. */
-function onHandleClick() {
-  if (!moved) snap.value = (snap.value + 1) % SNAPS.length;
-  moved = false;
-}
-
+/** Escape closes the sheet; the arrows move it between snaps. */
 function onKey(event: KeyboardEvent) {
-  if (event.key === 'ArrowUp') {
-    event.preventDefault();
-    snap.value = Math.min(SNAPS.length - 1, snap.value + 1);
-  } else if (event.key === 'ArrowDown') {
-    event.preventDefault();
-    if (snap.value === 0) emit('close');
-    else snap.value--;
-  } else if (event.key === 'Escape') emit('close');
+  if (event.key === 'Escape') emit('close');
+  else onKeydown(event);
 }
 </script>
 
@@ -83,7 +44,7 @@ function onKey(event: KeyboardEvent) {
     <section
       v-if="open"
       class="bottom-sheet absolute inset-x-0 bottom-0 z-20 flex flex-col rounded-t-lg border-t border-border bg-surface shadow-panel"
-      :class="{ dragging }"
+      :class="{ dragging: isDragging }"
       :style="{ height }"
       :aria-label="title"
     >
@@ -91,22 +52,13 @@ function onKey(event: KeyboardEvent) {
         type="button"
         class="handle-btn mx-auto flex w-full touch-none justify-center pb-1 pt-2"
         :aria-label="`Resize panel (currently ${snapLabel})`"
-        @pointerdown="onDown"
-        @pointermove="onMoveDrag"
-        @pointerup="onUp"
-        @pointercancel="onUp"
+        v-on="dragEvents"
         @click="onHandleClick"
         @keydown="onKey"
       >
         <span class="block h-1 w-10 rounded-full bg-border-strong"></span>
       </button>
-      <header
-        class="flex touch-none items-center justify-between gap-2 px-4 pb-2"
-        @pointerdown="onDown"
-        @pointermove="onMoveDrag"
-        @pointerup="onUp"
-        @pointercancel="onUp"
-      >
+      <header class="flex touch-none items-center justify-between gap-2 px-4 pb-2" v-on="dragEvents">
         <h2 class="truncate font-display text-lg">{{ title }}</h2>
         <slot name="actions" />
         <button

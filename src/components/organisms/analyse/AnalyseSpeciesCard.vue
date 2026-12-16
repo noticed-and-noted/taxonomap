@@ -22,6 +22,8 @@ const photo = ref<UsableImage>();
 /** iNaturalist's common name, found on the way to the photo. */
 const inatCommonName = ref<string>();
 const isPhotoPending = ref(true);
+/** The taxon's rank, once looked up. */
+const taxonRank = ref<Rank>('SPECIES');
 
 /**
  * The taxon's rank, from the starting list or GBIF: null when GBIF has no such taxon. A lookup that fails otherwise
@@ -48,6 +50,7 @@ async function showTaxon(key: number, signal: AbortSignal) {
   isPhotoPending.value = true;
   const rank = await rankOf(key, signal);
   if (signal.aborted) return;
+  if (rank) taxonRank.value = rank;
   // A failed photo lookup leaves the initials: the analysis still works by key.
   const photos = rank && (await photosForTaxon({ key, rank }, signal).catch(() => undefined));
   if (signal.aborted) return;
@@ -88,6 +91,7 @@ watch(
       v-if="photo && !isPhotoPending"
       :image="photo"
       :name="commonName ?? scientificName"
+      :taxon="{ key: speciesKey, rank: taxonRank }"
       class="size-12 shrink-0"
     />
     <SpeciesThumb

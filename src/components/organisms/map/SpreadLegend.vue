@@ -74,8 +74,7 @@ const ariaLabel = computed(() => {
         <p class="mt-2 text-sm tabular-nums">0 cells in view</p>
         <p v-if="nearest" class="mt-0.5 text-subtle">
           Closest is {{ nearestDistanceText(nearest.distanceKm) }}
-          <span class="whitespace-nowrap">{{ nearest.direction }}</span
-          >.
+          <span class="whitespace-nowrap">{{ nearest.direction }}</span>.
         </p>
         <p v-else class="mt-0.5 text-subtle">No cells in {{ year }}.</p>
       </template>

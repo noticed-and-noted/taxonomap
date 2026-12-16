@@ -45,37 +45,43 @@ defineProps<{ group: FilterGroupId }>();
 const uniqueId = useId();
 const mode = useStore($mode);
 
-const exact = useStore($exactTaxon);
+const isExactTaxon = useStore($exactTaxon);
 const dateRange = useStore($dateRange);
 const months = useStore($months);
-const monthsOn = computed(() => monthsAllowed(dateRange.value));
+const areMonthsAllowed = computed(() => monthsAllowed(dateRange.value));
 const continents = useStore($continents);
 // Analyse keeps only Where's location accuracy: its maps already cover the whole world.
 const isAnalyse = computed(() => mode.value === 'analyse');
-const uncert = useStore($maxUncertainty);
-const basis = useStore($basisOfRecord);
-const photo = useStore($hasPhoto);
-const sound = useStore($hasSound);
+const maxUncertainty = useStore($maxUncertainty);
+const basisOfRecord = useStore($basisOfRecord);
+const hasPhoto = useStore($hasPhoto);
+const hasSound = useStore($hasSound);
 const citizenScience = useStore($citizenScience);
 const taxonKeys = useStore($taxonKeys);
 
-const groupOn = (group: TaxonGroup) => group.taxa.every((taxon) => taxonKeys.value.includes(taxon.key));
+/** Whether every taxon of a quick-pick group is already in the What filter. */
+const isGroupSelected = (taxonGroup: TaxonGroup) =>
+  taxonGroup.taxa.every((taxon) => taxonKeys.value.includes(taxon.key));
+
 /** Set when a group would take the What filter past MAX_TAXA. */
-const groupsFull = ref(false);
-function toggleGroup(group: TaxonGroup) {
-  const result = toggleTaxa(group.taxa);
-  groupsFull.value = result === 'full';
+const isTaxaLimitReached = ref(false);
+
+/** Adds or removes a quick-pick group's taxa, noting when the filter has no room for them. */
+function toggleGroup(taxonGroup: TaxonGroup) {
+  const result = toggleTaxa(taxonGroup.taxa);
+  isTaxaLimitReached.value = result === 'full';
   if (result === 'added') markDone('group');
 }
-watch(taxonKeys, () => (groupsFull.value = false));
+watch(taxonKeys, () => (isTaxaLimitReached.value = false));
 
+/** Adds the value to a list store if absent, removes it if present, keeping the list in `sort` order. */
 function toggleIn<T>(store: WritableAtom<T[]>, value: T, sort?: (left: T, right: T) => number) {
   const current = store.get();
   const next = current.includes(value) ? current.filter((item) => item !== value) : [...current, value];
   store.set(next.sort(sort));
 }
 
-// Vue does not expose $-prefixed setup bindings to templates in dev mode.
+// Setters for the stores, since Vue does not expose $-prefixed setup bindings to templates in dev mode.
 const clearDates = () => $dateRange.set(null);
 const toggleMonth = (month: number) => toggleIn($months, month, (left, right) => left - right);
 const toggleContinent = (value: (typeof CONTINENTS)[number]) => toggleIn($continents, value);
@@ -92,7 +98,7 @@ const accuracyOptions = [
 ];
 /** Location accuracy as the segmented control's string value. */
 const accuracy = computed({
-  get: () => String(uncert.value ?? ACCURACY_ANY),
+  get: () => String(maxUncertainty.value ?? ACCURACY_ANY),
   set: (value) => $maxUncertainty.set(value === ACCURACY_ANY ? null : Number(value)),
 });
 </script>
@@ -111,7 +117,7 @@ const accuracy = computed({
             :key="taxonGroup.label"
             type="button"
             class="filter-key group-tile"
-            :aria-pressed="groupOn(taxonGroup)"
+            :aria-pressed="isGroupSelected(taxonGroup)"
             @click="toggleGroup(taxonGroup)"
           >
             <svg
@@ -129,7 +135,7 @@ const accuracy = computed({
             {{ taxonGroup.label }}
           </button>
         </div>
-        <p v-if="groupsFull" class="filter-hint" role="alert">
+        <p v-if="isTaxaLimitReached" class="filter-hint" role="alert">
           Up to {{ MAX_TAXA }} taxa at once. Remove one to add this group.
         </p>
       </fieldset>
@@ -139,7 +145,7 @@ const accuracy = computed({
       <ToggleSwitch
         label="Include subspecies"
         detail="Such as domestic dogs, filed under grey wolf"
-        :model-value="!exact"
+        :model-value="!isExactTaxon"
         @update:model-value="setSubspecies"
       />
     </template>
@@ -155,7 +161,10 @@ const accuracy = computed({
         </TimeSlider>
       </fieldset>
 
-      <fieldset :disabled="!monthsOn" :aria-describedby="monthsOn ? undefined : `${uniqueId}-months-hint`">
+      <fieldset
+        :disabled="!areMonthsAllowed"
+        :aria-describedby="areMonthsAllowed ? undefined : `${uniqueId}-months-hint`"
+      >
         <legend class="filter-label">Months</legend>
         <div class="grid grid-cols-6 gap-1.5">
           <button
@@ -170,7 +179,7 @@ const accuracy = computed({
             {{ monthLabel }}
           </button>
         </div>
-        <p v-if="!monthsOn" :id="`${uniqueId}-months-hint`" class="filter-hint">
+        <p v-if="!areMonthsAllowed" :id="`${uniqueId}-months-hint`" class="filter-hint">
           Pick a range of a year or more to filter by month.
         </p>
       </fieldset>
@@ -201,7 +210,7 @@ const accuracy = computed({
       <fieldset>
         <legend class="filter-label">Record type</legend>
         <label v-for="recordBasis in BASIS_OF_RECORD" :key="recordBasis" class="check-row">
-          <input type="checkbox" :checked="basis.includes(recordBasis)" @change="toggleBasis(recordBasis)" />
+          <input type="checkbox" :checked="basisOfRecord.includes(recordBasis)" @change="toggleBasis(recordBasis)" />
           {{ BASIS_LABELS[recordBasis] }}
         </label>
       </fieldset>
@@ -210,13 +219,13 @@ const accuracy = computed({
         <ToggleSwitch
           label="Has a photo"
           detail="Records with at least one picture"
-          :model-value="photo"
+          :model-value="hasPhoto"
           @update:model-value="setPhoto"
         />
         <ToggleSwitch
           label="Has a sound"
           detail="Kept as well as photo records when both are on"
-          :model-value="sound"
+          :model-value="hasSound"
           @update:model-value="setSound"
         />
         <!-- Analyse sets its sources in its own settings. -->

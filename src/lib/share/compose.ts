@@ -33,7 +33,7 @@ import {
   type Box,
   type PanelSpecies,
 } from './speciesPanel';
-import { drawFloatingPhoto, drawHeaderPhoto, drawTimelineBars } from './timelineBars';
+import { drawFloatingPhoto, drawTimelineBars, floatingPhotoWidth } from './timelineBars';
 
 /** The shapes on offer: landscape fits link previews, square and portrait fit social feeds. */
 export const SHARE_SHAPES = {
@@ -406,10 +406,13 @@ function frameOf(drawing: Drawing, bands: Bands, size: ImageSize): Frame {
   const pad = layout.foot.pad * unit;
   const gap = CARD_GAP * unit;
   const fullHeader = { left: gap, top: gap, width: width - gap * 2, height: bands.header * unit - gap };
-  // The header shrinks to its words, but Analyse's holds its photo or timeline at its right end.
-  const header = drawing.caption.featured
-    ? fullHeader
-    : { ...fullHeader, width: headerContentWidth(drawing, fullHeader.width) };
+  // The header shrinks to its words, but landscape's Analyse holds its timeline at its right end.
+  // Along the bottom, Analyse's species' photo stands beside the header, which leaves it room.
+  const photoRoom = drawing.caption.featured ? floatingPhotoWidth(drawing) + gap : 0;
+  const header =
+    drawing.caption.featured && layout.isWide
+      ? fullHeader
+      : { ...fullHeader, width: headerContentWidth(drawing, fullHeader.width - photoRoom) };
   const footTop = height - bands.foot * unit;
   const asideLeft = width - bands.aside * unit;
   const map = { left: 0, top: bands.header * unit, width: asideLeft, height: footTop - bands.header * unit };
@@ -642,11 +645,19 @@ function drawHeaderTimeline(drawing: Drawing, frame: Frame): Box {
   return { ...header, width: left - header.left };
 }
 
-/** Analyse's header: the bars at its right, the photo floating on the map (landscape), or the photo at its right. */
+/**
+ * Analyse's header, with its species' photo floating on the map: at the image's top right beside the header, or in
+ * landscape at the left below it, the header holding the bars at its right there.
+ */
 function timelineHeader(drawing: Drawing, frame: Frame): Box {
-  if (!drawing.layout.isWide) return drawHeaderPhoto(drawing, frame.header);
-  drawFloatingPhoto(drawing, frame.map);
-  return drawHeaderTimeline(drawing, frame);
+  const gap = CARD_GAP * drawing.unit;
+  const { map, header } = frame;
+  if (drawing.layout.isWide) {
+    drawFloatingPhoto(drawing, { left: map.left + gap, top: map.top + gap });
+    return drawHeaderTimeline(drawing, frame);
+  }
+  drawFloatingPhoto(drawing, { left: map.left + map.width - gap - floatingPhotoWidth(drawing), top: header.top });
+  return header;
 }
 
 /** Where the title was drawn, in hundredths of the image's width, so the preview can lay a field over it. */

@@ -247,8 +247,8 @@ const englishNames = computed(
       <h2 id="similar-h" class="mb-1 font-display text-2xl">Similar species</h2>
       <p class="mb-4 text-sm text-muted">
         Other species in the genus
-        <span class="sci-name">{{ speciesData.classification.find((taxon) => taxon.rank === 'GENUS')?.name }}</span
-        >, by records.
+        <span class="sci-name">{{ speciesData.classification.find((taxon) => taxon.rank === 'GENUS')?.name }}</span>, by
+        records.
       </p>
       <!-- Cards hydrate as an island (SimilarSpecies), which looks up their photos. -->
       <slot name="similar" />

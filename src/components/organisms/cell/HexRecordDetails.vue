@@ -226,7 +226,13 @@ watch(
       </div>
     </div>
     <SoundPlayer v-if="sound" :key="sound.url" class="col-span-2" :sound="sound" />
-    <ChartTip v-if="linkTip" class="max-w-72!" :x="linkTip.x" :y="linkTip.y" @dismiss="linkTip = undefined">
+    <ChartTip
+      v-if="linkTip"
+      class="max-w-72! wrap-anywhere"
+      :x="linkTip.x"
+      :y="linkTip.y"
+      @dismiss="linkTip = undefined"
+    >
       Show only records
       <template v-if="linkTip.recorder"
         >by <strong>{{ linkTip.recorder }}</strong></template

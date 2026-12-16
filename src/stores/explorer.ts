@@ -3,7 +3,7 @@
  * any view is reproducible from its link and the back button works. The filter list
  * is in filters.ts; the atoms islands use to talk to the map are in map-messages.ts.
  */
-import { computed } from 'nanostores';
+import { atom, computed } from 'nanostores';
 import { BASEMAP_IDS } from '~/lib/basemaps';
 import { parseRange, serializeRange, type DateRange } from '~/lib/dates';
 import type { BasisOfRecord, Continent, IucnCategory } from '~/lib/gbif';
@@ -153,6 +153,9 @@ export const $selectedHex = urlAtom(hexCodec);
 export const $panel = urlAtom(codecs.enumOf('panel', PANELS, 'none', { scope: 'map' }));
 /** The record open in the cell's (or near me's) record list. Replaced, not pushed: stepping through rows adds no history. */
 export const $openRecord = urlAtom(codecs.int('record', null, { history: 'replace', scope: 'map' }));
+
+/** The cell panel's list, kept here so it survives the sidebar closing and opening again. */
+export const $hexTab = atom<'species' | 'records'>('species');
 export const $basemap = urlAtom(codecs.enumOf('base', BASEMAP_IDS, 'plain', { history: 'replace', scope: 'map' }));
 
 /** Clear the hex selection and anything that depends on it. */

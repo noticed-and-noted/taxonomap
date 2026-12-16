@@ -21,6 +21,8 @@ const max = computed(() => Math.max(1, ...props.counts));
 const total = computed(() => props.counts.reduce((sum, count) => sum + count, 0));
 const peak = computed(() => props.counts.indexOf(Math.max(...props.counts)));
 
+/** Space between a wedge's outer end and its tip. */
+const TIP_GAP = 6;
 const MONTH_ANGLE = (2 * Math.PI) / 12;
 
 const wedges = computed(() => {
@@ -41,6 +43,8 @@ const wedges = computed(() => {
       d: arcGenerator({ index, count }) ?? '',
       lx: Math.sin(middleAngle) * (outer.value + 10),
       ly: -Math.cos(middleAngle) * (outer.value + 10),
+      tipX: Math.sin(middleAngle) * (radius(count) + TIP_GAP),
+      tipY: -Math.cos(middleAngle) * (radius(count) + TIP_GAP),
     };
   });
 });
@@ -49,7 +53,7 @@ const wedges = computed(() => {
 const onLeave = (event: PointerEvent) => event.pointerType !== 'touch' && (hover.value = null);
 
 // By angle rather than per wedge, so short (or empty) months are as easy to hover as the peak.
-const hover = ref<{ x: number; y: number; index: number } | null>(null);
+const hover = ref<{ x: number; y: number; index: number; below: boolean } | null>(null);
 function onHover(event: PointerEvent) {
   const box = (event.currentTarget as SVGSVGElement).getBoundingClientRect();
   const scale = box.width / props.size;
@@ -60,7 +64,14 @@ function onHover(event: PointerEvent) {
     return;
   }
   const angle = (Math.atan2(dx, -dy) + 2 * Math.PI) % (2 * Math.PI);
-  hover.value = { x: event.clientX, y: event.clientY, index: Math.floor(angle / MONTH_ANGLE) % MONTHS.length };
+  const index = Math.floor(angle / MONTH_ANGLE) % MONTHS.length;
+  const wedge = wedges.value[index]!;
+  hover.value = {
+    x: box.left + (wedge.tipX + props.size / 2) * scale,
+    y: box.top + (wedge.tipY + props.size / 2) * scale,
+    index,
+    below: wedge.tipY > 0,
+  };
 }
 </script>
 
@@ -84,7 +95,7 @@ function onHover(event: PointerEvent) {
         :key="wedge.m"
         :d="wedge.d"
         :fill="index === peak ? 'var(--accent)' : 'var(--ramp-4)'"
-        :fill-opacity="index === peak || index === hover?.index ? 1 : 0.75"
+        :fill-opacity="hover ? (index === hover.index ? 1 : 0.35) : index === peak ? 1 : 0.75"
       />
       <text
         v-for="wedge in wedges"
@@ -98,7 +109,14 @@ function onHover(event: PointerEvent) {
         {{ wedge.m[0] }}
       </text>
     </svg>
-    <ChartTip v-if="hover" :x="hover.x" :y="hover.y" class="whitespace-nowrap" @dismiss="hover = null">
+    <ChartTip
+      v-if="hover"
+      :x="hover.x"
+      :y="hover.y"
+      :below="hover.below"
+      class="whitespace-nowrap"
+      @dismiss="hover = null"
+    >
       <span class="font-medium text-text">{{ MONTHS[hover.index] }}</span>
       <span class="text-subtle"> · {{ full(counts[hover.index] ?? 0) }} records</span>
     </ChartTip>

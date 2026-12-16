@@ -23,12 +23,14 @@ import type { RecordPlace } from './recordPlace';
 
 export const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 
-/** Zoomed out further, a record's area says little more than its cell outline. */
+/** The zoom the record's area layers show from before an area has set its own (see recordZoom.ts). */
 export const RECORD_MIN_ZOOM = 7;
 export const RECORD_DOT_LAYER = 'selected-record';
 /** The record's area (its footprint, uncertainty circle or obscured square): its fill and dashed edge. */
 export const RECORD_AREA_LAYERS = ['record-area', 'record-edge'] as const;
 const RECORD_DOT_RADIUS_PX = 6;
+/** Across, an area this small is covered by the record's dot. */
+export const RECORD_DOT_DIAMETER_PX = RECORD_DOT_RADIUS_PX * 2;
 const RECORD_DOT_STROKE_PX = 3;
 /** Marks the record's feature in the `selected` source, so its area isn't drawn as the cell outline. */
 const RECORD_PART = 'record';

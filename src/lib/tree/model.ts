@@ -155,11 +155,13 @@ async function fetchChildData(node: TreeNode, childRank: TreeRank, wkt?: string,
   return { childUsages, records, species, nameIndex };
 }
 
-/** Fetch and attach the children of `node` (optionally scoped to a WKT area). */
-export async function loadChildren(node: TreeNode, wkt?: string, signal?: AbortSignal): Promise<TreeNode[]> {
-  const childRank = NEXT_RANK[node.rank];
-  // A loaded root keeps its kingdoms, whatever the area: they're the whole tree's top level.
-  if (!childRank || (node.rank === 'ROOT' && node.loaded)) return node.children ?? [];
+/** The groups of `childRank` directly or indirectly under `node`, biggest first; empty when it has none. */
+async function childrenAtRank(
+  node: TreeNode,
+  childRank: TreeRank,
+  wkt?: string,
+  signal?: AbortSignal,
+): Promise<TreeNode[]> {
   const { childUsages, records, species, nameIndex } = await fetchChildData(node, childRank, wkt, signal);
   const children: TreeNode[] = [];
   for (const child of childUsages) {
@@ -183,7 +185,22 @@ export async function loadChildren(node: TreeNode, wkt?: string, signal?: AbortS
       kingdom: childRank === 'K' ? name : node.kingdom,
     });
   }
-  children.sort((left, right) => right.records - left.records || right.species - left.species);
+  return children.sort((left, right) => right.records - left.records || right.species - left.species);
+}
+
+/**
+ * Fetch and attach the children of `node` (optionally scoped to a WKT area). The backbone skips ranks
+ * for some groups (its class Squamata holds families, no orders), so a rank with nothing in it
+ * hands over to the next one down.
+ */
+export async function loadChildren(node: TreeNode, wkt?: string, signal?: AbortSignal): Promise<TreeNode[]> {
+  let childRank = NEXT_RANK[node.rank];
+  // A loaded root keeps its kingdoms, whatever the area: they're the whole tree's top level.
+  if (!childRank || (node.rank === 'ROOT' && node.loaded)) return node.children ?? [];
+  let children = await childrenAtRank(node, childRank, wkt, signal);
+  while (!children.length && (childRank = NEXT_RANK[childRank])) {
+    children = await childrenAtRank(node, childRank, wkt, signal);
+  }
   node.children = children;
   node.loaded = true;
   return children;

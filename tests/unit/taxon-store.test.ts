@@ -128,6 +128,15 @@ describe('taxon selection', () => {
     expect(store.addTaxon(robin)).toBe('full');
   });
 
+  it('replaces the applied taxa with one', async () => {
+    const store = await load();
+    store.addTaxon(robin);
+    store.replaceTaxa({ key: 212, scientificName: 'Aves', rank: 'CLASS' });
+    expect(store.$taxonKeys.get()).toEqual([212]);
+    store.replaceTaxa({ key: 797, scientificName: '', rank: 'ORDER', loading: true });
+    expect(store.$taxonKeys.get()).toEqual([797]);
+  });
+
   it('keeps the selected cell and its panel open when the taxa change', async () => {
     const store = await load();
     store.$selectedHex.set([1, 2]);

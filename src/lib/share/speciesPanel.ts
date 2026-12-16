@@ -81,19 +81,12 @@ export function draggedFocus(
 /**
  * The photo, cropped to cover a rounded box at its focus; the name's initials when there is none, or a plain block
  * while loading.
- * @param radius Its corners, in the layout's units: one for all, or each from the top left, as `roundRect` takes them.
  */
-export function drawPhoto(
-  { context, theme, unit }: Drawing,
-  subject: PanelSubject | null,
-  box: Box,
-  radius: number | readonly number[] = PHOTO_RADIUS,
-) {
+export function drawPhoto({ context, theme, unit }: Drawing, subject: PanelSubject | null, box: Box) {
   const { left, top, width, height } = box;
   context.save();
   context.beginPath();
-  const radii = typeof radius === 'number' ? radius * unit : radius.map((corner) => corner * unit);
-  context.roundRect(left, top, width, height, radii);
+  context.roundRect(left, top, width, height, PHOTO_RADIUS * unit);
   context.fillStyle = theme.border;
   context.fill();
   const photo = subject?.photo;

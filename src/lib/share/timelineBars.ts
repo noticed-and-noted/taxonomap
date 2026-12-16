@@ -1,8 +1,8 @@
 /**
  * A GIF frame's timeline: a bar for each month or year, the frame's own in the accent, in the share image's foot (in
- * landscape, its header), and Analyse's species' photo: in the header, or floating on landscape's map.
+ * landscape, its header), and Analyse's species' photo, floating on the map.
  */
-import { CARD_GAP, font, MAP_RADIUS, type Drawing } from './canvas';
+import { font, type Drawing } from './canvas';
 import type { ShareTimelineBars, TimelineBar } from './compose';
 import { drawStepWords } from './header';
 import { drawInsetCredit, drawPhoto, type Box } from './speciesPanel';
@@ -74,19 +74,12 @@ function drawNothingInView({ context, theme, unit, layout }: Drawing, isStacked:
 
 /** The photo's proportions, as most photos are. */
 const PHOTO_ASPECT = 4 / 3;
-/** How wide the photo floating on the map is, in the layout's units. */
-const FLOATING_PHOTO_WIDTH = 20;
+/** How wide the photo floating on the map is, in the layout's units: in landscape, and in square and portrait. */
+const WIDE_PHOTO_WIDTH = 20;
+const NARROW_PHOTO_WIDTH = 16;
 
 /** The space the frame's step and its value take at the bars' right, in the layout's units: the widest of them. */
 const STEP_WORDS_WIDTH = 24;
-
-/** Analyse's species' photo in `box`, its credit inset in its corner. */
-function drawFeaturedPhoto(drawing: Drawing, box: Box, radius?: number | readonly number[]) {
-  // Drawn only for Analyse's timeline, which always has its species.
-  const featured = drawing.caption.featured!;
-  drawPhoto(drawing, featured, box, radius);
-  if (featured.photo) drawInsetCredit(drawing, featured, drawing.layout.foot.credit, box);
-}
 
 /**
  * The timeline's bars in `box`, the frame's own in the accent. Along the bottom the frame's step and its value stand
@@ -105,24 +98,16 @@ export function drawTimelineBars(drawing: Drawing, timeline: ShareTimelineBars |
   else drawBars(drawing, timeline, chart, plot);
 }
 
-/**
- * Analyse's species' photo floating on the map at its top left, in landscape: lined up with the header's card and
- * as far below it as the card is from the image's edge.
- */
-export function drawFloatingPhoto(drawing: Drawing, map: Box) {
-  const gap = CARD_GAP * drawing.unit;
-  const width = FLOATING_PHOTO_WIDTH * drawing.unit;
-  drawFeaturedPhoto(drawing, { left: map.left + gap, top: map.top + gap, width, height: width / PHOTO_ASPECT });
-}
+/** How wide Analyse's species' photo is drawn, in px. */
+export const floatingPhotoWidth = ({ layout, unit }: Drawing) =>
+  (layout.isWide ? WIDE_PHOTO_WIDTH : NARROW_PHOTO_WIDTH) * unit;
 
-/**
- * Analyse's species' photo filling the header card's right end, top to bottom, in square and portrait.
- * @returns The header's box left beside it, for the mark and the title.
- */
-export function drawHeaderPhoto(drawing: Drawing, header: Box): Box {
-  const width = header.height * PHOTO_ASPECT;
-  const left = header.left + header.width - width;
-  // Its right corners round off with the card's.
-  drawFeaturedPhoto(drawing, { left, top: header.top, width, height: header.height }, [0, MAP_RADIUS, MAP_RADIUS, 0]);
-  return { ...header, width: left - header.left };
+/** Analyse's species' photo floating with its top left corner at `corner`, its credit inset in its corner. */
+export function drawFloatingPhoto(drawing: Drawing, corner: { left: number; top: number }) {
+  const width = floatingPhotoWidth(drawing);
+  const box = { ...corner, width, height: width / PHOTO_ASPECT };
+  // Drawn only for Analyse's timeline, which always has its species.
+  const featured = drawing.caption.featured!;
+  drawPhoto(drawing, featured, box);
+  if (featured.photo) drawInsetCredit(drawing, featured, drawing.layout.foot.credit, box);
 }
