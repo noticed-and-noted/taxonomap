@@ -70,8 +70,9 @@ watch(tab, (mode) => mode === 'species' && $openRecord.set(null));
           <p class="mt-1 text-sm text-muted">
             record{{ count === 1 ? '' : 's' }}{{ hex ? ' in this cell' : ''
             }}<span v-if="taxa.length === 1">
-              for <span v-if="taxa[0]?.commonName">{{ taxa[0].commonName }}</span
-              ><span v-else class="sci-name">{{ taxa[0]?.scientificName }}</span></span
+              for <span v-if="taxa[0]?.commonName">{{ taxa[0].commonName }}</span><span v-else class="sci-name">{{
+                taxa[0]?.scientificName
+              }}</span></span
             ><span v-else-if="taxa.length"> for {{ taxa.length }} selected taxa</span>
           </p>
         </template>

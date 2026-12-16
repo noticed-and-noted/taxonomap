@@ -167,8 +167,7 @@ onBeforeUnmount(() => {
               </p>
               <p v-if="isEmptyAnywhere" class="mt-0.5 text-xs text-subtle">No records match these filters.</p>
               <p v-else-if="closest" class="mt-0.5 text-xs text-subtle">
-                Closest are {{ nearestDistance }} <span class="whitespace-nowrap">{{ closest.direction }}</span
-                >.
+                Closest are {{ nearestDistance }} <span class="whitespace-nowrap">{{ closest.direction }}</span>.
               </p>
               <p v-else-if="error && !loading" class="mt-0.5 text-xs text-subtle">Try zooming out.</p>
             </template>
