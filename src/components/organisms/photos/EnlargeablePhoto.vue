@@ -6,6 +6,7 @@
 import { ref } from 'vue';
 import SpeciesThumb from '~/components/molecules/SpeciesThumb.vue';
 import type { UsableImage } from '~/lib/gbif';
+import type { PhotoTaxon } from '~/lib/photos/taxon-photos';
 import PhotoLightbox from './PhotoLightbox.vue';
 
 defineOptions({ inheritAttrs: false });
@@ -14,6 +15,8 @@ defineProps<{
   image: UsableImage;
   /** The species' name, for the button's label and the lightbox's caption. */
   name: string;
+  /** The taxon pictured, so the lightbox can show all its photos. */
+  taxon: PhotoTaxon;
 }>();
 
 const lightbox = ref<InstanceType<typeof PhotoLightbox>>();
@@ -29,7 +32,7 @@ const lightbox = ref<InstanceType<typeof PhotoLightbox>>();
   >
     <SpeciesThumb :image="image" :pending="false" :name="name" class="block size-full" />
   </button>
-  <PhotoLightbox ref="lightbox" :images="[image]" :name="name" />
+  <PhotoLightbox ref="lightbox" :images="[image]" :name="name" :taxon="taxon" />
 </template>
 
 <style scoped>

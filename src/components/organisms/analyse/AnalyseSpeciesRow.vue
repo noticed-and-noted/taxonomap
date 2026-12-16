@@ -62,6 +62,7 @@ const view = useStore($analyseView);
       v-if="image && !isPhotoPending"
       :image="image"
       :name="name"
+      :taxon="{ key: speciesKey, rank: 'SPECIES' }"
       class="absolute top-1/2 left-3 size-11 -translate-y-1/2"
     />
   </li>

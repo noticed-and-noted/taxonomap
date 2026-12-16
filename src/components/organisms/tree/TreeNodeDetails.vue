@@ -8,6 +8,7 @@ import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import ThumbImage from '~/components/atoms/ThumbImage.vue';
 import PhotoLightbox from '~/components/organisms/photos/PhotoLightbox.vue';
 import TreeNodeLinks from '~/components/organisms/tree/TreeNodeLinks.vue';
+import { RANK_BY_CODE } from '~/lib/data/ranks';
 import { compact, full, percent, RANK_LABELS } from '~/lib/format';
 import type { UsableImage } from '~/lib/gbif';
 import type { TreeNode } from '~/lib/tree/model';
@@ -78,7 +79,12 @@ const titleSize = computed(() => {
           @pointerdown.stop
           @click="lightbox?.open(0)"
         ></button>
-        <PhotoLightbox ref="lightbox" :images="[photo]" :name="title" />
+        <PhotoLightbox
+          ref="lightbox"
+          :images="[photo]"
+          :name="title"
+          :taxon="node.rank === 'ROOT' ? undefined : { key: node.key, rank: RANK_BY_CODE[node.rank] }"
+        />
       </template>
       <img
         v-else-if="isRoot"

@@ -6,6 +6,7 @@
  * until the new one loads, and neighbours are preloaded so stepping through is
  * usually instant. Open it with the exposed `open(index)`. Up and down arrows (or swipes) call `onStepRow` (`@step-row`),
  * so a list of records can move the lightbox to its neighbours; with no photos it says so. Desktop gets a key legend.
+ * Given a `taxon`, it opens on `images` and then shows all the photos on the taxon's page.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import LicenceBadge from '~/components/atoms/LicenceBadge.vue';
@@ -14,7 +15,9 @@ import UiIcon from '~/components/atoms/UiIcon.vue';
 import { useImageZoom } from '~/composables/useImageZoom';
 import { usePhotoPreload } from '~/composables/usePhotoPreload';
 import { useSwipe } from '~/composables/useSwipe';
+import { useTaxonGallery } from '~/composables/useTaxonGallery';
 import { photoCrossOrigin, thumbnailUrl, type UsableImage } from '~/lib/gbif';
+import type { PhotoTaxon } from '~/lib/photos/taxon-photos';
 import { $lightboxOpen } from '~/stores/lightbox';
 import PhotoLightboxFilmstrip from './PhotoLightboxFilmstrip.vue';
 
@@ -25,6 +28,7 @@ import PhotoLightboxFilmstrip from './PhotoLightboxFilmstrip.vue';
 // `onStepRow` is a prop rather than an emit so the legend can tell whether anyone handles it.
 const props = defineProps<{
   images: readonly UsableImage[];
+  taxon?: PhotoTaxon | undefined;
   name: string;
   href?: string | undefined;
   onStepRow?: ((delta: number) => void) | undefined;
@@ -47,7 +51,12 @@ const dialog = ref<HTMLDialogElement>();
 const index = ref(0);
 /** The photo renders only while open, so none is fetched (or server-rendered) up front. */
 const isOpen = ref(false);
-const current = computed(() => props.images[index.value]);
+const { images, isLoading: isLoadingGallery } = useTaxonGallery(
+  isOpen,
+  () => props.taxon,
+  () => props.images,
+);
+const current = computed(() => images.value[index.value]);
 const currentSrc = computed(() => (current.value ? thumbnailUrl(current.value, '800x') : undefined));
 
 const stage = ref<HTMLDivElement>();
@@ -77,11 +86,14 @@ const { settled, failed, attempt, settle, onError, preload } = usePhotoPreload()
 
 /** Preloads the photos either side, and the next record's first. */
 function preloadAround(imageIndex: number) {
-  const count = props.images.length;
-  preload(props.images[(imageIndex + 1) % count]);
-  preload(props.images[(imageIndex - 1 + count) % count]);
+  const count = images.value.length;
+  preload(images.value[(imageIndex + 1) % count]);
+  preload(images.value[(imageIndex - 1 + count) % count]);
   preload(props.nextRowImage);
 }
+
+// The rest of a taxon's photos arrive after it opens, so the neighbours are preloaded again.
+watch(images, () => preloadAround(index.value));
 
 /** Shows one photo, preloading its neighbours. */
 function show(imageIndex: number) {
@@ -104,7 +116,7 @@ function open(imageIndex: number) {
 
 /** Steps through the photos, wrapping at either end. */
 function step(delta: number) {
-  const count = props.images.length;
+  const count = images.value.length;
   if (count < 2) return;
   show((index.value + delta + count) % count);
 }
@@ -149,7 +161,7 @@ function onStagePointerCancel(event: PointerEvent) {
 
 /** The touch hint's arrows: up and down for records, left and right for photos, both when there are both. */
 const swipeIcon = computed(() => {
-  const hasPhotos = props.images.length > 1;
+  const hasPhotos = images.value.length > 1;
   if (props.onStepRow) return hasPhotos ? 'arrows-all' : 'arrows-vertical';
   return hasPhotos ? 'arrows-horizontal' : undefined;
 });
@@ -234,9 +246,16 @@ defineExpose({ open });
 
       <!-- Count and name, level with the close button. The name stays with no photo. -->
       <div class="overlay absolute left-2 top-4 flex max-w-[calc(100%-4.5rem)] items-center gap-1.5">
-        <span v-if="current" class="chip chip-title shrink-0 whitespace-nowrap tabular-nums"
-          >{{ index + 1 }} / {{ images.length }}</span
-        >
+        <span v-if="current" class="chip chip-title flex shrink-0 items-center gap-1 whitespace-nowrap tabular-nums">
+          {{ index + 1 }} /
+          <span
+            v-if="isLoadingGallery"
+            class="size-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white motion-reduce:animate-none"
+            role="status"
+            aria-label="Loading more photos"
+          ></span>
+          <template v-else>{{ images.length }}</template>
+        </span>
         <a
           v-if="name && href"
           :href="href"
@@ -282,8 +301,9 @@ defineExpose({ open });
           </button>
         </div>
         <PhotoLightboxFilmstrip
-          v-if="images.length > 1"
+          v-if="images.length > 1 || isLoadingGallery"
           class="overlay"
+          :is-loading="isLoadingGallery"
           :images="images"
           :current="index"
           :name="name"
@@ -475,6 +495,17 @@ kbd {
   background: rgb(255 255 255 / 0.08);
   animation: pulse-in 1.4s var(--ease) infinite;
 }
+/* The thumbnails still to come. They can sit over the photo, so a grey that shows on it and on black. */
+.stage :deep(.chrome-skeleton) {
+  background: rgb(128 128 128 / 0.55);
+  backdrop-filter: blur(8px);
+  animation: pulse 1.4s var(--ease) infinite;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
 @keyframes pulse-in {
   0%,
   100% {
@@ -492,7 +523,8 @@ kbd {
 }
 @media (prefers-reduced-motion: reduce) {
   .lightbox[open],
-  .stage .photo-skeleton {
+  .stage .photo-skeleton,
+  .stage :deep(.chrome-skeleton) {
     animation: none;
   }
 }

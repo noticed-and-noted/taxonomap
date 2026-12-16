@@ -7,12 +7,12 @@
  * and its data-table fallback.
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import SearchInput from '~/components/molecules/SearchInput.vue';
 import SpeciesThumb from '~/components/molecules/SpeciesThumb.vue';
 import EnlargeablePhoto from '~/components/organisms/photos/EnlargeablePhoto.vue';
 import TreeRankTrack from '~/components/organisms/tree/TreeRankTrack.vue';
+import TreeRowsSkeleton from '~/components/organisms/tree/TreeRowsSkeleton.vue';
 import { useLeadPhotos } from '~/composables/useLeadPhotos';
 import { useScrollFade } from '~/composables/useScrollFade';
 import { RANK_BY_CODE } from '~/lib/data/ranks';
@@ -34,8 +34,6 @@ const props = defineProps<{
   hoverKey: number | null;
 }>();
 const emit = defineEmits<{ pick: [node: TreeNode]; go: [node: TreeNode]; hover: [key: number | null] }>();
-
-const SKELETON_ROWS = [55, 40, 48];
 
 const groupQuery = ref('');
 const list = ref<HTMLElement>();
@@ -119,17 +117,11 @@ watch(visibleChildren, updateFade, { flush: 'post' });
       <SearchInput v-model="groupQuery" :placeholder="`Filter ${noun}`" :aria-label="`Filter ${noun}`" />
     </div>
     <!-- Padding gives the rows' focus ring room inside the scroll box. -->
-    <ol
+    <TreeRowsSkeleton
       v-if="opening"
-      class="mt-2 space-y-1 p-1"
       role="status"
       :aria-label="`Loading the groups in ${opening.common ?? opening.name}`"
-    >
-      <li v-for="width in SKELETON_ROWS" :key="width" class="space-y-2.5 p-2.5" aria-hidden="true">
-        <SkeletonBlock :width="`${width}%`" height="0.875rem" />
-        <SkeletonBlock :width="`${width + 25}%`" height="0.375rem" />
-      </li>
-    </ol>
+    />
     <ol
       v-else
       ref="list"
@@ -177,6 +169,7 @@ watch(visibleChildren, updateFade, { flush: 'post' });
           v-if="images.get(child.key)"
           :image="images.get(child.key)!"
           :name="child.common ?? child.name"
+          :taxon="{ key: child.key, rank: RANK_BY_CODE[child.rank as keyof typeof RANK_BY_CODE] }"
           class="absolute top-1/2 left-[calc(0.625rem+1px)] size-14 -translate-y-1/2"
         />
       </li>

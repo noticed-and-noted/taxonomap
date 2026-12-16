@@ -10,13 +10,13 @@
 import { useStore } from '@nanostores/vue';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import GbifStatusLink from '~/components/atoms/GbifStatusLink.vue';
-import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import TreeBreadcrumbs from '~/components/organisms/tree/TreeBreadcrumbs.vue';
 import TreeChart from '~/components/organisms/tree/TreeChart.vue';
 import TreeChildList from '~/components/organisms/tree/TreeChildList.vue';
 import TreeNodeDetails from '~/components/organisms/tree/TreeNodeDetails.vue';
 import TreeNodeLinks from '~/components/organisms/tree/TreeNodeLinks.vue';
 import TreePhoneSheet, { SHEET_BAR_PX, SHEET_HALF_SHARE } from '~/components/organisms/tree/TreePhoneSheet.vue';
+import TreePanelSkeleton from '~/components/organisms/tree/TreePanelSkeleton.vue';
 import TreeSkeleton from '~/components/organisms/tree/TreeSkeleton.vue';
 import TreeViewMenus from '~/components/organisms/tree/TreeViewMenus.vue';
 import { PHONE_QUERY, SHEET_QUERY } from '~/lib/breakpoints';
@@ -296,7 +296,7 @@ const share = (node: TreeNode) => {
         class="shrink-0 md:col-start-2 md:row-span-3 md:row-start-1 md:h-auto"
         :style="isSheet ? { height: sheetRoom } : undefined"
       >
-        <SkeletonBlock height="100%" />
+        <TreePanelSkeleton :is-sheet="isSheet" />
       </div>
     </div>
 

@@ -347,6 +347,7 @@ watch([query, group, sortKey, sortDesc], () => {
     <PhotoLightbox
       ref="lightbox"
       :images="lightboxPhotos"
+      :taxon="lightboxRow ? { key: lightboxRow.key, rank: 'SPECIES' } : undefined"
       :name="lightboxRow ? displayName(lightboxRow) : ''"
       :href="lightboxRow ? speciesPath(lightboxRow.key, manifest) : undefined"
     />

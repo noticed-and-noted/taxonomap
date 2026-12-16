@@ -1,11 +1,16 @@
 <script setup lang="ts">
-/** The lightbox's strip of thumbnails: the current photo is marked, and kept scrolled into view. */
+/**
+ * The lightbox's strip of thumbnails: the current photo is marked, and kept scrolled into view. While more photos are
+ * on the way, placeholders stand where their thumbnails will land.
+ */
 import { nextTick, onMounted, ref, watch } from 'vue';
+import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import ThumbImage from '~/components/atoms/ThumbImage.vue';
 import { useScrollFade } from '~/composables/useScrollFade';
 import type { UsableImage } from '~/lib/gbif';
+import { MAX_PHOTOS } from '~/lib/photos/taxon-photos';
 
-const props = defineProps<{ images: readonly UsableImage[]; current: number; name: string }>();
+const props = defineProps<{ images: readonly UsableImage[]; current: number; name: string; isLoading?: boolean }>();
 const emit = defineEmits<{ select: [position: number] }>();
 
 const strip = ref<HTMLElement>();
@@ -43,6 +48,19 @@ onMounted(revealCurrent);
     >
       <ThumbImage :image="image" size="200x" class="size-full object-cover" />
     </button>
+    <template v-if="isLoading">
+      <!-- As many as could come, so they fill the strip at any width and the overflow fades like the real one.
+           The lightbox's count announces the wait once; these are only shapes. -->
+      <SkeletonBlock
+        v-for="slot in MAX_PHOTOS"
+        :key="slot"
+        class="chrome-skeleton flex-none"
+        width="2.75rem"
+        height="2.75rem"
+        rounded="sm"
+        aria-hidden="true"
+      />
+    </template>
   </div>
 </template>
 
