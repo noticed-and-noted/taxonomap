@@ -2,6 +2,8 @@
 import { expect, test } from './fixtures';
 
 test('the What, Where and How groups write each filter to the URL', async ({ page }) => {
+  // Each filter redraws the software-rendered map, so on a CI runner the whole walk overruns the default limit.
+  test.slow();
   await page.goto('/');
   await page.getByRole('button', { name: 'What', exact: true }).click();
   await page.getByRole('switch', { name: 'Include subspecies' }).click();
