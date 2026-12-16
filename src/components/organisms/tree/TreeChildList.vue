@@ -6,12 +6,16 @@
  * slice in the chart, and pointing at a slice lights its row. It is the tree's keyboard path
  * and its data-table fallback.
  */
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import SearchInput from '~/components/molecules/SearchInput.vue';
+import SpeciesThumb from '~/components/molecules/SpeciesThumb.vue';
+import EnlargeablePhoto from '~/components/organisms/photos/EnlargeablePhoto.vue';
 import TreeRankTrack from '~/components/organisms/tree/TreeRankTrack.vue';
+import { useLeadPhotos } from '~/composables/useLeadPhotos';
 import { useScrollFade } from '~/composables/useScrollFade';
+import { RANK_BY_CODE } from '~/lib/data/ranks';
 import { normalise } from '~/lib/data/name-index';
 import { capitalise, compact, full, percent } from '~/lib/format';
 import { colourOf } from '~/lib/tree/colours';
@@ -54,6 +58,28 @@ const visibleChildren = computed(() => {
   if (!needle) return props.children;
   return props.children.filter((child) => normalise(`${child.common ?? ''} ${child.name}`).includes(needle));
 });
+
+/** Rows scrolled into view: a lead photo above species costs a request each, so only these are looked up. */
+const shownKeys = ref(new Set<number>());
+const rowObserver = new IntersectionObserver((entries) => {
+  const keys = new Set(shownKeys.value);
+  for (const entry of entries) {
+    if (entry.isIntersecting) keys.add(Number((entry.target as HTMLElement).dataset.key));
+  }
+  shownKeys.value = keys;
+});
+onBeforeUnmount(() => rowObserver.disconnect());
+
+/** Starts watching a row for the scroll box; a row that goes is dropped by the observer itself. */
+function watchRow(element: unknown) {
+  if (element instanceof HTMLElement) rowObserver.observe(element);
+}
+
+const { images, isPending } = useLeadPhotos(() =>
+  props.children.flatMap((child) =>
+    child.rank !== 'ROOT' && shownKeys.value.has(child.key) ? [{ key: child.key, rank: RANK_BY_CODE[child.rank] }] : [],
+  ),
+);
 
 const summary = computed(() => {
   if (openingRank.value) return `Loading ${noun.value}…`;
@@ -111,10 +137,11 @@ watch(visibleChildren, updateFade, { flush: 'post' });
       :class="{ 'fade-top': fadeTop, 'fade-bottom': fadeBottom }"
       @scroll.passive="updateFade"
     >
-      <li v-for="child in visibleChildren" :key="child.key">
+      <!-- The photo button can't sit inside the row's button, so it lies over a spacer of the same size. -->
+      <li v-for="child in visibleChildren" :key="child.key" :ref="watchRow" :data-key="child.key" class="relative">
         <button
           type="button"
-          class="grid min-h-11 w-full grid-cols-[minmax(0,1fr)_auto_1rem] items-center gap-x-3 gap-y-1.5 rounded-md border px-2.5 py-2 text-left"
+          class="flex min-h-11 w-full items-center gap-3 rounded-md border p-2.5 text-left"
           :class="rowClass(child)"
           :aria-current="selectedKey === child.key ? 'true' : undefined"
           @click="emit('pick', child)"
@@ -123,23 +150,35 @@ watch(visibleChildren, updateFade, { flush: 'post' });
           @focus="onKeyboardFocus($event, child)"
           @blur="emit('hover', null)"
         >
-          <span class="truncate">
-            {{ child.common ?? child.name }}
-            <span v-if="child.common" class="sci-name text-sm text-subtle">{{ child.name }}</span>
-          </span>
-          <span class="text-sm tabular-nums" :title="full(metricOf(child))">{{ compact(metricOf(child)) }}</span>
-          <UiIcon v-if="isExpandable(child)" name="chevron-right" class="text-subtle" />
-          <span v-else />
-          <span class="col-span-2 flex items-center gap-2">
-            <span class="h-1.5 flex-1 rounded-sm bg-surface-3" aria-hidden="true">
+          <span v-if="images.get(child.key)" class="size-14 shrink-0" aria-hidden="true" />
+          <SpeciesThumb v-else :image="undefined" :pending="isPending(child.key)" :name="child.name" class="size-14" />
+          <span class="min-w-0 flex-1 space-y-1.5">
+            <span class="block min-w-0 leading-tight">
+              <span class="block truncate">{{ child.common ?? child.name }}</span>
+              <span v-if="child.common" class="sci-name mt-0.5 block truncate text-sm text-subtle">{{
+                child.name
+              }}</span>
+            </span>
+            <span class="block h-1.5 rounded-sm bg-surface-3" aria-hidden="true">
               <span
                 class="block h-full rounded-sm"
                 :style="{ width: barWidth(child), backgroundColor: colourOf(child) }"
               />
             </span>
-            <span class="w-13 text-right text-xs tabular-nums text-muted">{{ percent(shareOf(child)) }}</span>
           </span>
+          <span class="flex shrink-0 flex-col items-end gap-1 text-right tabular-nums">
+            <span class="text-sm" :title="full(metricOf(child))">{{ compact(metricOf(child)) }}</span>
+            <span class="text-xs text-muted">{{ percent(shareOf(child)) }}</span>
+          </span>
+          <!-- Only groups that open have a chevron, so leaf rows reach the right edge. -->
+          <UiIcon v-if="isExpandable(child)" name="chevron-right" class="shrink-0 text-subtle" />
         </button>
+        <EnlargeablePhoto
+          v-if="images.get(child.key)"
+          :image="images.get(child.key)!"
+          :name="child.common ?? child.name"
+          class="absolute top-1/2 left-[calc(0.625rem+1px)] size-14 -translate-y-1/2"
+        />
       </li>
     </ol>
     <p v-if="!children.length && !opening" class="text-xs text-subtle">No sub-groups with records.</p>

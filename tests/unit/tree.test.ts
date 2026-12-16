@@ -151,6 +151,28 @@ describe('tree lazy levels', () => {
     ]);
   });
 
+  it('skips a rank the backbone leaves empty', async () => {
+    stubNetwork((url) => {
+      if (url.pathname === '/v1/species/search' && url.searchParams.get('limit') !== '0')
+        return { count: 1, results: [kid(9001, 'Gekkonidae')] };
+      if (url.pathname === '/v1/species/search') return facets(0, 'HIGHER_TAXON_KEY', [[9001, 30]]);
+      if (url.pathname === '/v1/occurrence/search') return facets(0, 'FAMILY_KEY', [[9001, 400]]);
+      return snapshots({ names: [] })(url);
+    });
+    const squamata = {
+      key: 9000,
+      name: 'Squamata',
+      rank: 'C' as const,
+      records: 400,
+      species: 30,
+      loaded: false,
+      kingdom: 'Animalia',
+    };
+    const loaded = await loadChildren(squamata);
+    expect(loaded.map((child) => [child.name, child.rank, child.records])).toEqual([['Gekkonidae', 'F', 400]]);
+    expect(squamata.loaded).toBe(true);
+  });
+
   it('has nothing to load at the root or below species', async () => {
     const calls = stubNetwork(() => undefined);
     const tree = buildTree(rows);

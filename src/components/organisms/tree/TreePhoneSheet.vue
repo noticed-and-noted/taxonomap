@@ -43,6 +43,8 @@ watch(snap, (next) => (snapModel.value = next));
 watch(snapModel, (next) => (snap.value = next));
 
 const isRaised = computed(() => snap.value !== BAR);
+/** The details show while raised, and from the first pixel of a drag, so they are there as the sheet opens. */
+const isContentShown = computed(() => isRaised.value || isDragging.value);
 const height = computed(() => {
   const share = SNAP_SHARES[snap.value];
   const base = share ? `${share * 100}%` : `${SHEET_BAR_PX}px`;
@@ -89,8 +91,8 @@ function toggle() {
     </div>
     <div
       class="flex min-h-0 flex-1 flex-col gap-4 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
-      :class="{ invisible: !isRaised }"
-      :inert="!isRaised"
+      :class="{ invisible: !isContentShown }"
+      :inert="!isContentShown"
     >
       <slot />
     </div>
