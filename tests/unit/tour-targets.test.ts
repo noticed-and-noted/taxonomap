@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
-/** Where the tour and hints point, and the rail's filter groups. */
+/** Where the tour points, and the rail's filter groups. */
 import { $activeFilterCount, FILTER_GROUPS, SETTINGS } from '~/lib/filter-groups';
-import { boxOf, HINTS, PANEL_SELECTOR, panelPartBox, speciesListBox } from '~/lib/tour-targets';
+import { boxOf, PANEL_SELECTOR, panelPartBox, speciesListBox } from '~/lib/tour-targets';
 import { $basisOfRecord, $hasPhoto } from '~/stores/explorer';
-import { $busiestHexBox } from '~/stores/map-messages';
 
 /** Adds an element with a fixed box, inside `parent` when given. */
 function addBox(markup: string, rect: DOMRect, parent: Element = document.body): Element {
@@ -57,27 +56,6 @@ describe('panelPartBox', () => {
 
   it('is null when the part isn’t shown', () => {
     expect(panelPartBox('[data-tour="missing"]')).toBeNull();
-  });
-});
-
-describe('HINTS', () => {
-  it('points each hint at its control, or the rail’s stand-in on phones', () => {
-    const box = new DOMRect(1, 1, 10, 10);
-    const expected = { left: 1, top: 1, width: 10, height: 10 };
-    addBox('<input data-tour="search">', box);
-    addBox('<a data-tour="modes"></a>', box);
-    addBox('<button popovertarget="site-menu"></button>', box);
-    addBox('<button class="filters-btn"></button>', box);
-    $busiestHexBox.set(expected);
-
-    expect(HINTS.search.targets()).toEqual([expected]);
-    expect(HINTS.hex.targets()).toEqual([expected]);
-    expect(HINTS.hex.needsHex).toBe(true);
-    expect(HINTS.when.targets()).toEqual([expected]);
-    expect(HINTS.group.targets()).toEqual([expected]);
-    expect(HINTS.near.targets()).toEqual([expected]);
-    expect(HINTS.tree.targets()).toEqual([expected]);
-    expect(HINTS.style.targets()).toEqual([expected]);
   });
 });
 

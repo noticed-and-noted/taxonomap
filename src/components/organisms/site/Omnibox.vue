@@ -27,7 +27,6 @@ import { $occurrenceFilter } from '~/stores/filters';
 import { $flyTo } from '~/stores/map-messages';
 import { flyToRecords, shouldFitTaxa } from '~/stores/fly-to-taxa';
 import { exitNearMode } from '~/stores/near';
-import { markDone } from '~/stores/onboarding';
 import { replaceTaxa, taxonFromHit } from '~/stores/taxon';
 import { $treeFocus } from '~/stores/tree';
 import { hrefWith } from '~/stores/url-sync';
@@ -243,7 +242,6 @@ async function pickTaxon(hit: NameHit) {
     return;
   }
   replaceTaxa(taxonFromHit(hit));
-  markDone('search');
   // Just the picked taxon's records, under the other filters.
   if (shouldFitTaxa()) void flyToRecords({ ...$occurrenceFilter.get(), taxonKeys: [hit.key] });
 }

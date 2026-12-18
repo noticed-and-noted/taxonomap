@@ -28,6 +28,8 @@ const props = withDefaults(
     align?: 'start' | 'end';
     /** Fills the trigger in accent, for the header's one main control. */
     isAccent?: boolean;
+    /** Drops the trigger's own pill (border, fill and shadow), for a bar that supplies them. */
+    isFlat?: boolean;
   }>(),
   { align: 'start' },
 );
@@ -48,7 +50,7 @@ const descriptionId = (value: Value) => `${props.menuId}-${value}-description`;
 </script>
 
 <template>
-  <div ref="root" class="header-dropdown" v-on="rootEvents">
+  <div ref="root" class="header-dropdown" :class="{ flat: isFlat }" v-on="rootEvents">
     <button
       ref="trigger"
       type="button"
@@ -138,6 +140,13 @@ const descriptionId = (value: Value) => `${props.menuId}-${value}-description`;
 .trigger:hover,
 .trigger[aria-expanded='true'] {
   background: var(--surface-2);
+}
+
+/* The bar around it is the pill. */
+.flat .trigger {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .trigger.accent {

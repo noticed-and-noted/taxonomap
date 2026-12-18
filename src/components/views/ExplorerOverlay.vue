@@ -8,6 +8,7 @@
  */
 import { useStore } from '@nanostores/vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import BasemapMenu from '~/components/organisms/settings/BasemapMenu.vue';
 import ResponsivePanel from '~/components/molecules/ResponsivePanel.vue';
 import AnalysePanel from '~/components/organisms/analyse/AnalysePanel.vue';
@@ -22,9 +23,7 @@ import SpreadLegend from '~/components/organisms/map/SpreadLegend.vue';
 import MapProgress from '~/components/organisms/map/MapProgress.vue';
 import NearExplorer from '~/components/organisms/near/NearExplorer.vue';
 import AnalyseTour from '~/components/organisms/onboarding/AnalyseTour.vue';
-import ChecklistHint from '~/components/organisms/onboarding/ChecklistHint.vue';
 import OnboardingTour from '~/components/organisms/onboarding/OnboardingTour.vue';
-import TryThis from '~/components/organisms/onboarding/TryThis.vue';
 import ShareCard from '~/components/organisms/share/ShareCard.vue';
 import ModeSwitcher from '~/components/organisms/site/ModeSwitcher.vue';
 import { useLatestLoad } from '~/composables/useLatestLoad';
@@ -39,14 +38,13 @@ import { $spreadHeatShowing, $spreadMap } from '~/stores/spread';
 import { $mapUnsupported, $railOpen, $viewCheck } from '~/stores/map-messages';
 import { $analysePanelOpen, $mode, ANALYSE_FILTER_GROUPS, settleModeLink } from '~/stores/mode';
 import { $nearAt, $nearCountFailed, $nearMode, $nearPanelOpen, $nearTotal } from '~/stores/near';
-import { $analyseTourSeen, $checklistHint, $tourSeen } from '~/stores/onboarding';
+import { $analyseTourSeen, $tourSeen } from '~/stores/onboarding';
 import { $shareOpen } from '~/stores/share';
 
 const panel = useStore($panel);
 const tourSeen = useStore($tourSeen);
 const analyseTourSeen = useStore($analyseTourSeen);
 const shareOpen = useStore($shareOpen);
-const hintId = useStore($checklistHint);
 const hex = useStore($selectedHex);
 const activeFilters = useStore($activeFilterCount);
 /** Phone Filters sheet: one tab per group (as the desktop rail), plus map settings. */
@@ -54,10 +52,13 @@ const filterTab = ref<FilterGroupId | 'settings'>('what');
 const near = useStore($nearMode);
 const mapUnsupported = useStore($mapUnsupported);
 
-/** Slide the dock off to the left to see the map behind it. */
-const dockStashed = ref(false);
+/** Whether panels are bottom sheets and the modes sit in the phone's search bar. */
+const hasSheets = ref(window.matchMedia(SHEET_QUERY).matches);
 
-/** The rail's flyout stops above the dock, whose height follows its content (the legend's notice, Try this). */
+/** Slide the dock off to the left to see the map behind it; phones start with it away, for the map's room. */
+const dockStashed = ref(hasSheets.value);
+
+/** The rail's flyout stops above the dock, whose height follows its content (the legend's notice). */
 const dock = ref<HTMLElement>();
 const dockHeight = ref(0);
 const dockClear = computed(() => (dockHidden.value ? '0px' : `calc(${dockHeight.value}px + 0.5rem)`));
@@ -109,8 +110,6 @@ function toggleAllResults() {
   clearHexSelection();
   $panel.set('results');
 }
-
-const hasSheets = ref(false);
 
 const nearPanelOpen = useStore($nearPanelOpen);
 const nearTotal = useStore($nearTotal);
@@ -214,7 +213,6 @@ onMounted(() => {
   phoneQuery = window.matchMedia(NO_RAIL_QUERY);
   phoneQuery.addEventListener('change', swapFilterLayout);
   sheetQuery = window.matchMedia(SHEET_QUERY);
-  hasSheets.value = sheetQuery.matches;
   sheetQuery.addEventListener('change', onSheetQuery);
   dockObserver = new ResizeObserver(() => (dockHeight.value = dock.value?.offsetHeight ?? 0));
   if (dock.value) dockObserver.observe(dock.value);
@@ -235,7 +233,6 @@ onBeforeUnmount(() => {
     <AnalysePanel v-if="isAnalyse" />
     <OnboardingTour v-if="!tourSeen && isExplore && !mapUnsupported" />
     <AnalyseTour v-if="!analyseTourSeen && isAnalyse && !mapUnsupported" />
-    <ChecklistHint v-if="hintId && isExplore" :id="hintId" :key="hintId" />
     <ShareCard v-if="shareOpen && !mapUnsupported" />
     <div
       class="top-bar pointer-events-none absolute left-3 right-3 top-3 flex items-start justify-between gap-2 *:pointer-events-auto"
@@ -243,12 +240,17 @@ onBeforeUnmount(() => {
       <!-- Below the row, centred on the page. -->
       <MapProgress v-if="!near" class="bar-status absolute left-1/2 top-9 -translate-x-1/2 rail:top-11" />
       <!-- The header's right end, level with the search: the basemap from 640px (phones have it in the sheet),
-           and the modes at every width. -->
+           and the modes from 768px (phones have them in the search). -->
       <Teleport defer to="#header-map">
         <div class="hidden h-full sm:block"><BasemapMenu /></div>
       </Teleport>
-      <Teleport defer to="#header-mode">
+      <Teleport v-if="!hasSheets" defer to="#header-mode">
         <div class="h-full"><ModeSwitcher /></div>
+      </Teleport>
+      <!-- Phones: the modes at the search's right end, past a small divider. -->
+      <Teleport v-if="hasSheets" defer to="#header-search-end">
+        <span class="search-divider" aria-hidden="true"></span>
+        <ModeSwitcher is-in-bar />
       </Teleport>
       <!-- The records and filters, under the search. -->
       <Teleport defer to="#header-below-search">
@@ -256,55 +258,52 @@ onBeforeUnmount(() => {
       </Teleport>
     </div>
 
-    <!-- Phones: the mode's own list and Filters along the bottom, within a thumb's reach. The first button opens
-         Explore's results, Near me's list or Analyse's panel, with a record count where the mode has one. -->
-    <div class="phone-bottom-row pointer-events-auto absolute bottom-3 left-3 right-3 flex gap-2 rail:hidden">
-      <button type="button" class="bottom-btn list-btn" :aria-expanded="modeListOpen" @click="openModeList">
+    <!-- Phones: a slim bar along the bottom, within a thumb's reach. Its left side opens the mode's own list
+         (Explore's results, Near me's list or Analyse's panel) under its record count; its right side opens Filters,
+         marked by a dot while any are on. -->
+    <div class="phone-bottom-row pointer-events-auto absolute inset-x-0 bottom-0 flex rail:hidden">
+      <button type="button" class="list-btn" :aria-expanded="modeListOpen" @click="openModeList">
         <svg
           viewBox="0 0 24 24"
-          class="size-[1.125rem]"
+          class="size-4 text-subtle"
           fill="none"
           stroke="currentColor"
-          stroke-width="1.8"
+          stroke-width="2"
           stroke-linecap="round"
           stroke-linejoin="round"
           aria-hidden="true"
         >
-          <path :d="currentMode.icon" />
+          <path d="m6 15 6-6 6 6" />
         </svg>
-        {{ currentMode.label }}
-        <span class="ml-auto flex items-center gap-1.5 text-subtle">
-          <span v-if="modeTotal !== null" class="text-[0.8125rem] tabular-nums"
-            >{{ full(modeTotal) }}<span class="sr-only"> records</span></span
-          >
-          <svg
-            viewBox="0 0 24 24"
-            class="size-4"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="m6 15 6-6 6 6" />
-          </svg>
+        <!-- Analyse has no count yet, so the mode's name stands alone; a count on its way shows as a placeholder. -->
+        <span class="flex items-center gap-1.5 tabular-nums">
+          <span>{{ currentMode.label }}</span>
+          <span v-if="modeTotal !== null" class="text-muted">· {{ full(modeTotal) }} records</span>
+          <template v-else-if="hasRecordCount">
+            <span class="text-muted" aria-hidden="true">·</span>
+            <SkeletonBlock width="8.5rem" height="0.75rem" rounded="full" label="Counting records" />
+          </template>
         </span>
       </button>
       <button
         type="button"
-        class="bottom-btn filters-square"
+        class="filters-btn"
         data-tour="filters"
         :aria-label="activeFilters ? `Filters, ${activeFilters} active` : 'Filters'"
         :aria-expanded="filtersOpen"
         @click="openFilters"
       >
-        <svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <svg
+          viewBox="0 0 24 24"
+          class="size-[1.375rem]"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          aria-hidden="true"
+        >
           <path d="M4 6h16M7 12h10M10 18h4" />
         </svg>
-        <span v-if="activeFilters" class="count-badge corner-badge tabular-nums" aria-hidden="true">{{
-          activeFilters
-        }}</span>
+        <span v-if="activeFilters" class="active-dot" aria-hidden="true"></span>
       </button>
     </div>
 
@@ -326,7 +325,6 @@ onBeforeUnmount(() => {
           <path :d="dockHidden ? 'm9 6 6 6-6 6' : 'm15 6-6 6 6 6'" />
         </svg>
       </button>
-      <TryThis />
       <!-- Spread by first record colours cells new or existing, not by density. -->
       <MapLegend v-if="!spreadMap || isSpreadHeat" class="w-full max-w-60" data-tour="legend" />
       <SpreadLegend v-else class="w-full max-w-60" />
@@ -357,14 +355,7 @@ onBeforeUnmount(() => {
           <FilterSheetTabs v-model="filterTab" />
         </template>
         <template v-if="filtersOpen && activeFilters" #actions>
-          <!-- pointerdown.stop: the sheet header is a drag handle. -->
-          <button
-            type="button"
-            class="clear-all"
-            aria-label="Clear all filters"
-            @pointerdown.stop
-            @click="clearFilters"
-          >
+          <button type="button" class="clear-all" aria-label="Clear all filters" @click="clearFilters">
             Clear all
           </button>
         </template>
@@ -380,49 +371,54 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.count-badge {
-  display: inline-grid;
-  place-items: center;
-  min-width: 1.125rem;
-  height: 1.125rem;
-  padding: 0 0.25rem;
-  border-radius: 999px;
-  background: var(--accent);
-  color: var(--accent-contrast);
-  font-size: 0.6875rem;
-}
-
-/* Phones: the mode's list button and Filters, 44px tall for thumbs, squared like the design's buttons. */
-.bottom-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  height: 2.75rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+/* Phones: one 48px row on the window's bottom edge, clear of the home indicator, with no boxes inside it. */
+.phone-bottom-row {
+  align-items: stretch;
+  height: calc(3rem + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  border-top: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
   font-size: 0.875rem;
-  box-shadow: var(--shadow);
+  /* Above the sheets (z-20), so one slides up from behind the bar and stays above it. */
+  z-index: 21;
+}
+/* The sheets open from the bar's top edge, not over it, and stop short of the header's bottom as before. */
+.explorer-overlay:has(.phone-bottom-row) :deep(.bottom-sheet) {
+  bottom: calc(3rem + env(safe-area-inset-bottom));
+  max-height: calc(92dvh - 3rem - env(safe-area-inset-bottom));
 }
 .list-btn {
+  display: flex;
   flex: 1;
-  justify-content: flex-start;
-  padding: 0 0.875rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 1rem;
 }
-.filters-square {
+.list-btn svg {
+  transition: transform var(--dur-fast) var(--ease);
+}
+/* The chevron points down while its list is open: tap to tuck it away. */
+.list-btn[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.filters-btn {
   position: relative;
-  width: 2.75rem;
-  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
 }
-.filters-square[aria-expanded='true'] {
-  border-color: var(--accent);
+.filters-btn[aria-expanded='true'] {
+  color: var(--accent);
 }
-.corner-badge {
+.active-dot {
   position: absolute;
-  top: -0.375rem;
-  right: -0.375rem;
+  top: 0.8125rem;
+  right: 1rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--accent);
 }
 
 .bottom-dock {
@@ -453,7 +449,7 @@ onBeforeUnmount(() => {
   transition: transform var(--dur-fast) var(--ease);
 }
 /* Analyse's player joins the dock above the legend. The dock takes a fixed width, so it holds still as the count
-   changes: what fits beside the zoom buttons (their 2.75rem on phones and margins, the stash tab's 1.5rem and a small gap), up
+   changes: what fits beside the map buttons (their 2.75rem on phones and margins, the stash tab's 1.5rem and a small gap), up
    to 22rem on wider screens. */
 .bottom-dock:has(.player-region) {
   display: flex;
@@ -464,7 +460,7 @@ onBeforeUnmount(() => {
 .bottom-dock :deep(.player-region) {
   order: -1;
 }
-.bottom-dock:has(.map-legend, .spread-legend, .try-this) :deep(.player-region) {
+.bottom-dock:has(.map-legend, .spread-legend) :deep(.player-region) {
   margin-bottom: 0.75rem;
   padding-bottom: 0.75rem;
   border-bottom: 1px solid var(--border);
@@ -491,10 +487,10 @@ onBeforeUnmount(() => {
   }
 }
 
-/* The legend dock sits above the List and Filters row (0.75rem margin + 2.75rem row + 0.5rem gap). */
+/* The legend dock sits above the bottom bar (its 3rem row + 0.5rem gap). */
 @media (max-width: 767.98px) {
   .explorer-overlay:has(.phone-bottom-row) .bottom-dock {
-    bottom: 4rem;
+    bottom: calc(3.5rem + env(safe-area-inset-bottom));
   }
 }
 
