@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Mobile bottom sheet with three snap points (peek / half / full). Drag the
- * handle or header (pointer events) or use the handle button / arrow keys to snap.
+ * handle or header, buttons included (pointer events), or use the handle button / arrow keys to snap.
  */
 import { computed, watch } from 'vue';
 
@@ -50,7 +50,7 @@ function onKey(event: KeyboardEvent) {
     >
       <button
         type="button"
-        class="handle-btn mx-auto flex w-full touch-none justify-center pb-1 pt-2"
+        class="handle-btn mx-auto flex w-full touch-none select-none justify-center pb-1 pt-2"
         :aria-label="`Resize panel (currently ${snapLabel})`"
         v-on="dragEvents"
         @click="onHandleClick"
@@ -58,14 +58,16 @@ function onKey(event: KeyboardEvent) {
       >
         <span class="block h-1 w-10 rounded-full bg-border-strong"></span>
       </button>
-      <header class="flex touch-none items-center justify-between gap-2 px-4 pb-2" v-on="dragEvents">
+      <header
+        class="flex touch-none items-center justify-between gap-2 select-none border-b border-border px-4 pb-2"
+        v-on="dragEvents"
+      >
         <h2 class="truncate font-display text-lg">{{ title }}</h2>
         <slot name="actions" />
         <button
           type="button"
           class="grid size-11 place-items-center sm:size-8 rounded-md text-muted hover:bg-surface-2"
           :aria-label="closeLabel ?? 'Close panel'"
-          @pointerdown.stop
           @click="emit('close')"
         >
           <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -75,7 +77,9 @@ function onKey(event: KeyboardEvent) {
       </header>
       <!-- Fixed above the scrolling body (e.g. tabs). -->
       <div v-if="$slots.top" class="px-4"><slot name="top" /></div>
-      <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <div
+        class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3"
+      >
         <slot />
       </div>
     </section>

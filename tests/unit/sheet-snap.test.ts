@@ -71,6 +71,24 @@ describe('useSheetSnap', () => {
     expect(onDismiss).toHaveBeenCalledOnce();
   });
 
+  it('lets a press that never travels stay a tap, and takes hold of the pointer once it does', () => {
+    const capture = vi.fn();
+    const at = (clientY: number) =>
+      ({ clientY, pointerId: 1, currentTarget: { setPointerCapture: capture } }) as unknown as PointerEvent;
+    const sheet = useSheetSnap({ snapCount: 3, initial: 1, heightAt: (index) => HEIGHTS[index]! });
+    sheet.dragEvents.pointerdown(at(500));
+    sheet.dragEvents.pointermove(at(502));
+    expect(capture).not.toHaveBeenCalled();
+    expect(sheet.isDragging.value).toBe(false);
+    sheet.dragEvents.pointermove(at(450));
+    expect(capture).toHaveBeenCalledOnce();
+    expect(sheet.isDragging.value).toBe(true);
+    sheet.dragEvents.pointermove(at(440));
+    expect(sheet.dragOffset.value).toBe(-60);
+    expect(capture).toHaveBeenCalledOnce();
+    sheet.dragEvents.pointerup();
+  });
+
   it('ignores moves and releases without a press, and a tap after a drag', () => {
     const sheet = useSheetSnap({ snapCount: 3, initial: 0, heightAt: (index) => HEIGHTS[index]! });
     sheet.dragEvents.pointermove(pointerAt(10));

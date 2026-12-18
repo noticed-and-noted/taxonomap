@@ -25,13 +25,9 @@ it('give the tree page its URL state', async () => {
   expect([tree.$treeFocus.get(), tree.$treeLayout.get(), tree.$treeMetric.get()]).toEqual([null, 'auto', 'records']);
 });
 
-it('start onboarding unseen and empty at build time', async () => {
+it('start onboarding unseen at build time', async () => {
   const onboarding = await import('~/stores/onboarding');
-  expect([onboarding.$tourSeen.get(), onboarding.$checklistHidden.get(), onboarding.$checklistDone.get()]).toEqual([
-    false,
-    false,
-    [],
-  ]);
+  expect(onboarding.$tourSeen.get()).toBe(false);
 });
 
 it('start reading, map-fit and update state at their defaults at build time', async () => {

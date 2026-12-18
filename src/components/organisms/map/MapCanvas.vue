@@ -706,7 +706,7 @@ function publishShareSource(MapClass: MapLibre['Map'], page: MlMap) {
 /** Controls, accessibility label, dev hook and size tracking for a freshly created map. */
 function decorateMap(maplibre: MapLibre, element: HTMLElement) {
   if (!map) return;
-  // Each control goes on top of the last: share above the zoom buttons, info below them.
+  // Each control goes on top of the last: share above the zoom buttons (not shown on phones), info below them.
   map.addControl(new maplibre.NavigationControl({ showCompass: false }), 'bottom-right');
   const shareControl = createShareControl(() => ($shareOpen.get() ? closeShare() : openMapShare()), closeShareHint);
   cleanups.push($shareBlockedReason.subscribe(shareControl.setBlockedReason));
@@ -1293,11 +1293,14 @@ onBeforeUnmount(() => {
   z-index: 20;
 }
 
-/* Phones: the share, zoom and info buttons sit above the bottom row of buttons (ExplorerOverlay), in the
-   desktop's order. */
+/* Phones: the share and info buttons sit above the bottom bar (ExplorerOverlay), in the desktop's order; pinching
+   zooms, so the zoom buttons go. */
 @media (max-width: 767.98px) {
+  .map-canvas .maplibregl-ctrl-group:has(.maplibregl-ctrl-zoom-in) {
+    display: none;
+  }
   .app-shell:has(.phone-bottom-row) .map-canvas .maplibregl-ctrl-bottom-right {
-    bottom: 3.5rem;
+    bottom: calc(3rem + env(safe-area-inset-bottom));
     display: flex;
     flex-direction: column;
     align-items: flex-end;

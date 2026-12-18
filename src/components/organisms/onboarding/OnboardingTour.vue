@@ -3,8 +3,7 @@
  * First-visit guided tour of the map page: a welcome card, then six steps
  * that spotlight one or two parts of it (see Spotlight.vue). It picks the
  * busiest hex itself so the cell panel step has something to show, and clears
- * that selection when it ends. Finishing or skipping hands over to the "Try
- * this" checklist. The tour is modal, so the map holds still under it.
+ * that selection when it ends. The tour is modal, so the map holds still under it.
  */
 import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue';
 import Spotlight from '~/components/atoms/Spotlight.vue';

@@ -1,5 +1,5 @@
 /**
- * The floating chrome over the map (header, side panel, bottom sheet), how much of the map it covers,
+ * The floating chrome over the map (header, side panel, bottom sheet and the phone's bottom bar), how much of the map it covers,
  * and where the tour and hints may point: the busiest cell near the middle and clear of it, facing the viewer on the globe.
  */
 import type { Map as MlMap } from 'maplibre-gl';
@@ -28,10 +28,12 @@ export function coveredEdges(map: MlMap): CoveredEdges {
   const header = document.querySelector('.app-header')?.getBoundingClientRect();
   // offsetHeight, not the rect: the sheet may still be sliding in.
   const sheet = document.querySelector<HTMLElement>('.bottom-sheet')?.offsetHeight ?? 0;
+  // The phone's bottom bar stays under the sheet, so the sheet's cover starts above it.
+  const bar = document.querySelector<HTMLElement>('.phone-bottom-row')?.offsetHeight ?? 0;
   const panel = document.querySelector('.side-panel:not(.collapsed)')?.getBoundingClientRect();
   return {
     top: header ? Math.max(0, header.bottom - box.top) : 0,
-    bottom: Math.min(sheet, box.height / 2),
+    bottom: Math.min(sheet + bar, box.height / 2),
     left: 0,
     right: panel ? Math.max(0, box.right - panel.left) : 0,
   };

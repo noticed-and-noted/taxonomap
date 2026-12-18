@@ -18,7 +18,6 @@ import { compact, RANK_LABELS } from '~/lib/format';
 import type { NameHit } from '~/lib/gbif';
 import { $speciesManifest, speciesPath } from '~/lib/species/links';
 import { MAX_TAXA, $taxonKeys } from '~/stores/explorer';
-import { markDone } from '~/stores/onboarding';
 import { $taxa, addTaxon, removeTaxon, taxonFromHit, type TaxonInfo } from '~/stores/taxon';
 
 const MAX_OPTIONS = 20;
@@ -48,7 +47,7 @@ function onInput() {
 }
 
 function pick(hit: NameHit) {
-  if (addTaxon(taxonFromHit(hit)) !== 'full') markDone('group');
+  addTaxon(taxonFromHit(hit));
   query.value = '';
   onInput();
 }

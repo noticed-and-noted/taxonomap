@@ -30,7 +30,6 @@ import {
   UNCERTAINTY_STEPS_M,
 } from '~/stores/explorer';
 import { $mode } from '~/stores/mode';
-import { markDone } from '~/stores/onboarding';
 import { TAXON_GROUPS, toggleTaxa, type TaxonGroup } from '~/stores/taxon';
 import IucnScale from './IucnScale.vue';
 import PublisherPicker from './PublisherPicker.vue';
@@ -70,7 +69,6 @@ const isTaxaLimitReached = ref(false);
 function toggleGroup(taxonGroup: TaxonGroup) {
   const result = toggleTaxa(taxonGroup.taxa);
   isTaxaLimitReached.value = result === 'full';
-  if (result === 'added') markDone('group');
 }
 watch(taxonKeys, () => (isTaxaLimitReached.value = false));
 
