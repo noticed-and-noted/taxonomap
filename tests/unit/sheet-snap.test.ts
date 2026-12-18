@@ -83,6 +83,9 @@ describe('useSheetSnap', () => {
     sheet.dragEvents.pointermove(at(450));
     expect(capture).toHaveBeenCalledOnce();
     expect(sheet.isDragging.value).toBe(true);
+    sheet.dragEvents.pointermove(at(440));
+    expect(sheet.dragOffset.value).toBe(-60);
+    expect(capture).toHaveBeenCalledOnce();
     sheet.dragEvents.pointerup();
   });
 

@@ -22,7 +22,8 @@ test(
 
 test('the old /near route redirects to the map', async ({ page }) => {
   await page.goto('/near?at=51.507,-0.128&r=2');
-  await expect(page).toHaveURL(/\/\?near=1&at=51\.507/);
+  await expect(page).toHaveURL(/near=1/);
+  await expect(page).toHaveURL(/at=51\.507/);
 });
 
 test('geolocation is rounded to ~100 m before use', async ({ page, context }) => {

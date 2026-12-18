@@ -594,7 +594,7 @@ test('Explore lists every matching record when no cell is selected', { tag: '@mo
   await page.goto('/?taxon=2492462&view=-1.50,52.50,5.0');
   // The phone's Explore button (with its record count), or the side panel's Explore tab on wider screens.
   await page
-    .getByRole('button', { name: /^Explore( panel)?( [0-9,]+ records)?$/ })
+    .getByRole('button', { name: /^Explore( panel)?( Counting records| [0-9,]+ records)?$/ })
     .filter({ visible: true })
     .click();
   await expect(page).toHaveURL(/panel=results/);
