@@ -78,6 +78,7 @@ const closePanel = () => $analysePanelOpen.set(false);
       collapsible
       tab-label="Analyse"
       @close="closePanel"
+      @collapse="closePanel"
       @open="openPanel"
     >
       <AnalyseSpeciesTable v-if="taxon === null" />

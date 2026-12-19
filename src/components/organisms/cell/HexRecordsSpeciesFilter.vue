@@ -4,6 +4,7 @@
  * match as you type; the name search adds species named nowhere here yet. Picking a species sets the
  * model to its key; emptying the box sets it back to '' (all species). With `strip`, the options hang as a
  * full-width sheet under the band, each a single line: the name, then its scientific name in italics.
+ * The `actions` slot sits at the end of the box (SearchInput's `trailing`).
  */
 import { computed, ref, useId, watch } from 'vue';
 import NameSkeleton from '~/components/molecules/NameSkeleton.vue';
@@ -152,7 +153,9 @@ function onKey(event: KeyboardEvent) {
       @blur="isOpen = false"
       @input="onInput"
       @keydown="onKey"
-    />
+    >
+      <template v-if="$slots.actions" #trailing><slot name="actions" /></template>
+    </SearchInput>
     <!-- The strip's sheet unrolls from under the band; the boxed list just appears. -->
     <Transition :name="strip ? 'unroll' : ''">
       <ul

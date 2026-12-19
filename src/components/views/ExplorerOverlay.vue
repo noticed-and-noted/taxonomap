@@ -102,6 +102,12 @@ function hideResults() {
   $panel.set('none');
 }
 
+/** Closes the results panel and drops the selected cell, so it opens on all results next time. */
+function closeResults() {
+  clearHexSelection();
+  $panel.set('none');
+}
+
 /** The phone Explore button: lists everything the filters match (dropping the selected cell), or hides that list. */
 function toggleAllResults() {
   if (allResultsOpen.value) {
@@ -375,7 +381,8 @@ onBeforeUnmount(() => {
         collapsible
         flush
         tab-label="Explore"
-        @close="hideResults"
+        @close="closeResults"
+        @collapse="hideResults"
         @open="showResults"
       >
         <template #actions>

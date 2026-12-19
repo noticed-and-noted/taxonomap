@@ -201,6 +201,7 @@ onBeforeUnmount(() => {
         collapsible
         tab-label="Near me"
         @close="closePanel"
+      @collapse="closePanel"
         @open="openPanel"
       >
         <!-- No location yet: explainer -->

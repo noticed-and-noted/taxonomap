@@ -1,9 +1,11 @@
 <script setup lang="ts">
 /**
- * Individual records in the selected cell (or all results), a page at a time by date (newest first, or oldest), as a table with a
- * short record type code (FOS, SPE…; the full type on hover). A row expands to its photo (opening a lightbox of all
- * its photos) and details. Only the date sorts: GBIF's GraphQL search sorts, REST's doesn't. A species filter
- * narrows the list. Pass `filter` to list another area's records (near me) instead of the selected cell's.
+ * Individual records in the selected cell (or all results), a page at a time by date (newest first, or oldest), as a
+ * table with a short record type code (FOS, SPE…; the full type on hover). A row expands to its photo (opening a
+ * lightbox of all its photos) and details. `sort` lists them by date (GBIF's GraphQL search sorts, REST's doesn't)
+ * or by name. A species filter narrows the list, as does `classKey`. Pass `filter` to list another area's records
+ * (near me) instead of the selected cell's. The `search-actions` slot sits in the species box's band, for the sort
+ * and filter buttons.
  */
 import { useStore } from '@nanostores/vue';
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue';
@@ -26,6 +28,7 @@ import {
 } from '~/lib/gbif';
 import { recordPlace } from '~/lib/map/recordPlace';
 import { aboutKey } from '~/lib/record-fields';
+import { sortedByName, type ListSort } from '~/lib/list-sort';
 import type { SpeciesRow } from '~/lib/species/groups';
 import { $speciesManifest, speciesPath } from '~/lib/species/links';
 import { $resultsFilter } from '~/stores/filters';
@@ -42,16 +45,21 @@ const PAGE_SIZE = 20;
 const RESORT_SKELETON_ROWS = 8;
 const ROW_KEYS: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
 
+/** What the records can be sorted by. */
+export type RecordSortField = 'date' | 'name';
+
 const props = defineProps<{
   species: readonly SpeciesRow[];
   filter?: OccurrenceFilter | null;
+  /** One class (group) to list, or null for all. */
+  classKey?: number | null;
   fill?: boolean;
   /** The species box's placeholder. */
   searchPlaceholder?: string;
   /**
-   * The results panel's look: the species box as a band across the panel, one quiet line holding the
-   * date sort in place of the "20 of 3.9K records" line and the column headings, no edge fade, and
-   * rounded rows with no rules between them (HexRecordRow's `palette`).
+   * The results panel's look: the species box as a band across the panel, no "20 of 3.9K records" line or
+   * column headings (the sort is the band's `search-actions`), no edge fade, and rounded rows with no rules
+   * between them (HexRecordRow's `palette`).
    */
   palette?: boolean;
 }>();
@@ -59,6 +67,13 @@ const props = defineProps<{
 const emit = defineEmits<{ 'open-record': [occurrence: Occurrence | null] }>();
 /** Chosen speciesKey, or '' for all species. */
 const speciesKey = defineModel<number | ''>('speciesKey', { default: '' });
+// shortcut: GBIF's search can't sort by name, so name sorts only the pages loaded so far (by date, newest first);
+// revisit if people page far with it on.
+const sort = defineModel<ListSort<RecordSortField>>('sort', { default: () => ({ field: 'date', isDescending: true }) });
+/** The order the search pages by: the date sort's, else newest first for a name sort to work on. */
+const dateOrder = computed<DateOrder>(() => (sort.value.field === 'date' && !sort.value.isDescending ? 'ASC' : 'DESC'));
+/** Toggles the date direction, from the column heading. */
+const reverseDate = () => (sort.value = { field: 'date', isDescending: dateOrder.value === 'ASC' });
 
 const resultsFilter = useStore($resultsFilter);
 const manifest = useStore($speciesManifest);
@@ -68,11 +83,14 @@ const uniqueId = useId();
 /** The listed area: the `filter` prop, else the results panel's (the selected cell, or all results). */
 const area = computed(() => props.filter ?? resultsFilter.value);
 
-const dateOrder = ref<DateOrder>('DESC');
 const records = shallowRef<Occurrence[]>([]);
 /** How many of the listed records came from the search: a record opened from the URL can sit first as well. */
 const searchedCount = ref(0);
 const total = ref<number | null>(null);
+/** The records in the order shown. */
+const listedRecords = computed(() =>
+  sort.value.field === 'name' ? sortedByName(records.value, names.recordName, sort.value.isDescending) : records.value,
+);
 // GraphQL pages no deeper than MAX_DATED_RECORDS, however many match.
 const hasMore = computed(() => total.value !== null && searchedCount.value < Math.min(total.value, MAX_DATED_RECORDS));
 /** True while the list reloads in the other order: the rows wait, the header and count stay. */
@@ -99,7 +117,11 @@ async function load(kind: LoadKind = 'first') {
   if (kind === 'first') records.value = [];
   if (!baseFilter) return;
   await run(async (signal) => {
-    const pageFilter = { ...baseFilter, ...(speciesKey.value !== '' && { speciesKeys: [speciesKey.value] }) };
+    const pageFilter = {
+      ...baseFilter,
+      ...(typeof props.classKey === 'number' && { classKey: props.classKey }),
+      ...(speciesKey.value !== '' && { speciesKeys: [speciesKey.value] }),
+    };
     const page = { order: dateOrder.value, limit: PAGE_SIZE, offset: more ? searchedCount.value : 0 };
     const response = await searchOccurrencesByDate(pageFilter, page, signal);
     if (signal.aborted) return;
@@ -147,9 +169,10 @@ async function applyNames(...[nameless, update]: Parameters<ApplyNames>) {
   }
 }
 
-// Another cell, area or filter: the picked species may not be there any more (one picked before the list opened is).
+// Another cell, area, filter or group: the picked species may not be there any more (one picked before the list
+// opened is).
 watch(
-  () => JSON.stringify(area.value),
+  () => JSON.stringify([area.value, props.classKey]),
   (_area, previousArea) => {
     if (previousArea === undefined || speciesKey.value === '') void load();
     else speciesKey.value = ''; // the watch below reloads
@@ -187,10 +210,10 @@ const lightbox = ref<InstanceType<typeof PhotoLightbox>>();
 const lightboxRecord = shallowRef<Occurrence | null>(null);
 const lightboxPhotos = computed(() => (lightboxRecord.value ? photos(lightboxRecord.value) : []));
 const lightboxAbout = computed(() => (lightboxRecord.value ? aboutHref(lightboxRecord.value) : undefined));
-const positionOf = (key: number | undefined) => records.value.findIndex((occurrence) => occurrence.key === key);
+const positionOf = (key: number | undefined) => listedRecords.value.findIndex((occurrence) => occurrence.key === key);
 /** The next record's first photo, for the lightbox to preload. */
 const nextRecordPhoto = computed(() => {
-  const next = lightboxRecord.value && records.value[positionOf(lightboxRecord.value.key) + 1];
+  const next = lightboxRecord.value && listedRecords.value[positionOf(lightboxRecord.value.key) + 1];
   return next ? firstPhoto(next) : undefined;
 });
 
@@ -203,10 +226,10 @@ async function openPhotos(occurrence: Occurrence) {
 
 /** The record `delta` rows from `key`; stepping down past the last loaded record loads the next page first. */
 async function recordFrom(key: number | undefined, delta: number) {
-  const isPastEnd = delta > 0 && positionOf(key) + delta >= records.value.length;
+  const isPastEnd = delta > 0 && positionOf(key) + delta >= listedRecords.value.length;
   if (isPastEnd && hasMore.value && !loading.value) await load('more');
   const position = positionOf(key);
-  return position < 0 ? undefined : records.value[position + delta];
+  return position < 0 ? undefined : listedRecords.value[position + delta];
 }
 
 /** Scrolls the list (not the panel) so a record's details are in view. */
@@ -276,7 +299,9 @@ function toggle(occurrence: Occurrence) {
       :names="names"
       :placeholder="searchPlaceholder"
       :strip="palette"
-    />
+    >
+      <template v-if="$slots['search-actions']" #actions><slot name="search-actions" /></template>
+    </HexRecordsSpeciesFilter>
 
     <InlineAlert v-if="error" :kind="error" @retry="load()">
       {{
@@ -298,19 +323,9 @@ function toggle(occurrence: Occurrence) {
     </p>
 
     <!-- Column headers sit above the scroll box; colgroups and a stable scrollbar gutter keep the columns aligned. -->
-    <div v-if="records.length" :class="{ 'flex min-h-0 flex-1 flex-col': fill }">
-      <div v-if="palette" class="flex justify-end pb-1.5 pt-1 text-xs">
-        <button
-          type="button"
-          class="flex items-center gap-1 text-subtle hover:text-text"
-          :aria-label="dateOrder === 'DESC' ? 'Date, newest first' : 'Date, oldest first'"
-          @click="dateOrder = dateOrder === 'DESC' ? 'ASC' : 'DESC'"
-        >
-          {{ dateOrder === 'DESC' ? 'Newest first' : 'Oldest first'
-          }}<UiIcon :name="dateOrder === 'DESC' ? 'sort-desc' : 'sort-asc'" />
-        </button>
-      </div>
-      <div v-else class="head-row -mx-4 text-xs text-subtle">
+    <!-- In the panel the rows start flush under the band; the gap is for the notices that take their place. -->
+    <div v-if="records.length" :class="{ 'flex min-h-0 flex-1 flex-col': fill, '-mt-2': palette }">
+      <div v-if="!palette" class="head-row -mx-4 text-xs text-subtle">
         <table class="w-full table-fixed text-sm" role="presentation">
           <colgroup>
             <col class="w-14" />
@@ -327,7 +342,7 @@ function toggle(occurrence: Occurrence) {
                   type="button"
                   class="sort"
                   :aria-label="dateOrder === 'DESC' ? 'Date, newest first' : 'Date, oldest first'"
-                  @click="dateOrder = dateOrder === 'DESC' ? 'ASC' : 'DESC'"
+                  @click="reverseDate"
                 >
                   Date<UiIcon :name="dateOrder === 'DESC' ? 'sort-desc' : 'sort-asc'" class="ml-0.5" />
                 </button>
@@ -341,7 +356,7 @@ function toggle(occurrence: Occurrence) {
         class="fade-list -mx-4 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
         :class="[
           fill ? 'min-h-48 flex-1' : 'max-h-[min(23rem,65dvh)]',
-          { 'px-1.5 pb-3': palette },
+          { 'list-inset px-(--list-inset) pt-(--list-inset) pb-3': palette },
           { 'fade-bottom': fadeBottom && !palette, 'clips-transition': animating !== null },
         ]"
         @scroll.passive="updateFade"
@@ -369,11 +384,16 @@ function toggle(occurrence: Occurrence) {
               <th scope="col">Photo</th>
               <th scope="col">Species</th>
               <th scope="col">Type</th>
-              <th scope="col" :aria-sort="dateOrder === 'DESC' ? 'descending' : 'ascending'">Date</th>
+              <th
+                scope="col"
+                :aria-sort="sort.field === 'name' ? undefined : dateOrder === 'DESC' ? 'descending' : 'ascending'"
+              >
+                Date
+              </th>
             </tr>
           </thead>
           <tbody :class="{ 'used-pointer': usedPointer }" @keydown="onListKey" @pointerdown="usedPointer = true">
-            <template v-for="occurrence in records" :key="occurrence.key">
+            <template v-for="occurrence in listedRecords" :key="occurrence.key">
               <HexRecordRow
                 :occurrence="occurrence"
                 :is-expanded="expanded === occurrence.key"
@@ -397,7 +417,7 @@ function toggle(occurrence: Occurrence) {
                 :data-record="occurrence.key"
                 :class="{ 'border-b border-border': !palette }"
               >
-                <td colspan="4" class="bg-surface-2 py-3" :class="palette ? 'rounded-b-md px-2.5' : 'px-4'">
+                <td colspan="4" :class="palette ? 'open-details px-2.5 pt-0.5 pb-2.5' : 'bg-surface-2 px-4 py-3'">
                   <HexRecordDetails
                     :occurrence="occurrence"
                     :photos="photos(occurrence)"
@@ -453,6 +473,18 @@ function toggle(occurrence: Occurrence) {
 </template>
 
 <style scoped>
+/* The palette list's side padding, which an open record's background reaches over to the panel's edges. */
+.list-inset {
+  --list-inset: 0.375rem;
+}
+/* Like a row, a 2px transparent bottom border parts it from the next; the shadows rise 2px to stay out of it. */
+.open-details {
+  border-bottom: 2px solid transparent;
+  background: var(--surface-2) padding-box;
+  box-shadow:
+    calc(-1 * var(--list-inset)) -2px 0 var(--surface-2),
+    var(--list-inset) -2px 0 var(--surface-2);
+}
 /* A row clicked after arrowing through the list loses its focus ring, as any clicked row would. */
 .used-pointer :deep(button:focus-visible) {
   outline: none;

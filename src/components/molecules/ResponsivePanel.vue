@@ -21,7 +21,7 @@ $mode.listen(() => {
 /**
  * Desktop (≥768px): 400px right SidePanel. Mobile: BottomSheet.
  * `collapsible`: on desktop, closing slides the panel aside to a strip
- * instead of removing it; `open` asks for it back.
+ * instead of removing it; `open` asks for it back. Its tab emits `collapse`, its close button `close`.
  * `tabLabel` (with collapsible): a word written up the tucked panel's tab.
  * `subtitle`: muted words after the title. `flush`: the body neither pads nor scrolls, so the content can
  * keep parts in place and scroll the rest itself.
@@ -39,7 +39,7 @@ defineProps<{
   subtitle?: string;
   flush?: boolean;
 }>();
-const emit = defineEmits<{ close: []; open: [] }>();
+const emit = defineEmits<{ close: []; collapse: []; open: [] }>();
 
 const desktop = ref(true);
 let mediaQuery: MediaQueryList | undefined;
@@ -78,7 +78,7 @@ onBeforeUnmount(() => {
     :subtitle="subtitle"
     :flush="flush"
     @close="emit('close')"
-    @collapse="emit('close')"
+    @collapse="emit('collapse')"
     @expand="emit('open')"
   >
     <template v-if="$slots.top" #top><slot name="top" /></template>

@@ -57,12 +57,12 @@ const emit = defineEmits<{
 <template>
   <tr
     :data-record="occurrence.key"
-    class="record cursor-pointer hover:bg-surface-2"
-    :class="palette ? ['palette', { 'is-open bg-surface-2': isExpanded }] : 'border-b border-border'"
+    class="record cursor-pointer"
+    :class="palette ? ['palette', { 'is-open': isExpanded }] : 'border-b border-border hover:bg-surface-2'"
     :data-type="occurrence.basisOfRecord"
     @click="emit('toggle')"
   >
-    <td v-if="!isExpanded" :class="palette ? 'py-2 pl-2.5 pr-2.5' : 'py-1.5 pl-4 pr-2'">
+    <td v-if="!isExpanded" :class="palette ? 'py-1.25 pl-2.5 pr-2.5' : 'py-1.5 pl-4 pr-2'">
       <span
         class="relative block size-8 overflow-hidden bg-photo"
         :class="palette ? 'rounded-md' : 'rounded-sm'"
@@ -86,7 +86,7 @@ const emit = defineEmits<{
     <td
       :colspan="isExpanded ? 2 : 1"
       :class="[
-        palette ? 'py-2 pr-2.5' : 'py-1.5 pr-2',
+        palette ? 'py-1.25 pr-2.5' : 'py-1.5 pr-2',
         { 'pl-4': isExpanded && !palette, 'pl-2.5': isExpanded && palette },
       ]"
     >
@@ -117,7 +117,7 @@ const emit = defineEmits<{
         typeCode(occurrence)
       }}</span>
     </td>
-    <td v-if="palette" class="py-2 pr-2.5 text-right text-xs text-subtle tabular-nums">
+    <td v-if="palette" class="py-1.25 pr-2.5 text-right text-xs text-subtle tabular-nums">
       <span
         v-if="recordShortDate(occurrence, THIS_YEAR)"
         class="tip"
@@ -188,19 +188,34 @@ const emit = defineEmits<{
 .tip {
   position: relative;
 }
-/* Rounded rows: the table is border-separate in this look, so the end cells carry the corners. An open row
-   rounds only its top, joining the details row below it. */
+/* Rounded rows: the table is border-separate in this look, so the end cells carry the corners and the fill. A
+   transparent bottom border the fill stops short of parts the rows by 2px yet keeps the hover unbroken; an open row
+   has none, joining its details row. It runs square to the panel's edges, over the list's side padding. */
+.record.palette > td {
+  border-bottom: 2px solid transparent;
+  background-clip: padding-box;
+}
+.record.palette:hover > td,
+.record.palette.is-open > td {
+  background-color: var(--surface-2);
+}
+.record.palette.is-open > td {
+  border-bottom-width: 0;
+}
 .record.palette > td:first-child {
   border-radius: var(--radius) 0 0 var(--radius);
 }
 .record.palette > td:last-child {
   border-radius: 0 var(--radius) var(--radius) 0;
 }
+.record.palette.is-open > td {
+  border-radius: 0;
+}
 .record.palette.is-open > td:first-child {
-  border-radius: var(--radius) 0 0 0;
+  box-shadow: calc(-1 * var(--list-inset)) 0 0 var(--surface-2);
 }
 .record.palette.is-open > td:last-child {
-  border-radius: 0 var(--radius) 0 0;
+  box-shadow: var(--list-inset) 0 0 var(--surface-2);
 }
 .type-code {
   position: relative;

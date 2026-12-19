@@ -8,6 +8,7 @@
  * `strip` makes it a 52px raised (`--surface-2`) band across a panel, ruled off below: it reaches out over the panel's
  * 1rem side padding (`-mx-4`), so it belongs in a padded panel body. It stacks above its neighbours (z-20),
  * so a list that slides out from under it stays under it.
+ * The `trailing` slot holds controls after the field, such as a list's sort and filter buttons.
  */
 import { useTemplateRef } from 'vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
@@ -60,64 +61,70 @@ function clear() {
 </script>
 
 <template>
-  <span class="relative block" :class="{ 'strip-band z-20 -mx-4 border-b border-border bg-surface-2': strip }">
-    <svg
-      v-if="icon !== 'none'"
-      class="search-icon pointer-events-none absolute top-1/2 -translate-y-1/2 text-subtle"
-      :class="strip ? 'left-4 size-[1.125rem]' : 'left-2.5 size-3.5'"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      :stroke-width="strip ? 1.7 : 2"
-      aria-hidden="true"
-    >
-      <template v-if="icon === 'place'">
-        <path d="M12 21s-7-6.1-7-11a7 7 0 0 1 14 0c0 4.9-7 11-7 11z" />
-        <circle cx="12" cy="10" r="2.5" />
-      </template>
-      <template v-else>
-        <circle cx="11" cy="11" r="7" />
-        <path d="m20 20-3.5-3.5" />
-      </template>
-    </svg>
-    <input
-      ref="input"
-      v-model="query"
-      type="search"
-      v-bind="$attrs"
-      class="search-input w-full min-w-0"
-      :class="[
-        inputLook(),
-        {
-          'pl-8': icon !== 'none' && !strip,
-          'pl-2.5': icon === 'none' && !bare,
-          'spinner-room': isSpinning && query,
-        },
-      ]"
-    />
-    <Transition name="search-fade">
-      <span
-        v-if="isSpinning"
-        class="pointer-events-none absolute top-1/2 size-3.5 -translate-y-1/2 animate-spin rounded-full border-2 border-border-strong border-t-accent motion-reduce:animate-none"
-        :class="spinnerPlace()"
+  <span
+    class="relative flex items-center"
+    :class="{ 'strip-band z-20 -mx-4 border-b border-border bg-surface-2': strip, 'pr-2': strip && $slots.trailing }"
+  >
+    <span class="relative block min-w-0 flex-1">
+      <svg
+        v-if="icon !== 'none'"
+        class="search-icon pointer-events-none absolute top-1/2 -translate-y-1/2 text-subtle"
+        :class="strip ? 'left-4 size-[1.125rem]' : 'left-2.5 size-3.5'"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        :stroke-width="strip ? 1.7 : 2"
         aria-hidden="true"
-      ></span>
-    </Transition>
-    <span class="sr-only" role="status">{{ isSpinning ? loadingLabel : '' }}</span>
-    <!-- pointerdown.prevent keeps focus in the box, so the phone keyboard stays up. -->
-    <Transition name="search-fade">
-      <button
-        v-if="query && !$attrs.disabled"
-        type="button"
-        class="absolute top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-sm text-muted after:absolute after:-inset-2 hover:text-text"
-        :class="{ '-right-1': bare, 'right-3': strip, 'right-1': !bare && !strip }"
-        aria-label="Clear search"
-        @pointerdown.prevent
-        @click="clear"
       >
-        <UiIcon name="close" size="1rem" />
-      </button>
-    </Transition>
+        <template v-if="icon === 'place'">
+          <path d="M12 21s-7-6.1-7-11a7 7 0 0 1 14 0c0 4.9-7 11-7 11z" />
+          <circle cx="12" cy="10" r="2.5" />
+        </template>
+        <template v-else>
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-3.5-3.5" />
+        </template>
+      </svg>
+      <input
+        ref="input"
+        v-model="query"
+        type="search"
+        v-bind="$attrs"
+        class="search-input w-full min-w-0"
+        :class="[
+          inputLook(),
+          {
+            'pl-8': icon !== 'none' && !strip,
+            'pl-2.5': icon === 'none' && !bare,
+            'spinner-room': isSpinning && query,
+          },
+        ]"
+      />
+      <Transition name="search-fade">
+        <span
+          v-if="isSpinning"
+          class="pointer-events-none absolute top-1/2 size-3.5 -translate-y-1/2 animate-spin rounded-full border-2 border-border-strong border-t-accent motion-reduce:animate-none"
+          :class="spinnerPlace()"
+          aria-hidden="true"
+        ></span>
+      </Transition>
+      <span class="sr-only" role="status">{{ isSpinning ? loadingLabel : '' }}</span>
+      <!-- pointerdown.prevent keeps focus in the box, so the phone keyboard stays up. -->
+      <Transition name="search-fade">
+        <button
+          v-if="query && !$attrs.disabled"
+          type="button"
+          class="absolute top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-sm text-muted after:absolute after:-inset-2 hover:text-text"
+          :class="{ '-right-1': bare, 'right-3': strip, 'right-1': !bare && !strip }"
+          aria-label="Clear search"
+          @pointerdown.prevent
+          @click="clear"
+        >
+          <UiIcon name="close" size="1rem" />
+        </button>
+      </Transition>
+    </span>
+    <span v-if="$slots.trailing" class="flex shrink-0 items-center gap-0.5"><slot name="trailing" /></span>
   </span>
 </template>
 
@@ -138,8 +145,8 @@ function clear() {
   padding-right: 4.5rem;
 }
 
-/* A ring around a full-width band shows only as two clipped lines, so the band marks focus itself:
-   a bar of the focus colour down its left edge, and the icon lights up. */
+/* A ring around a full-width band shows only as two clipped lines, so the band marks the field's focus itself:
+   a bar of the focus colour down its left edge, and the icon lights up. Its trailing buttons keep their own rings. */
 .search-input.strip:focus-visible {
   outline: none;
 }
@@ -158,11 +165,11 @@ function clear() {
   transition: opacity var(--dur-fast) var(--ease);
 }
 
-.strip-band:focus-within::before {
+.strip-band:has(.search-input:focus)::before {
   opacity: 1;
 }
 
-.strip-band:focus-within .search-icon {
+.strip-band:has(.search-input:focus) .search-icon {
   color: var(--text);
 }
 

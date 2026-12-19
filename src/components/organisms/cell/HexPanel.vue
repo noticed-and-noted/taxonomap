@@ -3,6 +3,7 @@
  * Results for the selected cell, or for every record the filters match when no cell is selected:
  * a stats strip, Species and Records tabs, and an action bar for the selected species or open record.
  * It fills a flush panel: the stats, tabs, search and bar stay put and only the list scrolls.
+ * Each tab's search band holds its sort and a group (class) filter, which both tabs share.
  * While the panel has focus, ⌘K / Ctrl+K opens the actions menu.
  */
 import { useStore } from '@nanostores/vue';
@@ -10,25 +11,37 @@ import { computed, onMounted, ref, shallowRef, watch } from 'vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import ActionBar from '~/components/molecules/ActionBar.vue';
 import InlineAlert from '~/components/molecules/InlineAlert.vue';
+import FilterMenu, { type FilterChoice } from '~/components/molecules/FilterMenu.vue';
+import SortMenu from '~/components/molecules/SortMenu.vue';
 import ResultsStats from '~/components/molecules/ResultsStats.vue';
 import { useHexSummary } from '~/composables/useHexSummary';
 import { compact } from '~/lib/format';
 import type { Occurrence } from '~/lib/gbif';
+import type { ListSort, SortField } from '~/lib/list-sort';
 import type { SpeciesRow } from '~/lib/species/groups';
 import { loadSpeciesManifest } from '~/lib/species/links';
 import { $hexTab, $openRecord, $selectedHex } from '~/stores/explorer';
 import { $resultsFilter } from '~/stores/filters';
 import { $hexGeometry } from '~/stores/map-messages';
-import HexRecords from './HexRecords.vue';
-import ResultsSpeciesList from './ResultsSpeciesList.vue';
+import HexRecords, { type RecordSortField } from './HexRecords.vue';
+import ResultsSpeciesList, { type SpeciesSortField } from './ResultsSpeciesList.vue';
 import { useResultsActions } from './useResultsActions';
 
 type Tab = 'species' | 'records';
 const TABS: readonly Tab[] = ['species', 'records'];
 const TAB_STEP_KEYS: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1 };
+const NAME_FIELD = { label: 'Name', ascending: 'A to Z', descending: 'Z to A', startsDescending: false };
+const SPECIES_SORTS: readonly SortField<SpeciesSortField>[] = [
+  { value: 'records', label: 'Number of records', ascending: 'Fewest', descending: 'Most', startsDescending: true },
+  { ...NAME_FIELD, value: 'name' },
+];
+const RECORD_SORTS: readonly SortField<RecordSortField>[] = [
+  { value: 'date', label: 'Date', ascending: 'Oldest', descending: 'Newest', startsDescending: true },
+  { ...NAME_FIELD, value: 'name' },
+];
 
 const summary = useHexSummary();
-const { loading, error, count, speciesTotal, months, species, reload } = summary;
+const { loading, error, count, speciesTotal, months, species, classes, group, reload } = summary;
 const area = useStore($resultsFilter);
 const geometry = useStore($hexGeometry);
 const hex = useStore($selectedHex);
@@ -44,6 +57,23 @@ const openRecord = shallowRef<Occurrence | null>(null);
 /** The species the records tab lists, or '' for all. */
 const recordsSpecies = ref<number | ''>('');
 const isMenuOpen = ref(false);
+const speciesSort = ref<ListSort<SpeciesSortField>>({ field: 'records', isDescending: true });
+const recordSort = ref<ListSort<RecordSortField>>({ field: 'date', isDescending: true });
+const groupChoices = computed<FilterChoice<number | null>[]>(() => [
+  { value: null, label: 'All groups', ...(count.value !== null && { count: count.value }) },
+  ...classes.value.map((classGroup) => ({
+    value: classGroup.key,
+    label: classGroup.common ?? classGroup.name,
+    count: classGroup.records,
+  })),
+]);
+/** The group filter's props, the same on both tabs. */
+const groupFilter = computed(() => ({
+  label: 'Filter by group',
+  placeholder: 'Search groups',
+  noMatchText: 'No groups match',
+  choices: groupChoices.value,
+}));
 watch(
   () => JSON.stringify(area.value),
   () => (selectedSpecies.value = null),
@@ -146,7 +176,8 @@ function showSpecies(row: SpeciesRow) {
           <ResultsSpeciesList
             :rows="species"
             :area="area"
-            :is-loading="loading"
+            :sort="speciesSort"
+            :is-loading="loading || (summary.isLoadingMore.value && !species.length)"
             :has-more="summary.hasMoreSpecies.value"
             :is-loading-more="summary.isLoadingMore.value"
             :more-error="summary.moreError.value"
@@ -154,7 +185,12 @@ function showSpecies(row: SpeciesRow) {
             @select="selectedSpecies = $event"
             @show="showSpecies"
             @more="summary.loadMoreSpecies"
-          />
+          >
+            <template #search-actions>
+              <SortMenu v-model="speciesSort" label="Sort species" :fields="SPECIES_SORTS" />
+              <FilterMenu v-model="group" v-bind="groupFilter" />
+            </template>
+          </ResultsSpeciesList>
         </div>
         <div
           v-else
@@ -165,12 +201,19 @@ function showSpecies(row: SpeciesRow) {
         >
           <HexRecords
             v-model:species-key="recordsSpecies"
+            v-model:sort="recordSort"
             :species="species"
+            :class-key="group"
             fill
             search-placeholder="Search records"
             palette
             @open-record="openRecord = $event"
-          />
+          >
+            <template #search-actions>
+              <SortMenu v-model="recordSort" label="Sort records" :fields="RECORD_SORTS" />
+              <FilterMenu v-model="group" v-bind="groupFilter" />
+            </template>
+          </HexRecords>
         </div>
       </div>
 

@@ -4,10 +4,11 @@
  * the next page. The search stays put while the rows scroll in their own box, which fills the space
  * left. Photos, and names the baked index lacked, are looked up as rows come into view.
  * Search matches the loaded rows by name, plus species further down the list that the shared name
- * search finds in the area.
+ * search finds in the area. `sort` orders them by record count or name, either way, and the `search-actions` slot sits in the
+ * search band, for the sort and filter buttons.
  */
 import { useStore } from '@nanostores/vue';
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue';
 import InlineAlert from '~/components/molecules/InlineAlert.vue';
 import ListSkeleton from '~/components/molecules/ListSkeleton.vue';
 import SearchInput from '~/components/molecules/SearchInput.vue';
@@ -16,15 +17,22 @@ import { useCellNameSearch } from '~/composables/useCellNameSearch';
 import { useRowDetails } from '~/composables/useRowDetails';
 import { normalise } from '~/lib/data/name-index';
 import type { OccurrenceFilter, UiErrorKind } from '~/lib/gbif';
+import { sortedByName, type ListSort } from '~/lib/list-sort';
 import type { SpeciesRow } from '~/lib/species/groups';
 import { $speciesManifest, speciesPath } from '~/lib/species/links';
 import { debounce } from '~/lib/util/debounce';
 import ResultsSpeciesRow from './ResultsSpeciesRow.vue';
 
+/** What the rows can be sorted by. */
+export type SpeciesSortField = 'records' | 'name';
+
 const props = defineProps<{
   rows: readonly SpeciesRow[];
   /** The area listed: it names the data set and bounds the name search. */
   area: OccurrenceFilter | null;
+  // shortcut: any sort but most records first sorts only the pages loaded so far (GBIF's facets rank by count, most
+  // first, alone); fine while a page holds most of a cell's species, revisit if people page far with one on.
+  sort: ListSort<SpeciesSortField>;
   isLoading: boolean;
   hasMore: boolean;
   isLoadingMore: boolean;
@@ -39,6 +47,7 @@ const IN_VIEW_SETTLE_MS = 150;
 const IN_VIEW_MARGIN = '0px 0px 120px 0px';
 
 const manifest = useStore($speciesManifest);
+const searchId = useId();
 const query = ref('');
 const list = ref<HTMLElement>();
 const scroller = ref<HTMLElement>();
@@ -46,14 +55,20 @@ const inView = ref(new Set<number>());
 const broken = ref(new Set<number>());
 
 const nameSearch = useCellNameSearch({ query, species: () => props.rows, area: () => props.area });
-const shownRows = computed(() => {
+const matchingRows = computed(() => {
   const needle = normalise(query.value);
   if (!needle) return props.rows;
   const matches = props.rows.filter((row) => matchesQuery(row, needle));
   return [...matches, ...nameSearch.outside.value];
 });
+const shownRows = computed(() => {
+  const { field, isDescending } = props.sort;
+  if (field === 'name') return sortedByName(matchingRows.value, displayName, isDescending);
+  return isDescending ? matchingRows.value : [...matchingRows.value].reverse();
+});
+// The matching rows in any order, so names arriving (which reorder them by name) never start another lookup.
 const details = useRowDetails({
-  rows: () => shownRows.value,
+  rows: () => matchingRows.value,
   dataset: () => JSON.stringify(props.area),
   inView,
   needAllNames: () => !!query.value.trim(),
@@ -137,10 +152,17 @@ async function enlarge(row: SpeciesRow) {
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col">
-    <label class="block">
-      <span class="sr-only">Search species</span>
-      <SearchInput v-model="query" placeholder="Search species" strip :disabled="isLoading" :loading="isSearching" />
-    </label>
+    <label :for="searchId" class="sr-only">Search species</label>
+    <SearchInput
+      :id="searchId"
+      v-model="query"
+      placeholder="Search species"
+      strip
+      :disabled="isLoading"
+      :loading="isSearching"
+    >
+      <template v-if="$slots['search-actions']" #trailing><slot name="search-actions" /></template>
+    </SearchInput>
 
     <ListSkeleton v-if="isLoading && !rows.length" class="pt-3" label="Loading species" fill />
     <p v-else-if="query.trim() && !shownRows.length && !isSearching" class="pt-3 text-sm text-muted">

@@ -8,7 +8,7 @@ const calls = vi.hoisted(() => ({
   topSpecies: [] as ((value: unknown) => void)[],
 }));
 
-const FACETS = { count: 9, facets: { month: [], speciesKey: [] }, distinct: { speciesKey: 21 } };
+const FACETS = { count: 9, facets: { month: [], classKey: [], speciesKey: [] }, distinct: { speciesKey: 21 } };
 const fullPage = (key: number): SpeciesRow[] =>
   Array.from({ length: 20 }, (_unused, index) => ({
     key: key + index,
@@ -24,6 +24,7 @@ vi.mock('~/lib/gbif', async (original) => ({
 
 vi.mock('~/lib/species/groups', () => ({
   topSpecies: () => new Promise((resolve) => calls.topSpecies.push(resolve)),
+  namedClasses: async () => [],
 }));
 
 vi.mock('~/lib/data/load', () => ({ loadSnapshot: async () => null }));

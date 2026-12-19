@@ -32,9 +32,12 @@ const barWidth = computed(() => `${Math.max(MIN_BAR_SHARE, props.records / props
 </script>
 
 <template>
+  <!-- Clicks on the row's padding and the gap below it act as the name button's; .self leaves the buttons' own. -->
   <li
-    class="flex items-center gap-2.5 rounded-md px-2.5 hover:bg-surface-2"
+    class="flex cursor-pointer items-center gap-2.5 rounded-md border-b-2 border-transparent bg-clip-padding px-2.5 hover:bg-surface-2"
     :class="{ 'bg-accent-soft hover:bg-accent-soft': isSelected }"
+    @click.self="emit('select')"
+    @dblclick.self="emit('show')"
   >
     <button
       v-if="photo"
@@ -54,7 +57,7 @@ const barWidth = computed(() => `${Math.max(MIN_BAR_SHARE, props.records / props
 
     <button
       type="button"
-      class="flex h-12 min-w-0 flex-1 items-center gap-2.5 text-left"
+      class="flex h-11.5 min-w-0 flex-1 items-center gap-2.5 text-left"
       :aria-pressed="isSelected"
       @click="emit('select')"
       @dblclick="emit('show')"
