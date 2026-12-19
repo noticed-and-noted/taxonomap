@@ -6,7 +6,7 @@ import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import { useLatestLoad } from '~/composables/useLatestLoad';
 import { NO_RAIL_QUERY } from '~/lib/breakpoints';
 import { $activeFilterCount, FILTER_GROUPS } from '~/lib/filter-groups';
-import { full } from '~/lib/format';
+import { compact } from '~/lib/format';
 import { nearestDistanceText, nearestRecords, type NearestRecords } from '~/lib/map/taxonView';
 import { rampColors } from '~/lib/ramp';
 import { $mapView, $panel } from '~/stores/explorer';
@@ -95,7 +95,7 @@ const action = computed(() => {
 const nearestDistance = computed(() => nearestDistanceText(closest.value?.distanceKm ?? 0));
 
 const ariaLabel = computed(() => {
-  if (isHiddenByMinimum.value) return `No hexagon has ${full(minRecords.value)} or more records`;
+  if (isHiddenByMinimum.value) return `No hexagon has ${compact(minRecords.value)} or more records`;
   if (isEmpty.value) return 'No records per hexagon in this view';
   const range = `on a logarithmic scale from ${labels.value[0]} to over ${labels.value[labels.value.length - 1]}`;
   return scale.value.isFixed ? `${title.value} per hexagon, ${range}` : `Records per hexagon, ${range} at this zoom`;
@@ -158,7 +158,7 @@ onBeforeUnmount(() => {
             <template v-else-if="isHiddenByMinimum">
               <p class="mt-2 text-sm">No hexagons shown</p>
               <p class="mt-0.5 text-xs text-subtle tabular-nums">
-                None has {{ full(minRecords) }} or more records. Lower Fewest records in Settings.
+                None has {{ compact(minRecords) }} or more records. Lower Fewest records in Settings.
               </p>
             </template>
             <template v-else>

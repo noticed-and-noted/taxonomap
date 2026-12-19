@@ -10,7 +10,7 @@ import SearchInput from '~/components/molecules/SearchInput.vue';
 import { useCellNameSearch } from '~/composables/useCellNameSearch';
 import { useSettledQuery } from '~/composables/useSettledQuery';
 import { normalise } from '~/lib/data/name-index';
-import { full } from '~/lib/format';
+import { compact } from '~/lib/format';
 import type { OccurrenceFilter } from '~/lib/gbif';
 import type { SpeciesRow } from '~/lib/species/groups';
 import type { RecordNames } from './useRecordNames';
@@ -159,7 +159,7 @@ function onKey(event: KeyboardEvent) {
         <span v-else class="min-w-0 truncate" :class="{ 'sci-name': !names.commonNameOf(option) }">{{
           names.labelOf(option)
         }}</span>
-        <span class="shrink-0 text-[0.6875rem] text-subtle tabular-nums">{{ full(option.records) }}</span>
+        <span class="shrink-0 text-[0.6875rem] text-subtle tabular-nums">{{ compact(option.records) }}</span>
       </li>
       <li v-if="hasNoResults" role="option" aria-disabled="true" class="option text-muted">No results found</li>
     </ul>

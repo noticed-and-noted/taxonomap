@@ -11,7 +11,7 @@ import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import ChartFrame from '~/components/molecules/ChartFrame.vue';
 import { useYearHistogram } from '~/composables/useYearHistogram';
 import { MIN_YEAR, rangeYears, yearsRange } from '~/lib/dates';
-import { compact, full } from '~/lib/format';
+import { compact } from '~/lib/format';
 import { $dateRange } from '~/stores/explorer';
 
 const { counts, loading, error, live } = useYearHistogram();
@@ -176,7 +176,7 @@ const label = computed(() =>
         </svg>
         <ChartTip v-if="hover && !dragging" :x="hover.x" :y="hover.y" class="whitespace-nowrap" @dismiss="hover = null">
           <span class="font-medium text-text">{{ hover.year }}</span>
-          <span class="text-subtle"> · {{ full(hover.count) }} records</span>
+          <span class="text-subtle"> · {{ compact(hover.count) }} records</span>
         </ChartTip>
         <div ref="handles" class="range-wrap" :class="{ 'opacity-50': loading }" :style="{ '--n': years.length }">
           <span class="range-track" aria-hidden="true"><span :style="fill"></span></span>

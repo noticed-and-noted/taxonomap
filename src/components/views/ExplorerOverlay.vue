@@ -29,7 +29,7 @@ import ModeSwitcher from '~/components/organisms/site/ModeSwitcher.vue';
 import { useLatestLoad } from '~/composables/useLatestLoad';
 import { NO_RAIL_QUERY, SHEET_QUERY } from '~/lib/breakpoints';
 import { $activeFilterCount, type FilterGroupId } from '~/lib/filter-groups';
-import { full } from '~/lib/format';
+import { compact } from '~/lib/format';
 import { occurrenceCount } from '~/lib/gbif';
 import { MODE_OPTIONS } from '~/lib/map-modes';
 import { clearHexSelection, $panel, $selectedHex } from '~/stores/explorer';
@@ -281,7 +281,7 @@ onBeforeUnmount(() => {
         <!-- Analyse has no count yet, so the mode's name stands alone; a count on its way shows as a placeholder. -->
         <span class="flex items-center gap-1.5 tabular-nums">
           <span>{{ currentMode.label }}</span>
-          <span v-if="modeTotal !== null" class="text-muted">· {{ full(modeTotal) }} records</span>
+          <span v-if="modeTotal !== null" class="text-muted">· {{ compact(modeTotal) }} records</span>
           <template v-else-if="hasRecordCount">
             <span class="text-muted" aria-hidden="true">·</span>
             <SkeletonBlock width="8.5rem" height="0.75rem" rounded="full" label="Counting records" />

@@ -14,7 +14,7 @@ import ListSkeleton from '~/components/molecules/ListSkeleton.vue';
 import PhotoLightbox from '~/components/organisms/photos/PhotoLightbox.vue';
 import { useLatestLoad } from '~/composables/useLatestLoad';
 import { useScrollFade } from '~/composables/useScrollFade';
-import { full } from '~/lib/format';
+import { compact } from '~/lib/format';
 import {
   MAX_DATED_RECORDS,
   searchOccurrencesByDate,
@@ -272,7 +272,7 @@ function toggle(occurrence: Occurrence) {
     </ListSkeleton>
     <p v-else-if="!records.length" class="text-sm text-muted">No records to show.</p>
     <p v-else-if="total !== null" class="text-xs text-subtle" aria-live="polite">
-      {{ full(records.length) }} of {{ full(total) }} record{{ total === 1 ? '' : 's' }}
+      {{ compact(records.length) }} of {{ compact(total) }} record{{ total === 1 ? '' : 's' }}
     </p>
 
     <!-- Column headers sit above the scroll box; colgroups and a stable scrollbar gutter keep the columns aligned. -->
@@ -385,7 +385,7 @@ function toggle(occurrence: Occurrence) {
           class="mx-4 mt-2 w-[calc(100%-2rem)] rounded-md border border-border py-1 text-sm hover:bg-surface-2"
           @click="load('more')"
         >
-          Show more ({{ full(records.length) }} of {{ full(total) }})
+          Show more ({{ compact(records.length) }} of {{ compact(total) }})
         </button>
       </div>
     </div>

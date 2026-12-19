@@ -7,7 +7,7 @@ import { scaleRadial } from 'd3-scale';
 import { arc } from 'd3-shape';
 import { computed, ref } from 'vue';
 import ChartTip from '~/components/atoms/ChartTip.vue';
-import { full, MONTHS } from '~/lib/format';
+import { compact, MONTHS } from '~/lib/format';
 import ChartFrame from './ChartFrame.vue';
 
 const props = withDefaults(defineProps<{ counts: readonly number[]; size?: number; title?: string }>(), {
@@ -118,7 +118,7 @@ function onHover(event: PointerEvent) {
       @dismiss="hover = null"
     >
       <span class="font-medium text-text">{{ MONTHS[hover.index] }}</span>
-      <span class="text-subtle"> · {{ full(counts[hover.index] ?? 0) }} records</span>
+      <span class="text-subtle"> · {{ compact(counts[hover.index] ?? 0) }} records</span>
     </ChartTip>
     <template #table>
       <table>
@@ -131,7 +131,7 @@ function onHover(event: PointerEvent) {
         <tbody>
           <tr v-for="wedge in wedges" :key="`t-${wedge.m}`">
             <td>{{ wedge.m }}</td>
-            <td>{{ full(wedge.v) }}</td>
+            <td>{{ compact(wedge.v) }}</td>
           </tr>
         </tbody>
       </table>

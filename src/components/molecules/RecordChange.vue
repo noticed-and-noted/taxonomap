@@ -8,7 +8,7 @@
 import { computed } from 'vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import { changeLabel } from '~/lib/analyse/cellChange';
-import { full } from '~/lib/format';
+import { compact } from '~/lib/format';
 
 const { delta, since } = defineProps<{
   /** Null while the change loads. */
@@ -41,7 +41,7 @@ const label = computed(() => (delta === null ? `Loading the change since ${since
           <path d="M5 1.5 9.5 8.5h-9z" />
         </svg>
         <span class="sr-only">{{ label }}</span>
-        <span aria-hidden="true">{{ full(Math.abs(delta)) }}</span>
+        <span aria-hidden="true">{{ compact(Math.abs(delta)) }}</span>
       </template>
     </span>
     <span class="text-subtle" aria-hidden="true">vs {{ since }}</span>

@@ -7,7 +7,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import ChartTip from '~/components/atoms/ChartTip.vue';
-import { compact, full } from '~/lib/format';
+import { compact } from '~/lib/format';
 import type { PlotBar } from '~/lib/species/charts';
 import ChartFrame from './ChartFrame.vue';
 
@@ -258,10 +258,10 @@ onBeforeUnmount(() => {
     </div>
     <ChartTip v-if="pointerAt && tipText && tipAnchor" :x="tipAnchor.x" :y="tipAnchor.y" @dismiss="pointerAt = null">
       <span class="font-medium text-text">{{ tipText.label }}</span>
-      <span class="whitespace-nowrap text-subtle"> · {{ full(tipText.count) }} records</span>
+      <span class="whitespace-nowrap text-subtle"> · {{ compact(tipText.count) }} records</span>
     </ChartTip>
     <p v-if="kind === 'years' && earlier" class="mt-1 text-xs text-subtle">
-      Plus {{ full(earlier) }} records before {{ series[0]?.year }}.
+      Plus {{ compact(earlier) }} records before {{ series[0]?.year }}.
     </p>
     <template v-if="!empty" #table>
       <table>
@@ -274,7 +274,7 @@ onBeforeUnmount(() => {
         <tbody v-if="kind === 'years'">
           <tr v-for="[decade, count] in decades" :key="decade">
             <td>{{ decade }}</td>
-            <td>{{ full(count) }}</td>
+            <td>{{ compact(count) }}</td>
           </tr>
         </tbody>
         <tbody v-else>
@@ -290,11 +290,11 @@ onBeforeUnmount(() => {
               >
               <template v-else>{{ bar.label }}</template>
             </td>
-            <td>{{ full(bar.value) }}</td>
+            <td>{{ compact(bar.value) }}</td>
           </tr>
           <tr v-if="total !== undefined">
             <td>All</td>
-            <td>{{ full(total) }}</td>
+            <td>{{ compact(total) }}</td>
           </tr>
         </tbody>
       </table>

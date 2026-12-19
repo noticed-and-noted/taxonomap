@@ -12,7 +12,7 @@ import RecordChange from '~/components/molecules/RecordChange.vue';
 import SkeletonLine from '~/components/molecules/SkeletonLine.vue';
 import { cellListKind, useAnalyseCell, type CellListKind } from '~/composables/useAnalyseCell';
 import type { CellChange } from '~/lib/analyse/cellChange';
-import { full } from '~/lib/format';
+import { compact } from '~/lib/format';
 import { $analyseMonth, $analyseYear } from '~/stores/analyse';
 
 const { wkt, cellId, text, change } = defineProps<{
@@ -111,7 +111,7 @@ const barWidth = (count: number) => `${total.value ? (count / total.value) * 100
             <span class="h-1.5 grow overflow-hidden rounded-full bg-surface-2">
               <span class="block h-full bg-[var(--ramp-4)]" :style="{ width: barWidth(row.count) }"></span>
             </span>
-            <span class="w-10 text-right tabular-nums">{{ full(row.count) }}</span>
+            <span class="w-10 text-right tabular-nums">{{ compact(row.count) }}</span>
           </li>
         </ul>
       </div>

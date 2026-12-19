@@ -10,7 +10,7 @@ import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import InlineAlert from '~/components/molecules/InlineAlert.vue';
 import RadialSeasonality from '~/components/molecules/RadialSeasonality.vue';
 import { HEX_SPECIES, useHexSummary } from '~/composables/useHexSummary';
-import { full } from '~/lib/format';
+import { compact } from '~/lib/format';
 import { loadSpeciesManifest } from '~/lib/species/links';
 import { $hexTab, $openRecord, $selectedHex } from '~/stores/explorer';
 import { $hexGeometry } from '~/stores/map-messages';
@@ -29,7 +29,7 @@ const unlisted = computed(() => {
 const tableNote = computed(() => {
   if (species.value.length >= HEX_SPECIES) return `the ${HEX_SPECIES} most recorded`;
   if (unlisted.value <= 0) return undefined;
-  return `${full(unlisted.value)} record${unlisted.value === 1 ? '' : 's'} not identified to species`;
+  return `${compact(unlisted.value)} record${unlisted.value === 1 ? '' : 's'} not identified to species`;
 });
 onMounted(() => void loadSpeciesManifest());
 const geometry = useStore($hexGeometry);
@@ -66,7 +66,7 @@ watch(tab, (mode) => mode === 'species' && $openRecord.set(null));
           </div>
         </div>
         <template v-else-if="count !== null">
-          <p class="font-display text-3xl leading-none tabular-nums">{{ full(count) }}</p>
+          <p class="font-display text-3xl leading-none tabular-nums">{{ compact(count) }}</p>
           <p class="mt-1 text-sm text-muted">
             record{{ count === 1 ? '' : 's' }}{{ hex ? ' in this cell' : ''
             }}<span v-if="taxa.length === 1">

@@ -103,7 +103,7 @@ export function formatRate(rate: number): string {
 export type SpreadBarMeasure = 'cells' | 'records' | 'share' | 'rate';
 
 /** A count of records in words ("1 record", "1,240 records"). */
-const recordsText = (value: number) => `${full(value)} record${value === 1 ? '' : 's'}`;
+const recordsText = (value: number) => `${compact(value)} record${value === 1 ? '' : 's'}`;
 
 /**
  * A Migration month's value in the words of its measure ("12% of bird records").

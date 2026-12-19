@@ -9,7 +9,7 @@ import { computed } from 'vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import IntroSkeleton from '~/components/molecules/IntroSkeleton.vue';
 import RadialSeasonality from '~/components/molecules/RadialSeasonality.vue';
-import { compact, countryName, full, IUCN_LABELS, RANK_LABELS } from '~/lib/format';
+import { compact, countryName, IUCN_LABELS, RANK_LABELS } from '~/lib/format';
 import { LICENCE_URLS } from '~/lib/gbif/licence';
 import type { SpeciesData } from '~/lib/species/data';
 import type { NamePart } from '~/lib/species/etymology';
@@ -122,7 +122,9 @@ const englishNames = computed(
           >
             {{ speciesData.status.toLowerCase() }}
           </span>
-          <span class="rounded-full bg-accent-soft px-2.5 py-0.5 text-text">{{ full(speciesData.count) }} records</span>
+          <span class="rounded-full bg-accent-soft px-2.5 py-0.5 text-text"
+            >{{ compact(speciesData.count) }} records</span
+          >
         </div>
       </div>
       <div class="flex gap-2 text-sm">

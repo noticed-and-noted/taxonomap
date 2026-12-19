@@ -16,7 +16,7 @@ import SpeciesSounds from '~/components/organisms/species/SpeciesSounds.vue';
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import PageShell from '~/layouts/PageShell.astro';
 import { prerenderedSpecies, bakeSpeciesManifest, bakedSpeciesPage } from '~/lib/bake';
-import { full } from '~/lib/format';
+import { compact } from '~/lib/format';
 import { speciesCharts } from '~/lib/species/charts';
 import { isAnimal } from '~/lib/species/data';
 import { speciesJsonLd } from '~/lib/species/json-ld';
@@ -38,7 +38,7 @@ const topCountries = data.countries
   .map(([countryCode]) => countryCode)
   .join(', ');
 const description =
-  `${title}: ${full(data.count)} occurrence records on GBIF` +
+  `${title}: ${compact(data.count)} occurrence records on GBIF` +
   (topCountries ? `, most from ${topCountries}` : '') +
   '. See where and when it has been recorded, photos, common names and similar species.';
 

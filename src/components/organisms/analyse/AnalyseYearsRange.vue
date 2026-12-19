@@ -9,7 +9,7 @@ import { computed, ref, watch } from 'vue';
 import ChartTip from '~/components/atoms/ChartTip.vue';
 import { useLatestLoad } from '~/composables/useLatestLoad';
 import { mappedRecordsByYear } from '~/lib/analyse/years';
-import { full } from '~/lib/format';
+import { compact } from '~/lib/format';
 import {
   $analyseYears,
   ANALYSE_EARLIEST_YEAR,
@@ -207,7 +207,7 @@ function endDrag() {
         @dismiss="hover = null"
       >
         <span class="font-medium text-text">{{ hover.year }}</span>
-        <span class="text-subtle"> · {{ full(hover.count) }} mapped records</span>
+        <span class="text-subtle"> · {{ compact(hover.count) }} mapped records</span>
       </ChartTip>
     </div>
     <div class="dual-range relative -mt-3 h-[22px]">

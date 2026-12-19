@@ -17,7 +17,7 @@ import { SHARE_FORMATS } from '~/lib/share/format';
 import { shareRecord, type ShareRecord } from '~/lib/share/record';
 import { loadPhoto, type SharePhoto } from '~/lib/share/topSpecies';
 import { photosForTaxon } from '~/lib/species/groups';
-import { capitalise, countryName, full, MONTH_NAMES } from '~/lib/format';
+import { capitalise, compact, countryName, MONTH_NAMES } from '~/lib/format';
 import { BASEMAPS, type BasemapId, type Theme } from '~/lib/basemaps';
 import {
   clampCustomSide,
@@ -217,7 +217,7 @@ async function nearCountry(): Promise<string | null> {
 async function nearWords(): Promise<CaptionWords> {
   const total = $nearTotal.get();
   const details = [
-    total === null ? '' : `${full(total)} records`,
+    total === null ? '' : `${compact(total)} records`,
     `${$nearRadius.get()} km radius`,
     $nearThisMonth.get() ? 'This month, any year' : '',
   ];

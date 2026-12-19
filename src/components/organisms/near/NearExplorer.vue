@@ -13,7 +13,7 @@ import HexRecords from '~/components/organisms/cell/HexRecords.vue';
 import SpeciesTable from '~/components/organisms/cell/SpeciesTable.vue';
 import MapProgress from '~/components/organisms/map/MapProgress.vue';
 import { useLatestLoad } from '~/composables/useLatestLoad';
-import { full } from '~/lib/format';
+import { compact } from '~/lib/format';
 import { RADIUS_STEPS_KM } from '~/lib/gbif';
 import { circleRing } from '~/lib/gbif/params';
 import { boundsOf } from '~/lib/map/recordFit';
@@ -270,7 +270,7 @@ onBeforeUnmount(() => {
           </div>
 
           <p v-if="!loading && !error" class="text-sm text-muted" aria-live="polite">
-            <span class="font-medium text-text">{{ full(total) }}</span> records within {{ radius }} km<span
+            <span class="font-medium text-text">{{ compact(total) }}</span> records within {{ radius }} km<span
               v-if="thisMonth"
             >
               in {{ monthName }}</span

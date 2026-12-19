@@ -14,7 +14,7 @@ import { arc } from 'd3-shape';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import ChartTip from '~/components/atoms/ChartTip.vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
-import { compact, full, percent, RANK_LABELS } from '~/lib/format';
+import { compact, percent, RANK_LABELS } from '~/lib/format';
 import { colourOf } from '~/lib/tree/colours';
 import { isExpandable, type TreeNode } from '~/lib/tree/model';
 import { prefersReducedMotion } from '~/stores/reading';
@@ -494,7 +494,7 @@ const centreLabel = computed(() => props.focus.common ?? props.focus.name);
       <p v-if="tooltip.node.common" class="font-medium text-text">{{ tooltip.node.common }}</p>
       <p class="sci-name text-muted">{{ tooltip.node.name }}</p>
       <p class="mt-1 text-subtle">
-        {{ RANK_LABELS[tooltip.node.rank] ?? tooltip.node.rank }} · {{ full(tooltip.value) }} {{ metric }}
+        {{ RANK_LABELS[tooltip.node.rank] ?? tooltip.node.rank }} · {{ compact(tooltip.value) }} {{ metric }}
         <span v-if="focusTotal"
           >({{ ((tooltip.value / focusTotal) * 100).toFixed(tooltip.value / focusTotal < 0.01 ? 2 : 1) }}%)</span
         >

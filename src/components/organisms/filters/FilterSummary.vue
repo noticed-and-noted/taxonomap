@@ -11,7 +11,7 @@ import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import { useDismiss } from '~/composables/useDismiss';
 import { $activeFilterCount, FILTER_GROUPS, type FilterGroupId } from '~/lib/filter-groups';
-import { full } from '~/lib/format';
+import { compact } from '~/lib/format';
 import { $filterPills, clearFilters } from '~/stores/filters';
 import { $taxa, removeTaxon } from '~/stores/taxon';
 
@@ -96,7 +96,7 @@ const groupRows = computed(() =>
 );
 
 /** "1 record" or "12,480 records". */
-const recordsText = (total: number) => `${full(total)} ${total === 1 ? 'record' : 'records'}`;
+const recordsText = (total: number) => `${compact(total)} ${total === 1 ? 'record' : 'records'}`;
 
 /** "1 filter" or "5 filters". */
 const filtersText = (count: number) => `${count} ${count === 1 ? 'filter' : 'filters'}`;

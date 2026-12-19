@@ -13,7 +13,7 @@ import type { GeoJSONSource, Map as MlMap, MapMouseEvent } from 'maplibre-gl';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { createChangeCounter, knownChange, type CellChange } from '~/lib/analyse/cellChange';
 import { SHEET_QUERY } from '~/lib/breakpoints';
-import { compact, full, MONTHS } from '~/lib/format';
+import { compact, MONTHS } from '~/lib/format';
 import type { OccurrenceFilter } from '~/lib/gbif';
 import { createHoverCounter, hasKnownEmpty, knownCount } from '~/lib/map/cellCounts';
 import { busiestInView, coveredEdges, ringBox } from '~/lib/map/chrome';
@@ -323,7 +323,7 @@ const hoverCounter = createHoverCounter((wkt, count) => {
   if (count === 0) {
     clearHover();
     occurrenceLayer?.redraw();
-  } else if (tooltip.value?.wkt === wkt) tooltip.value = { ...tooltip.value, text: records(count, full(count)) };
+  } else if (tooltip.value?.wkt === wkt) tooltip.value = { ...tooltip.value, text: records(count, compact(count)) };
 });
 
 /** A cell whose exact count is known to be 0. */
@@ -466,7 +466,9 @@ function showHexTip(point: ScreenPoint, feature: Hex, geometry: HexGeometry) {
   // The tile's count is an estimate (~) until the exact one is known.
   const exact = knownCount(filter, geometry.wkt);
   const text =
-    exact === undefined ? records(geometry.tileTotal, `~${compact(geometry.tileTotal)}`) : records(exact, full(exact));
+    exact === undefined
+      ? records(geometry.tileTotal, `~${compact(geometry.tileTotal)}`)
+      : records(exact, compact(exact));
   tooltip.value = { ...tip, text };
   hoverCounter.hover(filter, geometry.wkt);
 }
@@ -498,7 +500,7 @@ function showSpreadTip(point: ScreenPoint) {
  */
 function spreadTipText(properties: Record<string, unknown>, approximate = ''): string | null {
   const total = Number(properties['total']);
-  if (Number.isFinite(total)) return records(total, `${approximate}${full(total)}`);
+  if (Number.isFinite(total)) return records(total, `${approximate}${compact(total)}`);
   const share = Number(properties['share']);
   const group = $analyseGroup.get();
   if (Number.isFinite(share)) return `${approximate}${formatShare(share)} of ${group?.name ?? 'its group’s'} records`;

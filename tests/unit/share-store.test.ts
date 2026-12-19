@@ -221,7 +221,7 @@ describe('shareWords in Near me', () => {
     });
     stores.$nearTotal.set(1234);
     stores.$nearThisMonth.set(false);
-    expect((await stores.shareWords()).subtitle).toBe('1,234 records · 5 km radius');
+    expect((await stores.shareWords()).subtitle).toBe('1.2K records · 5 km radius');
   });
 
   it('says nearby before an area is chosen', async () => {
