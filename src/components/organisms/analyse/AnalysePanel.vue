@@ -16,6 +16,7 @@ import { getSpecies } from '~/lib/gbif';
 import { $analyseGroup, $analyseTaxon, $analyseView, ANALYSE_VIEWS } from '~/stores/analyse';
 import { $analysePanelOpen } from '~/stores/mode';
 import AnalyseCountries from './AnalyseCountries.vue';
+import AnalyseDialTray from './AnalyseDialTray.vue';
 import AnalyseFloatingPlayer from './AnalyseFloatingPlayer.vue';
 import AnalyseMigration from './AnalyseMigration.vue';
 import AnalyseSettings from './AnalyseSettings.vue';
@@ -54,16 +55,16 @@ const baselineLoad = useSpreadBaselines();
 // Here, not in the tabs, so it keeps playing as the panel closes and the floating player takes over.
 const playback = useAnalysePlayback();
 
-/** Below the rail breakpoint the player joins the legend dock, above the legend, rather than floating on its own. */
-const isDocked = ref(false);
+/** Below the rail breakpoint the timeline is a tray on the bottom row rather than a floating player. */
+const hasTray = ref(false);
 let railQuery: MediaQueryList | undefined;
-const updateDocked = () => (isDocked.value = !!railQuery?.matches);
+const updateTray = () => (hasTray.value = !!railQuery?.matches);
 onMounted(() => {
   railQuery = window.matchMedia(NO_RAIL_QUERY);
-  updateDocked();
-  railQuery.addEventListener('change', updateDocked);
+  updateTray();
+  railQuery.addEventListener('change', updateTray);
 });
-onBeforeUnmount(() => railQuery?.removeEventListener('change', updateDocked));
+onBeforeUnmount(() => railQuery?.removeEventListener('change', updateTray));
 
 const openPanel = () => $analysePanelOpen.set(true);
 const closePanel = () => $analysePanelOpen.set(false);
@@ -120,11 +121,12 @@ const closePanel = () => $analysePanelOpen.set(false);
         <AnalyseCountries data-tour="analyse-countries" />
       </div>
     </ResponsivePanel>
-    <!-- Deferred: the dock comes after this panel in ExplorerOverlay. -->
-    <Teleport defer to=".bottom-dock" :disabled="!isDocked">
-      <Transition name="player-fade">
-        <AnalyseFloatingPlayer v-if="!isOpen && taxon !== null" :playback="playback" :docked="isDocked" />
-      </Transition>
+    <Transition name="player-fade">
+      <AnalyseFloatingPlayer v-if="!isOpen && taxon !== null && !hasTray" :playback="playback" />
+    </Transition>
+    <!-- Deferred: the tray's place comes after this panel in ExplorerOverlay. -->
+    <Teleport defer to=".phone-tray">
+      <AnalyseDialTray v-if="!isOpen && taxon !== null && hasTray" :playback="playback" />
     </Teleport>
   </div>
 </template>

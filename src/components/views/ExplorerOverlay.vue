@@ -39,12 +39,13 @@ import { $mapUnsupported, $railOpen, $viewCheck } from '~/stores/map-messages';
 import { $analysePanelOpen, $mode, ANALYSE_FILTER_GROUPS, settleModeLink } from '~/stores/mode';
 import { $nearAt, $nearCountFailed, $nearMode, $nearPanelOpen, $nearTotal } from '~/stores/near';
 import { $analyseTourSeen, $tourSeen } from '~/stores/onboarding';
-import { $shareOpen } from '~/stores/share';
+import { $shareBlockedReason, $shareOpen, closeShare, openMapShare } from '~/stores/share';
 
 const panel = useStore($panel);
 const tourSeen = useStore($tourSeen);
 const analyseTourSeen = useStore($analyseTourSeen);
 const shareOpen = useStore($shareOpen);
+const shareBlockedReason = useStore($shareBlockedReason);
 const hex = useStore($selectedHex);
 const activeFilters = useStore($activeFilterCount);
 /** Phone Filters sheet: one tab per group (as the desktop rail), plus map settings. */
@@ -52,7 +53,7 @@ const filterTab = ref<FilterGroupId | 'settings'>('what');
 const near = useStore($nearMode);
 const mapUnsupported = useStore($mapUnsupported);
 
-/** Whether panels are bottom sheets and the modes sit in the phone's search bar. */
+/** Whether panels are bottom sheets (phones). */
 const hasSheets = ref(window.matchMedia(SHEET_QUERY).matches);
 
 /** Slide the dock off to the left to see the map behind it; phones start with it away, for the map's room. */
@@ -113,6 +114,13 @@ function toggleAllResults() {
 
 const nearPanelOpen = useStore($nearPanelOpen);
 const nearTotal = useStore($nearTotal);
+/** The phone bar's Share button: opens the share card, or closes it, unless there is nothing to share yet. */
+function toggleShare() {
+  if (shareBlockedReason.value !== null) return;
+  if (shareOpen.value) closeShare();
+  else openMapShare();
+}
+
 const analysePanelOpen = useStore($analysePanelOpen);
 const filter = useStore($occurrenceFilter);
 const spreadMap = useStore($spreadMap);
@@ -240,17 +248,12 @@ onBeforeUnmount(() => {
       <!-- Below the row, centred on the page. -->
       <MapProgress v-if="!near" class="bar-status absolute left-1/2 top-9 -translate-x-1/2 rail:top-11" />
       <!-- The header's right end, level with the search: the basemap from 640px (phones have it in the sheet),
-           and the modes from 768px (phones have them in the search). -->
+           and the modes at every width. -->
       <Teleport defer to="#header-map">
         <div class="hidden h-full sm:block"><BasemapMenu /></div>
       </Teleport>
-      <Teleport v-if="!hasSheets" defer to="#header-mode">
+      <Teleport defer to="#header-mode">
         <div class="h-full"><ModeSwitcher /></div>
-      </Teleport>
-      <!-- Phones: the modes at the search's right end, past a small divider. -->
-      <Teleport v-if="hasSheets" defer to="#header-search-end">
-        <span class="search-divider" aria-hidden="true"></span>
-        <ModeSwitcher is-in-bar />
       </Teleport>
       <!-- The records and filters, under the search. -->
       <Teleport defer to="#header-below-search">
@@ -287,6 +290,28 @@ onBeforeUnmount(() => {
       </button>
       <button
         type="button"
+        class="share-btn"
+        aria-label="Share this view"
+        aria-haspopup="dialog"
+        :aria-disabled="shareBlockedReason !== null"
+        :title="shareBlockedReason ?? 'Share this view'"
+        @click="toggleShare"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          class="size-[1.375rem]"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M12 4v11M8 8l4-4 4 4M6 12v6.5A1.5 1.5 0 0 0 7.5 20h9a1.5 1.5 0 0 0 1.5-1.5V12" />
+        </svg>
+      </button>
+      <button
+        type="button"
         class="filters-btn"
         data-tour="filters"
         :aria-label="activeFilters ? `Filters, ${activeFilters} active` : 'Filters'"
@@ -306,6 +331,9 @@ onBeforeUnmount(() => {
         <span v-if="activeFilters" class="active-dot" aria-hidden="true"></span>
       </button>
     </div>
+
+    <!-- Phones: Analyse's timeline tray (AnalyseDialTray) sits here, on top of the bottom row. -->
+    <div class="phone-tray pointer-events-auto absolute inset-x-0 rail:hidden"></div>
 
     <!-- Stays in Near me too, on wider screens; on phones an open sheet slides it away (sheetCoversDock). -->
     <div
@@ -402,11 +430,28 @@ onBeforeUnmount(() => {
 .list-btn[aria-expanded='true'] svg {
   transform: rotate(180deg);
 }
+.share-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 3.25rem;
+}
+/* A hairline sets the pair of icons apart from the results label. */
+.share-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0.625rem auto 0.625rem 0;
+  width: 1px;
+  background: var(--border);
+}
+.share-btn[aria-disabled='true'] {
+  color: var(--text-subtle);
+}
 .filters-btn {
   position: relative;
   display: grid;
   place-items: center;
-  width: 3.5rem;
+  width: 3rem;
 }
 .filters-btn[aria-expanded='true'] {
   color: var(--accent);
@@ -414,7 +459,7 @@ onBeforeUnmount(() => {
 .active-dot {
   position: absolute;
   top: 0.8125rem;
-  right: 1rem;
+  right: 0.75rem;
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
@@ -448,27 +493,6 @@ onBeforeUnmount(() => {
 .bottom-dock {
   transition: transform var(--dur-fast) var(--ease);
 }
-/* Analyse's player joins the dock above the legend. The dock takes a fixed width, so it holds still as the count
-   changes: what fits beside the map buttons (their 2.75rem on phones and margins, the stash tab's 1.5rem and a small gap), up
-   to 22rem on wider screens. */
-.bottom-dock:has(.player-region) {
-  display: flex;
-  flex-direction: column;
-  width: min(calc(100% - 6rem), 22rem);
-}
-/* Always above the legend, wherever it lands among the dock's children, with a hairline between. */
-.bottom-dock :deep(.player-region) {
-  order: -1;
-}
-.bottom-dock:has(.map-legend, .spread-legend) :deep(.player-region) {
-  margin-bottom: 0.75rem;
-  padding-bottom: 0.75rem;
-  border-bottom: 1px solid var(--border);
-}
-/* The docked player sets the dock's width; the legend under it spans the same, not just its own 15rem. */
-.bottom-dock:has(.player-region) :deep(:is(.map-legend, .spread-legend)) {
-  max-width: none;
-}
 .bottom-dock.stashed {
   transform: translateX(calc(-100% - 0.75rem));
 }
@@ -487,11 +511,19 @@ onBeforeUnmount(() => {
   }
 }
 
-/* The legend dock sits above the bottom bar (its 3rem row + 0.5rem gap). */
+/* The legend dock sits above the bottom bar (its 3rem row + 0.5rem gap), and above Analyse's tray while it shows. */
 @media (max-width: 767.98px) {
   .explorer-overlay:has(.phone-bottom-row) .bottom-dock {
     bottom: calc(3.5rem + env(safe-area-inset-bottom));
   }
+  .explorer-overlay:has(.dial-tray) .bottom-dock {
+    bottom: calc(3.5rem + var(--dial-tray-height) + env(safe-area-inset-bottom));
+  }
+}
+/* Below the sheets (z-20), so an open one covers the tray rather than the tray its foot. */
+.phone-tray {
+  bottom: calc(3rem + env(safe-area-inset-bottom));
+  z-index: 19;
 }
 
 /* The rail's region spans the map's height; only the rail and flyout take clicks. */

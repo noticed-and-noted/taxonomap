@@ -28,8 +28,6 @@ const path = trimSlash(Astro.url.pathname);
     <Omnibox client:idle mode={search}>
       <SiteMenu slot="leading" path={path} />
     </Omnibox>
-    {/* On phones the map's mode switch is teleported in here by ExplorerOverlay, at the search's right end. */}
-    <div id="header-search-end" class="search-end"></div>
   </div>
 
   {/* The map's own controls (its modes and basemap) are teleported in here by ExplorerOverlay, the tree's by TreeExplorer. */}
@@ -87,25 +85,6 @@ const path = trimSlash(Astro.url.pathname);
   /* Its open list goes over them. */
   .app-header > .search-slot > .below-search:has(:global([aria-expanded='true'])) {
     z-index: 30;
-  }
-
-  /* Over the search's right end; the search keeps clear of it while it holds the mode switch. */
-  .search-end {
-    position: absolute;
-    top: 0;
-    right: 0;
-    display: flex;
-    align-items: center;
-    height: var(--header-height);
-    pointer-events: none;
-  }
-
-  .search-end > :global(*) {
-    pointer-events: auto;
-  }
-
-  .search-slot:has(> .search-end > :global(*)) :global(.omnibox > div:first-of-type) {
-    padding-right: 4.5rem;
   }
 
   .below-search > :global(*) {

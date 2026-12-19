@@ -118,6 +118,8 @@
   --radius-lg: 6px;
   --panel-width: 400px;
   --header-height: 44px;
+  /* Analyse's timeline tray on phones: a hairline, then a 2.75rem row with 0.5rem above and below. */
+  --dial-tray-height: calc(3.75rem + 1px);
   --header-gap: 0.75rem;
   /* Space the floating header occupies above page content. */
   --header-offset: calc(var(--header-height) + var(--header-gap));

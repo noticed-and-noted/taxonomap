@@ -1007,6 +1007,10 @@ onBeforeUnmount(() => {
   .map-canvas {
     --control-size: 2.75rem;
   }
+  /* The bottom bar carries Share on phones (ExplorerOverlay). */
+  .map-canvas .maplibregl-ctrl-group:has(.maplibregl-ctrl-share) {
+    display: none;
+  }
 }
 
 /* Desktop: the buttons sit left of an open side panel and slide with it, as the mode and basemap switches do
@@ -1242,38 +1246,37 @@ onBeforeUnmount(() => {
   stroke-width: 1.7;
 }
 
-/* The folded attribution is the info button: the same square, a stroke "i" in muted text. */
+/* The folded attribution is the info button: a small ghost square, a stroke "i" in text colour, with no border or
+   shadow so it stays out of the way of the larger controls. */
 .map-canvas .maplibregl-ctrl-attrib.maplibregl-compact {
   box-sizing: border-box;
-  min-height: var(--control-size);
-  min-width: var(--control-size);
-  border: 1px solid var(--border);
+  min-height: 2rem;
+  min-width: 2rem;
   border-radius: var(--radius);
-  background: var(--surface);
-  box-shadow: var(--shadow);
+  background: color-mix(in srgb, var(--surface) 60%, transparent);
 }
 .map-canvas .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button {
-  width: calc(var(--control-size) - 2px);
-  height: calc(var(--control-size) - 2px);
-  border-radius: calc(var(--radius) - 1px);
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius);
   background: none;
 }
 .map-canvas .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button::before {
   content: '';
   position: absolute;
   inset: 0;
-  background: var(--text-muted);
+  background: var(--text);
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M12 11v5M12 8h.01'/%3E%3C/svg%3E")
     center / 1.125rem no-repeat;
 }
-.map-canvas .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button:hover {
-  background: var(--surface-2);
-}
-.map-canvas .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button:hover::before {
-  background: var(--text);
+/* Only where a pointer hovers: on touch the fill would stay on the button after a tap. */
+@media (hover: hover) {
+  .map-canvas .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button:hover {
+    background: var(--surface-2);
+  }
 }
 .map-canvas .maplibregl-ctrl-attrib.maplibregl-compact-show {
-  padding: 0.5rem 2.75rem 0.5rem 0.75rem;
+  padding: 0.5rem 2.25rem 0.5rem 0.75rem;
 }
 
 .map-canvas .maplibregl-ctrl-attrib {
@@ -1305,6 +1308,10 @@ onBeforeUnmount(() => {
     flex-direction: column;
     align-items: flex-end;
   }
+  /* Analyse's timeline tray (AnalyseDialTray) sits on the bottom row, so the buttons stand on it instead. */
+  .app-shell:has(.dial-tray) .map-canvas .maplibregl-ctrl-bottom-right {
+    bottom: calc(3rem + var(--dial-tray-height) + env(safe-area-inset-bottom));
+  }
   /* Open credits are full width here, so they take the same margin on the left as on the right. */
   .map-canvas .maplibregl-ctrl-attrib.maplibregl-compact-show {
     margin-left: 0.75rem;
@@ -1316,7 +1323,7 @@ onBeforeUnmount(() => {
 }
 
 .map-canvas .maplibregl-ctrl-attrib.maplibregl-compact-show {
-  background: var(--surface);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
 }
 
 /* Pin the "i" button to the bottom so it stays put when the text wraps upwards. */

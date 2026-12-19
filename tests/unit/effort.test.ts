@@ -102,3 +102,20 @@ describe('the map baseline', () => {
     expect(stores.$analyseGroup.get()).toBeNull();
   });
 });
+
+describe('readouts', () => {
+  it('splits a month value into a compact figure and its unit, by measure', async () => {
+    const { migrationReadout } = await import('~/lib/analyse/effort');
+    expect(migrationReadout('none', 'bird', 242_249)).toEqual({ amount: '242.2K', unit: 'records' });
+    expect(migrationReadout('none', 'bird', 1)).toEqual({ amount: '1', unit: 'record' });
+    expect(migrationReadout('group', 'bird', 0.12)).toEqual({ amount: '12%', unit: 'of bird records' });
+    expect(migrationReadout('world', 'bird', 3.14)).toEqual({ amount: '3.1', unit: 'per million records' });
+  });
+
+  it('reads out a Spread year by its new cells, or its value under the other measures', async () => {
+    const { spreadReadout } = await import('~/lib/analyse/effort');
+    expect(spreadReadout('cells', 'bird', 900, 340)).toEqual({ amount: '~340', unit: 'new cells' });
+    expect(spreadReadout('records', 'bird', 1500, 0)).toEqual({ amount: '1.5K', unit: 'records' });
+    expect(spreadReadout('share', 'bird', 0.5, 0)).toEqual({ amount: '50%', unit: 'of bird records' });
+  });
+});
