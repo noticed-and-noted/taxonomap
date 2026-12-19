@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** The cell panel's data when answers arrive out of order: only the latest cell and group ever show. */
+/** The cell panel's data when answers arrive out of order: only the latest cell and page ever show. */
 import { effectScope, nextTick } from 'vue';
 import type { SpeciesRow } from '~/lib/species/groups';
 
@@ -8,7 +8,13 @@ const calls = vi.hoisted(() => ({
   topSpecies: [] as ((value: unknown) => void)[],
 }));
 
-const FACETS = { count: 9, facets: { classKey: [], month: [], speciesKey: [] } };
+const FACETS = { count: 9, facets: { month: [], speciesKey: [] }, distinct: { speciesKey: 21 } };
+const fullPage = (key: number): SpeciesRow[] =>
+  Array.from({ length: 20 }, (_unused, index) => ({
+    key: key + index,
+    scientificName: `Species ${index}`,
+    records: 1,
+  }));
 const rowsOf = (key: number): SpeciesRow[] => [{ key, scientificName: `Species ${key}`, records: 1 }];
 
 vi.mock('~/lib/gbif', async (original) => ({
@@ -17,7 +23,6 @@ vi.mock('~/lib/gbif', async (original) => ({
 }));
 
 vi.mock('~/lib/species/groups', () => ({
-  namedClasses: async () => [],
   topSpecies: () => new Promise((resolve) => calls.topSpecies.push(resolve)),
 }));
 
@@ -67,42 +72,26 @@ describe('useHexSummary races', () => {
     stop();
   });
 
-  it('ignores a group pick with no cell or for the group already shown', async () => {
-    const { summary, stop } = await setup();
-    await summary.pickGroup(212);
-    expect(summary.group.value).toBeNull();
-    stop();
-  });
-
-  it('keeps a group’s late list without showing it, and drops one a newer pick superseded', async () => {
+  it('ignores "more species" with no cell, and drops a page once another cell is picked', async () => {
     const { explorer, summary, stop } = await setup();
+    await summary.loadMoreSpecies();
+    expect(calls.topSpecies).toHaveLength(0);
+
     explorer.$hexGeometry.set(CELL);
     await vi.waitFor(() => expect(calls.facets).toHaveLength(1));
     calls.facets[0]!(FACETS);
     await vi.waitFor(() => expect(calls.topSpecies).toHaveLength(1));
-    calls.topSpecies[0]!(rowsOf(1));
-    await vi.waitFor(() => expect(summary.cellSpecies.value).toEqual(rowsOf(1)));
-    await summary.pickGroup(null);
+    calls.topSpecies[0]!(fullPage(1));
+    await vi.waitFor(() => expect(summary.species.value).toHaveLength(20));
 
-    // Birds are still loading when the viewer goes back to the whole cell.
-    const birds = summary.pickGroup(212);
-    await summary.pickGroup(null);
-    calls.topSpecies[1]!(rowsOf(2));
-    await birds;
-    expect(summary.species.value).toEqual(rowsOf(1));
-    await summary.pickGroup(212);
-    expect(summary.species.value).toEqual(rowsOf(2));
-
-    // Mammals are superseded by fish before they answer.
-    const mammals = summary.pickGroup(359);
-    const fish = summary.pickGroup(204);
-    calls.topSpecies[2]!(rowsOf(3));
-    calls.topSpecies[3]!(rowsOf(4));
-    await Promise.all([mammals, fish]);
-    expect(summary.species.value).toEqual(rowsOf(4));
-    // The superseded group was never kept, so picking it again asks again.
-    void summary.pickGroup(359);
-    expect(calls.topSpecies).toHaveLength(5);
+    // The next page is still loading when another cell is picked.
+    const more = summary.loadMoreSpecies();
+    expect(calls.topSpecies).toHaveLength(2);
+    explorer.$hexGeometry.set(OTHER_CELL);
+    await nextTick();
+    calls.topSpecies[1]!(fullPage(100));
+    await more;
+    expect(summary.species.value).toEqual([]);
     stop();
   });
 });

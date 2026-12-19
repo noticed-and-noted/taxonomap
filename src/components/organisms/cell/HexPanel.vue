@@ -1,54 +1,100 @@
 <script setup lang="ts">
 /**
- * Results summary for the selected cell, or for every record the filters match
- * when no cell is selected: record count, a sortable species table that can be
- * narrowed to one group, and radial seasonality.
+ * Results for the selected cell, or for every record the filters match when no cell is selected:
+ * a stats strip, Species and Records tabs, and an action bar for the selected species or open record.
+ * It fills a flush panel: the stats, tabs, search and bar stay put and only the list scrolls.
+ * While the panel has focus, ⌘K / Ctrl+K opens the actions menu.
  */
 import { useStore } from '@nanostores/vue';
-import { computed, onMounted, watch } from 'vue';
+import { computed, onMounted, ref, shallowRef, watch } from 'vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
+import ActionBar from '~/components/molecules/ActionBar.vue';
 import InlineAlert from '~/components/molecules/InlineAlert.vue';
-import RadialSeasonality from '~/components/molecules/RadialSeasonality.vue';
-import { HEX_SPECIES, useHexSummary } from '~/composables/useHexSummary';
+import ResultsStats from '~/components/molecules/ResultsStats.vue';
+import { useHexSummary } from '~/composables/useHexSummary';
 import { compact } from '~/lib/format';
+import type { Occurrence } from '~/lib/gbif';
+import type { SpeciesRow } from '~/lib/species/groups';
 import { loadSpeciesManifest } from '~/lib/species/links';
 import { $hexTab, $openRecord, $selectedHex } from '~/stores/explorer';
+import { $resultsFilter } from '~/stores/filters';
 import { $hexGeometry } from '~/stores/map-messages';
-import { $taxa } from '~/stores/taxon';
 import HexRecords from './HexRecords.vue';
-import SpeciesTable from './SpeciesTable.vue';
+import ResultsSpeciesList from './ResultsSpeciesList.vue';
+import { useResultsActions } from './useResultsActions';
 
-const { loading, error, count, months, classes, species, cellSpecies, group, pickGroup, reload } = useHexSummary();
-const taxa = useStore($taxa);
-const selectedKeys = computed(() => taxa.value.map((taxon) => taxon.key));
-/** Records with no species key (named only to genus or above), which the species list leaves out. */
-const unlisted = computed(() => {
-  if (group.value !== null || count.value === null) return 0;
-  return count.value - species.value.reduce((total, row) => total + row.records, 0);
-});
-const tableNote = computed(() => {
-  if (species.value.length >= HEX_SPECIES) return `the ${HEX_SPECIES} most recorded`;
-  if (unlisted.value <= 0) return undefined;
-  return `${compact(unlisted.value)} record${unlisted.value === 1 ? '' : 's'} not identified to species`;
-});
-onMounted(() => void loadSpeciesManifest());
+type Tab = 'species' | 'records';
+const TABS: readonly Tab[] = ['species', 'records'];
+const TAB_STEP_KEYS: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1 };
+
+const summary = useHexSummary();
+const { loading, error, count, speciesTotal, months, species, reload } = summary;
+const area = useStore($resultsFilter);
 const geometry = useStore($hexGeometry);
 const hex = useStore($selectedHex);
+onMounted(() => void loadSpeciesManifest());
+
 // A link or reload with a record open opens the records on it.
 if ($openRecord.get() !== null) $hexTab.set('records');
 const tab = useStore($hexTab);
-const pickTab = (mode: 'species' | 'records') => $hexTab.set(mode);
 watch(tab, (mode) => mode === 'species' && $openRecord.set(null));
+
+const selectedSpecies = shallowRef<SpeciesRow | null>(null);
+const openRecord = shallowRef<Occurrence | null>(null);
+/** The species the records tab lists, or '' for all. */
+const recordsSpecies = ref<number | ''>('');
+const isMenuOpen = ref(false);
+watch(
+  () => JSON.stringify(area.value),
+  () => (selectedSpecies.value = null),
+);
+
+const subject = useResultsActions({
+  tab,
+  selectedSpecies,
+  openRecord,
+  speciesName: (row) => row.commonName ?? row.scientificName,
+  seeRecordsOf: (row) => {
+    recordsSpecies.value = row.key;
+    $hexTab.set('records');
+  },
+});
+
+const tabCounts = computed<Record<Tab, number | null>>(() => ({ species: speciesTotal.value, records: count.value }));
+
+/** Arrow keys move between the tabs, as ARIA tabs do. */
+function onTabKey(event: KeyboardEvent) {
+  const delta = TAB_STEP_KEYS[event.key];
+  if (!delta) return;
+  event.preventDefault();
+  const next = TABS[(TABS.indexOf(tab.value) + delta + TABS.length) % TABS.length]!;
+  $hexTab.set(next);
+  (event.currentTarget as HTMLElement).querySelector<HTMLElement>(`#results-tab-${next}`)?.focus();
+}
+
+/** ⌘K / Ctrl+K opens the actions menu, while there is something to act on. */
+function onPanelKey(event: KeyboardEvent) {
+  const isMenuShortcut = event.key.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey);
+  if (!isMenuShortcut || !subject.value) return;
+  event.preventDefault();
+  isMenuOpen.value = !isMenuOpen.value;
+}
+
+/** Enter on a species row runs the bar's main action for it. */
+function showSpecies(row: SpeciesRow) {
+  selectedSpecies.value = row;
+  subject.value?.primary.run();
+}
 </script>
 
 <template>
-  <div v-if="hex && !geometry" role="status" aria-label="Finding the selected cell">
+  <div v-if="hex && !geometry" class="px-4 py-3" role="status" aria-label="Finding the selected cell">
     <SkeletonBlock height="1.875rem" width="50%" />
     <p class="mt-1 text-sm text-subtle">Finding the selected cell on the map…</p>
   </div>
 
-  <div v-else class="hex-panel space-y-5">
-    <InlineAlert v-if="error" :kind="error" @retry="reload">
+  <div v-else class="hex-panel flex min-h-0 flex-1 flex-col" @keydown="onPanelKey">
+    <InlineAlert v-if="error" class="m-4" :kind="error" @retry="reload">
       {{
         error === 'unavailable'
           ? 'GBIF is busy right now, so this cell could not be summarised.'
@@ -57,63 +103,84 @@ watch(tab, (mode) => mode === 'species' && $openRecord.set(null));
     </InlineAlert>
 
     <template v-else>
-      <section aria-live="polite">
-        <!-- The count's size: a text-3xl number over a text-sm line. -->
-        <div v-if="loading && count === null">
-          <SkeletonBlock height="1.875rem" width="50%" label="Loading record count" />
-          <div class="mt-1 flex h-5 items-center" aria-hidden="true">
-            <SkeletonBlock height="0.75rem" width="8rem" />
-          </div>
-        </div>
-        <template v-else-if="count !== null">
-          <p class="font-display text-3xl leading-none tabular-nums">{{ compact(count) }}</p>
-          <p class="mt-1 text-sm text-muted">
-            record{{ count === 1 ? '' : 's' }}{{ hex ? ' in this cell' : ''
-            }}<span v-if="taxa.length === 1">
-              for <span v-if="taxa[0]?.commonName">{{ taxa[0].commonName }}</span><span v-else class="sci-name">{{
-                taxa[0]?.scientificName
-              }}</span></span
-            ><span v-else-if="taxa.length"> for {{ taxa.length }} selected taxa</span>
-          </p>
-        </template>
-      </section>
+      <ResultsStats :count="count" :species-total="speciesTotal" :months="months" />
 
-      <p v-if="!loading && count === 0" class="rounded-md bg-surface-2 p-3 text-sm text-muted">
+      <p v-if="!loading && count === 0" class="m-4 rounded-md bg-surface-2 p-3 text-sm text-muted">
         No records match the current filters here. Try widening the year range or removing a filter.
       </p>
 
-      <section v-if="loading || count">
-        <div role="tablist" aria-label="Cell lists" class="mb-2 flex gap-1 border-b border-border text-sm">
+      <div v-else class="flex min-h-0 flex-1 flex-col">
+        <div
+          role="tablist"
+          aria-label="Results"
+          class="flex h-11 shrink-0 items-center gap-1 border-b border-border px-2.5"
+          @keydown="onTabKey"
+        >
           <button
-            v-for="mode in ['species', 'records'] as const"
+            v-for="mode in TABS"
+            :id="`results-tab-${mode}`"
             :key="mode"
             role="tab"
             type="button"
             :aria-selected="tab === mode"
-            class="-mb-px border-b-2 px-3 py-1.5"
-            :class="tab === mode ? 'border-accent text-text' : 'border-transparent text-muted hover:text-text'"
-            @click="pickTab(mode)"
+            :aria-controls="`results-panel-${mode}`"
+            :tabindex="tab === mode ? 0 : -1"
+            class="flex h-[1.875rem] items-center gap-2 rounded-md px-2.5 text-[0.8125rem]"
+            :class="tab === mode ? 'bg-surface-3 text-text' : 'text-muted hover:bg-surface-2 hover:text-text'"
+            @click="$hexTab.set(mode)"
           >
             {{ mode === 'species' ? 'Species' : 'Records' }}
+            <span v-if="tabCounts[mode] !== null" class="text-xs text-subtle tabular-nums">
+              {{ compact(tabCounts[mode]!) }}
+            </span>
           </button>
         </div>
-        <div v-if="tab === 'species'" role="tabpanel" aria-label="Species">
-          <SpeciesTable
+
+        <div
+          v-if="tab === 'species'"
+          id="results-panel-species"
+          class="flex min-h-0 flex-1 flex-col px-4"
+          role="tabpanel"
+          aria-labelledby="results-tab-species"
+        >
+          <ResultsSpeciesList
             :rows="species"
-            :groups="classes"
-            :loading="loading"
-            :selected="selectedKeys"
-            :note="tableNote"
-            :group="group"
-            @update:group="pickGroup"
+            :area="area"
+            :is-loading="loading"
+            :has-more="summary.hasMoreSpecies.value"
+            :is-loading-more="summary.isLoadingMore.value"
+            :more-error="summary.moreError.value"
+            :selected-key="selectedSpecies?.key ?? null"
+            @select="selectedSpecies = $event"
+            @show="showSpecies"
+            @more="summary.loadMoreSpecies"
           />
         </div>
-        <div v-else role="tabpanel" aria-label="Records">
-          <HexRecords :species="cellSpecies" />
+        <div
+          v-else
+          id="results-panel-records"
+          class="flex min-h-0 flex-1 flex-col px-4"
+          role="tabpanel"
+          aria-labelledby="results-tab-records"
+        >
+          <HexRecords
+            v-model:species-key="recordsSpecies"
+            :species="species"
+            fill
+            search-placeholder="Search records"
+            palette
+            @open-record="openRecord = $event"
+          />
         </div>
-      </section>
+      </div>
 
-      <RadialSeasonality v-if="count" :counts="months" title="Records by month" />
+      <ActionBar
+        v-model:menu-open="isMenuOpen"
+        :subject="subject?.name ?? null"
+        :primary="subject?.primary ?? null"
+        :actions="subject?.actions ?? []"
+        :empty-hint="tab === 'species' ? 'Pick a species to act on it' : 'Open a record to act on it'"
+      />
     </template>
   </div>
 </template>

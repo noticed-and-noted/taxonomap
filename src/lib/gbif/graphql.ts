@@ -132,15 +132,39 @@ async function runQuery<T>(
   return response.data as T;
 }
 
+/** A facet field's name in GBIF's GraphQL schema. */
+function graphqlField(field: FacetField): string {
+  return GRAPHQL_FACET[field] ?? field;
+}
+
 /** What GBIF can attach to a facet's values: the taxon's name, or the dataset's title. */
 function labelSelection(field: FacetField): string {
   if (Object.values(RANK_FACET).includes(field)) return ' taxon { scientificName }';
   return field === 'datasetKey' ? ' dataset { title }' : '';
 }
 
-/** One facet's selection: counts, plus the name or title GBIF can attach. */
-function facetSelection(field: FacetField, size: number): string {
-  return `${GRAPHQL_FACET[field] ?? field}(size: ${size}) { key count${labelSelection(field)} }`;
+/** One facet's selection: counts from `offset` on, plus the name or title GBIF can attach. */
+function facetSelection(field: FacetField, size: number, offset = 0): string {
+  const from = offset ? `, from: ${offset}` : '';
+  return `${graphqlField(field)}(size: ${size}${from}) { key count${labelSelection(field)} }`;
+}
+
+/** Options for `namedOccurrenceFacets`. */
+export interface NamedFacetOptions<Distinct extends FacetField> {
+  facetLimit?: number;
+  limits?: Partial<Record<FacetField, number>>;
+  /** Values to skip in every facet, for paging. */
+  facetOffset?: number;
+  /** Fields to count distinct values of (GBIF's estimate, close but not exact for large counts). */
+  distinct?: readonly Distinct[];
+  signal?: AbortSignal;
+}
+
+/** What `namedOccurrenceFacets` answers: the total, each facet's values and any distinct counts asked for. */
+export interface NamedFacetResult<Field extends FacetField, Distinct extends FacetField> {
+  count: number;
+  facets: Record<Field, NamedFacetCount[]>;
+  distinct?: Record<Distinct, number>;
 }
 
 /** A facet bucket as the REST API's facet count, with its label. */
@@ -155,28 +179,43 @@ function toNamedCount(bucket: FacetBucket): NamedFacetCount {
  * name and each dataset its title, so callers need no lookup per value.
  * Facets come back under their REST names.
  */
-export async function namedOccurrenceFacets<Field extends FacetField>(
+export async function namedOccurrenceFacets<Field extends FacetField, Distinct extends FacetField = never>(
   filter: OccurrenceFilter,
   facets: readonly Field[],
-  options: { facetLimit?: number; limits?: Partial<Record<FacetField, number>>; signal?: AbortSignal } = {},
-): Promise<{ count: number; facets: Record<Field, NamedFacetCount[]> }> {
+  options: NamedFacetOptions<Distinct> = {},
+): Promise<NamedFacetResult<Field, Distinct>> {
   const sizeOf = (field: FacetField) => options.limits?.[field] ?? options.facetLimit ?? DEFAULT_FACET_LIMIT;
-  const selections = facets.map((field) => facetSelection(field, sizeOf(field))).join(' ');
+  const selections = facets.map((field) => facetSelection(field, sizeOf(field), options.facetOffset)).join(' ');
+  const distinct = options.distinct ?? [];
+  const distinctSelection = distinct.length ? `cardinality { ${distinct.map(graphqlField).join(' ')} }` : '';
   const query = `
     query Facets($predicate: Predicate) {
       occurrenceSearch(predicate: $predicate) {
         documents(size: 0) { total }
         facet { ${selections} }
+        ${distinctSelection}
       }
     }`;
 
   const data = await runQuery<{
-    occurrenceSearch: { documents: { total: number }; facet: Record<string, FacetBucket[] | null> };
+    occurrenceSearch: {
+      documents: { total: number };
+      facet: Record<string, FacetBucket[] | null>;
+      cardinality?: Record<string, number | null>;
+    };
   }>(query, { predicate: toPredicate(filterToParams(filter)) }, { signal: options.signal });
 
-  const { documents, facet } = data.occurrenceSearch;
-  const byField = facets.map((field) => [field, (facet[GRAPHQL_FACET[field] ?? field] ?? []).map(toNamedCount)]);
-  return { count: documents.total, facets: Object.fromEntries(byField) as Record<Field, NamedFacetCount[]> };
+  const { documents, facet, cardinality } = data.occurrenceSearch;
+  const byField = facets.map((field) => [field, (facet[graphqlField(field)] ?? []).map(toNamedCount)]);
+  const result: NamedFacetResult<Field, Distinct> = {
+    count: documents.total,
+    facets: Object.fromEntries(byField) as Record<Field, NamedFacetCount[]>,
+  };
+  if (distinct.length) {
+    const counts = distinct.map((field) => [field, cardinality?.[graphqlField(field)] ?? 0]);
+    result.distinct = Object.fromEntries(counts) as Record<Distinct, number>;
+  }
+  return result;
 }
 
 /** Countries a facet can return (there are about 250). */

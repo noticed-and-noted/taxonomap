@@ -196,9 +196,8 @@ test('rail filters write the URL and clear in one step', async ({ page }) => {
 
 test('a hex selected in the URL opens the cell panel', async ({ page }) => {
   await page.goto('/?taxon=2492462&view=-1.50,52.50,5.0&hex=-1.5000,52.5000&panel=hex');
-  await expect(page.getByRole('heading', { name: 'Selected cell' })).toBeVisible();
-  await expect(page.getByText(/records? in this cell/)).toBeVisible();
-  await expect(page.getByRole('img', { name: /Records by month/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Explore selected cell' })).toBeVisible();
+  await expect(page.getByText('Busiest')).toBeVisible();
 });
 
 test('the cell panel lists records with their type, expands one and filters them by species', async ({ page }) => {
@@ -442,29 +441,23 @@ test('the records’ species filter answers the arrow keys, Enter and Escape', a
   await expect(search).toHaveValue('zzzz');
 });
 
-test('the cell’s species table opens a row anywhere, sorts by records, and clears a search that matches nothing', async ({
+test('the cell’s species list says when a search matches nothing, and a picked species opens from Actions', async ({
   page,
 }) => {
-  // No taxon filter, so the cell holds several groups to filter by.
   await page.goto('/?view=-1.50,52.50,5.0&hex=-1.5000,52.5000&panel=hex');
-  const table = page.locator('.species-table');
-  await table.getByRole('button', { name: /^Records/ }).click();
-  await table.getByRole('button', { name: /^Records/ }).click();
-  await table.getByRole('searchbox', { name: 'Find in results' }).fill('zzzz');
-  await table.getByRole('button', { name: 'Clear search and filters' }).click();
-  await expect(table.getByRole('searchbox', { name: 'Find in results' })).toHaveValue('');
-  await table.getByRole('button', { name: 'Filter' }).click();
-  const filters = page.getByRole('dialog', { name: 'Filter species' });
-  await filters.getByRole('button', { name: /^All/ }).click();
-  await table.getByRole('button', { name: 'Filter' }).click();
-  await page.keyboard.press('Escape');
-  await expect(filters).toBeHidden();
-  await table.getByRole('button', { name: 'Filter' }).click();
-  await filters.getByRole('button', { name: 'Done' }).click();
-  await expect(filters).toBeHidden();
-  // A click on the row's count, not its link, still opens the species.
-  const firstRow = table.locator('tbody tr').first();
-  await firstRow.locator('td').last().click();
+  const panel = page.locator('.hex-panel');
+  const search = panel.getByRole('searchbox', { name: 'Search species' });
+  await search.fill('zzzz');
+  await expect(panel.getByText(/No species here match/)).toBeVisible();
+  await search.fill('');
+  await expect(panel.getByRole('button', { name: 'Actions' })).toBeDisabled();
+  await panel
+    .getByRole('list', { name: 'Species' })
+    .getByRole('button', { name: / records$/ })
+    .first()
+    .click();
+  await panel.getByRole('button', { name: 'Actions' }).click();
+  await page.getByRole('menuitem', { name: 'Open species page' }).click();
   await expect(page).toHaveURL(/\/species\//);
 });
 
@@ -489,7 +482,7 @@ test('a click or Enter on the map selects the cell there, and Escape or a click 
   const { canvas, box, centre } = await mapWithCells(page);
   await page.mouse.click(centre.x, centre.y);
   await expect(page).toHaveURL(/hex=/);
-  await expect(page.getByRole('heading', { name: 'Selected cell' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Explore selected cell' })).toBeVisible();
   // Far out in the Atlantic there are no cells, so a click there clears the selection.
   await page.mouse.click(box.x + 5, box.y + box.height - 5);
   await expect(page).not.toHaveURL(/hex=/);
@@ -598,7 +591,7 @@ test('Explore lists every matching record when no cell is selected', { tag: '@mo
     .filter({ visible: true })
     .click();
   await expect(page).toHaveURL(/panel=results/);
-  await expect(page.getByRole('heading', { name: 'All results' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Explore results' })).toBeVisible();
 });
 
 test('open filters move between the rail and the sheet as the window crosses the phone width', async ({ page }) => {

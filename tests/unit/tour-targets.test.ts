@@ -32,7 +32,7 @@ describe('boxOf', () => {
 describe('speciesListBox', () => {
   it('is the species list cut to the panel', () => {
     const panel = addBox('<aside class="side-panel hex-panel"></aside>', new DOMRect(600, 0, 400, 500));
-    addBox('<div role="region" aria-label="Species results"></div>', new DOMRect(600, 300, 400, 400), panel);
+    addBox('<ul aria-label="Species"></ul>', new DOMRect(600, 300, 400, 400), panel);
     expect(PANEL_SELECTOR).toContain('.side-panel');
     expect(speciesListBox()).toEqual({ left: 600, top: 300, width: 400, height: 200 });
   });

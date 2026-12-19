@@ -2,7 +2,8 @@
 /**
  * The record list's species filter: an ARIA 1.2 combobox over the cell's species. Names already known
  * match as you type; the name search adds species named nowhere here yet. Picking a species sets the
- * model to its key; emptying the box sets it back to '' (all species).
+ * model to its key; emptying the box sets it back to '' (all species). With `strip`, the options hang as a
+ * full-width sheet under the band, each a single line: the name, then its scientific name in italics.
  */
 import { computed, ref, useId, watch } from 'vue';
 import NameSkeleton from '~/components/molecules/NameSkeleton.vue';
@@ -23,6 +24,9 @@ const props = defineProps<{
   /** The area whose records are listed; changing it clears the box. */
   area: OccurrenceFilter | null;
   names: RecordNames;
+  placeholder?: string | undefined;
+  /** Draw the box as a band across the panel (SearchInput's `strip`), and the options as a sheet under it. */
+  strip?: boolean;
 }>();
 /** The picked speciesKey, or '' for all species. */
 const speciesKey = defineModel<number | ''>({ required: true });
@@ -65,6 +69,16 @@ const isNaming = computed(
 );
 const hasNoResults = computed(() => !!query.value.trim() && !options.value.length && !isNaming.value);
 const showOptions = computed(() => isOpen.value && (options.value.length > 0 || hasNoResults.value));
+
+// A species picked from outside (the results panel's "See its records") shows its name in the box.
+watch(
+  speciesKey,
+  (key) => {
+    const row = key === '' ? undefined : props.species.find((species) => species.key === key);
+    if (row) query.value = props.names.labelOf(row);
+  },
+  { immediate: true },
+);
 
 // Another cell, area or filter: the picked species may not be there any more.
 watch(
@@ -127,7 +141,8 @@ function onKey(event: KeyboardEvent) {
       :loading="isNaming"
       role="combobox"
       autocomplete="off"
-      placeholder="Filter by species"
+      :placeholder="placeholder ?? 'Filter by species'"
+      :strip="strip"
       :disabled="!species.length"
       :aria-expanded="showOptions"
       :aria-controls="`${uniqueId}-list`"
@@ -138,31 +153,45 @@ function onKey(event: KeyboardEvent) {
       @input="onInput"
       @keydown="onKey"
     />
-    <ul
-      v-show="showOptions"
-      :id="`${uniqueId}-list`"
-      role="listbox"
-      class="options absolute inset-x-0 z-10 shadow"
-      aria-label="Species in this cell"
-    >
-      <li
-        v-for="(option, index) in options"
-        :id="`${uniqueId}-opt-${index}`"
-        :key="option.key"
-        role="option"
-        class="option"
-        :class="{ active: index === activeIndex }"
-        :aria-selected="option.key === speciesKey"
-        @mousedown.prevent="pick(option)"
+    <!-- The strip's sheet unrolls from under the band; the boxed list just appears. -->
+    <Transition :name="strip ? 'unroll' : ''">
+      <ul
+        v-show="showOptions"
+        :id="`${uniqueId}-list`"
+        role="listbox"
+        class="options absolute inset-x-0 z-10 shadow"
+        :class="{ strip }"
+        aria-label="Species in this cell"
       >
-        <NameSkeleton v-if="nameSearch.namePendingKeys.value.has(option.key)" />
-        <span v-else class="min-w-0 truncate" :class="{ 'sci-name': !names.commonNameOf(option) }">{{
-          names.labelOf(option)
-        }}</span>
-        <span class="shrink-0 text-[0.6875rem] text-subtle tabular-nums">{{ compact(option.records) }}</span>
-      </li>
-      <li v-if="hasNoResults" role="option" aria-disabled="true" class="option text-muted">No results found</li>
-    </ul>
+        <li
+          v-for="(option, index) in options"
+          :id="`${uniqueId}-opt-${index}`"
+          :key="option.key"
+          role="option"
+          class="option"
+          :class="{ active: index === activeIndex }"
+          :aria-selected="option.key === speciesKey"
+          @mousedown.prevent="pick(option)"
+        >
+          <NameSkeleton v-if="nameSearch.namePendingKeys.value.has(option.key)" />
+          <span v-else-if="strip" class="min-w-0 truncate">
+            <span :class="{ 'sci-name': !names.commonNameOf(option) }">{{ names.labelOf(option) }}</span>
+            <span
+              v-if="names.commonNameOf(option) && names.hasScientificName(option)"
+              class="sci-name ml-1.5 text-xs text-subtle"
+              >{{ names.scientificNameOf(option) }}</span
+            >
+          </span>
+          <span v-else class="min-w-0 truncate" :class="{ 'sci-name': !names.commonNameOf(option) }">{{
+            names.labelOf(option)
+          }}</span>
+          <span class="shrink-0 tabular-nums" :class="strip ? 'text-xs text-muted' : 'text-[0.6875rem] text-subtle'">{{
+            compact(option.records)
+          }}</span>
+        </li>
+        <li v-if="hasNoResults" role="option" aria-disabled="true" class="option text-muted">No results found</li>
+      </ul>
+    </Transition>
   </div>
 </template>
 
@@ -186,5 +215,40 @@ function onKey(event: KeyboardEvent) {
 .option.active,
 .option:hover {
   background: var(--surface-2);
+}
+
+/* A sheet across the panel's full width (out over its 1rem padding), flush under the search band. */
+.options.strip {
+  margin: 0 -1rem;
+  padding: 0.25rem 0.375rem;
+  border: 0;
+  border-bottom: 1px solid var(--border-strong);
+  border-radius: 0;
+  /* A step up from the panel, as the action bar and its menu are, so the sheet stands off the list behind it. */
+  background: var(--surface-2);
+}
+.options.strip .option {
+  height: 2.25rem;
+  padding: 0 0.625rem;
+  border-radius: var(--radius);
+}
+.unroll-enter-active,
+.unroll-leave-active {
+  transition:
+    clip-path var(--dur) var(--ease),
+    transform var(--dur) var(--ease),
+    opacity var(--dur-fast) var(--ease);
+}
+
+.unroll-enter-from,
+.unroll-leave-to {
+  clip-path: inset(0 0 100% 0);
+  transform: translateY(-0.5rem);
+  opacity: 0;
+}
+
+.options.strip .option.active,
+.options.strip .option:hover {
+  background: var(--surface-3);
 }
 </style>

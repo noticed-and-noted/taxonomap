@@ -2,7 +2,7 @@
 /** The panel data composables, run in a Vue effect scope against a fake GBIF. */
 import { effectScope, nextTick } from 'vue';
 import type { TreeNodeRow } from '~/lib/data/types';
-import { facets, isGraphql, namedFacets, predicateOf, snapshots, stubNetwork } from './helpers/network';
+import { facets, isGraphql, namedFacets, snapshots, stubNetwork } from './helpers/network';
 
 const TREE: TreeNodeRow[] = [{ k: 212, n: 'Aves', c: 'Birds', r: 'C', o: 1, s: 1 }];
 const YEARS = {
@@ -35,19 +35,22 @@ function run<T>(callback: () => T) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('useHexSummary', () => {
-  it('loads the selected cell: count, months, groups and species', async () => {
+  it('loads the selected cell: count, months, the species total and the first page of species', async () => {
+    const firstPage = Array.from({ length: 20 }, (_unused, index) => ({
+      key: String(index + 1),
+      count: 40 - index,
+      taxon: { scientificName: `Species ${index + 1}` },
+    }));
     const calls = stubNetwork((url) => {
       if (!isGraphql(url)) return snapshots({ tree: TREE, names: [] })(url);
-      if (predicateOf(url)['classKey']) return namedFacets(4, 'speciesKey', [[2, 4, 'Pica pica']]);
+      if (url.searchParams.get('query')?.includes('from: 20'))
+        return namedFacets(40, 'speciesKey', [[21, 2, 'Pica pica']]);
       return {
         data: {
           occurrenceSearch: {
             documents: { total: 40 },
-            facet: {
-              classKey: [{ key: '212', count: 40, taxon: { scientificName: 'Aves' } }],
-              month: [{ key: 3, count: 7 }],
-              speciesKey: [{ key: '1', count: 4, taxon: { scientificName: 'Turdus merula' } }],
-            },
+            facet: { month: [{ key: 3, count: 7 }], speciesKey: firstPage },
+            cardinality: { speciesKey: 21 },
           },
         },
       };
@@ -57,31 +60,28 @@ describe('useHexSummary', () => {
     const { result: summary, stop } = run(() => hex.useHexSummary());
     expect(summary.count.value).toBeNull();
     explorer.$hexGeometry.set(CELL);
-    await vi.waitFor(() => expect(summary.species.value).toHaveLength(1));
-    expect(summary.species.value[0]).toMatchObject({ key: 1, scientificName: 'Turdus merula' });
+    await vi.waitFor(() => expect(summary.species.value).toHaveLength(20));
+    expect(summary.species.value[0]).toMatchObject({ key: 1, scientificName: 'Species 1' });
     expect(summary.count.value).toBe(40);
+    expect(summary.speciesTotal.value).toBe(21);
     expect(summary.months.value[2]).toBe(7);
-    expect(summary.classes.value).toEqual([{ key: 212, name: 'Aves', common: 'Birds', records: 40 }]);
+    expect(summary.hasMoreSpecies.value).toBe(true);
     expect(summary.loading.value).toBe(false);
-    // Totals, groups, months and named species in one request, limited to the cell.
+    // Totals, months, the species count and named species in one request, limited to the cell.
     const facetCalls = calls.filter(isGraphql);
     expect(facetCalls).toHaveLength(1);
     expect(facetCalls[0]!.searchParams.get('variables')).toContain(JSON.stringify(CELL.wkt));
     expect(facetCalls[0]!.searchParams.get('query')).toMatch(
-      /classKey\(size: 50\).*month\(size: 50\).*speciesKey\(size: 200\)/,
+      /month\(size: 12\).*speciesKey\(size: 20\).*cardinality \{ speciesKey \}/s,
     );
 
-    // Picking a group asks once for its species; going back to all uses the loaded list.
-    await summary.pickGroup(212);
-    expect(summary.group.value).toBe(212);
-    expect(summary.species.value.map((row) => row.key)).toEqual([2]);
-    expect(summary.cellSpecies.value.map((row) => row.key)).toEqual([1]);
-    await summary.pickGroup(null);
-    expect(summary.species.value.map((row) => row.key)).toEqual([1]);
-    await summary.pickGroup(212);
-    const groupCalls = calls.filter((url) => isGraphql(url) && predicateOf(url)['classKey']?.[0] === '212');
-    expect(groupCalls).toHaveLength(1);
-    expect(groupCalls[0]!.searchParams.get('variables')).toContain(JSON.stringify(CELL.wkt));
+    // The next page starts after the rows shown; a short page means there are no more.
+    await summary.loadMoreSpecies();
+    expect(summary.species.value.map((row) => row.key).slice(-2)).toEqual([20, 21]);
+    expect(summary.hasMoreSpecies.value).toBe(false);
+    const pageCall = calls.filter(isGraphql)[1]!;
+    expect(pageCall.searchParams.get('query')).toMatch(/speciesKey\(size: 20, from: 20\)/);
+    expect(pageCall.searchParams.get('variables')).toContain(JSON.stringify(CELL.wkt));
     stop();
   });
 

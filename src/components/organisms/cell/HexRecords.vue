@@ -42,7 +42,23 @@ const PAGE_SIZE = 20;
 const RESORT_SKELETON_ROWS = 8;
 const ROW_KEYS: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
 
-const props = defineProps<{ species: readonly SpeciesRow[]; filter?: OccurrenceFilter | null; fill?: boolean }>();
+const props = defineProps<{
+  species: readonly SpeciesRow[];
+  filter?: OccurrenceFilter | null;
+  fill?: boolean;
+  /** The species box's placeholder. */
+  searchPlaceholder?: string;
+  /**
+   * The results panel's look: the species box as a band across the panel, one quiet line holding the
+   * date sort in place of the "20 of 3.9K records" line and the column headings, no edge fade, and
+   * rounded rows with no rules between them (HexRecordRow's `palette`).
+   */
+  palette?: boolean;
+}>();
+/** The open record, as it opens, closes or loads. */
+const emit = defineEmits<{ 'open-record': [occurrence: Occurrence | null] }>();
+/** Chosen speciesKey, or '' for all species. */
+const speciesKey = defineModel<number | ''>('speciesKey', { default: '' });
 
 const resultsFilter = useStore($resultsFilter);
 const manifest = useStore($speciesManifest);
@@ -52,8 +68,6 @@ const uniqueId = useId();
 /** The listed area: the `filter` prop, else the results panel's (the selected cell, or all results). */
 const area = computed(() => props.filter ?? resultsFilter.value);
 
-/** Chosen speciesKey, or '' for all species. */
-const speciesKey = ref<number | ''>('');
 const dateOrder = ref<DateOrder>('DESC');
 const records = shallowRef<Occurrence[]>([]);
 /** How many of the listed records came from the search: a record opened from the URL can sit first as well. */
@@ -133,11 +147,11 @@ async function applyNames(...[nameless, update]: Parameters<ApplyNames>) {
   }
 }
 
-// Another cell, area or filter: the picked species may not be there any more.
+// Another cell, area or filter: the picked species may not be there any more (one picked before the list opened is).
 watch(
   () => JSON.stringify(area.value),
-  () => {
-    if (speciesKey.value === '') void load();
+  (_area, previousArea) => {
+    if (previousArea === undefined || speciesKey.value === '') void load();
     else speciesKey.value = ''; // the watch below reloads
   },
   { immediate: true },
@@ -153,6 +167,7 @@ watch(
   () => {
     const record = expandedRecord.value;
     $recordPlace.set(record ? recordPlace(record) : null);
+    emit('open-record', record ?? null);
   },
 );
 onBeforeUnmount(() => $recordPlace.set(null));
@@ -254,7 +269,14 @@ function toggle(occurrence: Occurrence) {
 </script>
 <template>
   <div :class="fill ? 'flex min-h-0 flex-1 flex-col gap-2' : 'space-y-2'" @keydown.capture="usedPointer = false">
-    <HexRecordsSpeciesFilter v-model="speciesKey" :species="species" :area="area" :names="names" />
+    <HexRecordsSpeciesFilter
+      v-model="speciesKey"
+      :species="species"
+      :area="area"
+      :names="names"
+      :placeholder="searchPlaceholder"
+      :strip="palette"
+    />
 
     <InlineAlert v-if="error" :kind="error" @retry="load()">
       {{
@@ -271,13 +293,24 @@ function toggle(occurrence: Occurrence) {
       <span class="flex w-[5.4rem] shrink-0 justify-end"><SkeletonBlock width="4rem" height="0.75rem" /></span>
     </ListSkeleton>
     <p v-else-if="!records.length" class="text-sm text-muted">No records to show.</p>
-    <p v-else-if="total !== null" class="text-xs text-subtle" aria-live="polite">
+    <p v-else-if="total !== null && !palette" class="text-xs text-subtle" aria-live="polite">
       {{ compact(records.length) }} of {{ compact(total) }} record{{ total === 1 ? '' : 's' }}
     </p>
 
     <!-- Column headers sit above the scroll box; colgroups and a stable scrollbar gutter keep the columns aligned. -->
     <div v-if="records.length" :class="{ 'flex min-h-0 flex-1 flex-col': fill }">
-      <div class="head-row -mx-4 text-xs text-subtle">
+      <div v-if="palette" class="flex justify-end pb-1.5 pt-1 text-xs">
+        <button
+          type="button"
+          class="flex items-center gap-1 text-subtle hover:text-text"
+          :aria-label="dateOrder === 'DESC' ? 'Date, newest first' : 'Date, oldest first'"
+          @click="dateOrder = dateOrder === 'DESC' ? 'ASC' : 'DESC'"
+        >
+          {{ dateOrder === 'DESC' ? 'Newest first' : 'Oldest first'
+          }}<UiIcon :name="dateOrder === 'DESC' ? 'sort-desc' : 'sort-asc'" />
+        </button>
+      </div>
+      <div v-else class="head-row -mx-4 text-xs text-subtle">
         <table class="w-full table-fixed text-sm" role="presentation">
           <colgroup>
             <col class="w-14" />
@@ -308,12 +341,24 @@ function toggle(occurrence: Occurrence) {
         class="fade-list -mx-4 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
         :class="[
           fill ? 'min-h-48 flex-1' : 'max-h-[min(23rem,65dvh)]',
-          { 'fade-bottom': fadeBottom, 'clips-transition': animating !== null },
+          { 'px-1.5 pb-3': palette },
+          { 'fade-bottom': fadeBottom && !palette, 'clips-transition': animating !== null },
         ]"
         @scroll.passive="updateFade"
       >
-        <table v-if="!isResorting" class="w-full table-fixed text-sm" aria-label="Records">
-          <colgroup>
+        <table
+          v-if="!isResorting"
+          class="w-full table-fixed text-sm"
+          :class="{ 'border-separate border-spacing-0': palette }"
+          aria-label="Records"
+        >
+          <colgroup v-if="palette">
+            <col class="w-13" />
+            <col />
+            <col class="w-12" />
+            <col class="w-[4.5rem]" />
+          </colgroup>
+          <colgroup v-else>
             <col class="w-14" />
             <col />
             <col class="w-[3.25rem]" />
@@ -341,6 +386,7 @@ function toggle(occurrence: Occurrence) {
                 :scientific-name-style="scientificNameStyle(occurrence)"
                 :photo-style="transitionName(occurrence, 'photo')"
                 :name-style="transitionName(occurrence, 'name')"
+                :palette="palette"
                 @toggle="toggle(occurrence)"
                 @photo-loaded="markLoaded"
                 @photo-broken="markBroken"
@@ -349,9 +395,9 @@ function toggle(occurrence: Occurrence) {
                 v-if="expanded === occurrence.key"
                 :id="detailsId(occurrence.key)"
                 :data-record="occurrence.key"
-                class="border-b border-border"
+                :class="{ 'border-b border-border': !palette }"
               >
-                <td colspan="4" class="bg-surface-2 px-4 py-3">
+                <td colspan="4" class="bg-surface-2 py-3" :class="palette ? 'rounded-b-md px-2.5' : 'px-4'">
                   <HexRecordDetails
                     :occurrence="occurrence"
                     :photos="photos(occurrence)"
@@ -382,7 +428,12 @@ function toggle(occurrence: Occurrence) {
         <button
           v-else-if="total !== null && hasMore"
           type="button"
-          class="mx-4 mt-2 w-[calc(100%-2rem)] rounded-md border border-border py-1 text-sm hover:bg-surface-2"
+          class="mt-2 rounded-md border border-border text-sm"
+          :class="
+            palette
+              ? 'mx-2.5 w-[calc(100%-1.25rem)] py-2 text-muted hover:border-accent hover:text-text'
+              : 'mx-4 w-[calc(100%-2rem)] py-1 hover:bg-surface-2'
+          "
           @click="load('more')"
         >
           Show more ({{ compact(records.length) }} of {{ compact(total) }})

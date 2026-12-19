@@ -20,12 +20,12 @@ export function boxOf(selector: string): ScreenBox | null {
 }
 
 /**
- * The cell panel's species list (each row opens its species), cut to the part the panel shows.
+ * The cell panel's species list, cut to the part the panel shows.
  * @returns Its visible box, or null when the panel or list isn't shown.
  */
 export function speciesListBox(): ScreenBox | null {
   const panel = boxOf(PANEL_SELECTOR);
-  const list = boxOf('.hex-panel [role="region"][aria-label="Species results"]');
+  const list = boxOf('.hex-panel ul[aria-label="Species"]');
   return panel && list && clipBox(list, panel);
 }
 

@@ -66,6 +66,21 @@ export function recordDateInWords(occurrence: Occurrence): string | undefined {
   return time ? `${time}, ${date}` : date;
 }
 
+/**
+ * The record's date in as few characters as a narrow column needs: "24 Nov" this year, "Nov 2019" in
+ * another, else the year alone; a range reads as its start.
+ * @param thisYear The viewer's current year.
+ */
+export function recordShortDate(occurrence: Occurrence, thisYear: number): string | undefined {
+  const parts = occurrence.eventDate?.match(EVENT_DATE_START);
+  if (!parts) return occurrence.year ? String(occurrence.year) : undefined;
+  const [, year, month, day] = parts;
+  if (!month) return year;
+  const monthName = MONTHS[Number(month) - 1];
+  if (day && Number(year) === thisYear) return `${Number(day)} ${monthName}`;
+  return `${monthName} ${year}`;
+}
+
 /** A date with no time, as GBIF writes one (YYYY-MM-DD). */
 const DATE_ONLY_LENGTH = 10;
 

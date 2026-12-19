@@ -90,7 +90,7 @@ const resultsOpen = computed(
 );
 const filtersOpen = computed(() => panel.value === 'filters');
 const panelOpen = computed(() => resultsOpen.value || filtersOpen.value);
-const resultsTitle = computed(() => (hex.value ? 'Selected cell' : 'All results'));
+const resultsTitle = computed(() => (hex.value ? 'selected cell' : 'results'));
 
 /** Shows the results panel: the selected cell's, or all results when none is selected. */
 function showResults() {
@@ -369,13 +369,36 @@ onBeforeUnmount(() => {
       <!-- Only fills while open, so a tucked panel makes no requests. -->
       <ResponsivePanel
         v-if="isExplore"
-        :title="resultsTitle"
+        title="Explore"
+        :subtitle="resultsTitle"
         :open="resultsOpen"
         collapsible
+        flush
         tab-label="Explore"
         @close="hideResults"
         @open="showResults"
       >
+        <template #actions>
+          <!-- Phones have no side panel to tuck aside, so this is desktop only (md: the side panel's breakpoint). -->
+          <button
+            type="button"
+            class="ml-auto hidden size-8 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-text md:grid"
+            aria-label="Tuck panel aside"
+            @click="hideResults"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              class="size-4"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              aria-hidden="true"
+            >
+              <rect x="4" y="4" width="16" height="16" rx="2" />
+              <path d="M15 4v16M10 10l2 2-2 2" />
+            </svg>
+          </button>
+        </template>
         <HexPanel v-if="resultsOpen" />
       </ResponsivePanel>
       <ResponsivePanel title="Filters" :open="filtersOpen" @close="closeFilters">

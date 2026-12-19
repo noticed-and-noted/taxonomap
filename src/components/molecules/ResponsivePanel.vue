@@ -23,6 +23,8 @@ $mode.listen(() => {
  * `collapsible`: on desktop, closing slides the panel aside to a strip
  * instead of removing it; `open` asks for it back.
  * `tabLabel` (with collapsible): a word written up the tucked panel's tab.
+ * `subtitle`: muted words after the title. `flush`: the body neither pads nor scrolls, so the content can
+ * keep parts in place and scroll the rest itself.
  */
 import { onBeforeUnmount, onMounted } from 'vue';
 import BottomSheet from '~/components/atoms/BottomSheet.vue';
@@ -34,6 +36,8 @@ defineProps<{
   open: boolean;
   collapsible?: boolean;
   tabLabel?: string;
+  subtitle?: string;
+  flush?: boolean;
 }>();
 const emit = defineEmits<{ close: []; open: [] }>();
 
@@ -71,6 +75,8 @@ onBeforeUnmount(() => {
     :collapsed="!open"
     closable
     :tab-label="tabLabel"
+    :subtitle="subtitle"
+    :flush="flush"
     @close="emit('close')"
     @collapse="emit('close')"
     @expand="emit('open')"
@@ -79,12 +85,20 @@ onBeforeUnmount(() => {
     <template v-if="$slots.actions" #actions><slot name="actions" /></template>
     <slot />
   </SidePanel>
-  <SidePanel v-else-if="desktop" :instant="isSwappingOpenPanel" :title="title" :open="open" @close="emit('close')">
+  <SidePanel
+    v-else-if="desktop"
+    :instant="isSwappingOpenPanel"
+    :title="title"
+    :subtitle="subtitle"
+    :flush="flush"
+    :open="open"
+    @close="emit('close')"
+  >
     <template v-if="$slots.top" #top><slot name="top" /></template>
     <template v-if="$slots.actions" #actions><slot name="actions" /></template>
     <slot />
   </SidePanel>
-  <BottomSheet v-else :title="title" :open="open" @close="emit('close')">
+  <BottomSheet v-else :title="title" :subtitle="subtitle" :flush="flush" :open="open" @close="emit('close')">
     <template v-if="$slots.top" #top><slot name="top" /></template>
     <template v-if="$slots.actions" #actions><slot name="actions" /></template>
     <slot />

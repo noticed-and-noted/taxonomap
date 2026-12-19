@@ -7,7 +7,15 @@ import { computed, watch } from 'vue';
 
 import { useSheetSnap } from '~/composables/useSheetSnap';
 
-const props = defineProps<{ title: string; open: boolean; closeLabel?: string | undefined }>();
+const props = defineProps<{
+  title: string;
+  open: boolean;
+  closeLabel?: string | undefined;
+  /** Muted words after the title. */
+  subtitle?: string | undefined;
+  /** The body neither pads nor scrolls: its content fills it and scrolls its own parts. */
+  flush?: boolean;
+}>();
 /** `closed` fires once the sheet has slid away. */
 const emit = defineEmits<{ close: []; closed: [] }>();
 
@@ -62,7 +70,10 @@ function onKey(event: KeyboardEvent) {
         class="flex touch-none items-center justify-between gap-2 select-none border-b border-border px-4 pb-2"
         v-on="dragEvents"
       >
-        <h2 class="truncate font-display text-lg">{{ title }}</h2>
+        <h2 class="flex min-w-0 items-baseline gap-2 font-display text-lg">
+          <span class="truncate">{{ title }}</span>{{ ' ' }}
+          <span v-if="subtitle" class="truncate font-sans text-sm text-muted">{{ subtitle }}</span>
+        </h2>
         <slot name="actions" />
         <button
           type="button"
@@ -77,7 +88,9 @@ function onKey(event: KeyboardEvent) {
       </header>
       <!-- Fixed above the scrolling body (e.g. tabs). -->
       <div v-if="$slots.top" class="px-4"><slot name="top" /></div>
+      <div v-if="flush" class="flex min-h-0 flex-1 flex-col pb-[env(safe-area-inset-bottom)]"><slot /></div>
       <div
+        v-else
         class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3"
       >
         <slot />

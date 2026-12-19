@@ -2,7 +2,8 @@
 /**
  * One record's row in the cell's record list: photo, name, type code and date. Clicking it
  * toggles the details row below. Expanded, the photo moves into the details and the name
- * takes its column.
+ * takes its column. `palette` gives the results panel's look: rounded rows with no rules between them
+ * and a short date (the full one on hover).
  */
 import type { StyleValue } from 'vue';
 import NameSkeleton from '~/components/molecules/NameSkeleton.vue';
@@ -10,7 +11,18 @@ import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import ThumbImage from '~/components/atoms/ThumbImage.vue';
 import type { Occurrence, UsableImage } from '~/lib/gbif';
 import { initials } from '~/lib/format';
-import { recordDate, recordDateTime, recordScientificName, typeCode, typeLabel } from '~/lib/record-fields';
+import {
+  recordDate,
+  recordDateInWords,
+  recordDateTime,
+  recordScientificName,
+  recordShortDate,
+  typeCode,
+  typeLabel,
+} from '~/lib/record-fields';
+
+/** The year the short dates are measured against. */
+const THIS_YEAR = new Date().getFullYear();
 
 defineProps<{
   occurrence: Occurrence;
@@ -32,6 +44,8 @@ defineProps<{
   nameStyle?: StyleValue | undefined;
   /** View-transition name for the scientific name while it takes the place of a name that never came. */
   scientificNameStyle?: StyleValue | undefined;
+  /** The results panel's look (see the file comment). */
+  palette?: boolean;
 }>();
 const emit = defineEmits<{
   toggle: [];
@@ -43,12 +57,17 @@ const emit = defineEmits<{
 <template>
   <tr
     :data-record="occurrence.key"
-    class="record cursor-pointer border-b border-border hover:bg-surface-2"
+    class="record cursor-pointer hover:bg-surface-2"
+    :class="palette ? ['palette', { 'is-open bg-surface-2': isExpanded }] : 'border-b border-border'"
     :data-type="occurrence.basisOfRecord"
     @click="emit('toggle')"
   >
-    <td v-if="!isExpanded" class="py-1.5 pl-4 pr-2">
-      <span class="relative block size-8 overflow-hidden rounded-sm bg-photo" :style="photoStyle">
+    <td v-if="!isExpanded" :class="palette ? 'py-2 pl-2.5 pr-2.5' : 'py-1.5 pl-4 pr-2'">
+      <span
+        class="relative block size-8 overflow-hidden bg-photo"
+        :class="palette ? 'rounded-md' : 'rounded-sm'"
+        :style="photoStyle"
+      >
         <template v-if="photo">
           <SkeletonBlock v-if="!isPhotoLoaded" class="absolute inset-0" height="100%" rounded="sm" aria-hidden="true" />
           <ThumbImage
@@ -64,7 +83,13 @@ const emit = defineEmits<{
         </span>
       </span>
     </td>
-    <td :colspan="isExpanded ? 2 : 1" class="py-1.5 pr-2" :class="{ 'pl-4': isExpanded }">
+    <td
+      :colspan="isExpanded ? 2 : 1"
+      :class="[
+        palette ? 'py-2 pr-2.5' : 'py-1.5 pr-2',
+        { 'pl-4': isExpanded && !palette, 'pl-2.5': isExpanded && palette },
+      ]"
+    >
       <!-- Two lines' height (h-9) so the row doesn't grow when a common name arrives. -->
       <button
         type="button"
@@ -79,7 +104,8 @@ const emit = defineEmits<{
           <span v-else class="sci-name block truncate" :style="scientificNameStyle">{{ name }}</span>
           <span
             v-if="(commonName || isNamePending) && recordScientificName(occurrence)"
-            class="sci-name block truncate text-xs text-muted"
+            class="sci-name block truncate text-xs"
+            :class="palette ? 'text-subtle' : 'text-muted'"
             :style="isNamePending ? scientificNameStyle : undefined"
             >{{ recordScientificName(occurrence) }}</span
           >
@@ -91,7 +117,18 @@ const emit = defineEmits<{
         typeCode(occurrence)
       }}</span>
     </td>
-    <td class="py-1.5 pr-4 text-right text-xs tabular-nums">
+    <td v-if="palette" class="py-2 pr-2.5 text-right text-xs text-subtle tabular-nums">
+      <span
+        v-if="recordShortDate(occurrence, THIS_YEAR)"
+        class="tip"
+        tabindex="0"
+        :data-tip="recordDateTime(occurrence) ?? recordDateInWords(occurrence)"
+        :aria-label="recordDateInWords(occurrence)"
+        >{{ recordShortDate(occurrence, THIS_YEAR) }}</span
+      >
+      <template v-else>—</template>
+    </td>
+    <td v-else class="py-1.5 pr-4 text-right text-xs tabular-nums">
       <span
         v-if="recordDateTime(occurrence)"
         class="tip"
@@ -150,6 +187,20 @@ const emit = defineEmits<{
 }
 .tip {
   position: relative;
+}
+/* Rounded rows: the table is border-separate in this look, so the end cells carry the corners. An open row
+   rounds only its top, joining the details row below it. */
+.record.palette > td:first-child {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+.record.palette > td:last-child {
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+.record.palette.is-open > td:first-child {
+  border-radius: var(--radius) 0 0 0;
+}
+.record.palette.is-open > td:last-child {
+  border-radius: 0 var(--radius) 0 0;
 }
 .type-code {
   position: relative;
