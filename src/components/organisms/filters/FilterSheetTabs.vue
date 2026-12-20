@@ -20,7 +20,7 @@ const tabs = computed<PanelTab<FilterGroupId | 'settings'>[]>(() =>
 </script>
 
 <template>
-  <PanelTabs v-model="tab" :tabs="tabs" label="Filter groups" id-prefix="filters">
+  <PanelTabs v-model="tab" class="-mx-4" :tabs="tabs" label="Filter groups" id-prefix="filters">
     <template #end>
       <QuietIconButton
         icon="sliders"

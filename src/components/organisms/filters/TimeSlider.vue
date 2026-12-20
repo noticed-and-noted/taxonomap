@@ -7,8 +7,8 @@
 import { useStore } from '@nanostores/vue';
 import { computed, ref, watch } from 'vue';
 import ChartTip from '~/components/atoms/ChartTip.vue';
+import ListSection from '~/components/atoms/ListSection.vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
-import ChartFrame from '~/components/molecules/ChartFrame.vue';
 import { useYearHistogram } from '~/composables/useYearHistogram';
 import { MIN_YEAR, rangeYears, yearsRange } from '~/lib/dates';
 import { compact } from '~/lib/format';
@@ -37,6 +37,7 @@ function zoomTo(span: Span | null): Span {
 const view = ref<Span>(zoomTo(range.value));
 const zoomed = computed(() => view.value[0] > MIN || view.value[1] < MAX);
 const zoomOut = () => (view.value = [MIN, MAX]);
+const middleYear = computed(() => Math.round((view.value[0] + view.value[1]) / 2));
 
 watch(range, (span) => {
   low.value = span?.[0] ?? MIN;
@@ -65,7 +66,6 @@ const bars = computed(() => {
     };
   });
 });
-const inRangeTotal = computed(() => bars.value.reduce((total, bar) => total + (bar.inRange ? bar.c : 0), 0));
 /** Where the accent fill sits on the track: from From's bar edge to To's, as the handles do. */
 const fill = computed(() => {
   const barShare = 100 / years.value.length;
@@ -143,88 +143,106 @@ const label = computed(() =>
 <template>
   <!-- Positioned so a menu in the label slot can float below it. -->
   <section class="time-slider relative" aria-label="Year range">
-    <ChartFrame title="Records per year" :caption="live ? 'filtered' : undefined" compact>
-      <div
-        class="relative cursor-pointer"
-        @pointerdown="(onTrack($event), onHover($event))"
-        @pointermove="onHover"
-        @pointerleave="onLeave"
-      >
-        <SkeletonBlock v-if="loading && !counts.size" height="56px" label="Loading year histogram" />
-        <p v-else-if="error !== null && !counts.size" class="grid h-14 place-items-center text-xs text-muted">
-          Year counts are unavailable right now.
-        </p>
-        <p v-else-if="!counts.size" class="grid h-14 place-items-center text-xs text-muted">No results</p>
-        <svg
-          v-else
-          :viewBox="`0 0 ${WIDTH} ${HEIGHT}`"
-          preserveAspectRatio="none"
-          class="block h-14 w-full"
-          role="img"
-          :aria-label="`Histogram of records per year from ${view[0]} to ${view[1]}`"
-        >
-          <rect
-            v-for="bar in bars"
-            :key="bar.y"
-            :x="bar.x"
-            :y="HEIGHT - bar.h"
-            :width="bar.w"
-            :height="bar.h"
-            :fill="bar.inRange ? 'var(--accent)' : 'var(--border-strong)'"
-            :fill-opacity="bar.inRange ? 0.9 : 0.6"
-          />
-        </svg>
-        <ChartTip v-if="hover && !dragging" :x="hover.x" :y="hover.y" class="whitespace-nowrap" @dismiss="hover = null">
-          <span class="font-medium text-text">{{ hover.year }}</span>
-          <span class="text-subtle"> · {{ compact(hover.count) }} records</span>
-        </ChartTip>
-        <div ref="handles" class="range-wrap" :class="{ 'opacity-50': loading }" :style="{ '--n': years.length }">
-          <span class="range-track" aria-hidden="true"><span :style="fill"></span></span>
-          <input
-            type="range"
-            :min="view[0]"
-            :max="view[1]"
-            :value="low"
-            aria-label="From year"
-            :aria-valuetext="String(low)"
-            @input="onLowInput"
-            @change="commit"
-          />
-          <input
-            type="range"
-            :min="view[0]"
-            :max="view[1]"
-            :value="high"
-            aria-label="To year"
-            :aria-valuetext="String(high)"
-            @input="onHighInput"
-            @change="commit"
-          />
-        </div>
-      </div>
-    </ChartFrame>
-    <div class="mt-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
+    <div class="when-band">
       <!-- The live range while dragging; FilterGroup puts the date menu here. -->
       <slot name="label" :live="dragging ? label : null">
         <span class="whitespace-nowrap font-medium text-text" aria-live="polite">{{ label }}</span>
       </slot>
-      <span class="whitespace-nowrap text-subtle">
-        {{ compact(inRangeTotal) }} records
-        <button
-          v-if="zoomed"
-          type="button"
-          class="ml-2 text-muted underline-offset-2 hover:text-text hover:underline"
-          aria-label="Zoom out to all years"
-          @click="zoomOut"
-        >
-          Zoom out
-        </button>
-      </span>
+      <button v-if="zoomed" type="button" class="band-action" aria-label="Zoom out to all years" @click="zoomOut">
+        Zoom out
+      </button>
+    </div>
+    <ListSection title="Records per year" :detail="live ? 'filtered' : undefined" />
+    <div
+      class="relative cursor-pointer"
+      @pointerdown="(onTrack($event), onHover($event))"
+      @pointermove="onHover"
+      @pointerleave="onLeave"
+    >
+      <SkeletonBlock v-if="loading && !counts.size" height="56px" label="Loading year histogram" />
+      <p v-else-if="error !== null && !counts.size" class="grid h-14 place-items-center text-xs text-muted">
+        Year counts are unavailable right now.
+      </p>
+      <p v-else-if="!counts.size" class="grid h-14 place-items-center text-xs text-muted">No results</p>
+      <svg
+        v-else
+        :viewBox="`0 0 ${WIDTH} ${HEIGHT}`"
+        preserveAspectRatio="none"
+        class="block h-14 w-full"
+        role="img"
+        :aria-label="`Histogram of records per year from ${view[0]} to ${view[1]}`"
+      >
+        <rect
+          v-for="bar in bars"
+          :key="bar.y"
+          :x="bar.x"
+          :y="HEIGHT - bar.h"
+          :width="bar.w"
+          :height="bar.h"
+          :fill="bar.inRange ? 'var(--accent)' : 'var(--border-strong)'"
+          :fill-opacity="bar.inRange ? 0.9 : 0.6"
+        />
+      </svg>
+      <ChartTip v-if="hover && !dragging" :x="hover.x" :y="hover.y" class="whitespace-nowrap" @dismiss="hover = null">
+        <span class="font-medium text-text">{{ hover.year }}</span>
+        <span class="text-subtle"> · {{ compact(hover.count) }} records</span>
+      </ChartTip>
+      <div ref="handles" class="range-wrap" :class="{ 'opacity-50': loading }" :style="{ '--n': years.length }">
+        <span class="range-track" aria-hidden="true"><span :style="fill"></span></span>
+        <input
+          type="range"
+          :min="view[0]"
+          :max="view[1]"
+          :value="low"
+          aria-label="From year"
+          :aria-valuetext="String(low)"
+          @input="onLowInput"
+          @change="commit"
+        />
+        <input
+          type="range"
+          :min="view[0]"
+          :max="view[1]"
+          :value="high"
+          aria-label="To year"
+          :aria-valuetext="String(high)"
+          @input="onHighInput"
+          @change="commit"
+        />
+      </div>
+    </div>
+    <div class="mt-3.5 flex justify-between text-xs text-subtle tabular-nums" aria-hidden="true">
+      <span>{{ view[0] }}</span><span>{{ middleYear }}</span
+      ><span>{{ view[1] }}</span>
     </div>
   </section>
 </template>
 
 <style scoped>
+/* The window's band, edge to edge under the header: the date menu, then Zoom out at the far end. */
+.when-band {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 3.25rem;
+  margin-inline: -1rem;
+  padding: 0 0.5rem 0 0.625rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.band-action {
+  height: 2rem;
+  margin-left: auto;
+  padding: 0 0.5rem;
+  border-radius: var(--radius);
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+.band-action:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
 .range-wrap {
   position: absolute;
   inset: auto 0 -10px 0;

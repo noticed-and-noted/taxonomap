@@ -28,8 +28,8 @@ test('the What, Where and How groups write each filter to the URL', async ({ pag
   await page.getByRole('button', { name: /^How recorded/ }).click();
   await page.getByRole('checkbox', { name: 'Preserved specimen' }).check();
   await expect(page).toHaveURL(/basis=PRESERVED_SPECIMEN/);
-  await page.getByRole('switch', { name: 'Has a photo' }).click();
-  await page.getByRole('switch', { name: 'Has a sound' }).click();
+  await page.getByRole('switch', { name: 'A photo' }).click();
+  await page.getByRole('switch', { name: 'A sound' }).click();
   await expect(page).toHaveURL(/photo=1.*sound=1|sound=1.*photo=1/);
 
   await page.getByRole('button', { name: /^When/ }).click();
@@ -71,13 +71,13 @@ test('the publisher search lists the biggest first, and picks by keyboard or poi
   await box.press('Escape');
   await expect(box).toHaveValue('');
 
-  // A click picks too; a picked publisher is removed on its own, or all at once.
+  // A click picks too; a picked publisher is removed on its own, or with the rest of How.
   await box.fill('inat');
   await suggestions.getByRole('option', { name: /iNaturalist/ }).hover();
   await suggestions.getByRole('option', { name: /iNaturalist/ }).click();
   await page.getByRole('button', { name: 'Remove iNaturalist.org' }).click();
   await expect(page.getByRole('list', { name: 'Selected publishers' })).not.toContainText('iNaturalist');
-  await page.locator('fieldset', { hasText: 'Publisher' }).getByRole('button', { name: 'Clear', exact: true }).click();
+  await page.getByRole('button', { name: 'Clear all How recorded filters' }).click();
   await expect(page).not.toHaveURL(/publisher=/);
 });
 
@@ -95,6 +95,9 @@ test('a publisher search that fails says so', async ({ page }) => {
 test('the recorder search picks a name as GBIF holds it, and a link keeps it', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /^How recorded/ }).click();
+  // One band searches publishers or recorders, as its dropdown says.
+  await page.getByRole('button', { name: 'Search for' }).click();
+  await page.getByRole('menuitemradio', { name: 'Recorder' }).click();
   const box = page.getByRole('combobox', { name: 'Recorder' });
   const suggestions = page.getByRole('listbox', { name: 'Recorder suggestions' });
 

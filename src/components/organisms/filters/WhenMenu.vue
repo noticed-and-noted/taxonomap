@@ -143,28 +143,24 @@ onBeforeUnmount(() => listen(false));
 .when-menu {
   flex-shrink: 0;
 }
-/* A bordered pill with a calendar, so it reads as a dropdown before hover. */
+/* The band's labelled dropdown: the range names itself, a calendar before it and a chevron after. */
 .trigger {
   display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
-  padding: 0.25rem 0.5rem;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  font-weight: 500;
+  gap: 0.5rem;
+  height: 2rem;
+  padding: 0 0.5rem;
+  border-radius: var(--radius);
+  font-size: 0.9375rem;
   color: var(--text);
-  transition:
-    background var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease);
+  transition: background var(--dur-fast) var(--ease);
 }
 .trigger:hover,
 .trigger[aria-expanded='true'] {
-  border-color: var(--border-strong);
   background: var(--surface-3);
 }
 .trigger svg {
-  color: var(--text-muted);
+  color: var(--text-subtle);
 }
 .trigger[aria-expanded='true'] .chevron {
   transform: rotate(180deg);

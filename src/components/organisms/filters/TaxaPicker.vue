@@ -11,7 +11,8 @@ import { computed, nextTick, ref, useId } from 'vue';
 import NameSkeleton from '~/components/molecules/NameSkeleton.vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import SearchInput from '~/components/molecules/SearchInput.vue';
-import SelectedList, { SCROLL_AFTER } from '~/components/molecules/SelectedList.vue';
+import DotTag from '~/components/atoms/DotTag.vue';
+import SelectedList from '~/components/molecules/SelectedList.vue';
 import { useNameSearch } from '~/composables/useNameSearch';
 import { loadNameIndex } from '~/lib/data/name-index';
 import { compact, RANK_LABELS } from '~/lib/format';
@@ -52,8 +53,6 @@ function pick(hit: NameHit) {
   onInput();
 }
 
-const clearAll = () => $taxonKeys.set([]);
-
 function move(delta: number) {
   const count = options.value.length;
   if (!count) return;
@@ -91,17 +90,12 @@ function onKey(event: KeyboardEvent) {
 
 <template>
   <div class="taxa-picker">
-    <div class="mb-1.5 flex items-baseline justify-between">
-      <label :for="`${uniqueId}-input`" class="group-label">
-        Species<span v-if="taxa.length > SCROLL_AFTER" class="tabular-nums"> ({{ taxa.length }})</span>
-      </label>
-      <button v-if="taxa.length" type="button" class="link-btn" @click="clearAll">Clear</button>
-    </div>
-
+    <label :for="`${uniqueId}-input`" class="sr-only">Add a species or group</label>
     <div class="relative">
       <SearchInput
         :id="`${uniqueId}-input`"
         v-model="query"
+        strip
         role="combobox"
         autocomplete="off"
         :placeholder="full ? `Up to ${MAX_TAXA} at once` : 'Add a species or group'"
@@ -114,15 +108,25 @@ function onKey(event: KeyboardEvent) {
         @focus="loadNameIndex"
         @input="onInput"
         @keydown="onKey"
-      />
+      >
+        <template v-if="taxa.length" #trailing>
+          <span class="pr-2 text-xs text-subtle tabular-nums">{{ taxa.length }} of {{ MAX_TAXA }}</span>
+        </template>
+      </SearchInput>
 
-      <ul v-show="showOptions" :id="listId" role="listbox" class="options" aria-label="Species and group suggestions">
+      <ul
+        v-show="showOptions"
+        :id="listId"
+        role="listbox"
+        class="picker-options"
+        aria-label="Species and group suggestions"
+      >
         <li
           v-for="(hit, index) in options"
           :id="`${uniqueId}-opt-${index}`"
           :key="hit.key"
           role="option"
-          class="option"
+          class="picker-option"
           :class="{ active: index === active }"
           :aria-selected="index === active"
           @mousedown.prevent
@@ -144,15 +148,13 @@ function onKey(event: KeyboardEvent) {
             <span v-if="hit.count" class="block tabular-nums">{{ compact(hit.count) }}</span>
           </span>
         </li>
-        <li v-if="!options.length" class="option-note" role="presentation">Nothing found</li>
+        <li v-if="!options.length" class="picker-option-note" role="presentation">Nothing found</li>
       </ul>
     </div>
 
     <SelectedList
-      class="mt-2"
       :items="taxa"
       label="Selected taxa"
-      empty-text="Picked species and groups show here"
       :remove-label="(taxon) => `Remove ${nameOf(taxon)}`"
       @remove="removeTaxon"
     >
@@ -170,64 +172,15 @@ function onKey(event: KeyboardEvent) {
             <span v-if="taxon.commonName" class="sci-name ml-1 text-xs text-muted">{{ taxon.scientificName }}</span>
           </span>
         </Transition>
-        <span class="ml-auto shrink-0 text-[0.6875rem] text-subtle">{{ rankLabel(taxon.rank) }}</span>
+        <DotTag class="ml-auto shrink-0">{{ rankLabel(taxon.rank) }}</DotTag>
       </template>
     </SelectedList>
   </div>
 </template>
 
 <style scoped>
-.group-label {
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: var(--text);
-}
-
-.link-btn {
-  font-size: 0.75rem;
-  color: var(--text-muted);
-}
-.link-btn:hover {
-  color: var(--text);
-  text-decoration: underline;
-}
-
 .taxon-link:hover {
   text-decoration: underline;
   text-underline-offset: 2px;
-}
-
-.options {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  right: 0;
-  z-index: 10;
-  max-height: 16rem;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  margin-top: 0.25rem;
-  padding: 0.25rem;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--surface);
-}
-
-.option {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.375rem 0.5rem;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-.option.active {
-  background: var(--surface-2);
-}
-
-.option-note {
-  padding: 0.375rem 0.5rem;
-  color: var(--text-subtle);
 }
 </style>

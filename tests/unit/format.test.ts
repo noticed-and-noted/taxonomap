@@ -1,4 +1,5 @@
 import {
+  monthsLabel,
   roundedArea,
   compact,
   coordinates,
@@ -73,5 +74,13 @@ describe('format', () => {
   it('takes up to two initials', () => {
     expect(initials('red fox cub')).toBe('RF');
     expect(initials('Vulpes')).toBe('V');
+  });
+});
+
+describe('monthsLabel', () => {
+  it('names one month, a run by its ends, and counts any other set', () => {
+    expect(monthsLabel([5])).toBe('May');
+    expect(monthsLabel([6, 4, 5])).toBe('Apr to Jun');
+    expect(monthsLabel([1, 3])).toBe('2 months');
   });
 });

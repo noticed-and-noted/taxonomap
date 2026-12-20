@@ -8,6 +8,7 @@
  */
 import { useStore } from '@nanostores/vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import KeyHint from '~/components/atoms/KeyHint.vue';
 import PanelFoot from '~/components/atoms/PanelFoot.vue';
 import WindowHeader from '~/components/molecules/WindowHeader.vue';
 import {
@@ -17,7 +18,10 @@ import {
   SETTINGS,
   type FilterGroupId,
 } from '~/lib/filter-groups';
-import { clearFilterGroup, clearFilters } from '~/stores/filters';
+import { rangeLabel } from '~/lib/dates';
+import { monthsLabel } from '~/lib/format';
+import { $dateRange, $months } from '~/stores/explorer';
+import { $filterPills, clearFilterGroup, clearFilters } from '~/stores/filters';
 import { $railOpen } from '~/stores/map-messages';
 import { $tourOpen } from '~/stores/onboarding';
 import FilterGroup from './FilterGroup.vue';
@@ -31,6 +35,33 @@ defineProps<{
 }>();
 
 const counts = useStore($groupCounts);
+const pills = useStore($filterPills);
+
+/** The group's key in the foot, besides Escape. */
+const GROUP_KEYS: Partial<Record<FilterGroupId, { keys: string; label: string }>> = {
+  what: { keys: '↵', label: 'Add' },
+  when: { keys: '←→', label: 'Move handle' },
+  where: { keys: 'space', label: 'Toggle' },
+};
+const dateRange = useStore($dateRange);
+const months = useStore($months);
+/** Past this many continents, Where counts them instead of naming them. */
+const NAMED_PLACES = 2;
+
+/** When names its range and months: "2015 to 2025", "Apr to Jun". */
+function whenSummary(): string[] {
+  const parts = dateRange.value ? [rangeLabel(dateRange.value)] : [];
+  return months.value.length ? [...parts, monthsLabel(months.value)] : parts;
+}
+
+/** What the group has set, for the header's subtitle: places by name, other lists as a count ("3 set"). */
+function setSummary(id: FilterGroupId): string[] | undefined {
+  if (!counts.value[id]) return undefined;
+  if (id === 'when') return whenSummary();
+  const places = pills.value.filter((pill) => pill.group === 'where').map((pill) => pill.text);
+  if (id === 'where' && places.length <= NAMED_PLACES) return places;
+  return [`${counts.value[id]} set`];
+}
 const activeCount = useStore($activeFilterCount);
 // Shared, so the legend can open a group and a resize can hand it to the phone sheet.
 const open = useStore($railOpen);
@@ -143,27 +174,33 @@ function label(name: string, count: number) {
         <section v-if="current" id="filter-flyout" class="flyout" :aria-label="current.title">
           <WindowHeader
             :title="current.title"
-            :subtitle="current.id !== 'settings' && counts[current.id] ? [`${counts[current.id]} on`] : undefined"
+            :subtitle="current.id === 'settings' ? undefined : setSummary(current.id)"
             :close-label="current.id === 'settings' ? 'Hide settings' : `Hide ${current.title} filters`"
             @close="close"
           >
             <template v-if="current.id !== 'settings' && counts[current.id]" #actions>
               <button
                 type="button"
-                class="clear-group"
+                class="row-action clear-group"
                 :aria-label="`Clear all ${current.title} filters`"
                 @click="clearFilterGroup(current.id)"
               >
-                Clear all
+                Clear
               </button>
             </template>
           </WindowHeader>
-          <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-4 pb-5">
+          <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
             <FilterSheetSettings v-if="current.id === 'settings'" />
             <FilterGroup v-else :group="current.id" />
           </div>
-          <PanelFoot v-if="current.id !== 'settings' && total != null">
-            <span class="tabular-nums">{{ total.toLocaleString() }} records</span>
+          <PanelFoot v-if="current.id !== 'settings'">
+            <span v-if="total != null" class="tabular-nums">{{ total.toLocaleString() }} records</span>
+            <template #hints>
+              <span v-if="GROUP_KEYS[current.id]" class="hint">
+                <KeyHint :keys="GROUP_KEYS[current.id]!.keys" />{{ GROUP_KEYS[current.id]!.label }}
+              </span>
+              <span class="hint"><KeyHint keys="esc" />Close</span>
+            </template>
           </PanelFoot>
         </section>
       </Transition>
@@ -302,17 +339,9 @@ function label(name: string, count: number) {
 
 /* The house text link, as a button: clears the open group, beside its close button. */
 .clear-group {
-  margin-right: 0.375rem;
-  color: var(--text);
+  min-height: 1.75rem;
+  margin-right: 0.25rem;
   font-size: 0.8125rem;
-  text-decoration: underline;
-  text-decoration-color: var(--accent);
-  text-underline-offset: 0.2em;
-  transition: color var(--dur-fast) var(--ease);
-}
-
-.clear-group:hover {
-  color: var(--accent);
 }
 
 /*

@@ -34,14 +34,17 @@ import {
 } from '~/stores/explorer';
 import { $mode } from '~/stores/mode';
 import { TAXON_GROUPS, toggleTaxa, type TaxonGroup } from '~/stores/taxon';
+import HowSourcePicker from './HowSourcePicker.vue';
 import IucnScale from './IucnScale.vue';
-import PublisherPicker from './PublisherPicker.vue';
-import RecorderPicker from './RecorderPicker.vue';
 import TaxaPicker from './TaxaPicker.vue';
 import TimeSlider from './TimeSlider.vue';
 import WhenMenu from './WhenMenu.vue';
 
-const props = defineProps<{ group: FilterGroupId }>();
+const props = defineProps<{
+  group: FilterGroupId;
+  /** The phone sheet: fewer group tiles until asked for, so the half sheet holds the rest of What. */
+  isCompact?: boolean;
+}>();
 
 // Unique per instance: the rail and the sheet can both render a group.
 const uniqueId = useId();
@@ -79,6 +82,17 @@ const optionCount = (field: FacetField, value: string) => {
 const isGroupSelected = (taxonGroup: TaxonGroup) =>
   taxonGroup.taxa.every((taxon) => taxonKeys.value.includes(taxon.key));
 
+/** The groups a compact sheet shows first: the most picked animals, plants and fungi. */
+const COMPACT_GROUPS = new Set(['Birds', 'Mammals', 'Reptiles', 'Amphibians', 'Fish', 'Insects', 'Plants', 'Fungi']);
+const areAllGroupsShown = ref(false);
+const shownGroups = computed(() => {
+  const compactGroups = TAXON_GROUPS.filter((taxonGroup) => COMPACT_GROUPS.has(taxonGroup.label));
+  const isHiddenGroupPicked = TAXON_GROUPS.some(
+    (taxonGroup) => !COMPACT_GROUPS.has(taxonGroup.label) && isGroupSelected(taxonGroup),
+  );
+  return props.isCompact && !areAllGroupsShown.value && !isHiddenGroupPicked ? compactGroups : TAXON_GROUPS;
+});
+
 /** Set when a group would take the What filter past MAX_TAXA. */
 const isTaxaLimitReached = ref(false);
 
@@ -97,9 +111,13 @@ function toggleIn<T>(store: WritableAtom<T[]>, value: T, sort?: (left: T, right:
 }
 
 // Setters for the stores, since Vue does not expose $-prefixed setup bindings to templates in dev mode.
-const clearDates = () => $dateRange.set(null);
 const toggleMonth = (month: number) => toggleIn($months, month, (left, right) => left - right);
 const toggleContinent = (value: (typeof CONTINENTS)[number]) => toggleIn($continents, value);
+/** Record types, the most recorded first once their counts are in (ticking one leaves every count as it is). */
+const basisByCount = computed(() => {
+  const basisCounts = facetCounts.value.basisOfRecord ?? {};
+  return [...BASIS_OF_RECORD].sort((first, second) => (basisCounts[second] ?? 0) - (basisCounts[first] ?? 0));
+});
 const toggleBasis = (value: (typeof BASIS_OF_RECORD)[number]) => toggleIn($basisOfRecord, value);
 const setSubspecies = (isIncluded: boolean) => $exactTaxon.set(!isIncluded);
 const setPhoto = (isOn: boolean) => $hasPhoto.set(isOn);
@@ -125,29 +143,25 @@ const accuracy = computed({
 
       <fieldset>
         <legend class="w-full"><ListSection title="Groups" heading-tag="span" /></legend>
-        <!-- Three across: the nine animal groups fill three rows, plants, mosses and fungi the fourth. -->
+        <!-- Three across: the nine animal groups fill three rows, plants, mosses and fungi the fourth (eight and "more" when compact). -->
         <div class="grid grid-cols-3 gap-1">
           <button
-            v-for="taxonGroup in TAXON_GROUPS"
+            v-for="taxonGroup in shownGroups"
             :key="taxonGroup.label"
             type="button"
             class="filter-key group-tile"
             :aria-pressed="isGroupSelected(taxonGroup)"
             @click="toggleGroup(taxonGroup)"
           >
-            <svg
-              viewBox="0 0 24 24"
-              class="size-3.5 shrink-0"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path :d="taxonGroup.icon" />
-            </svg>
             {{ taxonGroup.label }}
+          </button>
+          <button
+            v-if="shownGroups.length < TAXON_GROUPS.length"
+            type="button"
+            class="filter-key group-tile"
+            @click="areAllGroupsShown = true"
+          >
+            {{ TAXON_GROUPS.length - shownGroups.length }} more
           </button>
         </div>
         <p v-if="isTaxaLimitReached" class="filter-hint" role="alert">
@@ -166,18 +180,9 @@ const accuracy = computed({
     </template>
 
     <template v-else-if="group === 'when'">
-      <fieldset class="min-w-0">
-        <legend class="w-full">
-          <ListSection title="Dates" heading-tag="span">
-            <template v-if="dateRange" #detail>
-              <button type="button" class="link-btn" @click="clearDates">Clear</button>
-            </template>
-          </ListSection>
-        </legend>
-        <TimeSlider>
-          <template #label="{ live }"><WhenMenu :live="live" /></template>
-        </TimeSlider>
-      </fieldset>
+      <TimeSlider>
+        <template #label="{ live }"><WhenMenu :live="live" /></template>
+      </TimeSlider>
 
       <fieldset
         :disabled="!areMonthsAllowed"
@@ -206,6 +211,7 @@ const accuracy = computed({
         <p v-if="!areMonthsAllowed" :id="`${uniqueId}-months-hint`" class="filter-hint">
           Pick a range of a year or more to filter by month.
         </p>
+        <p v-else class="filter-hint">Months filter every year in the range.</p>
       </fieldset>
     </template>
 
@@ -227,12 +233,11 @@ const accuracy = computed({
     </template>
 
     <template v-else-if="group === 'how'">
-      <PublisherPicker />
-      <RecorderPicker />
+      <HowSourcePicker />
 
       <fieldset>
         <legend class="w-full"><ListSection title="Record type" detail="Records" heading-tag="span" /></legend>
-        <label v-for="recordBasis in BASIS_OF_RECORD" :key="recordBasis" class="check-row">
+        <label v-for="recordBasis in basisByCount" :key="recordBasis" class="check-row">
           <input type="checkbox" :checked="basisOfRecord.includes(recordBasis)" @change="toggleBasis(recordBasis)" />
           <span class="flex-1">{{ BASIS_LABELS[recordBasis] }}</span>
           <span class="option-count">{{ optionCount('basisOfRecord', recordBasis) }}</span>
@@ -242,13 +247,13 @@ const accuracy = computed({
       <ListSection title="Only records with" />
       <div class="filter-switches -mt-2">
         <ToggleSwitch
-          label="Has a photo"
+          label="A photo"
           detail="Records with at least one picture"
           :model-value="hasPhoto"
           @update:model-value="setPhoto"
         />
         <ToggleSwitch
-          label="Has a sound"
+          label="A sound"
           detail="Kept as well as photo records when both are on"
           :model-value="hasSound"
           @update:model-value="setSound"
@@ -276,14 +281,6 @@ const accuracy = computed({
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
 }
-.link-btn {
-  font-weight: 400;
-}
-.link-btn:hover {
-  color: var(--text);
-  text-decoration: underline;
-}
-
 .check-row {
   display: flex;
   align-items: center;
@@ -303,6 +300,7 @@ const accuracy = computed({
 }
 .check-row:has(:checked) {
   color: var(--text);
+  background: var(--surface-2);
 }
 .check-row input {
   display: grid;
@@ -331,15 +329,11 @@ const accuracy = computed({
 }
 
 .group-tile {
-  display: flex;
-  align-items: center;
-  gap: 0.3125rem;
   min-width: 0;
   padding: 0 0.375rem;
-  font-size: 0.75rem;
-}
-.group-tile[aria-pressed='true'] svg {
-  color: var(--accent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Equal steps across the whole width. */

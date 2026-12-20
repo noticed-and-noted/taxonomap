@@ -64,6 +64,19 @@ export function countryName(code: string): string {
 
 export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 
+/**
+ * Picked months in a few words: one by name, an unbroken run as "Apr to Jun", any other set as a count.
+ * @param months Month numbers, 1 to 12, in any order.
+ */
+export function monthsLabel(months: readonly number[]): string {
+  const sorted = [...months].sort((first, second) => first - second);
+  const first = sorted[0]!;
+  const last = sorted.at(-1)!;
+  if (sorted.length === 1) return MONTHS[first - 1]!;
+  const isRun = last - first === sorted.length - 1;
+  return isRun ? `${MONTHS[first - 1]} to ${MONTHS[last - 1]}` : `${sorted.length} months`;
+}
+
 export const MONTH_NAMES = [
   'January',
   'February',

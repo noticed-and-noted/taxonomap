@@ -32,6 +32,7 @@ async function searchRecorders(text: string, signal: AbortSignal): Promise<Sugge
     :search="searchRecorders"
     @pick="(suggestion) => addRecorder(suggestion.key)"
     @remove="removeRecorder"
-    @clear="$recorders.set([])"
-  />
+  >
+    <template v-if="$slots.scope" #scope><slot name="scope" /></template>
+  </SuggestPicker>
 </template>

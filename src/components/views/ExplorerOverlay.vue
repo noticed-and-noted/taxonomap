@@ -417,7 +417,12 @@ onBeforeUnmount(() => {
         </template>
         <HexPanel v-if="resultsOpen" />
       </ResponsivePanel>
-      <ResponsivePanel title="Filters" :open="filtersOpen" @close="closeFilters">
+      <ResponsivePanel
+        title="Filters"
+        :subtitle="activeFilters ? [`${activeFilters} set`] : undefined"
+        :open="filtersOpen"
+        @close="closeFilters"
+      >
         <template v-if="filtersOpen" #top>
           <FilterSheetTabs v-model="filterTab" />
         </template>
@@ -426,10 +431,11 @@ onBeforeUnmount(() => {
             Clear all
           </button>
         </template>
-        <div class="sm:space-y-4 md:pt-0 pt-4">
+        <!-- The groups cancel the sheet's top padding: What, When and How open on a band flush under the tabs. -->
+        <div :class="filterTab === 'settings' ? 'pt-1' : '-mt-3'">
           <FilterSheetSettings v-if="filterTab === 'settings'" role="tabpanel" />
           <div v-else :id="`filters-panel-${filterTab}`" role="tabpanel" :aria-labelledby="`filters-tab-${filterTab}`">
-            <FilterGroup :group="filterTab" />
+            <FilterGroup :group="filterTab" is-compact />
           </div>
         </div>
       </ResponsivePanel>
