@@ -43,7 +43,7 @@ const hasBars = computed(() => (isMigration.value ? !!migration.months.value : !
         </button>
         <button
           type="button"
-          class="grid size-11 place-items-center rounded-md bg-accent text-accent-contrast"
+          class="grid size-11 place-items-center rounded-full bg-accent text-accent-contrast"
           :aria-label="playback.isPlaying.value ? 'Pause' : 'Play'"
           @click="playback.toggle"
         >
