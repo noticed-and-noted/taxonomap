@@ -210,7 +210,8 @@ test('the cell panel lists records with their type, expands one and filters them
   const search = page.getByRole('combobox', { name: 'Filter records by species' });
   await search.click();
   const first = page.getByRole('listbox', { name: 'Species in this cell' }).getByRole('option').first();
-  const name = (await first.locator('span').first().textContent())!;
+  // The option's first name: its common name, with the scientific name beside it in a span of its own.
+  const name = (await first.locator('span > span').first().textContent())!;
   await search.fill(name.slice(0, 4));
   await page.getByRole('option', { name: new RegExp(`^${name}`) }).click();
   await expect(search).toHaveValue(name);

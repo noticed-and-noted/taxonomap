@@ -123,9 +123,9 @@ test('the year histogram shows each year’s count, and a click or a handle sets
   const chart = slider.getByRole('img', { name: /Histogram of records per year/ });
   const box = (await chart.boundingBox())!;
   await page.mouse.move(box.x + box.width * 0.95, box.y + box.height / 2);
-  await expect(page.getByText(/ · [\d,]+ records/)).toBeVisible();
+  await expect(page.getByText(/ · [\d.]+[KMB]? records/)).toBeVisible();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height + 200);
-  await expect(page.getByText(/ · [\d,]+ records/)).toBeHidden();
+  await expect(page.getByText(/ · [\d.]+[KMB]? records/)).toBeHidden();
 
   // A click moves the nearer handle there; the view then zooms to the range, with a way back out.
   await page.mouse.click(box.x + box.width * 0.9, box.y + box.height / 2);
