@@ -456,10 +456,9 @@ onBeforeUnmount(() => {
   /* Above the sheets (z-20), so one slides up from behind the bar and stays above it. */
   z-index: 21;
 }
-/* The sheets open from the bar's top edge, not over it, and stop short of the header's bottom as before.
-   An open keyboard covers the bar, so then a sheet sits on the keyboard instead (BottomSheet's --keyboard-inset). */
+/* The sheets open from the bar's top edge, not over it, and stop short of the header's bottom as before. */
 .explorer-overlay:has(.phone-bottom-row) :deep(.bottom-sheet) {
-  --sheet-floor: max(calc(3rem + env(safe-area-inset-bottom)), var(--keyboard-inset));
+  --sheet-floor: calc(3rem + env(safe-area-inset-bottom));
   bottom: var(--sheet-floor);
   max-height: calc(92dvh - var(--sheet-floor));
 }

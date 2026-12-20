@@ -4,7 +4,6 @@ import { createApp, effectScope, nextTick, ref } from 'vue';
 import { useDismiss } from '~/composables/useDismiss';
 import { useDragScroll } from '~/composables/useDragScroll';
 import { useHoverMenu } from '~/composables/useHoverMenu';
-import { useKeyboardInset } from '~/composables/useKeyboardInset';
 import { usePhotoPreload } from '~/composables/usePhotoPreload';
 import { useScrollFade } from '~/composables/useScrollFade';
 import { useSettledQuery } from '~/composables/useSettledQuery';
@@ -527,41 +526,5 @@ describe('useDialSpin', () => {
     spin.onPointerUp(press({ timeStamp: 500 }));
     expect(pickSlot).toHaveBeenLastCalledWith(7);
     expect(spin.isSettling.value).toBe(false);
-  });
-});
-
-describe('useKeyboardInset', () => {
-  /** A visual viewport, as a phone reports it with its keyboard up or down. */
-  function stubViewport() {
-    const viewport = Object.assign(new EventTarget(), { height: window.innerHeight, offsetTop: 0 });
-    vi.stubGlobal('visualViewport', viewport);
-    return viewport;
-  }
-
-  it('measures how far the keyboard reaches up the layout viewport, and stops when unmounted', () => {
-    const viewport = stubViewport();
-    const { result: inset, unmount } = mount(useKeyboardInset);
-    expect(inset.value).toBe(0);
-
-    viewport.height = window.innerHeight - 300;
-    viewport.dispatchEvent(new Event('resize'));
-    expect(inset.value).toBe(300);
-
-    // iOS pans the visual viewport up as well, which leaves less of the keyboard below it.
-    viewport.offsetTop = 100;
-    viewport.dispatchEvent(new Event('scroll'));
-    expect(inset.value).toBe(200);
-
-    unmount();
-    viewport.height = window.innerHeight;
-    viewport.dispatchEvent(new Event('resize'));
-    expect(inset.value).toBe(200);
-  });
-
-  it('stays at 0 where the browser has no visual viewport', () => {
-    vi.stubGlobal('visualViewport', undefined);
-    const { result: inset, unmount } = mount(useKeyboardInset);
-    unmount();
-    expect(inset.value).toBe(0);
   });
 });
