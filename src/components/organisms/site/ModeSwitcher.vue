@@ -26,7 +26,7 @@ const current = computed(() => MODE_OPTIONS.find((option) => option.value === mo
     <template #trigger>
       <svg
         viewBox="0 0 24 24"
-        class="size-4 text-muted max-rail:size-5"
+        class="size-4 max-rail:size-5"
         fill="none"
         stroke="currentColor"
         stroke-width="1.7"

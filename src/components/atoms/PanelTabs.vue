@@ -1,6 +1,6 @@
 <script setup lang="ts" generic="Value extends string">
 /**
- * A window's pill tabs: a 44 px row ruled off below, each tab a 30 px pill with its count, the chosen one lifted to
+ * A window's pill tabs: a 44 px row ruled off below, each tab a 30 px pill with any count, the chosen one lifted to
  * `--surface-3`. The left and right arrows move between them, as ARIA tabs do. On phones the tabs split the width
  * at 48 px, each fill reaching the band's edges. The `end` slot holds a note or button at the row's right.
  * Each tab is `{idPrefix}-tab-{value}` and controls `{idPrefix}-panel-{value}`.

@@ -56,7 +56,6 @@ function clear() {
   if (!input.value) return;
   input.value.value = '';
   input.value.dispatchEvent(new Event('input', { bubbles: true }));
-  input.value.focus();
 }
 </script>
 
@@ -110,7 +109,6 @@ function clear() {
         ></span>
       </Transition>
       <span class="sr-only" role="status">{{ isSpinning ? loadingLabel : '' }}</span>
-      <!-- pointerdown.prevent keeps focus in the box, so the phone keyboard stays up. -->
       <Transition name="search-fade">
         <button
           v-if="query && !$attrs.disabled"
@@ -118,7 +116,6 @@ function clear() {
           class="absolute top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-sm text-muted after:absolute after:-inset-2 hover:text-text"
           :class="{ '-right-1': bare, 'right-3': strip, 'right-1': !bare && !strip }"
           aria-label="Clear search"
-          @pointerdown.prevent
           @click="clear"
         >
           <UiIcon name="close" size="1rem" />

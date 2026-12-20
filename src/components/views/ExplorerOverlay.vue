@@ -11,6 +11,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import BasemapMenu from '~/components/organisms/settings/BasemapMenu.vue';
 import ResponsivePanel from '~/components/molecules/ResponsivePanel.vue';
+import ShareButton from '~/components/molecules/ShareButton.vue';
 import AnalysePanel from '~/components/organisms/analyse/AnalysePanel.vue';
 import HexPanel from '~/components/organisms/cell/HexPanel.vue';
 import FilterGroup from '~/components/organisms/filters/FilterGroup.vue';
@@ -40,7 +41,7 @@ import { $hexGeometry, $mapUnsupported, $railOpen, $viewCheck } from '~/stores/m
 import { $analysePanelOpen, $mode, ANALYSE_FILTER_GROUPS, settleModeLink } from '~/stores/mode';
 import { $nearAt, $nearCountFailed, $nearMode, $nearPanelOpen, $nearTotal } from '~/stores/near';
 import { $analyseTourSeen, $tourSeen } from '~/stores/onboarding';
-import { $shareBlockedReason, $shareOpen, closeShare, openMapShare } from '~/stores/share';
+import { $shareBlockedReason, $shareOpen, toggleMapShare } from '~/stores/share';
 
 const panel = useStore($panel);
 const tourSeen = useStore($tourSeen);
@@ -129,12 +130,6 @@ function toggleAllResults() {
 
 const nearPanelOpen = useStore($nearPanelOpen);
 const nearTotal = useStore($nearTotal);
-/** The phone bar's Share button: opens the share card, or closes it, unless there is nothing to share yet. */
-function toggleShare() {
-  if (shareBlockedReason.value !== null) return;
-  if (shareOpen.value) closeShare();
-  else openMapShare();
-}
 
 const analysePanelOpen = useStore($analysePanelOpen);
 const filter = useStore($occurrenceFilter);
@@ -175,11 +170,11 @@ const modeListOpen = computed(() => {
   return near.value ? nearPanelOpen.value : analysePanelOpen.value;
 });
 
-/** The phone's mode button: Explore toggles all results; Near me and Analyse bring their panel back. */
-function openModeList() {
+/** The phone's mode button: toggles Explore's all results, or Near me's or Analyse's panel. */
+function toggleModeList() {
   if (isExplore.value) return toggleAllResults();
-  if (near.value) return $nearPanelOpen.set(true);
-  $analysePanelOpen.set(true);
+  if (near.value) return $nearPanelOpen.set(!nearPanelOpen.value);
+  $analysePanelOpen.set(!analysePanelOpen.value);
 }
 /** An open sheet slides the dock away; closing it brings the dock back as the viewer left it. */
 const sheetCoversDock = ref(false);
@@ -280,7 +275,7 @@ onBeforeUnmount(() => {
          (Explore's results, Near me's list or Analyse's panel) under its record count; its right side opens Filters,
          marked by a dot while any are on. -->
     <div class="phone-bottom-row pointer-events-auto absolute inset-x-0 bottom-0 flex rail:hidden">
-      <button type="button" class="list-btn" :aria-expanded="modeListOpen" @click="openModeList">
+      <button type="button" class="list-btn" :aria-expanded="modeListOpen" @click="toggleModeList">
         <svg
           viewBox="0 0 24 24"
           class="size-4 text-subtle"
@@ -310,7 +305,7 @@ onBeforeUnmount(() => {
         aria-haspopup="dialog"
         :aria-disabled="shareBlockedReason !== null"
         :title="shareBlockedReason ?? 'Share this view'"
-        @click="toggleShare"
+        @click="toggleMapShare"
       >
         <svg
           viewBox="0 0 24 24"
@@ -395,10 +390,11 @@ onBeforeUnmount(() => {
         @open="showResults"
       >
         <template #actions>
+          <ShareButton />
           <!-- Phones have no side panel to tuck aside, so this is desktop only (md: the side panel's breakpoint). -->
           <button
             type="button"
-            class="ml-auto hidden size-8 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-text md:grid"
+            class="ml-auto hidden size-8 place-items-center rounded-md text-subtle hover:bg-surface-3 hover:text-text md:grid"
             aria-label="Tuck panel aside"
             @click="hideResults"
           >

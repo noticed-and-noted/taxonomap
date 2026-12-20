@@ -139,7 +139,6 @@ const descriptionId = (value: Value) => `${props.menuId}-${value}-description`;
 }
 
 .chevron {
-  color: var(--text-muted);
   transition: transform var(--dur-fast) var(--ease);
 }
 

@@ -73,6 +73,7 @@ const barWidth = (count: number) => `${total.value ? (count / total.value) * 100
             :labels="series.labels"
             :selected="series.selected"
             :unit="series.unit"
+            is-pickable
             @pick="showStep"
           />
           <SkeletonLine v-else width="100%" class="mt-1 h-14" />

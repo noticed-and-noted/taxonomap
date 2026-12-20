@@ -129,7 +129,7 @@ function displayName(row: PickerRow): string {
       data-tour="analyse-species"
       role="tabpanel"
       :aria-labelledby="`analyse-view-tab-${view}`"
-      class="flex min-h-48 flex-1 flex-col overflow-y-auto overscroll-contain px-2 pb-2"
+      class="flex min-h-48 flex-1 flex-col overflow-y-auto overscroll-contain px-2 py-2"
     >
       <template v-if="allRows.length">
         <!-- Headed only beside the GBIF matches: on its own the list needs no title. -->

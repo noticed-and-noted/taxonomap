@@ -6,12 +6,14 @@
 import { computed, ref, watch } from 'vue';
 import { compact } from '~/lib/format';
 
-const { values, labels, selected, unit } = defineProps<{
+const { values, labels, selected, unit, isPickable = false } = defineProps<{
   values: number[];
   labels: string[];
   /** The index of the step on the map. */
   selected: number;
   unit: 'month' | 'year';
+  /** Whether clicking a bar picks its step; off where there is no step on the map to move. */
+  isPickable?: boolean;
 }>();
 
 const emit = defineEmits<{ pick: [index: number] }>();
@@ -71,12 +73,13 @@ const summary = computed(
     <svg
       :viewBox="`0 0 ${values.length * SLOT - GAP} ${HEIGHT}`"
       preserveAspectRatio="none"
-      class="block h-10 w-full cursor-pointer"
+      class="block h-10 w-full"
+      :class="{ 'cursor-pointer': isPickable }"
       role="img"
       :aria-label="summary"
       @pointermove="hoveredIndex = barAt($event)"
       @pointerleave="hoveredIndex = null"
-      @click="pickBar"
+      @click="isPickable && pickBar($event)"
     >
       <rect
         v-for="(bar, index) in bars"

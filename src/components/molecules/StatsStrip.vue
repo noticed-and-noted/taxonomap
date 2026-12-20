@@ -54,7 +54,13 @@ function transitionStyle(part: string) {
         class="stat-value stat-text mt-0.5 truncate text-lg leading-tight font-medium tabular-nums"
         :style="transitionStyle(`value-${index}`)"
       >
-        <SkeletonBlock v-if="cell.value === null" height="1.5rem" width="4rem" :label="cell.loadingLabel" />
+        <SkeletonBlock
+          v-if="cell.value === null"
+          class="stat-skeleton"
+          height="1em"
+          width="4rem"
+          :label="cell.loadingLabel"
+        />
         <template v-else>{{ cell.value }}</template>
       </dd>
       <dd
@@ -75,6 +81,12 @@ function transitionStyle(part: string) {
 
 .stat-text {
   view-transition-class: stats-text;
+}
+
+/* Inline on the figure's own line, so loading keeps the strip's height and baseline, folded or not. */
+.stat-skeleton {
+  display: inline-block;
+  vertical-align: text-bottom;
 }
 
 /* Folded (useStripFold): one line of the figures. */

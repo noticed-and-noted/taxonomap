@@ -96,8 +96,9 @@ function pick(row: SpeciesRow | undefined) {
 }
 
 /** Typing reopens the list; emptying the box goes back to all species. */
-function onInput() {
-  isOpen.value = true;
+function onInput(event: Event) {
+  // The clear button also sends input, and an idle box it empties shouldn't open its list.
+  isOpen.value = event.target === document.activeElement;
   activeIndex.value = -1;
   if (!query.value.trim() && speciesKey.value !== '') speciesKey.value = '';
 }

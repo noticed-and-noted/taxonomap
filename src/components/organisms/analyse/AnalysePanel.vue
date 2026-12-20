@@ -10,6 +10,7 @@ import KeyHint from '~/components/atoms/KeyHint.vue';
 import PanelTabs, { type PanelTab } from '~/components/atoms/PanelTabs.vue';
 import IconMenu from '~/components/molecules/IconMenu.vue';
 import QuietIconButton from '~/components/molecules/QuietIconButton.vue';
+import ShareButton from '~/components/molecules/ShareButton.vue';
 import ResponsivePanel from '~/components/molecules/ResponsivePanel.vue';
 import { useAnalysePlayback } from '~/composables/useAnalysePlayback';
 import { useAnalyseSpecies } from '~/composables/useAnalyseSpecies';
@@ -118,6 +119,7 @@ const closePanel = () => $analysePanelOpen.set(false);
         <QuietIconButton icon="chevron-left" label="Change species" @click="$analyseTaxon.set(null)" />
       </template>
       <template v-if="taxon !== null" #actions>
+        <ShareButton />
         <IconMenu icon="sliders" label="Analysis settings" is-wide data-tour="analyse-settings">
           <AnalyseSettings :species-name="shownName" />
           <template #hints>

@@ -39,7 +39,7 @@ const barWidth = computed(() => `${Math.max(MIN_BAR_SHARE, props.records / props
 <template>
   <li
     class="rounded-md border-b-2 border-transparent bg-clip-padding hover:bg-surface-2"
-    :class="{ 'bg-surface-2': isOpen }"
+    :class="{ '-mx-1.5 rounded-none bg-surface-2 px-1.5': isOpen }"
   >
     <!-- Clicks on the row's padding act as the name button's; .self leaves the buttons' own. -->
     <div class="flex cursor-pointer items-center gap-2.5 px-2.5" @click.self="emit('toggle')">

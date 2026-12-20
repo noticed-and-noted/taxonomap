@@ -89,10 +89,10 @@ watch(
   () => (selectedSpecies.value = null),
 );
 
-const tabs = computed<PanelTab<Tab>[]>(() => [
-  { value: 'species', label: 'Species', count: speciesTotal.value },
-  { value: 'records', label: 'Records', count: count.value },
-]);
+const TABS: readonly PanelTab<Tab>[] = [
+  { value: 'species', label: 'Species' },
+  { value: 'records', label: 'Records' },
+];
 
 /** Switches to the records tab, listing one species. */
 function seeRecordsOf(row: SpeciesRow) {
@@ -131,7 +131,7 @@ function showSpecies(row: SpeciesRow) {
       </slot>
 
       <div v-else class="flex min-h-0 flex-1 flex-col">
-        <PanelTabs v-model="tab" :tabs="tabs" label="Results" id-prefix="results" />
+        <PanelTabs v-model="tab" :tabs="TABS" label="Results" id-prefix="results" />
 
         <div
           v-if="tab === 'species'"

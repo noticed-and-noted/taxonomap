@@ -4,7 +4,8 @@
  * records here changed over the past year, when it was last recorded here, its records here by month, and buttons
  * to show it on the map, list its records here or open its page.
  */
-import { ref, watch, type StyleValue } from 'vue';
+import { useStore } from '@nanostores/vue';
+import { computed, ref, watch, type StyleValue } from 'vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import TrendTicker from '~/components/atoms/TrendTicker.vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
@@ -16,6 +17,7 @@ import { recordsByMonth } from '~/lib/analyse/months';
 import { capitalise, MONTHS, timeAgo } from '~/lib/format';
 import type { OccurrenceFilter, UsableImage } from '~/lib/gbif';
 import { recordDate, recordShortDate } from '~/lib/record-fields';
+import { $taxonKey } from '~/stores/explorer';
 
 const props = defineProps<{
   speciesKey: number;
@@ -29,6 +31,10 @@ const props = defineProps<{
   photoStyle?: StyleValue | undefined;
 }>();
 const emit = defineEmits<{ show: []; records: []; enlarge: [] }>();
+
+const taxonKey = useStore($taxonKey);
+/** Whether the map is already filtered to just this species, which Show on the map would do. */
+const isOnMap = computed(() => taxonKey.value === props.speciesKey);
 
 const today = new Date();
 /** The species' activity here: undefined while it loads; a stat GBIF could not answer is null. */
@@ -102,20 +108,31 @@ watch(
         </div>
       </template>
 
-      <div class="mt-auto flex flex-wrap gap-1.5 max-sm:grid max-sm:grid-cols-[1fr_1fr_auto]">
+      <!-- Wrapped in reverse so that, when the row is too narrow for one line, View records drops below the icons. -->
+      <div class="mt-auto flex flex-wrap-reverse items-center justify-between gap-1.5">
         <button
           type="button"
-          class="row-action"
-          :aria-label="`Show ${name} on the map`"
-          :title="`Show ${name} on the map`"
-          @click="emit('show')"
+          class="inline-flex min-h-8 items-center gap-0.5 font-medium text-accent hover:underline max-sm:min-h-11"
+          @click="emit('records')"
         >
-          Map
+          View records
+          <UiIcon name="chevron-right" class="size-3.5" />
         </button>
-        <button type="button" class="row-action" @click="emit('records')">Records</button>
-        <a :href="href" class="row-action row-action-icon" :aria-label="`About ${name}`" :title="`About ${name}`">
-          <UiIcon name="info" />
-        </a>
+        <div class="flex gap-1.5">
+          <button
+            type="button"
+            class="row-action row-action-icon"
+            :aria-label="`Show ${name} on the map`"
+            :aria-disabled="isOnMap || undefined"
+            :title="isOnMap ? `The map is showing ${name}` : `Show ${name} on the map`"
+            @click="isOnMap || emit('show')"
+          >
+            <UiIcon name="globe" />
+          </button>
+          <a :href="href" class="row-action row-action-icon" :aria-label="`About ${name}`" :title="`About ${name}`">
+            <UiIcon name="info" />
+          </a>
+        </div>
       </div>
     </div>
   </div>

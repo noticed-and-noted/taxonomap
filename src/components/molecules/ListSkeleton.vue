@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Loading stand-in for the cell's species and records lists: count line, header row and
+ * Loading stand-in for the cell's records list: count line, header row and
  * photo-and-name rows in a box the loaded list's height. The default slot is each row's
  * trailing cells. With `rows`, only that many rows (for "show more").
  */

@@ -38,7 +38,7 @@ const basemap = computed({ get: () => storedBasemap.value, set: (id: BasemapId) 
     <template #trigger>
       <svg
         viewBox="0 0 24 24"
-        class="size-5 text-muted"
+        class="size-5"
         fill="none"
         stroke="currentColor"
         stroke-width="1.7"

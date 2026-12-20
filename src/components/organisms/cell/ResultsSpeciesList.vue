@@ -10,7 +10,6 @@
 import { useStore } from '@nanostores/vue';
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue';
 import InlineAlert from '~/components/molecules/InlineAlert.vue';
-import ListSkeleton from '~/components/molecules/ListSkeleton.vue';
 import SearchInput from '~/components/molecules/SearchInput.vue';
 import PhotoLightbox from '~/components/organisms/photos/PhotoLightbox.vue';
 import { useCellNameSearch } from '~/composables/useCellNameSearch';
@@ -23,6 +22,7 @@ import { debounce } from '~/lib/util/debounce';
 import ResultsSpeciesDetails from './ResultsSpeciesDetails.vue';
 import { revealInList } from './listTransition';
 import ResultsSpeciesRow from './ResultsSpeciesRow.vue';
+import ResultsSpeciesSkeleton from './ResultsSpeciesSkeleton.vue';
 import { useRowTransition } from './useRowTransition';
 
 const props = defineProps<{
@@ -199,7 +199,7 @@ async function enlarge(row: SpeciesRow) {
       <template v-if="$slots['search-actions']" #trailing><slot name="search-actions" /></template>
     </SearchInput>
 
-    <ListSkeleton v-if="isLoading && !rows.length" class="pt-3" label="Loading species" fill />
+    <ResultsSpeciesSkeleton v-if="isLoading && !rows.length" />
     <p v-else-if="query.trim() && !matchingRows.length && !isSearching" class="pt-3 text-sm text-muted">
       No species here match “{{ query.trim() }}”.
     </p>

@@ -149,10 +149,17 @@ export function openShare(recordKey: number | null = null): void {
   $shareOpen.set(true);
 }
 
-/** Opens the share card from the map's own button: on the record open in Explore's or Near me's list, else the view. */
+/** Opens the share card from a Share this view button: on the record open in Explore's or Near me's list, else the view. */
 export function openMapShare(): void {
   // Analyse lists no records, so a record left in the address from another mode isn't the one on show.
   openShare($mode.get() === 'analyse' ? null : $openRecord.get());
+}
+
+/** A Share this view button's press: opens the share card, or closes it, unless there is nothing to share yet. */
+export function toggleMapShare(): void {
+  if ($shareBlockedReason.get() !== null) return;
+  if ($shareOpen.get()) closeShare();
+  else openMapShare();
 }
 
 /** Closes the share card; the next one opens on the map's view unless a record asks again. */

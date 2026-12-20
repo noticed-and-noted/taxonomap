@@ -365,9 +365,15 @@
   }
   /* Only where hover is real: on a touch screen the fill would stick after a tap. */
   @media (hover: hover) {
-    .row-action:hover {
+    .row-action:not([aria-disabled='true']):hover {
       background: var(--surface-3);
     }
+  }
+  /* Kept focusable (aria-disabled, not disabled) so its title can say why it does nothing. */
+  .row-action[aria-disabled='true'] {
+    border-color: var(--border);
+    color: var(--text-subtle);
+    cursor: default;
   }
   .row-action:focus-visible {
     outline: 2px solid var(--focus);

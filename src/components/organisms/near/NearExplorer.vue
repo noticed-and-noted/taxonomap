@@ -14,10 +14,12 @@ import PanelFoot from '~/components/atoms/PanelFoot.vue';
 import EmptyState from '~/components/molecules/EmptyState.vue';
 import IconTile from '~/components/molecules/IconTile.vue';
 import QuietIconButton from '~/components/molecules/QuietIconButton.vue';
+import ShareButton from '~/components/molecules/ShareButton.vue';
 import ResponsivePanel from '~/components/molecules/ResponsivePanel.vue';
 import HexPanel from '~/components/organisms/cell/HexPanel.vue';
 import MapProgress from '~/components/organisms/map/MapProgress.vue';
-import { RADIUS_STEPS_KM, type RadiusKm } from '~/lib/gbif';
+import { useLatestLoad } from '~/composables/useLatestLoad';
+import { occurrenceCount, RADIUS_STEPS_KM, type RadiusKm } from '~/lib/gbif';
 import { circleRing } from '~/lib/gbif/params';
 import { boundsOf } from '~/lib/map/recordFit';
 import { nearFilter, type Area } from '~/lib/near/data';
@@ -107,6 +109,23 @@ function onSummarised(count: number | null, hasFailed: boolean) {
   $nearCountFailed.set(hasFailed && count === null);
 }
 
+/** A closed sheet unmounts the HexPanel that reports the count, so count a new area here until it opens again. */
+const { run: runClosedCount, cancel: cancelClosedCount } = useLatestLoad();
+watch(recordsFilter, (areaFilter) => {
+  cancelClosedCount();
+  if (panelOpen.value || !areaFilter) return;
+  onSummarised(null, false);
+  void runClosedCount(async (signal) => {
+    try {
+      const count = await occurrenceCount(areaFilter, signal);
+      if (!signal.aborted) onSummarised(count, false);
+    } catch {
+      if (!signal.aborted) onSummarised(null, true);
+    }
+  });
+});
+watch(panelOpen, (isOpen) => isOpen && cancelClosedCount());
+
 /** Frame the pin and radius, zooming out if the panels leave too little room; filter changes leave the view where it is. */
 function flyToArea() {
   if (!at.value) return;
@@ -155,6 +174,7 @@ onBeforeUnmount(() => {
         @open="openPanel"
       >
         <template v-if="at" #actions>
+          <ShareButton />
           <QuietIconButton
             icon="map-pin"
             label="Change area"
