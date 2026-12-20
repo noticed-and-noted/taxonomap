@@ -1,12 +1,13 @@
 <script setup lang="ts">
 /**
  * A section head in a window's list: its name in 12 px `--text-muted` medium, and at the right a count or note
- * (the `detail` prop or slot) in `--text-subtle`. `headingTag` makes it a heading for screen readers.
+ * (the `detail` prop or slot) in `--text-subtle`. `headingTag` makes it a heading for screen readers, or a `span`
+ * inside a fieldset's legend.
  */
 defineProps<{
   title: string;
   detail?: string | number | undefined;
-  headingTag?: 'h3' | 'h4' | 'p';
+  headingTag?: 'h3' | 'h4' | 'p' | 'span';
 }>();
 </script>
 

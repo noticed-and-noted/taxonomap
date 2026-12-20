@@ -19,6 +19,7 @@ export const BASIS_OF_RECORD: readonly BasisOfRecord[] = [
   'LIVING_SPECIMEN',
   'MATERIAL_CITATION',
   'OCCURRENCE',
+  'OBSERVATION',
 ];
 
 export const CONTINENTS: readonly Continent[] = [

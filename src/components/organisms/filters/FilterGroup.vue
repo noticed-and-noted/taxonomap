@@ -7,11 +7,14 @@
 import { useStore } from '@nanostores/vue';
 import type { WritableAtom } from 'nanostores';
 import { computed, ref, useId, watch } from 'vue';
+import ListSection from '~/components/atoms/ListSection.vue';
 import SegmentedControl from '~/components/atoms/SegmentedControl.vue';
 import ToggleSwitch from '~/components/atoms/ToggleSwitch.vue';
+import { useFacetCounts } from '~/composables/useFacetCounts';
 import { CITIZEN_SCIENCE_NAMES } from '~/lib/analyse/citizen-science';
 import type { FilterGroupId } from '~/lib/filter-groups';
-import { BASIS_LABELS, CONTINENT_LABELS, distance, MONTH_NAMES, MONTHS } from '~/lib/format';
+import { BASIS_LABELS, compact, CONTINENT_LABELS, distance, MONTH_NAMES, MONTHS } from '~/lib/format';
+import type { FacetField } from '~/lib/gbif';
 import {
   BASIS_OF_RECORD,
   $basisOfRecord,
@@ -38,7 +41,7 @@ import TaxaPicker from './TaxaPicker.vue';
 import TimeSlider from './TimeSlider.vue';
 import WhenMenu from './WhenMenu.vue';
 
-defineProps<{ group: FilterGroupId }>();
+const props = defineProps<{ group: FilterGroupId }>();
 
 // Unique per instance: the rail and the sheet can both render a group.
 const uniqueId = useId();
@@ -57,6 +60,20 @@ const hasPhoto = useStore($hasPhoto);
 const hasSound = useStore($hasSound);
 const citizenScience = useStore($citizenScience);
 const taxonKeys = useStore($taxonKeys);
+
+/** The checkbox lists' fields, counted while their group shows (Analyse lists no continents). */
+const countedFields = (): FacetField[] => {
+  if (props.group === 'how') return ['basisOfRecord'];
+  if (props.group === 'where' && !isAnalyse.value) return ['continent'];
+  return [];
+};
+const facetCounts = useFacetCounts(countedFields);
+
+/** An option's records in compact form, or nothing until they are counted. */
+const optionCount = (field: FacetField, value: string) => {
+  const fieldCounts = facetCounts.value[field];
+  return fieldCounts ? compact(fieldCounts[value] ?? 0) : '';
+};
 
 /** Whether every taxon of a quick-pick group is already in the What filter. */
 const isGroupSelected = (taxonGroup: TaxonGroup) =>
@@ -102,12 +119,12 @@ const accuracy = computed({
 </script>
 
 <template>
-  <div class="filter-group space-y-[1.375rem] text-sm">
+  <div class="filter-group space-y-3 text-sm">
     <template v-if="group === 'what'">
       <TaxaPicker />
 
       <fieldset>
-        <legend class="filter-label">Groups</legend>
+        <legend class="w-full"><ListSection title="Groups" heading-tag="span" /></legend>
         <!-- Three across: the nine animal groups fill three rows, plants, mosses and fungi the fourth. -->
         <div class="grid grid-cols-3 gap-1">
           <button
@@ -150,9 +167,12 @@ const accuracy = computed({
 
     <template v-else-if="group === 'when'">
       <fieldset class="min-w-0">
-        <legend class="filter-label dates flex w-full justify-between">
-          Dates
-          <button v-if="dateRange" type="button" class="link-btn" @click="clearDates">Clear</button>
+        <legend class="w-full">
+          <ListSection title="Dates" heading-tag="span">
+            <template v-if="dateRange" #detail>
+              <button type="button" class="link-btn" @click="clearDates">Clear</button>
+            </template>
+          </ListSection>
         </legend>
         <TimeSlider>
           <template #label="{ live }"><WhenMenu :live="live" /></template>
@@ -163,7 +183,13 @@ const accuracy = computed({
         :disabled="!areMonthsAllowed"
         :aria-describedby="areMonthsAllowed ? undefined : `${uniqueId}-months-hint`"
       >
-        <legend class="filter-label">Months</legend>
+        <legend class="w-full">
+          <ListSection
+            title="Months"
+            heading-tag="span"
+            :detail="months.length ? `${months.length} of ${MONTHS.length}` : undefined"
+          />
+        </legend>
         <div class="grid grid-cols-6 gap-1.5">
           <button
             v-for="(monthLabel, index) in MONTHS"
@@ -185,17 +211,16 @@ const accuracy = computed({
 
     <template v-else-if="group === 'where'">
       <fieldset v-if="!isAnalyse">
-        <legend class="filter-label">Continent</legend>
-        <div class="grid grid-cols-2 gap-x-4">
-          <label v-for="continent in CONTINENTS" :key="continent" class="check-row">
-            <input type="checkbox" :checked="continents.includes(continent)" @change="toggleContinent(continent)" />
-            {{ CONTINENT_LABELS[continent] }}
-          </label>
-        </div>
+        <legend class="w-full"><ListSection title="Continent" detail="Records" heading-tag="span" /></legend>
+        <label v-for="continent in CONTINENTS" :key="continent" class="check-row">
+          <input type="checkbox" :checked="continents.includes(continent)" @change="toggleContinent(continent)" />
+          <span class="flex-1">{{ CONTINENT_LABELS[continent] }}</span>
+          <span class="option-count">{{ optionCount('continent', continent) }}</span>
+        </label>
       </fieldset>
 
       <div>
-        <p class="filter-label" aria-hidden="true">Location accuracy</p>
+        <ListSection title="Location accuracy" aria-hidden="true" />
         <SegmentedControl v-model="accuracy" class="accuracy" legend="Location accuracy" :options="accuracyOptions" />
         <p class="filter-hint">Hides records without a stated uncertainty.</p>
       </div>
@@ -206,14 +231,16 @@ const accuracy = computed({
       <RecorderPicker />
 
       <fieldset>
-        <legend class="filter-label">Record type</legend>
+        <legend class="w-full"><ListSection title="Record type" detail="Records" heading-tag="span" /></legend>
         <label v-for="recordBasis in BASIS_OF_RECORD" :key="recordBasis" class="check-row">
           <input type="checkbox" :checked="basisOfRecord.includes(recordBasis)" @change="toggleBasis(recordBasis)" />
-          {{ BASIS_LABELS[recordBasis] }}
+          <span class="flex-1">{{ BASIS_LABELS[recordBasis] }}</span>
+          <span class="option-count">{{ optionCount('basisOfRecord', recordBasis) }}</span>
         </label>
       </fieldset>
 
-      <div class="filter-switches">
+      <ListSection title="Only records with" />
+      <div class="filter-switches -mt-2">
         <ToggleSwitch
           label="Has a photo"
           detail="Records with at least one picture"
@@ -240,9 +267,14 @@ const accuracy = computed({
 </template>
 
 <style scoped>
-.filter-label.dates {
+/* Section heads and rows reach into the body's padding, as a window's list rows do. */
+.filter-group :deep(.list-section) {
+  margin-inline: -0.5rem;
+}
+.option-count {
+  color: var(--text-subtle);
   font-size: 0.75rem;
-  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 .link-btn {
   font-weight: 400;
@@ -257,6 +289,7 @@ const accuracy = computed({
   align-items: center;
   gap: 0.625rem;
   min-height: 2.25rem;
+  font-size: 0.8125rem;
   /* Pulled out by its padding, so the box lines up with the heading and the hover fill clears it. */
   margin: 0 -0.5rem;
   padding: 0 0.5rem;

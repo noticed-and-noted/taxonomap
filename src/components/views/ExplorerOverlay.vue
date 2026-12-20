@@ -377,7 +377,7 @@ onBeforeUnmount(() => {
       class="rail-region pointer-events-none absolute bottom-3 left-3 top-3 hidden *:pointer-events-auto rail:block"
       :style="{ '--dock-clear': dockClear }"
     >
-      <FilterRail />
+      <FilterRail :total="modeTotal" />
     </div>
 
     <div class="pointer-events-auto">
@@ -428,7 +428,7 @@ onBeforeUnmount(() => {
         </template>
         <div class="sm:space-y-4 md:pt-0 pt-4">
           <FilterSheetSettings v-if="filterTab === 'settings'" role="tabpanel" />
-          <div v-else role="tabpanel">
+          <div v-else :id="`filters-panel-${filterTab}`" role="tabpanel" :aria-labelledby="`filters-tab-${filterTab}`">
             <FilterGroup :group="filterTab" />
           </div>
         </div>

@@ -8,6 +8,8 @@
  */
 import { useStore } from '@nanostores/vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import PanelFoot from '~/components/atoms/PanelFoot.vue';
+import WindowHeader from '~/components/molecules/WindowHeader.vue';
 import {
   $activeFilterCount,
   $groupCounts,
@@ -22,6 +24,11 @@ import FilterGroup from './FilterGroup.vue';
 import FilterSheetSettings from './FilterSheetSettings.vue';
 
 type PanelId = FilterGroupId | 'settings';
+
+defineProps<{
+  /** The records the mode shows with these filters, or null while they are counted. */
+  total?: number | null;
+}>();
 
 const counts = useStore($groupCounts);
 const activeCount = useStore($activeFilterCount);
@@ -133,40 +140,31 @@ function label(name: string, count: number) {
 
     <div class="flyout-slot">
       <Transition name="flyout">
-        <section v-if="current" id="filter-flyout" class="flyout" :aria-labelledby="'filter-flyout-title'">
-          <header class="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5">
-            <h2 id="filter-flyout-title" class="font-display text-lg">{{ current.title }}</h2>
-            <button
-              v-if="current.id !== 'settings' && counts[current.id]"
-              type="button"
-              class="clear-group ml-auto"
-              :aria-label="`Clear all ${current.title} filters`"
-              @click="clearFilterGroup(current.id)"
-            >
-              Clear all
-            </button>
-            <button
-              type="button"
-              class="grid size-7 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-text"
-              :aria-label="current.id === 'settings' ? 'Hide settings' : `Hide ${current.title} filters`"
-              @click="close"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                class="size-4"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                aria-hidden="true"
+        <section v-if="current" id="filter-flyout" class="flyout" :aria-label="current.title">
+          <WindowHeader
+            :title="current.title"
+            :subtitle="current.id !== 'settings' && counts[current.id] ? [`${counts[current.id]} on`] : undefined"
+            :close-label="current.id === 'settings' ? 'Hide settings' : `Hide ${current.title} filters`"
+            @close="close"
+          >
+            <template v-if="current.id !== 'settings' && counts[current.id]" #actions>
+              <button
+                type="button"
+                class="clear-group"
+                :aria-label="`Clear all ${current.title} filters`"
+                @click="clearFilterGroup(current.id)"
               >
-                <path d="M6 6l12 12M18 6 6 18" />
-              </svg>
-            </button>
-          </header>
+                Clear all
+              </button>
+            </template>
+          </WindowHeader>
           <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-4 pb-5">
             <FilterSheetSettings v-if="current.id === 'settings'" />
             <FilterGroup v-else :group="current.id" />
           </div>
+          <PanelFoot v-if="current.id !== 'settings' && total != null">
+            <span class="tabular-nums">{{ total.toLocaleString() }} records</span>
+          </PanelFoot>
         </section>
       </Transition>
     </div>
@@ -304,6 +302,7 @@ function label(name: string, count: number) {
 
 /* The house text link, as a button: clears the open group, beside its close button. */
 .clear-group {
+  margin-right: 0.375rem;
   color: var(--text);
   font-size: 0.8125rem;
   text-decoration: underline;

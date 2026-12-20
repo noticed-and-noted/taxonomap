@@ -112,6 +112,7 @@ export type FacetField =
   | 'familyKey'
   | 'genusKey'
   | 'basisOfRecord'
+  | 'continent'
   | 'recordedBy';
 
 /** Aggregates via limit=0 + facets. One request regardless of facet count. */
@@ -124,6 +125,8 @@ export async function occurrenceFacets(
     limits?: Partial<Record<FacetField, number>>;
     /** Offset into facet values, for paging (applies to every facet). */
     facetOffset?: number;
+    /** Counts each facet without its own field's filter (GBIF's `facetMultiselect`), so every option keeps a count. */
+    multiselect?: boolean;
     signal?: AbortSignal;
   } = {},
 ): Promise<{ count: number; facets: Record<string, FacetCount[]> }> {
@@ -138,6 +141,7 @@ export async function occurrenceFacets(
       facet: facets,
       facetLimit: options.facetLimit ?? 200,
       facetOffset: options.facetOffset || undefined,
+      facetMultiselect: options.multiselect || undefined,
       ...perField,
     },
     { ttlMs: HOUR, ...(options.signal && { signal: options.signal }) },
