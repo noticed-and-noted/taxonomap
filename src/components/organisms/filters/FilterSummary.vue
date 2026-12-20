@@ -228,7 +228,7 @@ const filtersText = (count: number) => `${count} ${count === 1 ? 'filter' : 'fil
   width: 20rem;
   max-height: 60vh;
   overflow-y: auto;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow);

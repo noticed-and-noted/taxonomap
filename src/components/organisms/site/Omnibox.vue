@@ -14,6 +14,7 @@
 import { useStore } from '@nanostores/vue';
 import { navigate } from 'astro:transitions/client';
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
+import UiIcon from '~/components/atoms/UiIcon.vue';
 import SearchInput from '~/components/molecules/SearchInput.vue';
 import { useKeyboardFit } from '~/composables/useKeyboardFit';
 import { useNameSearch } from '~/composables/useNameSearch';
@@ -394,21 +395,21 @@ onMounted(() => {
       </div>
     </div>
 
+    <!-- Two floating panels 8 px clear of the bar's focus ring: the results, and beside them the preview. -->
     <div
       v-show="isShown"
       ref="dropdown"
-      class="dropdown absolute left-0 right-0 top-full z-40 mt-1 flex flex-col overflow-hidden rounded-md border border-border bg-surface shadow-panel"
+      class="dropdown absolute left-0 right-0 top-full z-40 mt-2.5 flex"
       :class="{ 'with-preview': previewHit }"
       :style="fitHeight ? { maxHeight: `${fitHeight}px` } : undefined"
     >
-      <!-- Only the list shrinks when space is short, so the preview stays in view. -->
-      <div :class="{ 'with-preview': previewHit }" class="results flex min-h-0 flex-col">
+      <div class="results-panel flex min-h-0 min-w-0 flex-1 flex-col">
         <!-- The switch to places (or species) sits below the scrolling rows, so it never moves as they scroll. -->
         <div
           id="omnibox-listbox"
           role="listbox"
           :aria-label="inPlaces ? 'Places' : 'Species and places'"
-          class="flex min-h-0 min-w-0 flex-col"
+          class="flex min-h-0 min-w-0 flex-1 flex-col"
         >
           <ul v-if="hasRows" role="presentation" class="max-h-[60vh] min-h-0 overflow-auto overscroll-contain py-1">
             <!-- Hover highlights for mice only: iOS treats a tap whose mousemove changes the page as a hover, and holds back the click. -->
@@ -418,7 +419,7 @@ onMounted(() => {
               :key="option.id"
               role="option"
               :aria-selected="index === active"
-              class="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm aria-selected:bg-accent-soft"
+              class="flex min-h-9 cursor-pointer items-center gap-3 py-1.5 pl-5 pr-4 text-sm aria-selected:bg-surface-2"
               @mousedown.prevent
               @pointerdown="lastPointerType = $event.pointerType"
               @click="onRowClick(option, index)"
@@ -435,59 +436,50 @@ onMounted(() => {
             role="option"
             :aria-selected="active === options.length - 1"
             :class="{ 'border-t': hasRows }"
-            class="mt-auto flex shrink-0 cursor-pointer items-center gap-3 border-border px-3 py-2.5 text-sm aria-selected:bg-accent-soft"
+            class="mt-auto flex min-h-11 shrink-0 cursor-pointer items-center gap-3 border-border px-5 text-sm aria-selected:bg-surface-2"
             @mousedown.prevent
             @click="choose(switchOption)"
             @pointermove="$event.pointerType === 'mouse' && (active = options.length - 1)"
           >
-            <svg
-              viewBox="0 0 24 24"
-              class="size-4 text-subtle"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              aria-hidden="true"
-            >
-              <template v-if="switchOption.kind === 'place-search'">
-                <path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11Z" />
-                <circle cx="12" cy="10" r="2.5" />
-              </template>
-              <template v-else>
-                <circle cx="11" cy="11" r="7" />
-                <path d="m20 20-3.5-3.5" />
-              </template>
-            </svg>
+            <UiIcon
+              :name="switchOption.kind === 'place-search' ? 'map-pin' : 'search'"
+              size="1rem"
+              class="text-subtle"
+            />
             <span class="text-muted"
               >Search {{ switchOption.kind === 'place-search' ? 'places' : 'species' }} for “{{ query.trim() }}”</span
             >
           </div>
           <span v-if="searching" role="none" class="sr-only">Searching {{ searching }}…</span>
         </div>
-        <TaxonPreview
-          v-if="previewHit"
-          :hit="previewHit"
-          :href="aboutHref(previewHit)"
-          :about-label="'About'"
-          :select="SELECT_ACTIONS[mode]"
-          @select="pickTaxon(previewHit)"
-          @about="close"
+        <p
+          v-if="inPlaces && placesAnswered && !places.length && !placeFailed && !placeLoading"
+          class="px-5 py-2.5 text-sm text-muted"
+        >
+          No places found.
+        </p>
+        <p v-if="inPlaces && placeFailed" class="px-5 py-2.5 text-sm text-muted">
+          Place search is unavailable right now.
+        </p>
+        <p v-if="liveFailed && !inPlaces" class="border-t border-border px-5 py-1.5 text-xs text-subtle">
+          Live species search is busy; showing saved names only.
+        </p>
+        <OmniboxHintBar
+          v-if="options.length"
+          :enter-label="enterLabel"
+          :can-open-about="!!previewHit && !!selectLabel()"
+          :switch-label="isSwitchHighlighted ? undefined : inPlaces ? 'Species' : 'Places'"
         />
       </div>
-      <p
-        v-if="inPlaces && placesAnswered && !places.length && !placeFailed && !placeLoading"
-        class="px-3 py-2 text-sm text-muted"
-      >
-        No places found.
-      </p>
-      <p v-if="inPlaces && placeFailed" class="px-3 py-2 text-sm text-muted">Place search is unavailable right now.</p>
-      <p v-if="liveFailed && !inPlaces" class="border-t border-border px-3 py-1.5 text-xs text-subtle">
-        Live species search is busy; showing saved names only.
-      </p>
-      <OmniboxHintBar
-        v-if="options.length"
-        :enter-label="enterLabel"
-        :can-open-about="!!previewHit && !!selectLabel()"
-        :switch-label="isSwitchHighlighted ? undefined : inPlaces ? 'Species' : 'Places'"
+      <TaxonPreview
+        v-if="previewHit"
+        class="preview-panel"
+        :hit="previewHit"
+        :href="aboutHref(previewHit)"
+        :about-label="'About'"
+        :select="SELECT_ACTIONS[mode]"
+        @select="pickTaxon(previewHit)"
+        @about="close"
       />
     </div>
     <p class="sr-only" aria-live="polite">
@@ -506,22 +498,44 @@ onMounted(() => {
   }
 }
 
+/* Each panel is a popover of its own: the house surface on a strong hairline, with the shadow. */
+.results-panel,
+.preview-panel {
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+/* Phones: the preview stacks under the results. From 640 px it stands beside them, as tall. */
+.dropdown {
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
 @media (min-width: 640px) {
-  .results.with-preview {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 13rem;
+  .dropdown {
+    flex-direction: row;
+    align-items: stretch;
+  }
+
+  .preview-panel {
+    flex: none;
+    width: 13rem;
   }
 }
 
-/* Wide screens: the preview extends past the bar's right edge (over the nav
-   pills), so the results keep the bar's full width. */
+/* Wide screens: the preview hangs past the bar's right edge (over the header's buttons), so the results keep the
+   bar's full width. */
 @media (min-width: 1024px) {
   .dropdown.with-preview {
     right: auto;
     width: calc(100% + 14rem);
   }
-  .results.with-preview {
-    grid-template-columns: minmax(0, 1fr) 14rem;
+
+  .preview-panel {
+    width: 13.5rem;
   }
 }
 </style>

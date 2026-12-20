@@ -175,10 +175,10 @@ onBeforeUnmount(() => listen(false));
   overflow-y: auto;
   overscroll-behavior: contain;
   box-shadow: var(--shadow);
-  padding: 0.25rem;
-  border-radius: var(--radius);
+  padding: 0.375rem;
+  border-radius: var(--radius-lg);
   border: 1px solid var(--border-strong);
-  background: var(--surface);
+  background: var(--surface-2);
   font-weight: 400;
   white-space: normal;
 }
