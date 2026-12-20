@@ -15,25 +15,45 @@ export interface StatCell {
 /**
  * A window's stats strip: three figures, 18 px medium and tabular, each over a line of detail (its `detail`, or the
  * `extra-0` to `extra-2` slots for richer ones, such as a trend). In a short panel (the `results` container under 40rem tall) it folds to one
- * line of the figures, without their detail, to leave room for the list.
+ * line of the figures, without their detail, to leave room for the list, each label and figure moving to its place.
  */
+import { ref, useId } from 'vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
+import { useStripFold } from '~/composables/useStripFold';
 
 defineProps<{ cells: readonly StatCell[] }>();
+
+const strip = ref<HTMLElement>();
+const { isFolded, isAnimating } = useStripFold(strip);
+const stripId = useId();
+
+/** A part's view-transition name while the strip folds or unfolds; nothing otherwise, so no other transition takes it. */
+function transitionStyle(part: string) {
+  return isAnimating.value ? { viewTransitionName: `${stripId}-${part}` } : undefined;
+}
 </script>
 
 <template>
-  <dl class="stats-strip grid grid-cols-[1fr_1fr_1.4fr] border-b border-border" aria-live="polite">
+  <dl
+    ref="strip"
+    class="stats-strip grid shrink-0 grid-cols-[1fr_1fr_1.4fr] border-b border-border"
+    :class="{ 'is-folded': isFolded }"
+    :style="transitionStyle('strip')"
+    aria-live="polite"
+  >
     <div
       v-for="(cell, index) in cells"
       :key="cell.label"
       class="stat min-w-0 px-4 py-3"
       :class="{ 'border-l border-border': index }"
     >
-      <dt class="text-xs text-subtle">
+      <dt class="stat-text text-xs text-subtle" :style="transitionStyle(`label-${index}`)">
         {{ cell.label }}<span v-if="cell.labelMore" class="stat-long">{{ cell.labelMore }}</span>
       </dt>
-      <dd class="stat-value mt-0.5 truncate text-lg leading-tight font-medium tabular-nums">
+      <dd
+        class="stat-value stat-text mt-0.5 truncate text-lg leading-tight font-medium tabular-nums"
+        :style="transitionStyle(`value-${index}`)"
+      >
         <SkeletonBlock v-if="cell.value === null" height="1.5rem" width="4rem" :label="cell.loadingLabel" />
         <template v-else>{{ cell.value }}</template>
       </dd>
@@ -48,31 +68,39 @@ defineProps<{ cells: readonly StatCell[] }>();
 </template>
 
 <style scoped>
-@container results (max-height: 40rem) {
-  .stats-strip {
-    display: flex;
-    align-items: baseline;
-    gap: 1rem;
-    padding: 0.5rem 1rem;
-    white-space: nowrap;
-  }
+/* The transition's classes (global.css): the strip clips what fades, the text scales without stretching. */
+.stats-strip {
+  view-transition-class: stats-strip;
+}
 
-  .stat {
-    display: flex;
-    align-items: baseline;
-    gap: 0.375rem;
-    padding: 0;
-    border-left: 0;
-  }
+.stat-text {
+  view-transition-class: stats-text;
+}
 
-  .stat-value {
-    margin: 0;
-    font-size: 0.875rem;
-  }
+/* Folded (useStripFold): one line of the figures. */
+.stats-strip.is-folded {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 0.5rem 1rem;
+  white-space: nowrap;
+}
 
-  .stat-long,
-  .stat-extra {
-    display: none;
-  }
+.is-folded .stat {
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  padding: 0;
+  border-left: 0;
+}
+
+.is-folded .stat-value {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.is-folded .stat-long,
+.is-folded .stat-extra {
+  display: none;
 }
 </style>

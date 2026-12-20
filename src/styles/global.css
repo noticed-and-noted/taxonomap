@@ -447,6 +447,24 @@ html.list-transition::view-transition {
   clip-path: var(--list-clip);
 }
 
+/* While a stats strip folds or unfolds (useStripFold), only its labels and figures move, the page live underneath.
+   They ride with the strip as a sheet slides (--strip-drift), the strip's box clips what fades in it, and text
+   scales by its height, unstretched. */
+html.strip-transition {
+  view-transition-name: none;
+}
+html.strip-transition::view-transition-group(*) {
+  translate: 0 var(--strip-drift, 0px);
+}
+::view-transition-group(*.stats-strip) {
+  overflow: clip;
+}
+::view-transition-old(*.stats-text),
+::view-transition-new(*.stats-text) {
+  width: auto;
+  height: 100%;
+}
+
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),
   ::view-transition-old(*),

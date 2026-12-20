@@ -75,12 +75,12 @@ const { commonName, scientificName, isMissing } = useAnalyseSpecies(taxon);
 /** The name the species goes by, common where it has one: the window's title and the settings' share of its records. */
 const shownName = computed(() => commonName.value ?? scientificName.value);
 const analyseYears = useStore($analyseYears);
-/** The scientific name under a common one (or why there is none), then the years included. */
+/** The years included, after why there is no name when GBIF has none. The title alone names the species. */
 const subtitle = computed(() => {
   if (taxon.value === null) return ['Pick a species'];
   const [first, last] = yearsIncluded(analyseYears.value);
-  const name = isMissing.value ? 'Not found in GBIF' : commonName.value && scientificName.value;
-  return [...(name ? [name] : []), `${first}–${last}`];
+  const years = `${first}–${last}`;
+  return isMissing.value ? ['Not found in GBIF', years] : [years];
 });
 
 // The group Migration's and Spread's effort settings compare the species with (its class, as GBIF files it).
