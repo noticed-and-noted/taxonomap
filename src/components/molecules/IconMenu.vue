@@ -3,7 +3,8 @@
  * An icon button that opens a popover under it, Raycast-style: the content in the default slot, then a footer of
  * key hints (`hints` slot). On opening, focus moves to the content's `[data-autofocus]` element. Escape, a press
  * outside or focus leaving closes it; the slot's `close` closes it from inside, focus back on the button.
- * A dot on the button marks a setting other than the default (`isActive`).
+ * A dot on the button marks a setting other than the default (`isActive`). With `text` the button names the setting
+ * with a chevron instead of an icon (Near me's "5 km"). It emits `open` as it opens, so content can load then.
  * Below the side panel's width it opens as a layer over the whole results panel instead, titled with `label` and closed
  * by Done; there the touch screen's keyboard stays down until the search box is tapped, and the key hints are hidden.
  * The layer is `fixed` but fills the results panel, not the screen, as the panel contains layout.
@@ -16,9 +17,12 @@ import { useDismiss } from '~/composables/useDismiss';
 const props = defineProps<{
   /** The button's accessible name, such as "Sort records". */
   label: string;
-  icon: 'sort' | 'filter';
+  icon?: 'sort' | 'filter';
+  /** The setting's name, shown in place of the icon. */
+  text?: string;
   isActive?: boolean;
 }>();
+const emit = defineEmits<{ open: [] }>();
 
 const root = ref<HTMLElement>();
 const toggle = ref<HTMLButtonElement>();
@@ -30,6 +34,7 @@ useDismiss(root, () => (isOpen.value = false), toggle);
 
 watch(isOpen, async (open) => {
   if (!open) return;
+  emit('open');
   await nextTick();
   // Focusing the search box on a touch screen would raise the keyboard over the choices.
   const isTouch = window.matchMedia(TOUCH_QUERY).matches;
@@ -54,13 +59,20 @@ function onFocusOut(event: FocusEvent) {
     <button
       ref="toggle"
       type="button"
-      class="relative grid size-8 place-items-center rounded-md max-md:size-11 text-subtle hover:bg-surface-3 hover:text-text"
-      :class="{ 'bg-surface-3 text-text': isOpen || props.isActive }"
+      class="relative grid h-8 place-items-center rounded-md max-md:h-11 text-subtle hover:bg-surface-3 hover:text-text"
+      :class="[
+        text ? 'grid-flow-col gap-1 pl-2.5 pr-1.5 text-[0.8125rem] text-muted' : 'size-8 max-md:size-11',
+        { 'bg-surface-3 text-text': isOpen || props.isActive },
+      ]"
       :aria-label="label"
       :aria-expanded="isOpen"
       @click="isOpen = !isOpen"
     >
-      <UiIcon :name="icon" size="1.125rem" />
+      <template v-if="text">
+        {{ text }}
+        <UiIcon name="chevron-down" size="0.875rem" />
+      </template>
+      <UiIcon v-else-if="icon" :name="icon" size="1.125rem" />
       <span
         v-if="isActive"
         class="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-accent"

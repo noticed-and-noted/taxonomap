@@ -1,10 +1,12 @@
 <script setup lang="ts">
 /**
- * Place search for the near-me panel: searched as you type (usePlaceSearch),
- * matches listed to pick from with the mouse or arrow keys; Enter picks the
- * highlighted match, or the first. ARIA 1.2 combobox with a listbox popup.
+ * Place search for the near-me panel, as the window's search band: searched as you type (usePlaceSearch), matches
+ * listed under it as a Places section of dense rows, to pick with the mouse or arrow keys; Enter picks the
+ * highlighted match, or the first. ARIA 1.2 combobox with a listbox. Emits `picked` once a place is set.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
+import ListRow from '~/components/atoms/ListRow.vue';
+import ListSection from '~/components/atoms/ListSection.vue';
 import SearchInput from '~/components/molecules/SearchInput.vue';
 import { usePlaceSearch } from '~/composables/usePlaceSearch';
 import type { Place } from '~/lib/geocode';
@@ -12,6 +14,8 @@ import { setNearLocation } from '~/stores/near';
 
 const uniqueId = useId();
 const listId = `${uniqueId}-places`;
+
+const emit = defineEmits<{ picked: [] }>();
 
 const query = ref('');
 const root = ref<HTMLElement>();
@@ -69,6 +73,7 @@ function pick(place: Place) {
   setNearLocation(place.lat, place.lng);
   reset();
   query.value = place.name;
+  emit('picked');
 }
 
 function onInput() {
@@ -78,12 +83,13 @@ function onInput() {
 </script>
 
 <template>
-  <div ref="root" class="relative">
+  <div ref="root" class="px-4">
     <form role="search" class="flex" @submit.prevent="submit">
       <label class="min-w-0 flex-1">
         <span class="sr-only">Search for a place</span>
         <SearchInput
           v-model="query"
+          strip
           icon="place"
           :loading="loading"
           loading-label="Looking up places"
@@ -101,40 +107,34 @@ function onInput() {
         />
       </label>
     </form>
-    <ul
-      v-if="open && places.length"
-      :id="listId"
-      role="listbox"
-      class="absolute inset-x-0 top-full z-20 mt-1 max-h-72 overflow-y-auto overscroll-contain rounded-md border border-border bg-surface text-sm shadow-panel"
-      aria-label="Places"
-    >
-      <li
-        v-for="(place, index) in places"
-        :id="`${uniqueId}-place-${index}`"
-        :key="index"
-        role="option"
-        :aria-selected="index === active"
-        class="cursor-pointer px-3 py-2 aria-selected:bg-accent-soft"
-        @mousedown.prevent
-        @click="pick(place)"
-        @mousemove="active = index"
-      >
-        <span class="block truncate text-text">{{ place.name }}</span>
-        <span v-if="place.detail" class="block truncate text-xs text-muted">{{ place.detail }}</span>
-      </li>
-    </ul>
-    <p
-      v-else-if="open && answered && !loading && !failed"
-      class="absolute inset-x-0 top-full z-20 mt-1 rounded-md border border-border bg-surface px-3 py-2 text-xs text-muted shadow-panel"
-      role="status"
-    >
+    <template v-if="open && places.length">
+      <ListSection title="Places" class="-mx-2 mt-2" />
+      <ul :id="listId" role="listbox" aria-label="Places" class="-mx-2">
+        <ListRow
+          v-for="(place, index) in places"
+          :id="`${uniqueId}-place-${index}`"
+          :key="index"
+          as="li"
+          is-dense
+          role="option"
+          :aria-selected="index === active"
+          :is-highlighted="index === active"
+          class="cursor-pointer"
+          @mousedown.prevent
+          @click="pick(place)"
+          @mousemove="active = index"
+        >
+          {{ place.name }}
+          <template v-if="place.detail" #trailing>
+            <span class="truncate text-xs text-subtle">{{ place.detail }}</span>
+          </template>
+        </ListRow>
+      </ul>
+    </template>
+    <p v-else-if="open && answered && !loading && !failed" class="pt-3 text-sm text-muted" role="status">
       No places found.
     </p>
-    <p
-      v-if="open && failed"
-      class="absolute inset-x-0 top-full z-20 mt-1 rounded-md border border-border bg-surface px-3 py-2 text-xs text-muted shadow-panel"
-      role="status"
-    >
+    <p v-if="open && failed" class="pt-3 text-sm text-muted" role="status">
       Place search is unavailable right now.
     </p>
   </div>

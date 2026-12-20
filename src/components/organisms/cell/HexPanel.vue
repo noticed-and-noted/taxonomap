@@ -7,8 +7,11 @@
  * and contains layout, so the filter and sort menus' phone layer (`fixed`) fills the panel rather than the screen.
  * On touch screens the arrow-key foot is hidden, and on sheets the tabs split the width at full touch height.
  * Each tab's search band holds a group (class) filter, which both tabs share, and the records tab's sort too.
+ * Near me passes its own `area` and `tabStore`, its radius menu in the `band-actions` slot and its own `empty` state,
+ * and hears the area's record count through `summarised` for the header's summary.
  */
 import { useStore } from '@nanostores/vue';
+import type { WritableAtom } from 'nanostores';
 import { computed, onMounted, ref, shallowRef, watch } from 'vue';
 import KeyHint from '~/components/atoms/KeyHint.vue';
 import PanelFoot from '~/components/atoms/PanelFoot.vue';
@@ -19,6 +22,7 @@ import FilterMenu, { type FilterChoice } from '~/components/molecules/FilterMenu
 import SortMenu from '~/components/molecules/SortMenu.vue';
 import ResultsStats from '~/components/molecules/ResultsStats.vue';
 import { useHexSummary } from '~/composables/useHexSummary';
+import type { OccurrenceFilter } from '~/lib/gbif';
 import type { ListSort, SortField } from '~/lib/list-sort';
 import type { SpeciesRow } from '~/lib/species/groups';
 import { loadSpeciesManifest } from '~/lib/species/links';
@@ -35,17 +39,30 @@ const RECORD_SORTS: readonly SortField<RecordSortField>[] = [
   { value: 'name', label: 'Name', ascending: 'A to Z', descending: 'Z to A', startsDescending: false },
 ];
 
-const summary = useHexSummary();
+const props = defineProps<{
+  /** Another area to list instead of the selected cell's (or all results). */
+  area?: OccurrenceFilter | null;
+  /** Where the open tab is kept, the results panel's by default. */
+  tabStore?: WritableAtom<Tab>;
+}>();
+const emit = defineEmits<{ summarised: [count: number | null, hasFailed: boolean] }>();
+
+const resultsFilter = useStore($resultsFilter);
+const hasOwnArea = props.area !== undefined;
+const area = computed(() => (hasOwnArea ? (props.area ?? null) : resultsFilter.value));
+const summary = useHexSummary(area);
 const { loading, error, count, speciesTotal, recent, species, classes, group, reload } = summary;
-const area = useStore($resultsFilter);
+watch([count, error], () => emit('summarised', count.value, error.value !== null), { immediate: true });
 const geometry = useStore($hexGeometry);
 const hex = useStore($selectedHex);
+const isFindingCell = computed(() => !hasOwnArea && hex.value !== null && !geometry.value);
+const tabStore = props.tabStore ?? $hexTab;
 onMounted(() => void loadSpeciesManifest());
 
 // A link or reload with a record open opens the records on it.
-if ($openRecord.get() !== null) $hexTab.set('records');
-const storedTab = useStore($hexTab);
-const tab = computed<Tab>({ get: () => storedTab.value, set: (next) => $hexTab.set(next) });
+if ($openRecord.get() !== null) tabStore.set('records');
+const storedTab = useStore(tabStore);
+const tab = computed<Tab>({ get: () => storedTab.value, set: (next) => tabStore.set(next) });
 watch(tab, (mode) => mode === 'species' && $openRecord.set(null));
 
 const selectedSpecies = shallowRef<SpeciesRow | null>(null);
@@ -80,7 +97,7 @@ const tabs = computed<PanelTab<Tab>[]>(() => [
 /** Switches to the records tab, listing one species. */
 function seeRecordsOf(row: SpeciesRow) {
   recordsSpecies.value = row.key;
-  $hexTab.set('records');
+  tabStore.set('records');
 }
 
 /** Filters the map to one species. */
@@ -90,7 +107,7 @@ function showSpecies(row: SpeciesRow) {
 </script>
 
 <template>
-  <div v-if="hex && !geometry" class="px-4 py-3" role="status" aria-label="Finding the selected cell">
+  <div v-if="isFindingCell" class="px-4 py-3" role="status" aria-label="Finding the selected cell">
     <SkeletonBlock height="1.875rem" width="50%" />
     <p class="mt-1 text-sm text-subtle">Finding the selected cell on the map…</p>
   </div>
@@ -107,9 +124,11 @@ function showSpecies(row: SpeciesRow) {
     <template v-else>
       <ResultsStats :count="count" :species-total="speciesTotal" :recent="recent" />
 
-      <p v-if="!loading && count === 0" class="m-4 rounded-md bg-surface-2 p-3 text-sm text-muted">
-        No records match the current filters here. Try widening the year range or removing a filter.
-      </p>
+      <slot v-if="!loading && count === 0" name="empty">
+        <p class="m-4 rounded-md bg-surface-2 p-3 text-sm text-muted">
+          No records match the current filters here. Try widening the year range or removing a filter.
+        </p>
+      </slot>
 
       <div v-else class="flex min-h-0 flex-1 flex-col">
         <PanelTabs v-model="tab" :tabs="tabs" label="Results" id-prefix="results" />
@@ -135,6 +154,7 @@ function showSpecies(row: SpeciesRow) {
             @more="summary.loadMoreSpecies"
           >
             <template #search-actions>
+              <slot name="band-actions" />
               <FilterMenu v-model="group" v-bind="groupFilter" />
             </template>
           </ResultsSpeciesList>
@@ -151,11 +171,13 @@ function showSpecies(row: SpeciesRow) {
             v-model:sort="recordSort"
             :species="species"
             :class-key="group"
+            :filter="area"
             fill
             search-placeholder="Search records"
             palette
           >
             <template #search-actions>
+              <slot name="band-actions" />
               <SortMenu v-model="recordSort" label="Sort records" :fields="RECORD_SORTS" />
               <FilterMenu v-model="group" v-bind="groupFilter" />
             </template>

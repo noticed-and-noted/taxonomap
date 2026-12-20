@@ -20,6 +20,8 @@ const PATHS = {
   close: 'M6 6l12 12M18 6 6 18',
   check: 'm5 12 5 5 9-10',
   search: 'M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14m9 16-3.5-3.5',
+  // A crosshair round a dot, for finding where you are.
+  locate: 'M12 3v3M12 18v3M3 12h3M18 12h3M8 12a4 4 0 1 0 8 0 4 4 0 0 0-8 0',
   'map-pin': 'M9 11a3 3 0 1 0 6 0 3 3 0 0 0-6 0M17.66 16.66l-4.25 4.24a2 2 0 0 1-2.82 0l-4.25-4.24a8 8 0 1 1 11.32 0z',
   reset: 'M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4',
   filter: 'M4 7h16M7 12h10M10 17h4',

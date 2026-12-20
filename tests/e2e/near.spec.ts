@@ -10,7 +10,7 @@ test(
     await page.goto('/');
     await chooseMode(page, 'Near me');
     await expect(page).toHaveURL(/near=1/);
-    await expect(page.getByText('About your location')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Your location' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Use my location' })).toBeVisible();
     // Closing the panel only tucks it away; the mode switch leaves Near me.
     await page.getByRole('button', { name: 'Close panel' }).filter({ visible: true }).click();
@@ -37,39 +37,45 @@ test('geolocation is rounded to ~100 m before use', async ({ page, context }) =>
   await page.goto('/?near=1');
   await page.getByRole('button', { name: 'Use my location' }).click();
   await expect(page).toHaveURL(/at=51\.507%2C-0\.128|at=51\.507,-0\.128/);
-  await expect(page.getByText(/records within 2 km/)).toBeVisible();
+  await expect(page.getByRole('tab', { name: /^Records/ })).toBeVisible();
   expect(precise).toEqual([]);
 });
 
-test('lists species in a sortable table that one group can narrow', async ({ page }) => {
+test("lists the circle's species as Explore's results do, which one group can narrow", async ({ page }) => {
   await page.goto(LONDON);
-  await expect(page.getByRole('link', { name: /Common Blackbird/ })).toBeVisible();
-  await page.getByRole('button', { name: 'Near me panel' }).click();
-  await page.getByRole('button', { name: 'Near me panel' }).click();
-  await page.getByRole('button', { name: /^Species/ }).click();
-  await expect(page.getByRole('columnheader', { name: /Species/ })).toHaveAttribute('aria-sort', 'ascending');
-  await page.getByRole('button', { name: 'Filter' }).click();
-  const filters = page.getByRole('dialog', { name: 'Filter species' });
-  await filters.getByRole('button', { name: /Mammals/ }).click();
-  await expect(filters).toBeHidden();
-  await expect(page.getByRole('button', { name: /Filter · 1/ })).toBeVisible();
-  // The group's own species are loaded, not just the area's list filtered.
-  await expect(page.getByRole('link', { name: /Red Fox/ })).toBeVisible();
-  await expect(page.getByRole('link', { name: /Common Blackbird/ })).toHaveCount(0);
+  const species = page.getByRole('list', { name: 'Species' });
+  await expect(species.getByText('Common Blackbird').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Filter by group' }).first().click();
+  await page.getByRole('option', { name: /Mammals/ }).click();
+  await expect(species.getByText('Red Fox').first()).toBeVisible();
+  await expect(species.getByText('Common Blackbird')).toHaveCount(0);
 });
 
 test("the records tab lists the circle's records as a map cell does", async ({ page }) => {
   await page.goto(LONDON);
-  await page.getByRole('tab', { name: 'Records' }).click();
-  await expect(page).toHaveURL(/tab=recent/);
+  await page.getByRole('tab', { name: /^Records/ }).click();
+  await expect(page).toHaveURL(/tab=records/);
   const records = page.getByRole('table', { name: 'Records' });
   await expect(records.getByText('Common Blackbird').first()).toBeVisible();
 });
 
-test('radius lives in the URL', { tag: '@mobile' }, async ({ page }) => {
+test(
+  'radius lives in the URL, picked from a menu that counts species per step',
+  { tag: '@mobile' },
+  async ({ page }) => {
+    await page.goto(LONDON);
+    await page.getByRole('button', { name: 'Radius' }).first().click();
+    await page.getByRole('menuitemradio', { name: /10 km/ }).click();
+    await expect(page).toHaveURL(/r=10/);
+  },
+);
+
+test('Change area opens the place search over a set area', async ({ page }) => {
   await page.goto(LONDON);
-  await page.getByRole('slider').first().fill('3');
-  await expect(page).toHaveURL(/r=10/);
+  await page.getByRole('button', { name: 'Change area' }).click();
+  await expect(page.getByRole('combobox', { name: 'Search for a place' })).toBeVisible();
+  await page.getByRole('button', { name: 'Change area' }).click();
+  await expect(page.getByRole('tab', { name: /^Species/ })).toBeVisible();
 });
 
 test('the place search picks by keyboard or pointer, and closes on Escape or a click away', async ({ page }) => {

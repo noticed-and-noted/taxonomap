@@ -29,6 +29,8 @@ defineProps<{
   margin: 0;
   padding: 0.75rem 0.5rem 0.375rem;
   color: var(--text-subtle);
+  /* As a heading it would take the serif heading face. */
+  font-family: var(--font-sans);
   font-size: 0.75rem;
   font-weight: 400;
 }

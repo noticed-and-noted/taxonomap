@@ -159,9 +159,11 @@ function useAreaTotals() {
   return { count, speciesTotal, recent, clear, show };
 }
 
-/** Everything about the selected hex, or about all results when none is selected; see the file comment. */
-export function useHexSummary() {
-  const area = useStore($resultsFilter);
+/**
+ * Everything about the selected hex, or about all results when none is selected; see the file comment.
+ * @param area Another area to summarise instead, such as Near me's circle.
+ */
+export function useHexSummary(area: Readonly<Ref<OccurrenceFilter | null>> = useStore($resultsFilter)) {
   const { loading, error, run, cancel } = useLatestLoad();
   const { species, isComplete, isLoadingMore, moreError, start, loadNext } = useSpeciesPages();
   const totals = useAreaTotals();

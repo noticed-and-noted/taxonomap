@@ -1,53 +1,44 @@
 <script setup lang="ts">
 /**
- * What's near me (client:only). The persisted map switches to "pin" mode:
- * click to drop a pin, or use geolocation after an explainer. Location is
- * rounded to 3 dp before any use. Panel: sortable species table, the
- * circle's records (as in a map cell's Records tab).
+ * What's near me (client:only). The persisted map switches to "pin" mode: click to drop a pin, search a place or use
+ * geolocation. Location is rounded to 3 dp before any use. With an area, the panel is Explore's results panel for
+ * the circle (stats, Species and Records tabs) with the radius in its band; without one, or while changing it, a
+ * start view: the place search, Use my location and Drop a pin, and what happens to your location.
  */
 import { useStore } from '@nanostores/vue';
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
-import InlineAlert from '~/components/molecules/InlineAlert.vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import ListRow from '~/components/atoms/ListRow.vue';
+import ListSection from '~/components/atoms/ListSection.vue';
+import PanelFoot from '~/components/atoms/PanelFoot.vue';
+import EmptyState from '~/components/molecules/EmptyState.vue';
+import IconTile from '~/components/molecules/IconTile.vue';
+import QuietIconButton from '~/components/molecules/QuietIconButton.vue';
 import ResponsivePanel from '~/components/molecules/ResponsivePanel.vue';
-import HexRecords from '~/components/organisms/cell/HexRecords.vue';
-import SpeciesTable from '~/components/organisms/cell/SpeciesTable.vue';
+import HexPanel from '~/components/organisms/cell/HexPanel.vue';
 import MapProgress from '~/components/organisms/map/MapProgress.vue';
-import { useLatestLoad } from '~/composables/useLatestLoad';
-import { compact } from '~/lib/format';
-import { RADIUS_STEPS_KM } from '~/lib/gbif';
+import { RADIUS_STEPS_KM, type RadiusKm } from '~/lib/gbif';
 import { circleRing } from '~/lib/gbif/params';
 import { boundsOf } from '~/lib/map/recordFit';
-import {
-  classesNear,
-  NEAR_SPECIES,
-  nearFilter,
-  speciesNear,
-  type Area,
-  type ClassGroup,
-  type SpeciesRow,
-} from '~/lib/near/data';
-import { loadSpeciesManifest } from '~/lib/species/links';
-import { $openRecord } from '~/stores/explorer';
+import { nearFilter, type Area } from '~/lib/near/data';
 import { $occurrenceFilter } from '~/stores/filters';
 import { $flyTo, $mapMode } from '~/stores/map-messages';
 import {
   $nearAt,
+  $nearCountFailed,
   $nearPanelOpen,
   $nearRadius,
   $nearTab,
   $nearThisMonth,
-  $nearCountFailed,
   $nearTotal,
-  DEFAULT_RADIUS_KM,
   setNearLocation,
   zoomForRadius,
 } from '~/stores/near';
 import NearPlaceSearch from './NearPlaceSearch.vue';
+import NearRadiusMenu from './NearRadiusMenu.vue';
 
 const at = useStore($nearAt);
 const radius = useStore($nearRadius);
 const thisMonth = useStore($nearThisMonth);
-const tab = useStore($nearTab);
 const filter = useStore($occurrenceFilter);
 
 const MONTH = new Date().getMonth() + 1;
@@ -57,13 +48,9 @@ const panelOpen = useStore($nearPanelOpen);
 const openPanel = () => $nearPanelOpen.set(true);
 const closePanel = () => $nearPanelOpen.set(false);
 const geoState = ref<'idle' | 'asking' | 'denied' | 'unavailable'>('idle');
-const { loading, error, run: runArea, cancel: cancelArea } = useLatestLoad();
-const total = ref(0);
-
-const classes = shallowRef<ClassGroup[]>([]);
-const species = shallowRef<SpeciesRow[]>([]);
-/** Class the species list is narrowed to, or null for the whole area. */
-const group = ref<number | null>(null);
+/** The start view over a set area, until a new place is picked or the button is pressed again. */
+const isChangingArea = ref(false);
+const showsStart = computed(() => !at.value || isChangingArea.value);
 
 const area = computed<Area | null>(() =>
   at.value
@@ -77,28 +64,20 @@ const area = computed<Area | null>(() =>
     : null,
 );
 const recordsFilter = computed(() => area.value && nearFilter(area.value));
-const radiusIndex = computed(() => (RADIUS_STEPS_KM as readonly number[]).indexOf(radius.value));
-const LAST_RADIUS_STEP = RADIUS_STEPS_KM.length - 1;
-const tableNote = computed(() =>
-  species.value.length >= NEAR_SPECIES ? `the ${NEAR_SPECIES} most recorded` : undefined,
-);
+const subtitle = computed(() => [`Within ${radius.value} km`, ...(thisMonth.value ? [monthName] : [])]);
+const radiusModel = computed({ get: () => radius.value, set: (radiusKm: RadiusKm) => $nearRadius.set(radiusKm) });
+const widerRadius = computed(() => RADIUS_STEPS_KM.find((radiusKm) => radiusKm > radius.value));
+// Plain names, as Vue does not expose $-prefixed setup bindings to templates in dev mode.
+const tabStore = $nearTab;
+const widen = (radiusKm: RadiusKm) => $nearRadius.set(radiusKm);
+const showAllMonths = () => $nearThisMonth.set(false);
 
-/** The step under the thumb while it is being dragged, before the radius is committed on release. */
-const draggedStep = ref<number | null>(null);
-const shownStep = computed(() => draggedStep.value ?? radiusIndex.value);
-
-function stepOf(event: Event): number {
-  return Number((event.target as HTMLInputElement).value);
-}
-
-function onRadiusDrag(event: Event) {
-  draggedStep.value = stepOf(event);
-}
-
-function onRadius(event: Event) {
-  draggedStep.value = null;
-  $nearRadius.set(RADIUS_STEPS_KM[stepOf(event)] ?? DEFAULT_RADIUS_KM);
-}
+const LOCATION_NOTES = {
+  idle: 'Read once, rounded to about 100 m',
+  asking: 'Read once, rounded to about 100 m',
+  denied: 'Location permission was declined. Drop a pin on the map instead.',
+  unavailable: 'Your location isn’t available right now. Drop a pin on the map instead.',
+} as const;
 
 function locate() {
   if (!('geolocation' in navigator)) {
@@ -119,45 +98,11 @@ function locate() {
   );
 }
 
-/** Load the area's groups and species; a new pin or radius aborts the last area's requests. */
-async function loadArea() {
-  const searchArea = area.value;
-  classes.value = [];
-  species.value = [];
-  group.value = null;
-  if (!searchArea) {
-    $nearTotal.set(null);
-    cancelArea();
-    error.value = null;
-    return;
-  }
-  await runArea(async (signal) => {
-    const [summary, rows] = await Promise.all([classesNear(searchArea, signal), speciesNear(searchArea, null, signal)]);
-    if (signal.aborted) return;
-    total.value = summary.records;
-    $nearTotal.set(summary.records);
-    classes.value = summary.classes;
-    species.value = rows;
-  });
+/** The header's summary waits on $nearTotal, so tell it the count, or that none is coming. */
+function onSummarised(count: number | null, hasFailed: boolean) {
+  $nearTotal.set(count);
+  $nearCountFailed.set(hasFailed && count === null);
 }
-
-/** Narrow the species list to one group (null for all); one request each time. */
-async function pickGroup(key: number | null) {
-  const searchArea = area.value;
-  if (!searchArea || key === group.value) return;
-  group.value = key;
-  species.value = [];
-  await runArea(async (signal) => {
-    const rows = await speciesNear(searchArea, key, signal);
-    if (!signal.aborted) species.value = rows;
-  });
-}
-
-/** Switches list; leaving the records closes the open one, so the URL doesn't keep it. */
-const setTab = (nextTab: 'species' | 'recent') => {
-  $nearTab.set(nextTab);
-  if (nextTab === 'species') $openRecord.set(null);
-};
 
 /** Frame the pin and radius, zooming out if the panels leave too little room; filter changes leave the view where it is. */
 function flyToArea() {
@@ -171,17 +116,17 @@ function flyToArea() {
   });
 }
 
-// The header's summary waits on $nearTotal, so tell it when none is coming.
-// Immediate, as the store outlives this panel and would otherwise keep an earlier visit's failure.
-watch(error, (failure) => $nearCountFailed.set(failure !== null && $nearTotal.get() === null), { immediate: true });
-watch(area, () => void loadArea(), { deep: true });
 watch([at, radius], flyToArea);
+// A new pin, from the map or the search, ends changing the area.
+watch(at, (point) => {
+  isChangingArea.value = false;
+  if (!point) onSummarised(null, false);
+});
 
 onMounted(() => {
   $mapMode.set('pin');
-  void loadSpeciesManifest();
   flyToArea();
-  void loadArea();
+  if (!at.value) onSummarised(null, false);
 });
 
 onBeforeUnmount(() => {
@@ -196,248 +141,84 @@ onBeforeUnmount(() => {
 
     <div class="pointer-events-auto">
       <ResponsivePanel
-        title="What’s near me"
+        title="Near me"
+        :subtitle="at ? subtitle : undefined"
         :open="panelOpen"
         collapsible
+        flush
         tab-label="Near me"
         @close="closePanel"
         @collapse="closePanel"
         @open="openPanel"
       >
-        <!-- No location yet: explainer -->
-        <section v-if="!at" class="space-y-4 text-sm">
-          <p>See which species have been recorded around a place, ranked by how often they’ve been seen.</p>
-          <NearPlaceSearch />
-          <div class="rounded-md border border-border bg-surface-2 p-3 text-xs text-muted">
-            <p class="font-medium text-text">About your location</p>
-            <p class="mt-1">
+        <template v-if="at" #actions>
+          <QuietIconButton
+            icon="map-pin"
+            label="Change area"
+            :is-active="isChangingArea"
+            :aria-pressed="isChangingArea"
+            @click="isChangingArea = !isChangingArea"
+          />
+        </template>
+
+        <section v-if="showsStart" class="flex min-h-0 flex-1 flex-col" aria-label="Pick an area">
+          <NearPlaceSearch @picked="isChangingArea = false" />
+          <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4">
+            <ListSection title="Start here" heading-tag="h3" class="mt-2" />
+            <ListRow :disabled="geoState === 'asking'" :aria-busy="geoState === 'asking'" @click="locate">
+              <template #leading><IconTile icon="locate" is-accent /></template>
+              {{ geoState === 'asking' ? 'Finding you…' : 'Use my location' }}
+              <template #subtitle>{{ LOCATION_NOTES[geoState] }}</template>
+            </ListRow>
+            <ListRow as="div">
+              <template #leading><IconTile icon="map-pin" /></template>
+              Drop a pin
+              <template #subtitle>Click anywhere on the map</template>
+            </ListRow>
+            <p class="sr-only" role="status">
+              {{ geoState === 'denied' || geoState === 'unavailable' ? LOCATION_NOTES[geoState] : '' }}
+            </p>
+
+            <ListSection title="Your location" heading-tag="h3" class="mt-3" />
+            <p class="px-2 text-[0.8125rem] leading-relaxed text-muted">
               If you use your location, it’s read once, rounded to about 100 m, and only sent to GBIF as a search area.
               It appears in the page address so you can share the view. Nothing else is stored or tracked.
             </p>
           </div>
-          <button
-            type="button"
-            class="w-full rounded-md bg-accent px-4 py-2 font-medium text-accent-contrast"
-            :disabled="geoState === 'asking'"
-            @click="locate"
-          >
-            {{ geoState === 'asking' ? 'Finding you…' : 'Use my location' }}
-          </button>
-          <p class="text-center text-muted">or click anywhere on the map to drop a pin</p>
-          <p v-if="geoState === 'denied'" class="text-xs text-muted" role="status">
-            Location permission was declined. You can drop a pin on the map instead.
-          </p>
-          <p v-if="geoState === 'unavailable'" class="text-xs text-muted" role="status">
-            Your location isn’t available right now. Drop a pin on the map instead.
-          </p>
+          <PanelFoot>Click the map to drop a pin</PanelFoot>
         </section>
 
-        <!-- Location set -->
-        <!-- Exactly the panel's height, so the active list can fill what's left. On a very
-             short screen a list keeps its 12rem minimum and the panel scrolls instead. On phones the
-             half-height sheet would leave the list a sliver, so it gets most of the screen and the sheet scrolls to it. -->
-        <section v-else class="flex flex-col gap-4 sm:h-full">
-          <div class="space-y-3 text-sm">
-            <NearPlaceSearch />
-            <label class="block">
-              <span class="flex justify-between text-xs text-muted">
-                <span>Within</span><span class="font-medium text-text">{{ radius }} km</span>
-              </span>
-              <input
-                type="range"
-                min="0"
-                :max="LAST_RADIUS_STEP"
-                step="1"
-                :value="shownStep"
-                class="radius-slider w-full"
-                :style="{ '--progress': Math.max(shownStep, 0) / LAST_RADIUS_STEP }"
-                :aria-valuetext="`${radius} kilometres`"
-                @input="onRadiusDrag"
-                @change="onRadius"
-              />
-              <span class="radius-stops text-[0.625rem] text-subtle" aria-hidden="true">
-                <span
-                  v-for="(radiusKm, step) in RADIUS_STEPS_KM"
-                  :key="radiusKm"
-                  :style="{ '--stop': step / LAST_RADIUS_STEP }"
-                  >{{ radiusKm }}</span
-                >
-              </span>
-            </label>
-            <div class="flex flex-wrap items-center gap-2 text-xs">
-              <button type="button" class="chip" @click="locate">Use my location</button>
-              <span class="text-subtle">Search a place or click the map to move the pin.</span>
-            </div>
-          </div>
-
-          <p v-if="!loading && !error" class="text-sm text-muted" aria-live="polite">
-            <span class="font-medium text-text">{{ compact(total) }}</span> records within {{ radius }} km<span
-              v-if="thisMonth"
+        <HexPanel v-else :area="recordsFilter" :tab-store="tabStore" @summarised="onSummarised">
+          <template #band-actions>
+            <NearRadiusMenu v-if="area" v-model="radiusModel" :area="area" />
+          </template>
+          <template #empty>
+            <EmptyState
+              class="m-4"
+              icon="map-pin"
+              :title="`No records here yet${thisMonth ? ` for ${monthName}` : ''}`"
+              :detail="`Try a larger radius${thisMonth ? ' or all months' : ''}.`"
             >
-              in {{ monthName }}</span
-            >.
-          </p>
-
-          <div role="tablist" aria-label="Lists" class="flex gap-1 border-b border-border text-sm">
-            <button
-              v-for="tabName in ['species', 'recent'] as const"
-              :key="tabName"
-              role="tab"
-              type="button"
-              :aria-selected="tab === tabName"
-              class="-mb-px border-b-2 px-3 py-1.5"
-              :class="tab === tabName ? 'border-accent text-text' : 'border-transparent text-muted hover:text-text'"
-              @click="setTab(tabName)"
-            >
-              {{ tabName === 'species' ? 'Species' : 'Records' }}
-            </button>
-          </div>
-
-          <!-- Species -->
-          <div v-if="tab === 'species'" role="tabpanel" class="list-panel flex min-h-0 flex-1 flex-col">
-            <InlineAlert v-if="error" :kind="error" @retry="loadArea">
-              {{ error === 'unavailable' ? 'GBIF is busy right now.' : 'Species near here could not be loaded.' }}
-            </InlineAlert>
-            <p v-else-if="!loading && !species.length" class="rounded-md bg-surface-2 p-3 text-sm text-muted">
-              No records here yet{{ thisMonth ? ` for ${monthName}` : '' }}. Try a larger radius{{
-                thisMonth ? ' or all months' : ''
-              }}.
-            </p>
-            <SpeciesTable
-              v-else
-              :rows="species"
-              :groups="classes"
-              :loading="loading"
-              :note="tableNote"
-              :group="group"
-              fill
-              @update:group="pickGroup"
-            />
-          </div>
-
-          <!-- Records: the same list as a map cell's Records tab -->
-          <div v-else role="tabpanel" aria-label="Records" class="list-panel flex min-h-0 flex-1 flex-col">
-            <HexRecords :species="species" :filter="recordsFilter" fill />
-          </div>
-        </section>
+              <template #actions>
+                <button v-if="widerRadius" type="button" class="row-action" @click="widen(widerRadius)">
+                  Widen to {{ widerRadius }} km
+                </button>
+                <button v-if="thisMonth" type="button" class="row-action" @click="showAllMonths">All months</button>
+              </template>
+            </EmptyState>
+          </template>
+        </HexPanel>
       </ResponsivePanel>
     </div>
   </div>
 </template>
 
 <style scoped>
-/* About the full-height sheet's body, less the tabs. */
-@media (max-width: 639px) {
-  .list-panel {
-    flex: none;
-    height: 75dvh;
-  }
-}
 @media (min-width: 768px) {
   /* Centred on the map left of the open panel, and narrow enough to clear the rail and the panel. */
   .beside-panel {
     left: calc((100% - var(--panel-width) - 0.75rem) / 2);
     --map-status-max-width: calc(100% - var(--panel-width) - 8rem);
-  }
-}
-
-.chip {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 0.3rem 0.75rem;
-  color: var(--text-muted);
-}
-.chip:hover {
-  color: var(--text);
-  border-color: var(--border-strong);
-}
-.chip.on {
-  color: var(--text);
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-.chip:disabled {
-  opacity: 0.5;
-}
-
-/* A fixed thumb size, so the stop labels can sit under the thumb's centre at each step. */
-.radius-slider,
-.radius-stops {
-  --thumb-size: 1.25rem;
-}
-
-.radius-slider {
-  /* The thumb's centre travels between half a thumb in from each end, so the fill follows it there. */
-  --filled: calc(var(--thumb-size) / 2 + (100% - var(--thumb-size)) * var(--progress));
-
-  display: block;
-  height: 1.75rem;
-  margin: 0;
-  background: transparent;
-  cursor: pointer;
-  appearance: none;
-}
-
-.radius-slider::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 2px;
-  background: linear-gradient(to right, var(--accent) var(--filled), var(--border-strong) var(--filled));
-}
-
-.radius-slider::-moz-range-track {
-  height: 4px;
-  border-radius: 2px;
-  background: linear-gradient(to right, var(--accent) var(--filled), var(--border-strong) var(--filled));
-}
-
-.radius-slider::-webkit-slider-thumb {
-  width: var(--thumb-size);
-  height: var(--thumb-size);
-  margin-top: calc(2px - var(--thumb-size) / 2);
-  border: 2px solid var(--surface);
-  border-radius: 50%;
-  background: var(--accent);
-  appearance: none;
-}
-
-.radius-slider::-moz-range-thumb {
-  width: var(--thumb-size);
-  height: var(--thumb-size);
-  border: 2px solid var(--surface);
-  border-radius: 50%;
-  background: var(--accent);
-  box-sizing: border-box;
-}
-
-.radius-slider:focus-visible {
-  outline: none;
-}
-
-.radius-slider:focus-visible::-webkit-slider-thumb {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
-.radius-slider:focus-visible::-moz-range-thumb {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
-.radius-stops {
-  position: relative;
-  display: block;
-  height: 1lh;
-}
-
-.radius-stops > span {
-  position: absolute;
-  left: calc(var(--thumb-size) / 2 + (100% - var(--thumb-size)) * var(--stop));
-  translate: -50%;
-}
-
-@media (max-width: 639px) {
-  .radius-slider {
-    height: 2.75rem;
   }
 }
 </style>

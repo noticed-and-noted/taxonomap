@@ -97,7 +97,7 @@ describe('near me URL state', () => {
   });
 
   it('drops every near-me parameter on exit', async () => {
-    const loaded = await stores('?near=1&at=51.5,-0.1&r=10&month=1&tab=recent');
+    const loaded = await stores('?near=1&at=51.5,-0.1&r=10&month=1&tab=records');
     loaded.exitNearMode();
     await flush();
     expect(location.search).toBe('');
