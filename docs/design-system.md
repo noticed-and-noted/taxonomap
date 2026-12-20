@@ -145,7 +145,7 @@ Every panel, flyout and sheet is a window built from the same parts, lifted from
 | ------------ | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Title bar    | `molecules/WindowHeader.vue`        | 44 px: serif title, its context after a hairline (`PanelSubtitle`), quiet buttons at the right, an optional back chevron (`leading`). `SidePanel` and `BottomSheet` (48 px) use it                           |
 | Quiet button | `molecules/QuietIconButton.vue`     | 32 px icon button (44 px on touch and phones), `--text-subtle` until hovered, lifted to `--surface-3` when active or open, an accent dot for a non-default setting                                           |
-| Stats strip  | `molecules/ResultsStats.vue`        | Three figures before the list; folds to one line in a short panel                                                                                                                                            |
+| Stats strip  | `molecules/StatsStrip.vue`          | Three figures before the list, each over a line of detail; folds to one line in a short panel. `ResultsStats` (Explore, Near me) and `AnalyseStats` fill it                                                  |
 | Pill tabs    | `atoms/PanelTabs.vue`               | 44 px row of 30 px pills with counts, the chosen one `--surface-3`, arrow keys move; on phones they split the width at 48 px                                                                                 |
 | Search band  | `molecules/SearchInput.vue` `strip` | 52 px `--surface-2` band, the focus bar down its left edge, trailing sort, filter or scope buttons                                                                                                           |
 | Section head | `atoms/ListSection.vue`             | 12 px name in `--text-muted` medium with a count or note at the right                                                                                                                                        |
@@ -203,12 +203,13 @@ With no species, the panel is a flush window.
    - The list scrolls inside the panel (most of the screen in the phone sheet).
    - Each row is a `ListRow`: a 32 px photo (`SpeciesThumb.vue`), its names, its tags as `DotTag`s (hidden on phones) and a chevron, the whole row one button that opens the species in the chosen view. The tags are Migrates in `--ramp-4` (from EOL's trait data) and Introduced and Invasive in the range colours (from the baked GRIIS table).
 
-### Species card and settings
+### Species window and settings
 
-- With a species, the panel shows the species card (its photo opens the lightbox, as a picker row's does) with Change, then Settings, then Migration and Spread as `PanelTabs` pills.
-- **Settings** (`AnalyseSettings.vue`, for both views, in the house `SettingsCard.vue`): a closed 40 px row (44 px on touch screens), the sliders icon, Settings, then Change and the chevron. It opens to one card of hairline-divided rows, each a label on the left of its control, with an `InfoTip` where it needs explaining.
+- With a species, the panel is a window titled with its name (common where it has one, from `useAnalyseSpecies`), the scientific name and the years included after the hairline, a back chevron (Change species) before the title and the settings' sliders button after it.
+- Under the title bar, a stats strip (`AnalyseStats.vue`, read from the bars the chart holds): the month (or year) with "4 of 12", its records with a ticker of the change since the step before ("▲ 1.5M vs Mar"; shares and new cells say their unit instead), and the peak month (or year) with its value. Then Migration and Spread as `PanelTabs` pills, the chart under a quiet head ("Records by month" with its `InfoTip`; Spread's says the cells so far), the controls and the countries. In a phone's sheet the countries are a third tab, Countries, so the sheet needn't scroll past the chart.
+- **Settings** (`AnalyseSettings.vue`, for both views): a form in a wide `IconMenu` popover from the sliders button (a full-panel layer with Done on phones), rows with no hairlines, each a label on the left of its control, with an `InfoTip` where it needs explaining, and a foot: "Applies as you change it", esc Close.
 - **Years** comes first: the range in words over the species' mapped records each year as bars from 1900 (accent inside the range, `--border-strong` outside, on a square-root scale with a hover tip, as the When filter), with a two-handle slider along their foot. A handle dragged past the other swaps with it. A press or drag on the chart moves the nearer handle, as the When filter does; the bars and track follow a drag as it goes, and the range is stored when it ends.
-- **Heat map strategy** (both views): a select of Number of records, Share of bird records, Per million of all records and Share of barn swallow records, naming the species as its card does. It is faded, not hidden, on Spread's first-records map, so the card doesn't jump.
+- **Heat map strategy** (both views): a select of Number of records, Share of bird records, Per million of all records and Share of barn swallow records, naming the species as its title does. It is faded, not hidden, on Spread's first-records map, so the form doesn't jump.
 - **Fewest records** (both views): a number box, 2 by default. Hexagons with fewer records aren't drawn, and Spread's first-records cells count from the year they reach it.
 - **Hex strategy** (First records | Heat map) and **Count** (Cumulative | Year by year): Spread only.
 - **Playback speed** (both views): Slow | Normal | Fast, with an `InfoTip`.
@@ -247,11 +248,11 @@ Spread is the same frame by year, its bars matching the map's settings.
 
 - Hovering a cell in Analyse shows its records (medium weight), then the change since the step before as a ticker chip (`RecordChange.vue`): a `--surface-2` chip, a solid triangle up or down in `--text-muted` and the number, then "vs Apr", or the year before in Spread, in `--text-subtle`. Direction is never colour alone. The chip shimmers in place while the change loads, and its words are read out and shown on hover. Under them sit the mouse icon and "More info" in `--text-subtle`.
 - In Spread the tip first shows the tiles' estimate with a ~ (the chip shimmering), then the cell's live count once the pointer rests on it.
-- A click (a tap on phones) pins it as a 15rem `--radius-lg` panel (`AnalyseCellTip.vue`):
-  - the cell's country with a close button, then the records and change;
+- A click (a tap on phones) pins it as a 16rem window (`AnalyseCellTip.vue`):
+  - a 44 px title bar with the cell's country in the serif and a close button, then the records and change;
   - a `CellSparkline.vue` of the cell's records by month (Migration) or year (Spread, counted live over the cell) in `--ramp-4`, with the step on the map in accent and the peak written under it. Hovering a bar dims the rest and writes its count there instead; clicking one moves the whole map to that step;
   - "Top sources" (GBIF datasets, the default) or "Top recorders", switched by the word itself: a native select laid invisibly over it, one step stronger than the label with a small chevron, kept as you pin other cells;
-  - a View in Explore button (`LegendAction`) that opens Explore on the species, the step's years (and month) and that cell.
+  - a `--surface-2` foot holding View in Explore (`LegendAction`), which opens Explore on the species, the step's years (and month) and that cell.
 - The pinned tip opens below the cell in the map's top half and keeps clear of the sides. It closes on a click off it (which pins nothing new), a zoom or Escape. A new step (a click on its chart, the panel's controls or playing) keeps it open, its count shimmering until the step's arrives and its details following.
 
 ## Share card

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Analyse's settings, for both views: a closed row that opens to one card, a row per setting. The years included,
+ * Analyse's settings, for both views, as a form in the header's popover, a row per setting. The years included,
  * the measure (records, or adjusted for recording effort) and the fewest records a hexagon needs to be drawn apply to
  * Migration and Spread, as does how fast Play steps through the bars. On Spread, the map draws first records or a
  * heat map, and counts every year up to the one picked or each year alone. The bars follow the same settings as the map.
@@ -10,7 +10,6 @@ import { computed, useId } from 'vue';
 import SegmentedControl from '~/components/atoms/SegmentedControl.vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import InfoTip from '~/components/molecules/InfoTip.vue';
-import SettingsCard from '~/components/molecules/SettingsCard.vue';
 import { RECORD_MEASURES, type RecordMeasure } from '~/lib/analyse/effort';
 import { PLAYBACK_SPEED_NAMES, PLAYBACK_SPEEDS, type PlaybackSpeed } from '~/lib/analyse/timeline';
 import {
@@ -91,7 +90,7 @@ const minRecordsId = useId();
 </script>
 
 <template>
-  <SettingsCard>
+  <div class="analyse-settings text-[0.8125rem]">
     <AnalyseYearsRange class="px-3 pt-2.5 pb-3" />
 
     <div v-if="view === 'spread'" class="setting-row">
@@ -171,10 +170,35 @@ const minRecordsId = useId();
         class="setting-toggle"
       />
     </div>
-  </SettingsCard>
+  </div>
 </template>
 
 <style scoped>
+/* Rows as a form in a popover: the name at the left, the control at the right, no hairlines. */
+.setting-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem 0.75rem;
+  padding: 0.5rem 0.75rem;
+}
+.setting-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  white-space: nowrap;
+}
+.setting-toggle {
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+@media (pointer: coarse) {
+  .setting-toggle :deep(label) {
+    padding-block: 0.625rem;
+  }
+}
+
 /* Stays in place when off, so the card doesn't jump as the map switches. */
 .is-off .measure-select,
 .is-off .measure-chevron {

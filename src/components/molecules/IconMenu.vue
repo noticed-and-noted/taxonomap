@@ -17,10 +17,12 @@ import { useDismiss } from '~/composables/useDismiss';
 const props = defineProps<{
   /** The button's accessible name, such as "Sort records". */
   label: string;
-  icon?: 'sort' | 'filter';
+  icon?: 'sort' | 'filter' | 'sliders';
   /** The setting's name, shown in place of the icon. */
   text?: string;
   isActive?: boolean;
+  /** A form rather than a list of options (Analyse's settings): a wider popover. */
+  isWide?: boolean;
 }>();
 const emit = defineEmits<{ open: [] }>();
 
@@ -83,7 +85,8 @@ function onFocusOut(event: FocusEvent) {
     <div
       v-if="isOpen"
       ref="panel"
-      class="absolute right-0 top-full z-30 mt-1.5 flex w-64 flex-col overflow-hidden rounded-lg border border-border-strong bg-surface-2 shadow-panel max-md:fixed max-md:inset-0 max-md:mt-0 max-md:w-auto max-md:rounded-none max-md:border-0 max-md:bg-surface max-md:shadow-none"
+      class="absolute right-0 top-full z-30 mt-1.5 flex flex-col overflow-hidden rounded-lg border border-border-strong bg-surface-2 shadow-panel max-md:fixed max-md:inset-0 max-md:mt-0 max-md:w-auto max-md:rounded-none max-md:border-0 max-md:bg-surface max-md:shadow-none"
+      :class="isWide ? 'w-80' : 'w-64'"
       :aria-label="label"
       role="dialog"
     >

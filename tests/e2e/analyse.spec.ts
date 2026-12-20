@@ -23,7 +23,7 @@ test(
     await expect(page.getByRole('tab', { name: 'Spread' })).toHaveAttribute('aria-selected', 'true');
 
     // The years sit in Settings, closed until opened; a range keeps itself in the URL.
-    await page.getByRole('button', { name: 'Settings Change' }).click();
+    await page.getByRole('button', { name: 'Analysis settings' }).click();
     await page.getByRole('slider', { name: 'First year included' }).fill('2017');
     await expect(page).toHaveURL(/ayr=\d{4}-\d{4}/);
 
@@ -118,7 +118,7 @@ test(
 
 test('the years reach back to 1900', async ({ page }) => {
   await page.goto('/?analyse=1&ak=2490719');
-  await page.getByRole('button', { name: 'Settings Change' }).click();
+  await page.getByRole('button', { name: 'Analysis settings' }).click();
   // The slider starts in 1900; the default range starts in 2000.
   const firstYear = page.getByRole('slider', { name: 'First year included' });
   await expect(firstYear).toHaveAttribute('min', '1900');
@@ -133,7 +133,7 @@ test('the years reach back to 1900', async ({ page }) => {
 
 test('a year handle dragged past the other swaps with it', async ({ page }) => {
   await page.goto('/?analyse=1&ak=2490719');
-  await page.getByRole('button', { name: 'Settings Change' }).click();
+  await page.getByRole('button', { name: 'Analysis settings' }).click();
   await page.getByRole('slider', { name: 'Last year included' }).fill('1990');
   await expect(page).toHaveURL(/ayr=1990-2000/);
   await expect(page.getByRole('slider', { name: 'First year included' })).toHaveValue('1990');
@@ -142,7 +142,7 @@ test('a year handle dragged past the other swaps with it', async ({ page }) => {
 test('both views can adjust for recording effort', { tag: '@mobile' }, async ({ page }) => {
   await page.goto('/?analyse=1&ak=2490719');
   // Migration: the blackbird as a share of all birds' records, on the bars and the map's legend.
-  await page.getByRole('button', { name: 'Settings Change' }).click();
+  await page.getByRole('button', { name: 'Analysis settings' }).click();
   await page.getByLabel('Heat map strategy', { exact: true }).selectOption('group');
   await expect(page).toHaveURL(/ame=group/);
   await expect(page.getByRole('group', { name: 'Share of records by month' })).toBeVisible();

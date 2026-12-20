@@ -940,7 +940,7 @@ onBeforeUnmount(() => {
     <div class="crosshair" aria-hidden="true"></div>
     <div
       v-if="tooltip?.pinned"
-      class="pointer-events-auto absolute z-10 -translate-x-1/2 rounded-lg border border-border bg-surface px-3 py-2.5 text-text shadow-panel"
+      class="pointer-events-auto absolute z-10 -translate-x-1/2 overflow-hidden rounded-lg border border-border bg-surface text-text shadow-panel"
       :class="isPinnedBelow ? 'translate-y-2' : '-translate-y-[calc(100%+0.5rem)]'"
       :style="{ left: `${pinnedLeft}px`, top: `${tooltip.y}px` }"
       @keydown.esc="clearHover"

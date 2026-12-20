@@ -23,7 +23,8 @@ const emit = defineEmits<{ close: [] }>();
   <header class="window-header">
     <slot name="leading" />
     <component :is="headingTag ?? 'h2'" class="title">
-      <span class="truncate">{{ title }}</span>{{ ' ' }}
+      <!-- The subtitle gives way first: the title only truncates when it alone overflows. -->
+      <span class="max-w-full shrink-0 truncate">{{ title }}</span>{{ ' ' }}
       <PanelSubtitle v-if="subtitle?.length" :parts="subtitle" />
     </component>
     <slot name="actions" />

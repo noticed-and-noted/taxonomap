@@ -138,7 +138,7 @@ function displayName(row: PickerRow): string {
             id="analyse-examples"
             :title="isTyping ? 'Examples' : EXAMPLES_TITLES[view]"
             heading-tag="h3"
-            :detail="isTyping ? `${pickedRows.length} of ${STARTING_SPECIES.length}` : undefined"
+            :detail="isTyping ? `${pickedRows.length} of ${STARTING_SPECIES.length}` : pickedRows.length"
           />
           <ul aria-label="Species">
             <AnalyseSpeciesRow
