@@ -7,6 +7,7 @@
  * and its data-table fallback.
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import ListSection from '~/components/atoms/ListSection.vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import SearchInput from '~/components/molecules/SearchInput.vue';
 import SpeciesThumb from '~/components/molecules/SpeciesThumb.vue';
@@ -109,13 +110,22 @@ watch(visibleChildren, updateFade, { flush: 'post' });
 </script>
 
 <template>
-  <div class="-mx-4 flex min-h-0 flex-1 flex-col border-t border-border px-4 pt-4">
+  <div class="flex min-h-0 flex-1 flex-col">
     <h3 class="sr-only">{{ capitalise(noun) }} in {{ focus.common ?? focus.name }}</h3>
-    <TreeRankTrack :steps="steps" @go="emit('go', $event)" />
-    <p class="mt-4 text-[0.8125rem] tabular-nums text-subtle" aria-live="polite">{{ summary }}</p>
-    <div class="mt-2">
-      <SearchInput v-model="groupQuery" :placeholder="`Filter ${noun}`" :aria-label="`Filter ${noun}`" />
-    </div>
+    <TreeRankTrack
+      class="-mx-4"
+      :steps="steps"
+      :count="opening ? undefined : children.length"
+      @go="emit('go', $event)"
+    />
+    <SearchInput
+      v-model="groupQuery"
+      strip
+      :placeholder="opening ? `Filter ${noun}` : `Filter ${children.length} ${noun}`"
+      :aria-label="`Filter ${noun}`"
+    />
+    <p class="sr-only" aria-live="polite">{{ summary }}</p>
+    <ListSection v-if="groupQuery" :title="summary" class="mt-2" />
     <!-- Padding gives the rows' focus ring room inside the scroll box. -->
     <TreeRowsSkeleton
       v-if="opening"
@@ -133,7 +143,7 @@ watch(visibleChildren, updateFade, { flush: 'post' });
       <li v-for="child in visibleChildren" :key="child.key" :ref="watchRow" :data-key="child.key" class="relative">
         <button
           type="button"
-          class="flex min-h-11 w-full items-center gap-3 rounded-md border p-2.5 text-left"
+          class="flex min-h-11 w-full items-center gap-3 rounded-md border px-2 py-1.5 text-left"
           :class="rowClass(child)"
           :aria-current="selectedKey === child.key ? 'true' : undefined"
           @click="emit('pick', child)"
@@ -142,8 +152,8 @@ watch(visibleChildren, updateFade, { flush: 'post' });
           @focus="onKeyboardFocus($event, child)"
           @blur="emit('hover', null)"
         >
-          <span v-if="images.get(child.key)" class="size-14 shrink-0" aria-hidden="true" />
-          <SpeciesThumb v-else :image="undefined" :pending="isPending(child.key)" :name="child.name" class="size-14" />
+          <span v-if="images.get(child.key)" class="size-10 shrink-0" aria-hidden="true" />
+          <SpeciesThumb v-else :image="undefined" :pending="isPending(child.key)" :name="child.name" class="size-10" />
           <span class="min-w-0 flex-1 space-y-1.5">
             <span class="block min-w-0 leading-tight">
               <span class="block truncate">{{ child.common ?? child.name }}</span>
@@ -170,7 +180,7 @@ watch(visibleChildren, updateFade, { flush: 'post' });
           :image="images.get(child.key)!"
           :name="child.common ?? child.name"
           :taxon="{ key: child.key, rank: RANK_BY_CODE[child.rank as keyof typeof RANK_BY_CODE] }"
-          class="absolute top-1/2 left-[calc(0.625rem+1px)] size-14 -translate-y-1/2"
+          class="absolute top-1/2 left-[calc(0.5rem+1px)] size-10 -translate-y-1/2"
         />
       </li>
     </ol>

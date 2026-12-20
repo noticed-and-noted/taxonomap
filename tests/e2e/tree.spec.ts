@@ -7,7 +7,7 @@ test('tree loads the baked levels and zooms via the keyboard-accessible list', a
   await animals.click();
   await expect(page).toHaveURL(/focus=1(&|$)/);
   await expect(page).not.toHaveURL(/taxon=/);
-  await expect(page.getByRole('navigation', { name: 'Tree position' })).toContainText('Animals');
+  await expect(page.getByRole('heading', { level: 2, name: /^Animals/ })).toBeVisible();
 });
 
 test('deep links lazy-load levels below order', async ({ page }) => {
@@ -95,8 +95,8 @@ test('the chart picks a group, shows an icicle tip on hover, zooms out from its 
     .getByRole('img', { name: /^Sunburst of/ })
     .locator('circle.cursor-pointer')
     .click({ force: true });
-  // Wherever the pick went, the centre goes up a level and the breadcrumbs go home.
-  await page.getByRole('navigation', { name: 'Tree position' }).getByRole('button').first().click();
+  // Wherever the pick went, the centre goes up a level and the kingdom pill goes home.
+  await page.getByRole('button', { name: /^Back to the kingdom level/ }).click();
   await expect(page).not.toHaveURL(/focus=/);
 
   // The icicle zooms out from its head column; on a narrow screen, from its head row. Without motion, it jumps.
@@ -175,9 +175,5 @@ test('the header search moves the tree to a group, and a selected group without 
   await page.getByRole('button', { name: 'Show in tree' }).click();
   await expect(page).toHaveURL(/focus=5235/);
   await page.goto('/tree?focus=729');
-  await page
-    .getByRole('navigation', { name: 'Tree position' })
-    .getByRole('button', { name: /Perching Birds/ })
-    .click();
   await expect(page.getByRole('complementary', { name: 'Details' })).toContainText('Perching Birds');
 });

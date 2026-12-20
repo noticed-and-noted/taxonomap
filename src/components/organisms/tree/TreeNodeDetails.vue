@@ -109,7 +109,8 @@ const titleSize = computed(() => {
         </span>
       </div>
       <p v-if="node.common && !isCompact" class="sci-name mt-0.5 text-muted">{{ node.name }}</p>
-      <p class="text-muted" :class="isCompact ? 'mt-0.5 truncate text-[0.8125rem]' : 'mt-1.5 text-sm'">
+      <!-- From 768px the stats strip under the details carries the figures. -->
+      <p v-if="isCompact" class="mt-0.5 truncate text-[0.8125rem] text-muted">
         <span class="font-medium tabular-nums text-text" :title="full(count)">{{ compact(count) }}</span>
         {{ countNoun }}
         <template v-if="parentName"

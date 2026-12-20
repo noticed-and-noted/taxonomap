@@ -74,6 +74,11 @@ export function countOfRank(count: number, rank: TreeRank): string {
   return `${count} ${count === 1 ? SINGULAR[rank] : PLURAL[rank]}`;
 }
 
+/** "family". */
+export function singularOf(rank: TreeRank): string {
+  return SINGULAR[rank];
+}
+
 /** "families". */
 export function pluralOf(rank: TreeRank): string {
   return PLURAL[rank];

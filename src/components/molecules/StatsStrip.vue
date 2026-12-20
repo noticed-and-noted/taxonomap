@@ -6,13 +6,15 @@ export interface StatCell {
   labelMore?: string;
   value: string | null;
   loadingLabel: string;
+  /** A line under the figure, when no `extra-` slot fills it. */
+  detail?: string | undefined;
 }
 </script>
 
 <script setup lang="ts">
 /**
- * A window's stats strip: three figures, 18 px medium and tabular, each over a line of detail (the `extra-0` to
- * `extra-2` slots, such as a trend). In a short panel (the `results` container under 40rem tall) it folds to one
+ * A window's stats strip: three figures, 18 px medium and tabular, each over a line of detail (its `detail`, or the
+ * `extra-0` to `extra-2` slots for richer ones, such as a trend). In a short panel (the `results` container under 40rem tall) it folds to one
  * line of the figures, without their detail, to leave room for the list.
  */
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
@@ -25,7 +27,7 @@ defineProps<{ cells: readonly StatCell[] }>();
     <div
       v-for="(cell, index) in cells"
       :key="cell.label"
-      class="stat px-4 py-3"
+      class="stat min-w-0 px-4 py-3"
       :class="{ 'border-l border-border': index }"
     >
       <dt class="text-xs text-subtle">
@@ -35,8 +37,11 @@ defineProps<{ cells: readonly StatCell[] }>();
         <SkeletonBlock v-if="cell.value === null" height="1.5rem" width="4rem" :label="cell.loadingLabel" />
         <template v-else>{{ cell.value }}</template>
       </dd>
-      <dd v-if="$slots[`extra-${index}`]" class="stat-extra h-4 truncate text-xs leading-4 text-muted tabular-nums">
-        <slot :name="`extra-${index}`" />
+      <dd
+        v-if="$slots[`extra-${index}`] || cell.detail"
+        class="stat-extra h-4 truncate text-xs leading-4 text-muted tabular-nums"
+      >
+        <slot :name="`extra-${index}`">{{ cell.detail }}</slot>
       </dd>
     </div>
   </dl>

@@ -10,7 +10,10 @@
 import { useStore } from '@nanostores/vue';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import GbifStatusLink from '~/components/atoms/GbifStatusLink.vue';
+import KeyHint from '~/components/atoms/KeyHint.vue';
+import PanelFoot from '~/components/atoms/PanelFoot.vue';
 import QuietIconButton from '~/components/molecules/QuietIconButton.vue';
+import StatsStrip from '~/components/molecules/StatsStrip.vue';
 import WindowHeader from '~/components/molecules/WindowHeader.vue';
 import TreeBreadcrumbs from '~/components/organisms/tree/TreeBreadcrumbs.vue';
 import TreeChart from '~/components/organisms/tree/TreeChart.vue';
@@ -37,6 +40,7 @@ import {
   ROOT_KEY,
   type TreeNode,
 } from '~/lib/tree/model';
+import { treeStats } from '~/lib/tree/stats';
 import { $taxonKey } from '~/stores/explorer';
 import { $treeFocus, $treeLayout, $treeMetric } from '~/stores/tree';
 
@@ -91,6 +95,9 @@ const metric = computed({
 });
 const crumbs = computed(() => (focus.value ? pathTo(focus.value) : []));
 const detail = computed(() => selected.value ?? focus.value);
+const statCells = computed(() =>
+  detail.value ? treeStats(detail.value, metric.value).map((cell) => ({ ...cell, loadingLabel: cell.label })) : [],
+);
 /** The details window's title and, after it, the open level's nearest ancestors. */
 const focusTitle = computed(() => (focus.value ? (focus.value.common ?? focus.value.name) : ''));
 const PATH_PARTS = 2;
@@ -193,6 +200,12 @@ function up() {
   if (parentNode) goTo(parentNode);
 }
 
+/** Esc in the panel goes up a level, as its foot says; in the filter box it is left to clear the filter. */
+function upOnEscape(event: KeyboardEvent) {
+  if (event.target instanceof HTMLInputElement) return;
+  up();
+}
+
 /** Moves the tree to a breadcrumb, selecting it. */
 function goTo(node: TreeNode) {
   focus.value = node;
@@ -266,7 +279,7 @@ const share = (node: TreeNode) => {
 
 <template>
   <section
-    class="tree-explorer relative mx-auto flex h-full max-w-7xl flex-col gap-3 px-3 pb-3 pt-6 sm:px-5 md:grid md:h-full md:grid-cols-[minmax(0,1fr)_22rem] lg:grid-cols-[minmax(0,1fr)_26rem] md:grid-rows-[auto_auto_minmax(0,1fr)] md:gap-x-4"
+    class="tree-explorer relative mx-auto flex h-full max-w-7xl flex-col gap-3 px-3 pb-3 pt-6 sm:px-5 md:grid md:h-full md:grid-cols-[minmax(0,1fr)_22rem] lg:grid-cols-[minmax(0,1fr)_26rem] md:grid-rows-[auto_minmax(0,1fr)] md:gap-x-4"
     aria-labelledby="tree-h"
   >
     <!-- Header pills at the search's right; on phones (.on-phones keeps them there) their icons alone. -->
@@ -279,7 +292,8 @@ const share = (node: TreeNode) => {
     <!-- From 768px the details panel runs the page's full height at the right, beside the title, path and chart. -->
     <h1 id="tree-h" class="font-display text-2xl md:col-start-1">Tree of Life</h1>
 
-    <TreeBreadcrumbs class="md:col-start-1" :crumbs="crumbs" @go="goTo" />
+    <!-- From 768px the panel's title bar and rank pills carry the path. -->
+    <TreeBreadcrumbs class="md:hidden" :crumbs="crumbs" @go="goTo" />
 
     <div v-if="error && !root" class="grid flex-1 place-items-center md:col-span-2" role="alert">
       <div class="text-center">
@@ -304,7 +318,7 @@ const share = (node: TreeNode) => {
         <TreeSkeleton :layout="layout" :narrow="narrow" />
       </div>
       <div
-        class="shrink-0 md:col-start-2 md:row-span-3 md:row-start-1 md:h-auto"
+        class="shrink-0 md:col-start-2 md:row-span-2 md:row-start-1 md:h-auto"
         :style="isSheet ? { height: sheetRoom } : undefined"
       >
         <TreePanelSkeleton :is-sheet="isSheet" />
@@ -351,31 +365,37 @@ const share = (node: TreeNode) => {
             />
           </template>
           <TreeNodeLinks v-if="detail && detail.rank !== 'ROOT'" :node="detail" />
-          <TreeChildList
-            :focus="focus"
-            :children="children"
-            :metric="metric"
-            :selected-key="markedKey"
-            :loading-key="loadingKey"
-            :hover-key="hoverKey"
-            @pick="pick"
-            @go="goTo"
-            @hover="hoverKey = $event"
-          />
+          <div class="-mx-4 flex min-h-0 flex-1 flex-col">
+            <StatsStrip class="border-t border-border" :cells="statCells" />
+            <div class="flex min-h-0 flex-1 flex-col px-4">
+              <TreeChildList
+                :focus="focus"
+                :children="children"
+                :metric="metric"
+                :selected-key="markedKey"
+                :loading-key="loadingKey"
+                :hover-key="hoverKey"
+                @pick="pick"
+                @go="goTo"
+                @hover="hoverKey = $event"
+              />
+            </div>
+          </div>
         </TreePhoneSheet>
       </template>
 
       <aside
         v-else
-        class="flex flex-col rounded-lg border border-border-strong bg-surface shadow-panel md:col-start-2 md:row-span-3 md:row-start-1 md:min-h-0 md:overflow-hidden"
+        class="flex flex-col rounded-lg border border-border-strong bg-surface shadow-panel md:col-start-2 md:row-span-2 md:row-start-1 md:min-h-0 md:overflow-hidden"
         aria-label="Details"
+        @keydown.esc="upOnEscape"
       >
         <WindowHeader :title="focusTitle" :subtitle="pathSubtitle" heading-tag="h2">
           <template v-if="focus.parent" #leading>
             <QuietIconButton icon="chevron-left" label="Up a level" @click="up" />
           </template>
         </WindowHeader>
-        <div class="flex min-h-0 flex-1 flex-col gap-4 p-4">
+        <div class="flex flex-col gap-4 p-4">
           <TreeNodeDetails
             v-if="detail"
             :node="detail"
@@ -385,6 +405,9 @@ const share = (node: TreeNode) => {
             :share="share(detail)"
             @photo-settled="isPhotoLoading = false"
           />
+        </div>
+        <StatsStrip class="border-t border-border" :cells="statCells" />
+        <div class="flex min-h-0 flex-1 flex-col px-4">
           <TreeChildList
             :focus="focus"
             :children="children"
@@ -397,6 +420,13 @@ const share = (node: TreeNode) => {
             @hover="hoverKey = $event"
           />
         </div>
+        <PanelFoot>
+          <span class="truncate">Pick a group to look inside</span>
+          <template #hints>
+            <span class="flex items-center gap-1"><KeyHint keys="↵" />Open</span>
+            <span v-if="focus.parent" class="flex items-center gap-1"><KeyHint keys="esc" />Up a level</span>
+          </template>
+        </PanelFoot>
       </aside>
     </div>
   </section>

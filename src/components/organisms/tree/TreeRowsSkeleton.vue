@@ -13,10 +13,10 @@ const ROW_WIDTHS = [55, 70, 48, 45, 52, 66];
     <li
       v-for="width in ROW_WIDTHS"
       :key="width"
-      class="flex items-center gap-3 border border-transparent p-2.5"
+      class="flex items-center gap-3 border border-transparent px-2 py-1.5"
       aria-hidden="true"
     >
-      <SkeletonBlock width="3.5rem" height="3.5rem" rounded="sm" class="shrink-0" />
+      <SkeletonBlock width="2.5rem" height="2.5rem" rounded="sm" class="shrink-0" />
       <span class="min-w-0 flex-1 space-y-1.5">
         <span class="block leading-tight">
           <SkeletonLine :width="`${width}%`" />

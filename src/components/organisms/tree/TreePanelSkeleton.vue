@@ -9,8 +9,8 @@ import TreeRowsSkeleton from '~/components/organisms/tree/TreeRowsSkeleton.vue';
 
 defineProps<{ isSheet: boolean }>();
 
-/** Kingdom to Species. */
-const RANK_COUNT = 7;
+/** The stats strip's figures. */
+const STAT_COUNT = 3;
 </script>
 
 <template>
@@ -26,13 +26,19 @@ const RANK_COUNT = 7;
         <SkeletonLine class="mt-1.5 text-sm" width="10rem" />
       </div>
     </div>
-    <div class="-mx-4 flex min-h-0 flex-1 flex-col border-t border-border px-4 pt-4">
-      <div class="flex gap-[3px]">
-        <SkeletonLine v-for="rank in RANK_COUNT" :key="rank" class="flex-1 pb-1.5 text-[0.8125rem]" width="90%" />
+    <div class="-mx-4 flex min-h-0 flex-1 flex-col border-t border-border">
+      <div class="grid shrink-0 grid-cols-[1fr_1fr_1.4fr] border-b border-border">
+        <div v-for="cell in STAT_COUNT" :key="cell" class="px-4 py-3">
+          <SkeletonLine class="text-xs" width="3rem" />
+          <SkeletonLine class="mt-0.5 text-lg leading-tight" width="4rem" />
+        </div>
       </div>
-      <SkeletonLine class="mt-4 text-[0.8125rem]" width="6rem" />
-      <SkeletonBlock height="2.125rem" class="mt-2 shrink-0" />
-      <TreeRowsSkeleton />
+      <div class="flex h-11 shrink-0 items-center gap-2 border-b border-border px-4">
+        <SkeletonLine class="text-[0.8125rem]" width="4rem" />
+        <SkeletonLine class="text-[0.8125rem]" width="3rem" />
+      </div>
+      <div class="h-13 shrink-0 border-b border-border bg-surface-2"></div>
+      <div class="flex min-h-0 flex-1 flex-col px-4"><TreeRowsSkeleton /></div>
     </div>
   </div>
 </template>
