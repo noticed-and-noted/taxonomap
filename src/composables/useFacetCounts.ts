@@ -26,8 +26,8 @@ export function useFacetCounts(fields: () => readonly FacetField[]): Ref<FacetCo
     counts.value = {};
     if (!wanted.length) return cancel();
     await run(async (signal) => {
+      // The client rejects once the signal aborts, so an answer here is the latest run's.
       const { facets } = await occurrenceFacets(filter.value, wanted, { multiselect: true, signal });
-      if (signal.aborted) return;
       counts.value = Object.fromEntries(
         wanted.map((field) => [
           field,

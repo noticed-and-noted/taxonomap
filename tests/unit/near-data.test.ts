@@ -31,6 +31,17 @@ describe('near data', () => {
     await expect(speciesCountNear(AREA)).resolves.toBe(0);
   });
 
+  it('counts no species when the answer has no distinct counts', async () => {
+    vi.resetModules();
+    vi.doMock('~/lib/gbif', async (importOriginal) => ({
+      ...(await importOriginal<typeof import('~/lib/gbif')>()),
+      namedOccurrenceFacets: async () => ({ count: 0, facets: {} }),
+    }));
+    const { speciesCountNear } = await import('~/lib/near/data');
+    await expect(speciesCountNear(AREA)).resolves.toBe(0);
+    vi.doUnmock('~/lib/gbif');
+  });
+
   it('gives the circle as an occurrence filter for the records list', async () => {
     const { nearFilter } = await load();
     expect(nearFilter({ ...AREA, month: 5 })).toMatchObject({
