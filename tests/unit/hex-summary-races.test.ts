@@ -6,6 +6,7 @@ import type { SpeciesRow } from '~/lib/species/groups';
 const calls = vi.hoisted(() => ({
   facets: [] as ((value: unknown) => void)[],
   topSpecies: [] as ((value: unknown) => void)[],
+  topSpeciesFilters: [] as unknown[],
 }));
 
 const FACETS = { count: 9, facets: { month: [], classKey: [], speciesKey: [] }, distinct: { speciesKey: 21 } };
@@ -20,10 +21,14 @@ const rowsOf = (key: number): SpeciesRow[] => [{ key, scientificName: `Species $
 vi.mock('~/lib/gbif', async (original) => ({
   ...(await original<typeof import('~/lib/gbif')>()),
   namedOccurrenceFacets: () => new Promise((resolve) => calls.facets.push(resolve)),
+  searchOccurrencesByDate: async () => ({ results: [] }),
 }));
 
 vi.mock('~/lib/species/groups', () => ({
-  topSpecies: () => new Promise((resolve) => calls.topSpecies.push(resolve)),
+  topSpecies: (filter: unknown) => {
+    calls.topSpeciesFilters.push(filter);
+    return new Promise((resolve) => calls.topSpecies.push(resolve));
+  },
   namedClasses: async () => [],
 }));
 
@@ -37,6 +42,7 @@ async function setup() {
   vi.resetModules();
   calls.facets = [];
   calls.topSpecies = [];
+  calls.topSpeciesFilters = [];
   const explorer = { ...(await import('~/stores/explorer')), ...(await import('~/stores/map-messages')) };
   const { useHexSummary } = await import('~/composables/useHexSummary');
   explorer.$hexGeometry.set(null);
@@ -93,6 +99,51 @@ describe('useHexSummary races', () => {
     calls.topSpecies[1]!(fullPage(100));
     await more;
     expect(summary.species.value).toEqual([]);
+    stop();
+  });
+
+  it('lists a picked group’s species afresh, but not with no area or while the area loads', async () => {
+    const { explorer, summary, stop } = await setup();
+    summary.group.value = 3;
+    await nextTick();
+    expect(calls.topSpecies).toHaveLength(0);
+
+    explorer.$hexGeometry.set(CELL);
+    await vi.waitFor(() => expect(calls.facets).toHaveLength(1));
+    summary.group.value = 4;
+    await nextTick();
+    expect(calls.topSpecies).toHaveLength(0);
+
+    // GBIF gives no species count this time, and the cell has no dated record.
+    calls.facets[0]!({ ...FACETS, distinct: undefined });
+    await vi.waitFor(() => expect(calls.topSpecies).toHaveLength(1));
+    expect(summary.speciesTotal.value).toBeNull();
+    calls.topSpecies[0]!(rowsOf(1));
+    await vi.waitFor(() => expect(summary.species.value).toHaveLength(1));
+    calls.facets[1]!(FACETS);
+    calls.facets[2]!(FACETS);
+    await vi.waitFor(() => expect(summary.recent.value).toEqual({ newest: null, trend: { records: 0, species: 0 } }));
+
+    summary.group.value = 7;
+    await nextTick();
+    expect(calls.topSpeciesFilters.at(-1)).toMatchObject({ classKey: 7 });
+    expect(summary.species.value).toEqual([]);
+    stop();
+  });
+
+  it('drops a cell’s latest record and trend once another cell is picked', async () => {
+    const { explorer, summary, stop } = await setup();
+    explorer.$hexGeometry.set(CELL);
+    await vi.waitFor(() => expect(calls.facets).toHaveLength(1));
+    calls.facets[0]!(FACETS);
+    // The year's trend asks for two counts.
+    await vi.waitFor(() => expect(calls.facets).toHaveLength(3));
+    explorer.$hexGeometry.set(OTHER_CELL);
+    await nextTick();
+    calls.facets[1]!(FACETS);
+    calls.facets[2]!(FACETS);
+    await settle();
+    expect(summary.recent.value).toBeUndefined();
     stop();
   });
 });

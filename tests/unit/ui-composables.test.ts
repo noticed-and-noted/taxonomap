@@ -428,3 +428,103 @@ describe('record list scrolling', () => {
     expect(root.classList.contains('list-transition')).toBe(false);
   });
 });
+
+describe('useRowTransition', () => {
+  const dropViewTransitions = () => Reflect.deleteProperty(document, 'startViewTransition');
+  beforeEach(dropViewTransitions);
+  afterEach(dropViewTransitions);
+
+  it('opens a row at once where the browser has no view transitions', async () => {
+    const { useRowTransition } = await import('~/components/organisms/cell/useRowTransition');
+    const rows = useRowTransition('rec', ref());
+    const update = vi.fn(async () => {});
+    rows.animate(1, update);
+    expect(update).toHaveBeenCalledOnce();
+    expect(rows.animating.value).toBeNull();
+  });
+
+  it('names only the moving row’s photo and name, until its own transition ends', async () => {
+    const { useRowTransition } = await import('~/components/organisms/cell/useRowTransition');
+    const finishes: (() => void)[] = [];
+    document.startViewTransition = ((update: () => Promise<void>) => ({
+      finished: update().then(() => new Promise<void>((resolve) => finishes.push(resolve))),
+    })) as never;
+    const rows = useRowTransition('rec', ref());
+
+    rows.animate(1, async () => {});
+    expect(rows.transitionStyle(1, 'photo')).toEqual({ viewTransitionName: 'rec-photo-1' });
+    expect(rows.transitionStyle(2, 'name')).toBeUndefined();
+    await vi.waitFor(() => expect(finishes).toHaveLength(1));
+
+    // A second row starts moving before the first finishes: the first's end leaves it named.
+    rows.animate(2, async () => {});
+    await vi.waitFor(() => expect(finishes).toHaveLength(2));
+    finishes[0]!();
+    await vi.waitFor(() => expect(rows.transitionStyle(1, 'photo')).toBeUndefined());
+    expect(rows.animating.value).toBe(2);
+    finishes[1]!();
+    await vi.waitFor(() => expect(rows.animating.value).toBeNull());
+  });
+});
+
+describe('useDialSpin', () => {
+  /** A dial of 20 steps 10 px apart, resting on step 5, whose picks move it. */
+  async function dial() {
+    const { useDialSpin } = await import('~/composables/useDialSpin');
+    const position = ref(5);
+    const pickSlot = vi.fn((slot: number) => (position.value = slot));
+    const onDragStart = vi.fn();
+    const clampPosition = (value: number) => Math.min(20, Math.max(0, value));
+    const spin = useDialSpin({ stepPx: 10, position, clampPosition, pickSlot, onDragStart });
+    const setPointerCapture = vi.fn();
+    const press = (fields: Partial<PointerEvent>) =>
+      pointer({ pointerId: 1, currentTarget: { setPointerCapture } as never, ...fields });
+    return { spin, position, pickSlot, onDragStart, setPointerCapture, press };
+  }
+
+  it('leaves a tap, another button or another pointer to the steps’ own clicks', async () => {
+    const { spin, pickSlot, press } = await dial();
+    spin.onPointerDown(press({ button: 2, clientX: 100, timeStamp: 0 }));
+    spin.onPointerMove(press({ clientX: 50, timeStamp: 10 }));
+    expect(spin.isDragging.value).toBe(false);
+
+    spin.onPointerDown(press({ clientX: 100, timeStamp: 0 }));
+    spin.onPointerMove(press({ pointerId: 2, clientX: 50, timeStamp: 10 }));
+    spin.onPointerMove(press({ clientX: 102, timeStamp: 10 }));
+    spin.onPointerUp(press({ pointerId: 2, timeStamp: 20 }));
+    expect(spin.isDragging.value).toBe(false);
+    spin.onPointerUp(press({ timeStamp: 20 }));
+    expect(pickSlot).not.toHaveBeenCalled();
+    expect(spin.shownPosition.value).toBe(5);
+  });
+
+  it('follows a drag step by step, then coasts a flick on to a step within the ends', async () => {
+    const { spin, pickSlot, onDragStart, setPointerCapture, press } = await dial();
+    spin.onPointerDown(press({ clientX: 100, timeStamp: 0 }));
+    spin.onPointerMove(press({ clientX: 80, timeStamp: 10 }));
+    expect(onDragStart).toHaveBeenCalledOnce();
+    expect(setPointerCapture).toHaveBeenCalledWith(1);
+    expect(spin.shownPosition.value).toBe(7);
+    expect(pickSlot).toHaveBeenLastCalledWith(7);
+
+    // A second sample at the same moment adds no speed, and the dial is already on its step.
+    spin.onPointerMove(press({ clientX: 80, timeStamp: 10 }));
+    expect(pickSlot).toHaveBeenCalledOnce();
+
+    spin.onPointerUp(press({ timeStamp: 20 }));
+    expect(pickSlot).toHaveBeenLastCalledWith(20);
+    expect(spin.isSettling.value).toBe(true);
+    expect(spin.isDragging.value).toBe(false);
+    spin.onSettled();
+    expect(spin.isSettling.value).toBe(false);
+  });
+
+  it('settles where it is let go once the pointer has stopped, with nothing left to animate', async () => {
+    const { spin, pickSlot, press } = await dial();
+    spin.onPointerDown(press({ clientX: 100, timeStamp: 0 }));
+    spin.onPointerMove(press({ clientX: 80, timeStamp: 10 }));
+    spin.onPointerUp(press({ timeStamp: 500 }));
+    expect(pickSlot).toHaveBeenLastCalledWith(7);
+    expect(spin.isSettling.value).toBe(false);
+  });
+});

@@ -110,6 +110,7 @@ describe('readouts', () => {
     expect(migrationReadout('none', 'bird', 1)).toEqual({ amount: '1', unit: 'record' });
     expect(migrationReadout('group', 'bird', 0.12)).toEqual({ amount: '12%', unit: 'of bird records' });
     expect(migrationReadout('world', 'bird', 3.14)).toEqual({ amount: '3.1', unit: 'per million records' });
+    expect(migrationReadout('species', 'bird', 0.0000038)).toEqual({ amount: '0.00038%', unit: 'of its records' });
   });
 
   it('reads out a Spread year by its new cells, or its value under the other measures', async () => {
@@ -117,5 +118,7 @@ describe('readouts', () => {
     expect(spreadReadout('cells', 'bird', 900, 340)).toEqual({ amount: '~340', unit: 'new cells' });
     expect(spreadReadout('records', 'bird', 1500, 0)).toEqual({ amount: '1.5K', unit: 'records' });
     expect(spreadReadout('share', 'bird', 0.5, 0)).toEqual({ amount: '50%', unit: 'of bird records' });
+    expect(spreadReadout('rate', 'bird', 3.14, 0)).toEqual({ amount: '3.1', unit: 'per million records' });
+    expect(spreadReadout('cells', 'bird', 900, 1)).toEqual({ amount: '~1', unit: 'new cell' });
   });
 });
