@@ -4,7 +4,8 @@
  * the species, the years included and the Migration and Spread tabs.
  */
 import { useStore } from '@nanostores/vue';
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import PanelTabs, { type PanelTab } from '~/components/atoms/PanelTabs.vue';
 import ResponsivePanel from '~/components/molecules/ResponsivePanel.vue';
 import { useAnalysePlayback } from '~/composables/useAnalysePlayback';
 import { useMigrationMonths } from '~/composables/useMigrationMonths';
@@ -13,7 +14,7 @@ import { useSpreadCells } from '~/composables/useSpreadCells';
 import { recordingGroup } from '~/lib/analyse/effort';
 import { NO_RAIL_QUERY } from '~/lib/breakpoints';
 import { getSpecies } from '~/lib/gbif';
-import { $analyseGroup, $analyseTaxon, $analyseView, ANALYSE_VIEWS } from '~/stores/analyse';
+import { $analyseGroup, $analyseTaxon, $analyseView, ANALYSE_VIEWS, type AnalyseView } from '~/stores/analyse';
 import { $analysePanelOpen } from '~/stores/mode';
 import AnalyseCountries from './AnalyseCountries.vue';
 import AnalyseDialTray from './AnalyseDialTray.vue';
@@ -25,10 +26,15 @@ import AnalyseSpeciesCard from './AnalyseSpeciesCard.vue';
 import AnalyseSpeciesTable from './AnalyseSpeciesTable.vue';
 
 const VIEW_LABELS = { migration: 'Migration', spread: 'Spread' } as const;
+const VIEW_TABS: readonly PanelTab<AnalyseView>[] = ANALYSE_VIEWS.map((value) => ({
+  value,
+  label: VIEW_LABELS[value],
+}));
 
 const isOpen = useStore($analysePanelOpen);
 const taxon = useStore($analyseTaxon);
 const view = useStore($analyseView);
+const viewModel = computed({ get: () => view.value, set: (next: AnalyseView) => $analyseView.set(next) });
 /** The analysed species' name, as its card shows it, for the settings' share of its records. */
 const speciesName = ref<string>();
 
@@ -75,6 +81,7 @@ const closePanel = () => $analysePanelOpen.set(false);
     <ResponsivePanel
       title="Analyse"
       :open="isOpen"
+      :flush="taxon === null"
       collapsible
       tab-label="Analyse"
       @close="closePanel"
@@ -84,26 +91,18 @@ const closePanel = () => $analysePanelOpen.set(false);
       <AnalyseSpeciesTable v-if="taxon === null" />
 
       <!-- Fills the panel, so the country table takes the height the rest leaves. -->
-      <div v-else class="flex min-h-full flex-col gap-4">
+      <div v-else class="flex min-h-full flex-col gap-4 pt-4">
         <AnalyseSpeciesCard v-model:name="speciesName" :species-key="taxon" />
         <AnalyseSettings :species-name="speciesName" data-tour="analyse-settings" />
 
-        <div role="tablist" aria-label="Analysis" class="flex gap-1 border-b border-border text-sm">
-          <button
-            v-for="viewName in ANALYSE_VIEWS"
-            :key="viewName"
-            role="tab"
-            type="button"
-            :aria-selected="view === viewName"
-            class="-mb-px border-b-2 px-3 py-1.5"
-            :class="view === viewName ? 'border-accent text-text' : 'border-transparent text-muted hover:text-text'"
-            @click="$analyseView.set(viewName)"
-          >
-            {{ VIEW_LABELS[viewName] }}
-          </button>
-        </div>
+        <PanelTabs v-model="viewModel" :tabs="VIEW_TABS" label="Analysis" id-prefix="analysis" class="-mx-4" />
 
-        <div role="tabpanel" :aria-label="VIEW_LABELS[view]" data-tour="analyse-timeline">
+        <div
+          :id="`analysis-panel-${view}`"
+          role="tabpanel"
+          :aria-labelledby="`analysis-tab-${view}`"
+          data-tour="analyse-timeline"
+        >
           <AnalyseMigration
             v-if="view === 'migration'"
             :loading="migrationLoad.loading.value"

@@ -6,6 +6,8 @@
  */
 import { useStore } from '@nanostores/vue';
 import { computed, ref, watch } from 'vue';
+import ListSection from '~/components/atoms/ListSection.vue';
+import PanelFoot from '~/components/atoms/PanelFoot.vue';
 import InfoTip from '~/components/molecules/InfoTip.vue';
 import SearchInput from '~/components/molecules/SearchInput.vue';
 import { useLeadPhotos } from '~/composables/useLeadPhotos';
@@ -39,6 +41,7 @@ const { hits, loading, failed, answered, search, settle } = useNameSearch({ max:
 watch(query, (text) => search(text));
 
 const view = useStore($analyseView);
+const EXAMPLES_TITLES = { migration: 'Good migrants to start with', spread: 'Good spreaders to start with' } as const;
 const isTyping = computed(() => query.value.trim() !== '');
 /** With nothing typed, the species that suit the chosen view; typed, matches from the whole list, so both views'. */
 const pickedRows = computed<readonly PickerRow[]>(() =>
@@ -107,45 +110,51 @@ function displayName(row: PickerRow): string {
 </script>
 
 <template>
-  <!-- The panel's height on wider screens, so the list scrolls inside it; most of the screen in the phone sheet. -->
-  <div class="flex flex-col gap-3 sm:h-full">
-    <h3 class="step"><span class="text-accent">1.</span> Choose a view</h3>
-    <AnalyseViewChoice class="-mt-1" data-tour="analyse-views" />
+  <!-- Fills the flush panel on wider screens, so the list scrolls inside it; most of the screen in the phone sheet. -->
+  <div class="flex flex-col sm:h-full">
+    <AnalyseViewChoice data-tour="analyse-views" />
 
-    <h3 class="step mt-1"><span class="text-accent">2.</span> Pick a species</h3>
+    <div class="px-4">
+      <SearchInput
+        v-model="query"
+        strip
+        :loading="loading"
+        placeholder="Search any species"
+        aria-label="Search species"
+        @keydown.enter.prevent="settle"
+      />
+    </div>
 
-    <SearchInput
-      v-model="query"
-      :loading="loading"
-      placeholder="Search any species"
-      aria-label="Search species"
-      @keydown.enter.prevent="settle"
-    />
-
-    <p v-if="countLabel" class="-mt-1 text-xs text-subtle tabular-nums" aria-live="polite">{{ countLabel }}</p>
-
-    <div data-tour="analyse-species" class="species-box flex min-h-0 flex-1 flex-col rounded-md border border-border">
-      <div v-if="allRows.length" class="min-h-48 flex-1 overflow-y-auto overscroll-contain">
-        <ul v-if="pickedRows.length" aria-label="Species">
-          <AnalyseSpeciesRow
-            v-for="row in pickedRows"
-            :key="row.key"
-            :species-key="row.key"
-            :name="displayName(row)"
-            :scientific-name="row.scientificName"
-            :tags="row.tags"
-            :image="images.get(row.key)"
-            :is-photo-pending="isPending(row.key)"
+    <div
+      :id="`analyse-view-panel-${view}`"
+      data-tour="analyse-species"
+      role="tabpanel"
+      :aria-labelledby="`analyse-view-tab-${view}`"
+      class="species-box flex min-h-48 flex-1 flex-col overflow-y-auto overscroll-contain px-2 pb-2"
+    >
+      <template v-if="allRows.length">
+        <section v-if="pickedRows.length" aria-labelledby="analyse-examples">
+          <ListSection
+            id="analyse-examples"
+            :title="isTyping ? 'Examples' : EXAMPLES_TITLES[view]"
+            heading-tag="h3"
+            :detail="isTyping ? `${pickedRows.length} of ${STARTING_SPECIES.length}` : undefined"
           />
-        </ul>
+          <ul aria-label="Species">
+            <AnalyseSpeciesRow
+              v-for="row in pickedRows"
+              :key="row.key"
+              :species-key="row.key"
+              :name="displayName(row)"
+              :scientific-name="row.scientificName"
+              :tags="row.tags"
+              :image="images.get(row.key)"
+              :is-photo-pending="isPending(row.key)"
+            />
+          </ul>
+        </section>
         <section v-if="gbifRows.length" aria-labelledby="more-in-gbif">
-          <h3
-            id="more-in-gbif"
-            class="border-b border-border bg-surface-2 px-3 py-1.5 font-sans text-xs font-normal text-subtle"
-            :class="{ 'border-t': pickedRows.length }"
-          >
-            More species in GBIF
-          </h3>
+          <ListSection id="more-in-gbif" title="More species in GBIF" heading-tag="h3" />
           <ul aria-label="More species in GBIF">
             <AnalyseSpeciesRow
               v-for="row in gbifRows"
@@ -159,16 +168,16 @@ function displayName(row: PickerRow): string {
             />
           </ul>
         </section>
-      </div>
+      </template>
 
-      <p v-else-if="isSettled" class="flex-1 px-3 py-4 text-[0.8125rem]">No species match “{{ query }}”.</p>
-      <p v-else class="flex-1 px-3 py-4 text-[0.8125rem] text-subtle">Searching GBIF…</p>
+      <p v-else-if="isSettled" class="px-2 py-4 text-[0.8125rem]">No species match “{{ query }}”.</p>
+      <p v-else class="px-2 py-4 text-[0.8125rem] text-subtle">Searching GBIF…</p>
+    </div>
+    <p class="sr-only" aria-live="polite">{{ countLabel }}</p>
 
-      <div class="flex items-start gap-1 border-t border-border py-1.5 pr-1 pl-3 text-[0.6875rem] text-subtle">
-        <p class="grow py-1">
-          Example species are picked to best show the analyse features. Search to find any species recorded in GBIF.
-        </p>
-        <!-- The sources run long, so they wait in a tip; it opens up and to the left, clear of the panel's foot and edge. -->
+    <PanelFoot class="analyse-foot">
+      <span class="truncate">Or search for any species in GBIF</span>
+      <template #hints>
         <InfoTip label="Where the tags come from" above align-end>
           <span class="block">
             Migrate tags come from trait data gathered by the
@@ -189,17 +198,12 @@ function displayName(row: PickerRow): string {
             <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.
           </span>
         </InfoTip>
-      </div>
-    </div>
+      </template>
+    </PanelFoot>
   </div>
 </template>
 
 <style scoped>
-.step {
-  font-family: var(--font-sans);
-  font-size: 0.875rem;
-  font-weight: 500;
-}
 /* About the full-height sheet's body, less the search, as Near me's lists. */
 @media (max-width: 639px) {
   .species-box {

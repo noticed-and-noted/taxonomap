@@ -10,9 +10,9 @@ test(
     await expect(page).toHaveURL(/analyse=1/);
 
     // The view is chosen first; the species picked next opens in it.
-    const spreadChoice = page.getByRole('button', { name: /^Spread/ });
+    const spreadChoice = page.getByRole('tab', { name: 'Spread' });
     await spreadChoice.click();
-    await expect(spreadChoice).toHaveAttribute('aria-pressed', 'true');
+    await expect(spreadChoice).toHaveAttribute('aria-selected', 'true');
 
     const panel = page.getByRole('list', { name: 'Species' });
     await page.getByRole('searchbox', { name: 'Search species' }).fill('beetle');

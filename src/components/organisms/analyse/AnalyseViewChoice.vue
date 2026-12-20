@@ -1,49 +1,30 @@
 <script setup lang="ts">
-/** Step one of Analyse's picker: Migration or Spread, the view the species picked next opens in. */
+/**
+ * Analyse's view, Migration or Spread, as the window's pill tabs with a note on the one picked: the view the species
+ * picked next opens in.
+ */
 import { useStore } from '@nanostores/vue';
+import { computed } from 'vue';
+import PanelTabs, { type PanelTab } from '~/components/atoms/PanelTabs.vue';
 import { $analyseView, type AnalyseView } from '~/stores/analyse';
 
-const VIEW_CHOICES: readonly { view: AnalyseView; label: string; detail: string }[] = [
-  { view: 'migration', label: 'Migration', detail: 'Month by month, through a year' },
-  { view: 'spread', label: 'Spread', detail: 'Year by year, where it was recorded' },
+const VIEW_TABS: readonly PanelTab<AnalyseView>[] = [
+  { value: 'migration', label: 'Migration' },
+  { value: 'spread', label: 'Spread' },
 ];
+const VIEW_NOTES: Record<AnalyseView, string> = {
+  migration: 'Month by month, through a year',
+  spread: 'Year by year, where it was recorded',
+};
 
-const view = useStore($analyseView);
+const storedView = useStore($analyseView);
+const view = computed({ get: () => storedView.value, set: (next: AnalyseView) => $analyseView.set(next) });
 </script>
 
 <template>
-  <div class="grid grid-cols-2 gap-2">
-    <button
-      v-for="choice in VIEW_CHOICES"
-      :key="choice.view"
-      type="button"
-      class="choice"
-      :aria-pressed="view === choice.view"
-      @click="$analyseView.set(choice.view)"
-    >
-      <span class="text-sm text-text">{{ choice.label }}</span>
-      <span class="text-xs text-subtle">{{ choice.detail }}</span>
-    </button>
-  </div>
+  <PanelTabs v-model="view" :tabs="VIEW_TABS" label="View" id-prefix="analyse-view">
+    <template #end>
+      <span class="truncate text-xs text-subtle">{{ VIEW_NOTES[view] }}</span>
+    </template>
+  </PanelTabs>
 </template>
-
-<style scoped>
-.choice {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  text-align: left;
-  transition: background var(--dur-fast) var(--ease);
-}
-.choice:hover {
-  background: var(--surface-2);
-}
-.choice[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-</style>

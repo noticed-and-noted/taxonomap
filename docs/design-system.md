@@ -195,17 +195,17 @@ Popover menus are small palettes: `--surface-2` on a `--border-strong` hairline 
 
 ### Picking a species
 
-With no species, the panel shows two numbered steps.
+With no species, the panel is a flush window.
 
-1. **Choose a view**: Migration or Spread, as two cards side by side (`AnalyseViewChoice.vue`, the house selected state without its label).
-2. **Pick a species**: a search box, the count while you type, then the example species, with "More species in GBIF" below them once you type.
+1. **The view**: Migration and Spread as `PanelTabs` pills (`AnalyseViewChoice.vue`), with a `--text-subtle` note on the one picked at the row's right ("Month by month, through a year").
+2. **The species**: a search band (`SearchInput` `strip`), then the examples under a `ListSection` head ("Good migrants to start with", or "Good spreaders to start with"; "Examples" with "3 of 20" while you type), with "More species in GBIF" below them once you type, and a `PanelFoot` ("Or search for any species in GBIF", with the tags' sources in an `InfoTip`).
    - Until you type, the examples are only migrants for Migration and only introduced and invasive species for Spread; a search covers them all.
    - The list scrolls inside the panel (most of the screen in the phone sheet).
-   - Each row is a 44 px photo (`SpeciesThumb.vue`), its names, small dotted tags and a chevron, the whole row one button that opens the species in the chosen view. The tags are Migrates in `--ramp-4` (from EOL's trait data) and Introduced and Invasive in the range colours (from the baked GRIIS table).
+   - Each row is a `ListRow`: a 32 px photo (`SpeciesThumb.vue`), its names, its tags as `DotTag`s (hidden on phones) and a chevron, the whole row one button that opens the species in the chosen view. The tags are Migrates in `--ramp-4` (from EOL's trait data) and Introduced and Invasive in the range colours (from the baked GRIIS table).
 
 ### Species card and settings
 
-- With a species, the panel shows the species card (its photo opens the lightbox, as a picker row's does) with Change, then Settings, then underlined Migration and Spread tabs, as in Near me.
+- With a species, the panel shows the species card (its photo opens the lightbox, as a picker row's does) with Change, then Settings, then Migration and Spread as `PanelTabs` pills.
 - **Settings** (`AnalyseSettings.vue`, for both views, in the house `SettingsCard.vue`): a closed 40 px row (44 px on touch screens), the sliders icon, Settings, then Change and the chevron. It opens to one card of hairline-divided rows, each a label on the left of its control, with an `InfoTip` where it needs explaining.
 - **Years** comes first: the range in words over the species' mapped records each year as bars from 1900 (accent inside the range, `--border-strong` outside, on a square-root scale with a hover tip, as the When filter), with a two-handle slider along their foot. A handle dragged past the other swaps with it. A press or drag on the chart moves the nearer handle, as the When filter does; the bars and track follow a drag as it goes, and the range is stored when it ends.
 - **Heat map strategy** (both views): a select of Number of records, Share of bird records, Per million of all records and Share of barn swallow records, naming the species as its card does. It is faded, not hidden, on Spread's first-records map, so the card doesn't jump.

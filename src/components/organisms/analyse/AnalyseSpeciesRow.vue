@@ -1,9 +1,12 @@
 <script setup lang="ts">
 /**
- * One species in Analyse's picker: photo, names and tags, as one button that opens it in the chosen view.
+ * One species in Analyse's picker: photo, names and tags (hidden on phones), as one row that opens it in the chosen
+ * view.
  * The photo, when there is one, is its own button over the row's, opening the lightbox.
  */
 import { useStore } from '@nanostores/vue';
+import DotTag from '~/components/atoms/DotTag.vue';
+import ListRow from '~/components/atoms/ListRow.vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import SpeciesThumb from '~/components/molecules/SpeciesThumb.vue';
 import EnlargeablePhoto from '~/components/organisms/photos/EnlargeablePhoto.vue';
@@ -33,37 +36,30 @@ const view = useStore($analyseView);
 
 <template>
   <!-- The photo button can't sit inside the row's button, so it lies over a spacer of the same size. -->
-  <li class="relative border-b border-border last:border-b-0 hover:bg-surface-2">
-    <button
-      type="button"
-      class="flex w-full items-center gap-2.5 py-2 pr-2 pl-3 text-left"
-      @click="analyseSpecies(speciesKey, view)"
-    >
+  <li class="relative">
+    <ListRow @click="analyseSpecies(speciesKey, view)">
+      <template #leading>
+        <span v-if="image && !isPhotoPending" class="size-8 shrink-0" aria-hidden="true" />
+        <SpeciesThumb v-else :image="image" :pending="isPhotoPending" :name="name" class="size-8" />
+      </template>
       <!-- Context for screen readers, ahead of the visible names so voice control can say what it reads. -->
       <span class="sr-only">Show {{ view }} for</span>
-      <span v-if="image && !isPhotoPending" class="size-11 shrink-0" aria-hidden="true" />
-      <SpeciesThumb v-else :image="image" :pending="isPhotoPending" :name="name" class="size-11" />
-      <span class="min-w-0 flex-1">
-        <span class="block truncate text-sm">{{ name }}</span>
-        <span v-if="name !== scientificName" class="sci-name block truncate text-[0.8125rem] text-muted">
-          {{ scientificName }}
-        </span>
-        <span v-if="tags.length" class="mt-0.5 flex flex-wrap gap-x-2.5 text-[0.6875rem] text-subtle">
-          <span v-for="tag in tags" :key="tag" class="inline-flex items-center gap-1">
-            <span class="size-1.5 rounded-full" :style="{ background: TAG_DOTS[tag] }" aria-hidden="true" />
-            {{ tag }}
-          </span>
-        </span>
-      </span>
-      <UiIcon name="chevron-right" size="1rem" class="flex-none text-subtle" />
-    </button>
+      {{ name }}
+      <template v-if="name !== scientificName" #subtitle>
+        <span class="sci-name">{{ scientificName }}</span>
+      </template>
+      <template #trailing>
+        <DotTag v-for="tag in tags" :key="tag" :dot="TAG_DOTS[tag]" class="max-sm:hidden">{{ tag }}</DotTag>
+        <UiIcon name="chevron-right" size="1rem" class="flex-none text-subtle" />
+      </template>
+    </ListRow>
 
     <EnlargeablePhoto
       v-if="image && !isPhotoPending"
       :image="image"
       :name="name"
       :taxon="{ key: speciesKey, rank: 'SPECIES' }"
-      class="absolute top-1/2 left-3 size-11 -translate-y-1/2"
+      class="absolute top-1/2 left-2 size-8 -translate-y-1/2"
     />
   </li>
 </template>
