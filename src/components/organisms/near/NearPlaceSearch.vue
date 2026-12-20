@@ -134,8 +134,6 @@ function onInput() {
     <p v-else-if="open && answered && !loading && !failed" class="pt-3 text-sm text-muted" role="status">
       No places found.
     </p>
-    <p v-if="open && failed" class="pt-3 text-sm text-muted" role="status">
-      Place search is unavailable right now.
-    </p>
+    <p v-if="open && failed" class="pt-3 text-sm text-muted" role="status">Place search is unavailable right now.</p>
   </div>
 </template>
