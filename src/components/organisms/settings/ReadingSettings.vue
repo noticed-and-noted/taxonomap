@@ -65,7 +65,7 @@ const id = useId();
       >
         <fieldset>
           <legend class="filter-label">Text size</legend>
-          <div class="flex w-fit rounded-md border border-border bg-surface p-0.5">
+          <div class="flex w-fit rounded-md border border-border bg-surface-2 p-0.5">
             <label v-for="size in TEXT_SIZES" :key="size.id" class="size-option">
               <input
                 type="radio"
@@ -93,7 +93,7 @@ const id = useId();
 
         <fieldset v-if="renderScales.length > 1" :aria-describedby="`${id}-scale-hint`">
           <legend class="filter-label">Render scale</legend>
-          <div class="flex w-fit rounded-md border border-border bg-surface p-0.5">
+          <div class="flex w-fit rounded-md border border-border bg-surface-2 p-0.5">
             <label v-for="scale in renderScales" :key="scale.id" class="size-option">
               <input
                 type="radio"
@@ -153,7 +153,8 @@ const id = useId();
 </template>
 
 <style scoped>
-/* Positioned so the visually hidden radio sits inside its label: focusing it doesn't scroll the page. */
+/* As SegmentedControl looks (its options here carry spoken names). Positioned so the visually hidden radio sits
+   inside its label: focusing it doesn't scroll the page. */
 .size-option {
   position: relative;
   min-width: 2.75rem;
@@ -170,8 +171,9 @@ const id = useId();
 }
 
 .size-option:has(:checked) {
-  background: var(--accent);
-  color: var(--accent-contrast);
+  background: var(--surface-3);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  color: var(--text);
 }
 
 .size-option:has(:focus-visible) {

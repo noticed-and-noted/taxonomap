@@ -10,6 +10,8 @@
 import { useStore } from '@nanostores/vue';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import GbifStatusLink from '~/components/atoms/GbifStatusLink.vue';
+import QuietIconButton from '~/components/molecules/QuietIconButton.vue';
+import WindowHeader from '~/components/molecules/WindowHeader.vue';
 import TreeBreadcrumbs from '~/components/organisms/tree/TreeBreadcrumbs.vue';
 import TreeChart from '~/components/organisms/tree/TreeChart.vue';
 import TreeChildList from '~/components/organisms/tree/TreeChildList.vue';
@@ -89,6 +91,15 @@ const metric = computed({
 });
 const crumbs = computed(() => (focus.value ? pathTo(focus.value) : []));
 const detail = computed(() => selected.value ?? focus.value);
+/** The details window's title and, after it, the open level's nearest ancestors. */
+const focusTitle = computed(() => (focus.value ? (focus.value.common ?? focus.value.name) : ''));
+const PATH_PARTS = 2;
+const pathSubtitle = computed(() =>
+  crumbs.value
+    .slice(0, -1)
+    .slice(-PATH_PARTS)
+    .map((node) => node.common ?? node.name),
+);
 
 /**
  * The pick to mark in the chart and list: only one that stays a slice. A group being opened
@@ -356,29 +367,36 @@ const share = (node: TreeNode) => {
 
       <aside
         v-else
-        class="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 md:col-start-2 md:row-span-3 md:row-start-1 md:min-h-0 md:overflow-hidden"
+        class="flex flex-col rounded-lg border border-border-strong bg-surface shadow-panel md:col-start-2 md:row-span-3 md:row-start-1 md:min-h-0 md:overflow-hidden"
         aria-label="Details"
       >
-        <TreeNodeDetails
-          v-if="detail"
-          :node="detail"
-          :photo="photo"
-          :is-photo-loading="isPhotoLoading"
-          :metric="metric"
-          :share="share(detail)"
-          @photo-settled="isPhotoLoading = false"
-        />
-        <TreeChildList
-          :focus="focus"
-          :children="children"
-          :metric="metric"
-          :selected-key="markedKey"
-          :loading-key="loadingKey"
-          :hover-key="hoverKey"
-          @pick="pick"
-          @go="goTo"
-          @hover="hoverKey = $event"
-        />
+        <WindowHeader :title="focusTitle" :subtitle="pathSubtitle" heading-tag="h2">
+          <template v-if="focus.parent" #leading>
+            <QuietIconButton icon="chevron-left" label="Up a level" @click="up" />
+          </template>
+        </WindowHeader>
+        <div class="flex min-h-0 flex-1 flex-col gap-4 p-4">
+          <TreeNodeDetails
+            v-if="detail"
+            :node="detail"
+            :photo="photo"
+            :is-photo-loading="isPhotoLoading"
+            :metric="metric"
+            :share="share(detail)"
+            @photo-settled="isPhotoLoading = false"
+          />
+          <TreeChildList
+            :focus="focus"
+            :children="children"
+            :metric="metric"
+            :selected-key="markedKey"
+            :loading-key="loadingKey"
+            :hover-key="hoverKey"
+            @pick="pick"
+            @go="goTo"
+            @hover="hoverKey = $event"
+          />
+        </div>
       </aside>
     </div>
   </section>
