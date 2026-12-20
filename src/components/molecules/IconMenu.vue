@@ -6,11 +6,12 @@
  * A dot on the button marks a setting other than the default (`isActive`). With `text` the button names the setting
  * with a chevron instead of an icon (Near me's "5 km"). It emits `open` as it opens, so content can load then.
  * Below the side panel's width it opens as a layer over the whole results panel instead, titled with `label` and closed
- * by Done; there the touch screen's keyboard stays down until the search box is tapped, and the key hints are hidden.
- * The layer is `fixed` but fills the results panel, not the screen, as the panel contains layout.
+ * by Done (or Escape) alone, not a press outside; there the touch screen's keyboard stays down until the search box is
+ * tapped, and the key hints are hidden.
+ * The layer is `fixed` but fills the results panel or the phone sheet under its handle, not the screen, as both contain layout.
  */
 import { nextTick, ref, watch } from 'vue';
-import { TOUCH_QUERY } from '~/lib/breakpoints';
+import { SHEET_QUERY, TOUCH_QUERY } from '~/lib/breakpoints';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import { useDismiss } from '~/composables/useDismiss';
 
@@ -32,7 +33,10 @@ const panel = ref<HTMLElement>();
 const done = ref<HTMLButtonElement>();
 const isOpen = ref(false);
 
-useDismiss(root, () => (isOpen.value = false), toggle);
+/** Below the side panel's width the popover is a layer (`max-md:` in the template), which only Done closes. */
+const isLayer = () => window.matchMedia(SHEET_QUERY).matches;
+
+useDismiss(root, () => (isOpen.value = false), toggle, isLayer);
 
 watch(isOpen, async (open) => {
   if (!open) return;
@@ -50,8 +54,9 @@ function close() {
   toggle.value?.focus();
 }
 
-/** Focus leaving the popover (Tab elsewhere) closes it. */
+/** Focus leaving the popover (Tab elsewhere) closes it, unless it is a layer. */
 function onFocusOut(event: FocusEvent) {
+  if (isLayer()) return;
   if (!root.value?.contains(event.relatedTarget as Node | null)) isOpen.value = false;
 }
 </script>

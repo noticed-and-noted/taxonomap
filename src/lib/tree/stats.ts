@@ -9,6 +9,8 @@ import { countLine, singularOf } from '~/lib/tree/ranks';
 
 export interface TreeStatCell {
   label: string;
+  /** More of the name, dropped when the strip folds ("Biggest" + " kingdom"). */
+  labelMore?: string;
   value: string;
   detail?: string;
 }
@@ -36,7 +38,8 @@ function biggestCell(node: TreeNode, metric: 'records' | 'species'): TreeStatCel
   );
   if (!biggest || !total) return { label: 'Biggest group', value: 'None listed' };
   return {
-    label: `Biggest ${singularOf(biggest.rank as TreeRank)}`,
+    label: 'Biggest',
+    labelMore: ` ${singularOf(biggest.rank as TreeRank)}`,
     value: nameOf(biggest),
     detail: `${percent(biggest[metric] / total)} of ${metric}`,
   };

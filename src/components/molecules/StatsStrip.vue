@@ -94,6 +94,11 @@ function transitionStyle(part: string) {
   border-left: 0;
 }
 
+/* Only the last figure gives way, so the first ones stay whole on a narrow phone. */
+.is-folded .stat:not(:last-child) {
+  flex-shrink: 0;
+}
+
 .is-folded .stat-value {
   margin: 0;
   font-size: 0.875rem;

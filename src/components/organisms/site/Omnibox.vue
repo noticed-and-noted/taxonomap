@@ -412,11 +412,11 @@ onMounted(() => {
       <button type="button" class="cancel" @mousedown.prevent @click="cancel">Cancel</button>
     </div>
 
-    <!-- Two floating panels 8 px clear of the bar's focus ring: the results, and beside them the preview. -->
+    <!-- One floating panel 6 px under the bar, as the filter summary sits: the results, and beside them the preview. -->
     <div
       v-show="isShown"
       ref="dropdown"
-      class="dropdown absolute left-0 right-0 top-full z-40 mt-2.5 flex"
+      class="dropdown absolute left-0 right-0 top-full z-40 mt-1.5 flex"
       :class="{ 'with-preview': previewHit }"
       :style="fitHeight ? { maxHeight: `${fitHeight}px` } : undefined"
     >
@@ -559,18 +559,9 @@ onMounted(() => {
     flex: 1;
     min-height: 0;
     margin: 0;
-    gap: 0;
-  }
-
-  .is-focused .results-panel,
-  .is-focused .preview-panel {
     border: 0;
     border-radius: 0;
     box-shadow: none;
-  }
-
-  .is-focused .preview-panel {
-    border-top: 1px solid var(--border);
   }
 
   .is-focused .results-panel ul {
@@ -578,9 +569,10 @@ onMounted(() => {
   }
 }
 
-/* Each panel is a popover of its own: the house surface on a strong hairline, with the shadow. */
-.results-panel,
-.preview-panel {
+/* A popover: the house surface on a strong hairline, with the shadow. Phones: the preview stacks under the results.
+   From 640 px it stands beside them, as tall, behind a hairline. */
+.dropdown {
+  flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
@@ -588,10 +580,8 @@ onMounted(() => {
   box-shadow: var(--shadow);
 }
 
-/* Phones: the preview stacks under the results. From 640 px it stands beside them, as tall. */
-.dropdown {
-  flex-direction: column;
-  gap: 0.5rem;
+.preview-panel {
+  border-top: 1px solid var(--border);
 }
 
 @media (min-width: 640px) {
@@ -603,6 +593,8 @@ onMounted(() => {
   .preview-panel {
     flex: none;
     width: 13rem;
+    border-top: 0;
+    border-left: 1px solid var(--border);
   }
 }
 
@@ -611,7 +603,7 @@ onMounted(() => {
 @media (min-width: 1024px) {
   .dropdown.with-preview {
     right: auto;
-    width: calc(100% + 14rem);
+    width: calc(100% + 13.5rem);
   }
 
   .preview-panel {

@@ -114,42 +114,42 @@ function onKey(event: KeyboardEvent) {
         </template>
       </SearchInput>
 
-      <ul
-        v-show="showOptions"
-        :id="listId"
-        role="listbox"
-        class="picker-options"
-        aria-label="Species and group suggestions"
-      >
-        <li
-          v-for="(hit, index) in options"
-          :id="`${uniqueId}-opt-${index}`"
-          :key="hit.key"
-          role="option"
-          class="picker-option"
-          :class="{ active: index === active }"
-          :aria-selected="index === active"
-          @mousedown.prevent
-          @click="pick(hit)"
-          @mousemove="active = index"
+      <Transition name="unroll">
+        <ul
+          v-show="showOptions"
+          :id="listId"
+          role="listbox"
+          class="picker-options"
+          aria-label="Species and group suggestions"
         >
-          <span class="min-w-0 truncate">
+          <li
+            v-for="(hit, index) in options"
+            :id="`${uniqueId}-opt-${index}`"
+            :key="hit.key"
+            role="option"
+            class="picker-option"
+            :class="{ active: index === active }"
+            :aria-selected="index === active"
+            @mousedown.prevent
+            @click="pick(hit)"
+            @mousemove="active = index"
+          >
             <NameSkeleton v-if="hit.isNamePending" />
-            <template v-else>
-              <span v-if="hit.commonName" class="font-medium">{{ hit.commonName }}</span>
+            <span v-else class="min-w-0 truncate">
+              <span v-if="hit.commonName">{{ hit.commonName }}</span>
               <span v-if="hit.matchedName" class="ml-1 text-muted">({{ hit.matchedName }})</span>
-            </template>
-            <span class="sci-name text-muted" :class="{ 'ml-1 text-xs': hit.commonName }">{{
-              hit.scientificName
-            }}</span>
-          </span>
-          <span class="shrink-0 text-right text-[0.6875rem] leading-tight text-subtle">
-            <span class="block">{{ rankLabel(hit.rank) }}</span>
-            <span v-if="hit.count" class="block tabular-nums">{{ compact(hit.count) }}</span>
-          </span>
-        </li>
-        <li v-if="!options.length" class="picker-option-note" role="presentation">Nothing found</li>
-      </ul>
+              <span class="sci-name" :class="hit.commonName ? 'ml-1.5 text-xs text-subtle' : ''">{{
+                hit.scientificName
+              }}</span>
+            </span>
+            <span class="shrink-0 text-xs text-muted">
+              {{ rankLabel(hit.rank) }}
+              <span v-if="hit.count" class="ml-1.5 tabular-nums">{{ compact(hit.count) }}</span>
+            </span>
+          </li>
+          <li v-if="!options.length" class="picker-option-note" role="presentation">Nothing found</li>
+        </ul>
+      </Transition>
     </div>
 
     <SelectedList

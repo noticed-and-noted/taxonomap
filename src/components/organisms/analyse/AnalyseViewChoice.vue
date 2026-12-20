@@ -28,3 +28,12 @@ const view = computed({ get: () => storedView.value, set: (next: AnalyseView) =>
     </template>
   </PanelTabs>
 </template>
+
+<style scoped>
+/* The note is for wider windows: on phones the tabs take the whole row, so its padding goes too. */
+@media (max-width: 767px) {
+  :deep(.end) {
+    display: none;
+  }
+}
+</style>

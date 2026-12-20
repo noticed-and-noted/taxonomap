@@ -22,9 +22,9 @@ defineProps<{ option: Extract<OmniboxOption, { kind: 'taxon' | 'place' }> }>();
     </span>
     <span class="flex shrink-0 items-center gap-2.5">
       <DotTag>{{ RANK_LABELS[option.hit.rank] ?? option.hit.rank }}</DotTag>
-      <span class="w-10 text-right text-[0.8125rem] text-subtle tabular-nums">
-        <template v-if="option.hit.count">{{ compact(option.hit.count) }}</template>
-      </span>
+      <span v-if="option.hit.count" class="w-10 text-right text-[0.8125rem] text-subtle tabular-nums">{{
+        compact(option.hit.count)
+      }}</span>
     </span>
   </template>
   <span v-else class="min-w-0 flex-1">

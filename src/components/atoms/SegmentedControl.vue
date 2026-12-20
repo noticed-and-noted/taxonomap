@@ -75,14 +75,13 @@ watch(selected, () => nextTick(placeHighlight));
   display: inline-flex;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 2px;
   background: var(--surface-2);
+  overflow: hidden;
 }
 :where(.segmented label) {
   position: relative;
   cursor: pointer;
-  padding: 0.25rem 0.625rem;
-  border-radius: calc(var(--radius) - 3px);
+  padding: calc(0.25rem + 2px) calc(0.625rem + 2px);
   color: var(--text-muted);
   transition: color var(--dur) var(--ease);
 }
@@ -92,16 +91,13 @@ watch(selected, () => nextTick(placeHighlight));
 .segmented label.on {
   color: var(--text);
 }
-/* Behind the labels, inside the control, so it moves with it and never covers the text. Its corners are concentric
-   with the control's: the radius less the 1px border and 2px padding. */
+/* Behind the labels, filling the picked option's whole slot; the control's rounded, clipped edge shapes the ends. */
 .highlight {
   position: absolute;
-  top: 2px;
-  bottom: 2px;
+  top: 0;
+  bottom: 0;
   left: 0;
-  border-radius: calc(var(--radius) - 3px);
   background: var(--surface-3);
-  box-shadow: inset 0 0 0 1px var(--border-strong);
 }
 .highlight.sliding {
   transition:
@@ -110,5 +106,6 @@ watch(selected, () => nextTick(placeHighlight));
 }
 .segmented label:has(:focus-visible) {
   outline: 2px solid var(--focus);
+  outline-offset: -2px;
 }
 </style>

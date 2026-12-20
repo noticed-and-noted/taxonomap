@@ -205,7 +205,6 @@ onBeforeUnmount(() => {
               <span class="hint"><KeyHint keys="esc" />Close</span>
             </template>
           </PanelFoot>
-          <PanelFoot v-else>See what’s been recorded around a place</PanelFoot>
         </section>
 
         <HexPanel v-else :area="recordsFilter" :tab-store="tabStore" @summarised="onSummarised">

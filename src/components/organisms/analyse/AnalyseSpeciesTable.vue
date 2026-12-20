@@ -41,7 +41,6 @@ const { hits, loading, failed, answered, search, settle } = useNameSearch({ max:
 watch(query, (text) => search(text));
 
 const view = useStore($analyseView);
-const EXAMPLES_TITLES = { migration: 'Good migrants to start with', spread: 'Good spreaders to start with' } as const;
 const isTyping = computed(() => query.value.trim() !== '');
 /** With nothing typed, the species that suit the chosen view; typed, matches from the whole list, so both views'. */
 const pickedRows = computed<readonly PickerRow[]>(() =>
@@ -110,8 +109,8 @@ function displayName(row: PickerRow): string {
 </script>
 
 <template>
-  <!-- Fills the flush panel on wider screens, so the list scrolls inside it; most of the screen in the phone sheet. -->
-  <div class="flex flex-col sm:h-full">
+  <!-- Fills the flush panel or phone sheet, so the list scrolls inside whatever height is left. -->
+  <div class="flex h-full min-h-0 flex-col">
     <AnalyseViewChoice data-tour="analyse-views" />
 
     <div class="px-4">
@@ -130,15 +129,17 @@ function displayName(row: PickerRow): string {
       data-tour="analyse-species"
       role="tabpanel"
       :aria-labelledby="`analyse-view-tab-${view}`"
-      class="species-box flex min-h-48 flex-1 flex-col overflow-y-auto overscroll-contain px-2 pb-2"
+      class="flex min-h-48 flex-1 flex-col overflow-y-auto overscroll-contain px-2 pb-2"
     >
       <template v-if="allRows.length">
-        <section v-if="pickedRows.length" aria-labelledby="analyse-examples">
+        <!-- Headed only beside the GBIF matches: on its own the list needs no title. -->
+        <section v-if="pickedRows.length" :aria-labelledby="isTyping ? 'analyse-examples' : undefined">
           <ListSection
+            v-if="isTyping"
             id="analyse-examples"
-            :title="isTyping ? 'Examples' : EXAMPLES_TITLES[view]"
+            title="Examples"
             heading-tag="h3"
-            :detail="isTyping ? `${pickedRows.length} of ${STARTING_SPECIES.length}` : pickedRows.length"
+            :detail="`${pickedRows.length} of ${STARTING_SPECIES.length}`"
           />
           <ul aria-label="Species">
             <AnalyseSpeciesRow
@@ -175,8 +176,7 @@ function displayName(row: PickerRow): string {
     </div>
     <p class="sr-only" aria-live="polite">{{ countLabel }}</p>
 
-    <PanelFoot class="analyse-foot">
-      <span class="truncate">Or search for any species in GBIF</span>
+    <PanelFoot>
       <template #hints>
         <InfoTip label="Where the tags come from" above align-end>
           <span class="block">
@@ -202,13 +202,3 @@ function displayName(row: PickerRow): string {
     </PanelFoot>
   </div>
 </template>
-
-<style scoped>
-/* About the full-height sheet's body, less the search, as Near me's lists. */
-@media (max-width: 639px) {
-  .species-box {
-    flex: none;
-    height: 75dvh;
-  }
-}
-</style>

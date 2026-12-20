@@ -171,28 +171,30 @@ function onKey(event: KeyboardEvent) {
         <template v-if="$slots.scope" #trailing><slot name="scope" /></template>
       </SearchInput>
 
-      <ul v-show="isOpen" :id="listId" role="listbox" class="picker-options" :aria-label="`${label} suggestions`">
-        <li
-          v-for="(suggestion, index) in options"
-          :id="`${uniqueId}-opt-${index}`"
-          :key="suggestion.key"
-          role="option"
-          class="picker-option"
-          :class="{ active: index === active }"
-          :aria-selected="index === active"
-          @mousedown.prevent
-          @click="pickByClick(suggestion)"
-          @mousemove="active = index"
-        >
-          <span class="min-w-0">{{ suggestion.title }}</span>
-          <span class="shrink-0 text-[0.6875rem] tabular-nums text-subtle">
-            {{ compact(suggestion.count) }}<span class="sr-only"> records</span>
-          </span>
-        </li>
-        <li v-if="!options.length" class="picker-option-note" role="presentation">
-          {{ failed ? `Searching ${plural} is unavailable. Try again shortly.` : 'Nothing found' }}
-        </li>
-      </ul>
+      <Transition name="unroll">
+        <ul v-show="isOpen" :id="listId" role="listbox" class="picker-options" :aria-label="`${label} suggestions`">
+          <li
+            v-for="(suggestion, index) in options"
+            :id="`${uniqueId}-opt-${index}`"
+            :key="suggestion.key"
+            role="option"
+            class="picker-option"
+            :class="{ active: index === active }"
+            :aria-selected="index === active"
+            @mousedown.prevent
+            @click="pickByClick(suggestion)"
+            @mousemove="active = index"
+          >
+            <span class="min-w-0 truncate">{{ suggestion.title }}</span>
+            <span class="shrink-0 text-xs tabular-nums text-muted">
+              {{ compact(suggestion.count) }}<span class="sr-only"> records</span>
+            </span>
+          </li>
+          <li v-if="!options.length" class="picker-option-note" role="presentation">
+            {{ failed ? `Searching ${plural} is unavailable. Try again shortly.` : 'Nothing found' }}
+          </li>
+        </ul>
+      </Transition>
     </div>
 
     <SelectedList

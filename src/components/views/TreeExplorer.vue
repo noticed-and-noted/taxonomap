@@ -365,7 +365,8 @@ const share = (node: TreeNode) => {
             />
           </template>
           <TreeNodeLinks v-if="detail && detail.rank !== 'ROOT'" :node="detail" />
-          <div class="-mx-4 flex min-h-0 flex-1 flex-col">
+          <!-- The results container folds the stats strip to one line in the short sheet, as Explore's does. -->
+          <div class="-mx-4 flex min-h-0 flex-1 flex-col [container:results/size]">
             <StatsStrip class="border-t border-border" :cells="statCells" />
             <div class="flex min-h-0 flex-1 flex-col px-4">
               <TreeChildList

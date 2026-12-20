@@ -2,7 +2,7 @@
 /**
  * Analyse mode's panel: a side panel on desktop, a sheet on phones. With no species it shows the picker; with one,
  * a window titled with the species and its years, back to the picker and settings in its title bar, then the stats
- * strip, the Migration and Spread tabs and the countries.
+ * strip, the Migration and Spread tabs, and the countries under the chart in either.
  */
 import { useStore } from '@nanostores/vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
@@ -57,19 +57,10 @@ onMounted(() => {
 });
 onBeforeUnmount(() => railQuery?.removeEventListener('change', updateTray));
 
-/** On phones the countries are a third tab rather than under the chart, so the sheet needn't scroll past it. */
-type PanelView = AnalyseView | 'countries';
-const COUNTRIES_TAB: PanelTab<PanelView> = { value: 'countries', label: 'Countries' };
-
 const view = useStore($analyseView);
-const isCountriesTab = ref(false);
-const shownTabs = computed(() => (hasTray.value ? [...VIEW_TABS, COUNTRIES_TAB] : VIEW_TABS));
 const tabModel = computed({
-  get: (): PanelView => (isCountriesTab.value && hasTray.value ? 'countries' : view.value),
-  set: (next: PanelView) => {
-    isCountriesTab.value = next === 'countries';
-    if (next !== 'countries') $analyseView.set(next);
-  },
+  get: () => view.value,
+  set: (next: AnalyseView) => $analyseView.set(next),
 });
 const { commonName, scientificName, isMissing } = useAnalyseSpecies(taxon);
 /** The name the species goes by, common where it has one: the window's title and the settings' share of its records. */
@@ -138,14 +129,14 @@ const closePanel = () => $analysePanelOpen.set(false);
 
       <AnalyseSpeciesTable v-if="taxon === null" />
 
-      <!-- Fills the panel, so the country table takes the height the rest leaves. -->
-      <div v-else class="flex min-h-full flex-col">
+      <!-- Fills the panel, so the country table takes the height the rest leaves; a short phone sheet scrolls to it.
+           The results container folds the stats strip to one line when the panel is short, as Explore's does. -->
+      <div v-else class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain [container:results/size]">
         <AnalyseStats />
-        <PanelTabs v-model="tabModel" :tabs="shownTabs" label="Analysis" id-prefix="analysis" />
+        <PanelTabs v-model="tabModel" :tabs="VIEW_TABS" label="Analysis" id-prefix="analysis" />
 
         <div class="flex flex-1 flex-col gap-4 p-4">
           <div
-            v-show="tabModel !== 'countries'"
             :id="`analysis-panel-${view}`"
             role="tabpanel"
             :aria-labelledby="`analysis-tab-${view}`"
@@ -166,13 +157,7 @@ const closePanel = () => $analysePanelOpen.set(false);
           </div>
 
           <!-- Shared by both views, so switching keeps the table as it is rather than loading it again. -->
-          <AnalyseCountries
-            v-show="!hasTray || tabModel === 'countries'"
-            :id="hasTray ? 'analysis-panel-countries' : undefined"
-            :role="hasTray ? 'tabpanel' : undefined"
-            :aria-labelledby="hasTray ? 'analysis-tab-countries' : undefined"
-            data-tour="analyse-countries"
-          />
+          <AnalyseCountries data-tour="analyse-countries" />
         </div>
       </div>
     </ResponsivePanel>

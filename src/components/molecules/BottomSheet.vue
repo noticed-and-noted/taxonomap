@@ -70,26 +70,31 @@ function onKey(event: KeyboardEvent) {
       >
         <span class="block h-1 w-10 rounded-full bg-border-strong"></span>
       </button>
-      <WindowHeader
-        class="h-12 touch-none select-none"
-        :title="title"
-        :subtitle="subtitle"
-        :close-label="closeLabel ?? 'Close panel'"
-        v-on="dragEvents"
-        @close="emit('close')"
-      >
-        <template v-if="$slots.leading" #leading><slot name="leading" /></template>
-        <template v-if="$slots.actions" #actions><slot name="actions" /></template>
-      </WindowHeader>
-      <!-- Fixed above the scrolling body (e.g. tabs). -->
-      <div v-if="$slots.top" class="px-4"><slot name="top" /></div>
-      <div v-if="flush" data-sheet-body class="flex min-h-0 flex-1 flex-col pb-[env(safe-area-inset-bottom)]"><slot /></div>
-      <div
-        v-else
-        data-sheet-body
-        class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3"
-      >
-        <slot />
+      <!-- Under the handle: holds fixed layers (a title-bar menu, as IconMenu's) so they leave the handle showing. -->
+      <div class="sheet-content flex min-h-0 flex-1 flex-col">
+        <WindowHeader
+          class="sheet-header touch-none select-none"
+          :title="title"
+          :subtitle="subtitle"
+          :close-label="closeLabel ?? 'Close panel'"
+          v-on="dragEvents"
+          @close="emit('close')"
+        >
+          <template v-if="$slots.leading" #leading><slot name="leading" /></template>
+          <template v-if="$slots.actions" #actions><slot name="actions" /></template>
+        </WindowHeader>
+        <!-- Fixed above the scrolling body (e.g. tabs). -->
+        <div v-if="$slots.top" class="px-4"><slot name="top" /></div>
+        <div v-if="flush" data-sheet-body class="flex min-h-0 flex-1 flex-col pb-[env(safe-area-inset-bottom)]">
+          <slot />
+        </div>
+        <div
+          v-else
+          data-sheet-body
+          class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3"
+        >
+          <slot />
+        </div>
       </div>
     </section>
   </Transition>
@@ -102,6 +107,15 @@ function onKey(event: KeyboardEvent) {
 }
 .bottom-sheet.dragging {
   transition: none;
+}
+.sheet-content {
+  contain: layout;
+}
+
+/* Taller than a window's bar, so the 44px phone close button clears the hairline by 2px. */
+.sheet-header {
+  height: 3rem;
+  padding-bottom: 1px;
 }
 .sheet-enter-active,
 .sheet-leave-active {

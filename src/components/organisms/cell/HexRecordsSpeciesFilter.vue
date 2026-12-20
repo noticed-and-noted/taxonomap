@@ -162,8 +162,7 @@ function onKey(event: KeyboardEvent) {
         v-show="showOptions"
         :id="`${uniqueId}-list`"
         role="listbox"
-        class="options absolute inset-x-0 z-10 shadow"
-        :class="{ strip }"
+        :class="strip ? 'picker-options' : 'options absolute inset-x-0 z-10 shadow'"
         aria-label="Species in this cell"
       >
         <li
@@ -171,8 +170,7 @@ function onKey(event: KeyboardEvent) {
           :id="`${uniqueId}-opt-${index}`"
           :key="option.key"
           role="option"
-          class="option"
-          :class="{ active: index === activeIndex }"
+          :class="[strip ? 'picker-option' : 'option', { active: index === activeIndex }]"
           :aria-selected="option.key === speciesKey"
           @mousedown.prevent="pick(option)"
         >
@@ -192,7 +190,14 @@ function onKey(event: KeyboardEvent) {
             compact(option.records)
           }}</span>
         </li>
-        <li v-if="hasNoResults" role="option" aria-disabled="true" class="option text-muted">No results found</li>
+        <li
+          v-if="hasNoResults"
+          role="option"
+          aria-disabled="true"
+          :class="strip ? 'picker-option-note' : 'option text-muted'"
+        >
+          No results found
+        </li>
       </ul>
     </Transition>
   </div>
@@ -218,40 +223,5 @@ function onKey(event: KeyboardEvent) {
 .option.active,
 .option:hover {
   background: var(--surface-2);
-}
-
-/* A sheet across the panel's full width (out over its 1rem padding), flush under the search band. */
-.options.strip {
-  margin: 0 -1rem;
-  padding: 0.25rem 0.375rem;
-  border: 0;
-  border-bottom: 1px solid var(--border-strong);
-  border-radius: 0;
-  /* A step up from the panel, as the action bar and its menu are, so the sheet stands off the list behind it. */
-  background: var(--surface-2);
-}
-.options.strip .option {
-  height: 2.25rem;
-  padding: 0 0.625rem;
-  border-radius: var(--radius);
-}
-.unroll-enter-active,
-.unroll-leave-active {
-  transition:
-    clip-path var(--dur) var(--ease),
-    transform var(--dur) var(--ease),
-    opacity var(--dur-fast) var(--ease);
-}
-
-.unroll-enter-from,
-.unroll-leave-to {
-  clip-path: inset(0 0 100% 0);
-  transform: translateY(-0.5rem);
-  opacity: 0;
-}
-
-.options.strip .option.active,
-.options.strip .option:hover {
-  background: var(--surface-3);
 }
 </style>

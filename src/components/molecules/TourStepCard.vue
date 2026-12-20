@@ -39,13 +39,16 @@ const isLast = computed(() => props.index === props.total - 1);
 </template>
 
 <style scoped>
+/* The pips give way first, so the buttons never run out of room. */
 .pips {
   display: flex;
   gap: 3px;
+  min-width: 0;
 }
 
 .pip {
-  width: 0.875rem;
+  flex: 0 1 0.875rem;
+  min-width: 0.25rem;
   height: 3px;
   border-radius: 2px;
   background: var(--border-strong);

@@ -18,12 +18,12 @@ describe('treeStats', () => {
     const [records, species, biggest] = treeStats(findNode(root, 44)!, 'records');
     expect(records).toEqual({ label: 'Records', value: '90', detail: '90% of Animals' });
     expect(species).toEqual({ label: 'Species', value: '8', detail: 'in 2 classes' });
-    expect(biggest).toEqual({ label: 'Biggest class', value: 'Aves', detail: '89% of records' });
+    expect(biggest).toEqual({ label: 'Biggest', labelMore: ' class', value: 'Aves', detail: '89% of records' });
   });
 
   it('picks the biggest sub-group by the metric the tree is sized by', () => {
     const [, , biggest] = treeStats(findNode(root, 44)!, 'species');
-    expect(biggest).toEqual({ label: 'Biggest class', value: 'Mammalia', detail: '75% of species' });
+    expect(biggest).toEqual({ label: 'Biggest', labelMore: ' class', value: 'Mammalia', detail: '75% of species' });
   });
 
   it('leaves out what a group without a parent or sub-groups lacks', () => {

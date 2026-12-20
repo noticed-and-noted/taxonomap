@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Preview of the highlighted header-search result: photo, rank, record count
+ * Preview of the highlighted header-search result: photo (with its licence and credit), rank, record count
  * and up to two actions (add/select if offered, and its About page, for any rank). Data loads after a short
  * pause on a result, so arrowing through the list stays cheap, and moving to another result cancels
  * what the last one was still asking for. Requests go through the cached client.
@@ -8,6 +8,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import NameSkeleton from '~/components/molecules/NameSkeleton.vue';
 import DotTag from '~/components/atoms/DotTag.vue';
+import LicenceBadge from '~/components/atoms/LicenceBadge.vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import ThumbImage from '~/components/atoms/ThumbImage.vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
@@ -104,6 +105,13 @@ onBeforeUnmount(() => {
         @broken="image = undefined"
       />
       <span v-else-if="!imageLoading" class="text-xs text-subtle">No photo</span>
+      <LicenceBadge
+        v-if="image && imageShown"
+        class="absolute bottom-1 left-1 max-w-[calc(100%-0.5rem)]!"
+        :licence="image.licence"
+        :creator="image.creator"
+        :rights-holder="image.rightsHolder"
+      />
     </div>
     <div class="body">
       <p v-if="hit.isNamePending"><NameSkeleton /></p>
