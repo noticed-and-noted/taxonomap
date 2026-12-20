@@ -7,6 +7,7 @@
  */
 import { useStore } from '@nanostores/vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import KeyHint from '~/components/atoms/KeyHint.vue';
 import ListRow from '~/components/atoms/ListRow.vue';
 import ListSection from '~/components/atoms/ListSection.vue';
 import PanelFoot from '~/components/atoms/PanelFoot.vue';
@@ -73,11 +74,13 @@ const widen = (radiusKm: RadiusKm) => $nearRadius.set(radiusKm);
 const showAllMonths = () => $nearThisMonth.set(false);
 
 const LOCATION_NOTES = {
-  idle: 'Read once, rounded to about 100 m',
-  asking: 'Read once, rounded to about 100 m',
-  denied: 'Location permission was declined. Drop a pin on the map instead.',
-  unavailable: 'Your location isn’t available right now. Drop a pin on the map instead.',
+  idle: { title: 'Use my location', detail: 'Read once, rounded to about 100 m' },
+  asking: { title: 'Finding you…', detail: 'Read once, rounded to about 100 m' },
+  denied: { title: 'Location permission was declined', detail: 'You can drop a pin on the map instead.' },
+  unavailable: { title: 'Your location isn’t available right now', detail: 'You can drop a pin on the map instead.' },
 } as const;
+const isLocationRefused = computed(() => geoState.value === 'denied' || geoState.value === 'unavailable');
+const isListingPlaces = ref(false);
 
 function locate() {
   if (!('geolocation' in navigator)) {
@@ -142,7 +145,7 @@ onBeforeUnmount(() => {
     <div class="pointer-events-auto">
       <ResponsivePanel
         title="Near me"
-        :subtitle="at ? subtitle : undefined"
+        :subtitle="at ? subtitle : ['Pick an area']"
         :open="panelOpen"
         collapsible
         flush
@@ -162,30 +165,47 @@ onBeforeUnmount(() => {
         </template>
 
         <section v-if="showsStart" class="flex min-h-0 flex-1 flex-col" aria-label="Pick an area">
-          <NearPlaceSearch @picked="isChangingArea = false" />
+          <NearPlaceSearch v-model:is-listing="isListingPlaces" @picked="isChangingArea = false" />
           <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4">
-            <ListSection title="Start here" heading-tag="h3" class="mt-2" />
-            <ListRow :disabled="geoState === 'asking'" :aria-busy="geoState === 'asking'" @click="locate">
+            <ListSection :title="isListingPlaces ? 'Or' : 'Start here'" heading-tag="h3" class="mt-2" />
+            <ListRow v-if="isLocationRefused" as="div">
+              <template #leading><IconTile icon="locate" /></template>
+              {{ LOCATION_NOTES[geoState].title }}
+              <template #subtitle>{{ LOCATION_NOTES[geoState].detail }}</template>
+            </ListRow>
+            <ListRow v-else :disabled="geoState === 'asking'" :aria-busy="geoState === 'asking'" @click="locate">
               <template #leading><IconTile icon="locate" is-accent /></template>
-              {{ geoState === 'asking' ? 'Finding you…' : 'Use my location' }}
-              <template #subtitle>{{ LOCATION_NOTES[geoState] }}</template>
+              {{ LOCATION_NOTES[geoState].title }}
+              <template #subtitle>{{ LOCATION_NOTES[geoState].detail }}</template>
             </ListRow>
-            <ListRow as="div">
-              <template #leading><IconTile icon="map-pin" /></template>
-              Drop a pin
-              <template #subtitle>Click anywhere on the map</template>
-            </ListRow>
-            <p class="sr-only" role="status">
-              {{ geoState === 'denied' || geoState === 'unavailable' ? LOCATION_NOTES[geoState] : '' }}
-            </p>
+            <template v-if="!isListingPlaces">
+              <ListRow as="div">
+                <template #leading><IconTile icon="map-pin" /></template>
+                Drop a pin
+                <template #subtitle>
+                  <span class="pointer-coarse:hidden">Click</span><span class="hidden pointer-coarse:inline">Tap</span>
+                  anywhere on the map
+                </template>
+              </ListRow>
 
-            <ListSection title="Your location" heading-tag="h3" class="mt-3" />
-            <p class="px-2 text-[0.8125rem] leading-relaxed text-muted">
-              If you use your location, it’s read once, rounded to about 100 m, and only sent to GBIF as a search area.
-              It appears in the page address so you can share the view. Nothing else is stored or tracked.
+              <ListSection title="Your location" heading-tag="h3" class="mt-3" />
+              <p class="px-2 text-[0.8125rem] leading-relaxed text-muted">
+                If you use your location, it’s read once, rounded to about 100 m, and only sent to GBIF as a search
+                area. It appears in the page address so you can share the view. Nothing else is stored or tracked.
+              </p>
+            </template>
+            <p class="sr-only" role="status">
+              {{ isLocationRefused ? `${LOCATION_NOTES[geoState].title}. ${LOCATION_NOTES[geoState].detail}` : '' }}
             </p>
           </div>
-          <PanelFoot>Click the map to drop a pin</PanelFoot>
+          <PanelFoot v-if="isListingPlaces">
+            <template #hints>
+              <span class="hint"><KeyHint keys="↑↓" />Move</span>
+              <span class="hint"><KeyHint keys="↵" />Go there</span>
+              <span class="hint"><KeyHint keys="esc" />Close</span>
+            </template>
+          </PanelFoot>
+          <PanelFoot v-else>See what’s been recorded around a place</PanelFoot>
         </section>
 
         <HexPanel v-else :area="recordsFilter" :tab-store="tabStore" @summarised="onSummarised">

@@ -80,6 +80,7 @@ function onRowKey(event: KeyboardEvent) {
     <template #hints>
       <span class="flex items-center gap-1"><KeyHint keys="↑↓" />Move</span>
       <span class="flex items-center gap-1"><KeyHint keys="↵" />Select</span>
+      <span class="flex items-center gap-1"><KeyHint keys="esc" />Close</span>
     </template>
   </IconMenu>
 </template>
