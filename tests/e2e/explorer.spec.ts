@@ -20,7 +20,7 @@ test(
     test.skip(info.project.name === 'mobile', 'the sheet shares the same picker');
 
     await page.getByRole('button', { name: 'What, 1 active' }).click();
-    const picker = page.getByRole('combobox', { name: 'Species', exact: true });
+    const picker = page.getByRole('combobox', { name: 'Add a species or group' });
     await picker.fill('blackbird');
     await page
       .getByRole('option', { name: /Common Blackbird/i })
@@ -114,13 +114,15 @@ test('a live result in the What picker keeps its height when its name arrives', 
   const release = await holdNameLookups(page);
   await page.goto('/');
   await page.getByRole('button', { name: /^What/ }).click();
-  await page.getByRole('combobox', { name: 'Species', exact: true }).fill('robin');
-  const robin = page.getByRole('option', { name: /Erithacus rubecula/i }).first();
-  await expect(robin.locator('.skeleton')).toBeVisible();
-  const rowHeight = await heightOf(robin);
+  await page.getByRole('combobox', { name: 'Add a species or group' }).fill('robin');
+  // Until its name arrives, the row shows a placeholder in place of the names, so it is found by that.
+  const pending = page.getByRole('option', { name: /^Loading name/ }).first();
+  await expect(pending.locator('.skeleton')).toBeVisible();
+  const rowHeight = await heightOf(pending);
   release();
-  await expect(robin.locator('.skeleton')).toHaveCount(0);
-  await expect(robin).toContainText('European Robin');
+  const robin = page.getByRole('option', { name: /European Robin/i }).first();
+  await expect(robin).toBeVisible();
+  await expect(page.locator('.picker-options .skeleton')).toHaveCount(0);
   expect(await heightOf(robin)).toBe(rowHeight);
 });
 
@@ -160,7 +162,7 @@ test('filters and year range live in the URL and survive reload', { tag: '@mobil
     await page.getByRole('button', { name: /Filters/ }).click();
     await page.getByRole('tab', { name: /How/ }).click();
   } else await page.getByRole('button', { name: 'How recorded, 2 active' }).click();
-  await expect(page.getByRole('switch', { name: 'Has a photo' })).toBeChecked();
+  await expect(page.getByRole('switch', { name: 'A photo' })).toBeChecked();
   // The year slider lives in the When group.
   const openWhen = () =>
     info.project.name === 'mobile'
@@ -485,7 +487,7 @@ test('a click opens a cell’s species on its photo, latest record and actions, 
   await expect(species.getByText('Latest record here')).toBeHidden();
 
   await row.click();
-  await species.getByRole('button', { name: 'Records', exact: true }).click();
+  await species.getByRole('button', { name: 'View records' }).click();
   await expect(panel.getByRole('tab', { name: /^Records/ })).toHaveAttribute('aria-selected', 'true');
 });
 
@@ -615,7 +617,7 @@ test('Explore lists every matching record when no cell is selected', { tag: '@mo
   await page.goto('/?taxon=2492462&view=-1.50,52.50,5.0');
   // The phone's Explore button (with its record count), or the side panel's Explore tab on wider screens.
   await page
-    .getByRole('button', { name: /^Explore( panel)?( Counting records| [0-9,]+ records)?$/ })
+    .getByRole('button', { name: /^Explore( panel)?( ·)?( Counting records| [0-9.,]+[KMB]? records)?$/ })
     .filter({ visible: true })
     .click();
   await expect(page).toHaveURL(/panel=results/);

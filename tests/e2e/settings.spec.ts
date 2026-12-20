@@ -51,7 +51,7 @@ test('the phone Filters sheet holds the theme picker', { tag: '@mobile' }, async
   test.skip(info.project.name !== 'mobile', 'desktop has it in the header too');
   await page.goto('/');
   await page.getByRole('button', { name: /Filters/ }).click();
-  await page.getByRole('tab', { name: 'Map' }).click();
+  await page.getByRole('button', { name: 'Map settings' }).click();
   await page.getByText('Light', { exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.reload();

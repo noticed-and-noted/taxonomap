@@ -6,7 +6,7 @@ test.use({ showTour: true });
 test('the tour walks the map once', { tag: '@mobile' }, async ({ page }) => {
   await page.goto('/');
   const tour = page.getByRole('dialog', { name: 'Welcome to Taxonomap' });
-  await expect(tour).toContainText('Each hex you see on the globe contains records');
+  await expect(tour).toContainText('Every hexagon on the map holds records of species');
   await page.getByRole('button', { name: /^Take the tour/ }).click();
 
   for (const title of [

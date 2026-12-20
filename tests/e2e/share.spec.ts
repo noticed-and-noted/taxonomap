@@ -15,7 +15,7 @@ test(
   async ({ page }) => {
     await page.goto('/');
     const shareButton = page.getByRole('button', { name: 'Share this view' });
-    await shareButton.click();
+    await openMapShare(page);
     const dialog = page.getByRole('dialog', { name: 'Share this view' });
     await expect(dialog).toBeVisible();
     const ready = dialog.getByText('Ready', { exact: true });
@@ -49,9 +49,9 @@ test(
     await expect(ready).toBeVisible({ timeout: MAKING_MS });
 
     // High doubles the pixels shown, and a theme of the image's own leaves the page's be.
-    await expect(dialog.getByText('1080 × 1080')).toBeVisible();
+    await expect(dialog.getByText('1080 × 1080').first()).toBeVisible();
     await dialog.getByText('High', { exact: true }).click();
-    await expect(dialog.getByText('2160 × 2160')).toBeVisible();
+    await expect(dialog.getByText('2160 × 2160').first()).toBeVisible();
     await dialog.getByText('Large', { exact: true }).click();
     await dialog.getByText('Light', { exact: true }).click();
     await expect(dialog.locator('[data-theme="light"]')).toBeVisible();
@@ -71,16 +71,15 @@ test(
   },
 );
 
-test('the share button waits for an area in Near me and a species in Analyse', async ({ page }) => {
+test('the share button appears once Near me has an area and Analyse a species', async ({ page }) => {
   const shareButton = page.getByRole('button', { name: 'Share this view' });
-  for (const [empty, picked, reason] of [
-    ['/?near=1', '/?near=1&at=51.507,-0.128&r=2', 'Choose an area to share this view'],
-    ['/?analyse=1', '/?analyse=1&ak=2490719', 'Choose a species to share this view'],
+  for (const [empty, picked] of [
+    ['/?near=1', '/?near=1&at=51.507,-0.128&r=2'],
+    ['/?analyse=1', '/?analyse=1&ak=2490719'],
   ] as const) {
     await page.goto(empty);
-    await expect(shareButton).toBeDisabled();
-    await shareButton.focus();
-    await expect(page.getByText(reason)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Zoom in' })).toBeVisible();
+    await expect(shareButton).toHaveCount(0);
     await page.goto(picked);
     await expect(shareButton).toBeEnabled();
   }
@@ -138,6 +137,17 @@ test("Analyse makes a GIF of the species' months without moving the page's month
   await expect(dialog).toBeHidden();
 });
 
+/** Opens the share dialog from the map's Share, which on wide screens sits in the Explore panel and so needs it out first. */
+async function openMapShare(page: Page) {
+  const panelTab = page.getByRole('button', { name: 'Explore panel' });
+  const shareButton = page.getByRole('button', { name: 'Share this view' });
+  // The page hydrates after load, so wait for either control before asking whether the panel tab exists.
+  await expect(panelTab.or(shareButton).first()).toBeVisible();
+  if ((await panelTab.count()) > 0 && (await panelTab.getAttribute('aria-expanded')) === 'false')
+    await panelTab.click();
+  await shareButton.click();
+}
+
 /** Opens the first record in the list on the page, and its own Share. */
 async function shareFirstRecord(page: Page) {
   await page.getByRole('tab', { name: 'Records' }).click();
@@ -187,7 +197,7 @@ test.describe('on an iPhone', () => {
       });
     });
     await page.goto('/');
-    await page.getByRole('button', { name: 'Share this view' }).click();
+    await openMapShare(page);
     const dialog = page.getByRole('dialog', { name: 'Share this view' });
     await expect(dialog.getByText('Ready', { exact: true })).toBeVisible({ timeout: MAKING_MS });
     await expect(dialog.getByRole('button', { name: /^Download/ })).toHaveCount(0);

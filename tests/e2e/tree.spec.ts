@@ -7,12 +7,12 @@ test('tree loads the baked levels and zooms via the keyboard-accessible list', a
   await animals.click();
   await expect(page).toHaveURL(/focus=1(&|$)/);
   await expect(page).not.toHaveURL(/taxon=/);
-  await expect(page.getByRole('heading', { level: 2, name: /^Animals/ })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Animals', exact: true })).toBeVisible();
 });
 
 test('deep links lazy-load levels below order', async ({ page }) => {
   await page.goto('/tree?focus=729');
-  await expect(page.getByRole('heading', { level: 2, name: 'Perching Birds' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Perching Birds', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /Corvidae/ })).toBeVisible();
 });
 
@@ -82,6 +82,8 @@ test('the chart picks a group, shows an icicle tip on hover, zooms out from its 
       }
       return null;
     });
+  // Let the tween land first: a click on an arc that is still moving can pick its neighbour, or its parent.
+  await page.waitForTimeout(1500);
   // The sunburst names a hovered slice with a leader line, so only the icicle has a tip (checked below).
   await expect(async () => {
     const point = await arcPoint();
@@ -91,6 +93,8 @@ test('the chart picks a group, shows an icicle tip on hover, zooms out from its 
   }).toPass();
   await page.mouse.down();
   await page.mouse.up();
+  // The centre only goes up once the pick has landed.
+  await expect(page).not.toHaveURL(/focus=729/);
   await page
     .getByRole('img', { name: /^Sunburst of/ })
     .locator('circle.cursor-pointer')

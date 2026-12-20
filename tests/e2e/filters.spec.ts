@@ -147,7 +147,7 @@ test('the year histogram shows each year’s count, and a click or a handle sets
   await to.focus();
   await to.press('ArrowLeft');
   await expect(page).toHaveURL(/when=y/);
-  await page.locator('fieldset', { hasText: 'Dates' }).getByRole('button', { name: 'Clear' }).first().click();
+  await page.getByRole('button', { name: 'Clear all When filters' }).click();
   await expect(page).not.toHaveURL(/when=/);
 });
 
@@ -221,7 +221,7 @@ test('the date menu walks the calendar by keyboard and leaves its custom view se
 test('the What picker moves through its results by keyboard and clears its list', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'What', exact: true }).click();
-  const picker = page.getByRole('combobox', { name: 'Species', exact: true });
+  const picker = page.getByRole('combobox', { name: 'Add a species or group' });
   await picker.fill('robin');
   await expect(page.getByRole('option').first()).toBeVisible();
   await picker.press('ArrowDown');
@@ -236,6 +236,6 @@ test('the What picker moves through its results by keyboard and clears its list'
   await picker.fill('zzzz');
   await picker.press('Enter');
   await picker.press('ArrowDown');
-  await page.locator('.taxa-picker').getByRole('button', { name: 'Clear', exact: true }).click();
+  await page.getByRole('button', { name: 'Clear all What filters' }).click();
   await expect(page).not.toHaveURL(/taxon=/);
 });

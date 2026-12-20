@@ -26,6 +26,8 @@ test(
     await page.getByRole('button', { name: 'Analysis settings' }).click();
     await page.getByRole('slider', { name: 'First year included' }).fill('2017');
     await expect(page).toHaveURL(/ayr=\d{4}-\d{4}/);
+    // On phones the settings stay over the panel until Done or Escape.
+    await page.keyboard.press('Escape');
 
     await page.getByRole('button', { name: 'Change species' }).click();
     await expect(page).not.toHaveURL(/ak=/);
@@ -101,7 +103,7 @@ test('spread shows cells first recorded by year and steps through the years', { 
 test(
   'typing searches every species in GBIF, with migration tags and the data credit',
   { tag: '@mobile' },
-  async ({ page }) => {
+  async ({ page }, info) => {
     await page.goto('/?analyse=1');
     const filter = page.getByRole('searchbox', { name: 'Search species' });
     await filter.fill('Turdus merula');
@@ -111,6 +113,8 @@ test(
       .getByRole('listitem')
       .filter({ hasText: 'Turdus merula' });
     await expect(row).toContainText('Migrates');
+    // The panel foot's key hints, the credit's tip among them, are hidden on touch screens.
+    if (info.project.name === 'mobile') return;
     await page.getByRole('button', { name: 'Where the tags come from' }).click();
     await expect(page.getByText(/Encyclopedia of Life/)).toBeVisible();
   },
@@ -146,11 +150,18 @@ test('both views can adjust for recording effort', { tag: '@mobile' }, async ({ 
   await page.getByLabel('Heat map strategy', { exact: true }).selectOption('group');
   await expect(page).toHaveURL(/ame=group/);
   await expect(page.getByRole('group', { name: 'Share of records by month' })).toBeVisible();
-  await expect(page.getByText(/% of bird records/).first()).toBeVisible();
+  // Attached, not visible: a short panel folds the stats strip to one line, which drops its "of bird records" extra.
+  await expect(page.getByText(/% of bird records/).first()).toBeAttached();
 
   // Spread: the heat map, and its bars, per million records of everything that year.
+  // The open settings sit over the tabs, so close them to reach Spread and open them again.
+  await page.keyboard.press('Escape');
   await page.getByRole('tab', { name: 'Spread' }).click();
-  await page.getByText('Heat map', { exact: true }).click();
+  await page.getByRole('button', { name: 'Analysis settings' }).click();
+  // By keyboard: a press on the label's text takes focus out of the popover, which closes it on wide screens.
+  const heatMap = page.getByRole('radio', { name: 'Heat map' });
+  await heatMap.focus();
+  await heatMap.press('Space');
   await page.getByLabel('Heat map strategy', { exact: true }).selectOption('world');
   await expect(page).toHaveURL(/ame=world/);
   await expect(page.getByRole('group', { name: 'Per million records, by year' })).toBeVisible();
