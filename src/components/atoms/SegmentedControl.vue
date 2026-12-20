@@ -9,7 +9,8 @@ import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 defineProps<{
   /** The group's name for screen readers. */
   legend: string;
-  options: readonly { value: Value; label: string }[];
+  /** `spokenLabel` names an option whose text is a symbol ("A+" for Large). */
+  options: readonly { value: Value; label: string; spokenLabel?: string }[];
 }>();
 const selected = defineModel<Value>({ required: true });
 
@@ -56,9 +57,13 @@ watch(selected, () => nextTick(placeHighlight));
       aria-hidden="true"
     ></span>
     <label v-for="option in options" :key="option.value" :class="{ on: selected === option.value }"
-      ><input type="radio" class="sr-only" :checked="selected === option.value" @change="selected = option.value" />{{
-        option.label
-      }}</label
+      ><input
+        type="radio"
+        class="sr-only"
+        :aria-label="option.spokenLabel"
+        :checked="selected === option.value"
+        @change="selected = option.value"
+      />{{ option.label }}</label
     >
   </fieldset>
 </template>

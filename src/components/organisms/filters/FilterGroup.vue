@@ -245,7 +245,7 @@ const accuracy = computed({
       </fieldset>
 
       <ListSection title="Only records with" />
-      <div class="filter-switches -mt-2">
+      <div class="-mt-2">
         <ToggleSwitch
           label="A photo"
           detail="Records with at least one picture"

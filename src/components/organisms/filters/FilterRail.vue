@@ -8,6 +8,7 @@
  */
 import { useStore } from '@nanostores/vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import BuildInfo from '~/components/atoms/BuildInfo.vue';
 import KeyHint from '~/components/atoms/KeyHint.vue';
 import PanelFoot from '~/components/atoms/PanelFoot.vue';
 import WindowHeader from '~/components/molecules/WindowHeader.vue';
@@ -190,13 +191,14 @@ function label(name: string, count: number) {
             </template>
           </WindowHeader>
           <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
-            <FilterSheetSettings v-if="current.id === 'settings'" />
+            <FilterSheetSettings v-if="current.id === 'settings'" is-version-in-foot />
             <FilterGroup v-else :group="current.id" />
           </div>
-          <PanelFoot v-if="current.id !== 'settings'">
-            <span v-if="total != null" class="tabular-nums">{{ total.toLocaleString() }} records</span>
+          <PanelFoot>
+            <template v-if="current.id === 'settings'"><BuildInfo /><span>Saved as you go</span></template>
+            <span v-else-if="total != null" class="tabular-nums">{{ total.toLocaleString() }} records</span>
             <template #hints>
-              <span v-if="GROUP_KEYS[current.id]" class="hint">
+              <span v-if="current.id !== 'settings' && GROUP_KEYS[current.id]" class="hint">
                 <KeyHint :keys="GROUP_KEYS[current.id]!.keys" />{{ GROUP_KEYS[current.id]!.label }}
               </span>
               <span class="hint"><KeyHint keys="esc" />Close</span>

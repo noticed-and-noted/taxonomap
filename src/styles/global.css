@@ -154,11 +154,6 @@
     color: var(--text-subtle);
   }
 
-  /* Stacked switch rows, a hairline between each. */
-  .filter-switches > * + * {
-    border-top: 1px solid var(--border);
-  }
-
   /* The filters' borderless keys: group tiles, months and date presets. */
   .filter-key {
     min-height: 2rem;

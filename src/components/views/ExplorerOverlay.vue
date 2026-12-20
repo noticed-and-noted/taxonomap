@@ -418,8 +418,8 @@ onBeforeUnmount(() => {
         <HexPanel v-if="resultsOpen" />
       </ResponsivePanel>
       <ResponsivePanel
-        title="Filters"
-        :subtitle="activeFilters ? [`${activeFilters} set`] : undefined"
+        :title="filterTab === 'settings' ? 'Map settings' : 'Filters'"
+        :subtitle="activeFilters && filterTab !== 'settings' ? [`${activeFilters} set`] : undefined"
         :open="filtersOpen"
         @close="closeFilters"
       >
