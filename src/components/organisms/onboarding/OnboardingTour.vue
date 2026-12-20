@@ -6,7 +6,13 @@
  * that selection when it ends. The tour is modal, so the map holds still under it.
  */
 import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue';
+import KeyHint from '~/components/atoms/KeyHint.vue';
+import ListRow from '~/components/atoms/ListRow.vue';
+import ListSection from '~/components/atoms/ListSection.vue';
 import Spotlight from '~/components/atoms/Spotlight.vue';
+import UiIcon from '~/components/atoms/UiIcon.vue';
+import IconTile from '~/components/molecules/IconTile.vue';
+import TourStepCard from '~/components/molecules/TourStepCard.vue';
 import ReadingSettings from '~/components/organisms/settings/ReadingSettings.vue';
 import { SHEET_QUERY } from '~/lib/breakpoints';
 import type { ScreenBox } from '~/lib/tour';
@@ -107,7 +113,6 @@ const stepIndex = ref(WELCOME);
 const isReadingOpen = ref(false);
 
 const step = computed(() => STEPS[stepIndex.value]);
-const isLast = computed(() => stepIndex.value === STEPS.length - 1);
 const currentTargets = () => step.value?.targets() ?? [];
 
 function end() {
@@ -150,92 +155,59 @@ onBeforeUnmount(() => {
     @close="end"
   >
     <template v-if="!step && isReadingOpen">
-      <h2 :id="titleId" class="font-display text-xl">Reading and display</h2>
-      <p class="mt-1 mb-4 text-sm text-muted">Saved in this browser. You can change these later under Settings.</p>
-      <ReadingSettings />
-      <div class="mt-4 flex justify-end gap-2">
-        <button type="button" class="tour-btn primary" @click="isReadingOpen = false">Done</button>
+      <div class="flex min-h-0 flex-col px-5 pt-5 pb-4">
+        <h2 :id="titleId" class="font-display text-xl">Reading and display</h2>
+        <p class="mt-1 mb-4 text-sm text-muted">You can change these later under Settings.</p>
+        <ReadingSettings />
+      </div>
+      <div class="tour-foot">
+        <span>Saved in this browser</span>
+        <button type="button" class="tour-btn primary ml-auto" @click="isReadingOpen = false">Done</button>
       </div>
     </template>
     <template v-else-if="!step">
-      <h2 :id="titleId" class="font-display text-xl">Welcome to Taxonomap</h2>
-      <p class="mt-3 text-sm text-muted">
-        Each hex you see on the globe contains records of species found within that area. These records come from the
-        <a href="https://www.gbif.org/occurrence/search" target="_blank" rel="noopener">GBIF occurrence database</a>, a
-        collection of the major biodiversity datasets.
-      </p>
-      <p class="mt-3 text-sm text-muted">
-        Records can be sightings, samples, fossils and more. They date all the way back to 1500 and are updated
-        continuously. Continue with the tour for a quick run through of the rest of the features.
-      </p>
-      <div class="mt-3 flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
-        <button type="button" class="reading-link mr-auto" @click="isReadingOpen = true">
-          <svg
-            viewBox="0 0 24 24"
-            class="size-5"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.7"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="4.5" r="1.5" />
-            <path d="M5 8.5l7 1.5 7-1.5M12 10v4.5M12 14.5 9 21M12 14.5l3 6.5" />
-          </svg>
+      <div class="px-6 pt-6 pb-5">
+        <h2 :id="titleId" class="font-display text-[1.75rem] leading-tight">Welcome to Taxonomap</h2>
+        <p class="mt-2.5 text-[0.9375rem] leading-relaxed text-muted">
+          Every hexagon on the map holds records of species found there, shared through
+          <a href="https://www.gbif.org/occurrence/search" target="_blank" rel="noopener">GBIF</a>: sightings, samples,
+          fossils and more, some dating back to 1500. Pick a cell, or search for a species or a place.
+        </p>
+      </div>
+      <div class="px-4 pb-2">
+        <ListSection title="Before you start" heading-tag="h3" />
+        <ListRow @click="go(0)">
+          <template #leading><IconTile icon="play" is-accent /></template>
+          Take the tour
+          <template #subtitle>{{ STEPS.length }} steps, about a minute</template>
+          <template #trailing><UiIcon name="chevron-right" class="text-subtle" /></template>
+        </ListRow>
+        <ListRow @click="isReadingOpen = true">
+          <template #leading><IconTile icon="sliders" /></template>
           Reading and display options
-        </button>
-        <div class="flex w-full gap-2 sm:w-auto">
-          <button type="button" class="reading-link skip-tour px-3" @click="end">Skip</button>
-          <button type="button" class="tour-btn primary flex-2 sm:flex-none" @click="go(0)">Start tour</button>
-        </div>
+          <template #subtitle>Text size, italics, motion, map colours</template>
+          <template #trailing><UiIcon name="chevron-right" class="text-subtle" /></template>
+        </ListRow>
       </div>
-    </template>
-    <template v-else>
-      <h2 :id="titleId" class="font-display text-lg">{{ step.title }}</h2>
-      <p class="mt-1 text-sm text-muted">{{ step.body }}</p>
-      <div class="mt-3 flex items-center gap-2">
-        <span class="mr-auto text-xs text-subtle tabular-nums">{{ stepIndex + 1 }} of {{ STEPS.length }}</span>
-        <button v-if="!isLast" type="button" class="tour-btn quiet" @click="end">Skip</button>
-        <button type="button" class="tour-btn" @click="go(stepIndex - 1)">Back</button>
-        <button type="button" class="tour-btn primary" @click="go(stepIndex + 1)">
-          {{ isLast ? 'Done' : 'Next' }}
+      <div class="tour-foot">
+        <span>Saved in this browser</span>
+        <button type="button" class="tour-btn quiet ml-auto" @click="end">
+          <KeyHint keys="esc" class="pointer-coarse:hidden" />Skip
         </button>
       </div>
     </template>
+    <TourStepCard
+      v-else
+      :title="step.title"
+      :title-id="titleId"
+      :index="stepIndex"
+      :total="STEPS.length"
+      can-go-back
+      @back="go(stepIndex - 1)"
+      @next="go(stepIndex + 1)"
+      @skip="end"
+    >
+      {{ step.body }}
+    </TourStepCard>
   </Spotlight>
 </template>
-
-<style scoped>
-.reading-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  min-height: 2.75rem;
-  color: var(--text);
-  font-size: 0.875rem;
-  text-decoration: underline;
-  text-decoration-color: var(--accent);
-  text-underline-offset: 0.2em;
-}
-
-.skip-tour {
-  color: var(--text-muted);
-  text-decoration-color: currentColor;
-}
-
-.reading-link.skip-tour:hover {
-  color: var(--text-muted);
-  text-decoration-color: var(--accent);
-}
-
-.reading-link:hover {
-  color: var(--accent);
-}
-
-@media (min-width: 640px) {
-  .reading-link {
-    min-height: 2.25rem;
-  }
-}
-</style>

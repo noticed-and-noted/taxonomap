@@ -7,7 +7,7 @@ test('the tour walks the map once', { tag: '@mobile' }, async ({ page }) => {
   await page.goto('/');
   const tour = page.getByRole('dialog', { name: 'Welcome to Taxonomap' });
   await expect(tour).toContainText('Each hex you see on the globe contains records');
-  await page.getByRole('button', { name: 'Start tour' }).click();
+  await page.getByRole('button', { name: /^Take the tour/ }).click();
 
   for (const title of [
     'Every hex contains records',
@@ -62,7 +62,7 @@ test.describe('on a dense screen', () => {
       .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--ramp-1')))
       .not.toBe('');
     await page.getByRole('button', { name: 'Done' }).click();
-    await expect(page.getByRole('button', { name: 'Start tour' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Take the tour/ })).toBeVisible();
   });
 });
 
@@ -73,7 +73,7 @@ test('the tour keeps Tab inside its card, goes back a step, and waits for slow c
     await route.fallback();
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Start tour' }).click();
+  await page.getByRole('button', { name: /^Take the tour/ }).click();
   const step = page.getByRole('dialog', { name: 'Every hex contains records' });
   await expect(step).toBeVisible();
   await step.getByRole('button', { name: 'Next' }).focus();

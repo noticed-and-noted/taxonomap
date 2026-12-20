@@ -279,6 +279,54 @@
     font-style: italic;
   }
 
+  /* The tour and welcome cards' foot: progress or a note at the left, the buttons at the right, as a panel foot. */
+  .tour-foot {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    min-height: 3rem;
+    padding: 0.375rem 0.5rem 0.375rem 1rem;
+    border-top: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text-subtle);
+    font-size: 0.75rem;
+    white-space: nowrap;
+    container-type: inline-size;
+  }
+  .tour-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    height: 2.75rem;
+    padding: 0 0.875rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-size: 0.875rem;
+  }
+  .tour-btn:hover {
+    background: var(--surface-3);
+  }
+  .tour-btn.quiet {
+    border-color: transparent;
+    color: var(--text-muted);
+  }
+  .tour-btn.primary {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--accent-contrast);
+    font-weight: 500;
+  }
+  .tour-btn.primary:hover {
+    border-color: var(--accent-hover);
+    background: var(--accent-hover);
+  }
+  @media (min-width: 640px) {
+    .tour-btn {
+      height: 2rem;
+    }
+  }
+
   /* An open row's outlined actions in the results lists (records and species); -icon for an icon alone. */
   .row-action {
     display: inline-flex;

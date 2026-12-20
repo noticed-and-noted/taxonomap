@@ -8,6 +8,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue';
 import Spotlight from '~/components/atoms/Spotlight.vue';
+import TourStepCard from '~/components/molecules/TourStepCard.vue';
 import { speciesForView, STARTING_SPECIES } from '~/lib/analyse/starting-species';
 import { SHEET_QUERY } from '~/lib/breakpoints';
 import type { ScreenBox } from '~/lib/tour';
@@ -124,7 +125,6 @@ const titleId = useId();
 const stepIndex = ref(0);
 
 const step = computed(() => STEPS[stepIndex.value]!);
-const isLast = computed(() => stepIndex.value === STEPS.length - 1);
 const currentTargets = () => step.value.targets();
 
 /** True when the panel is a bottom sheet, where a centred card would cover it, so the card sits above it instead. */
@@ -177,15 +177,17 @@ onBeforeUnmount(() => $tourOpen.set(false));
     @settled="onSettled"
     @close="end"
   >
-    <h2 :id="titleId" class="font-display text-lg">{{ step.title }}</h2>
-    <p class="mt-1 text-sm text-muted">{{ step.body }}</p>
-    <div class="mt-3 flex items-center gap-2">
-      <span class="mr-auto text-xs text-subtle tabular-nums">{{ stepIndex + 1 }} of {{ STEPS.length }}</span>
-      <button v-if="!isLast" type="button" class="tour-btn quiet" @click="end">Skip</button>
-      <button v-if="stepIndex > 0" type="button" class="tour-btn" @click="go(stepIndex - 1)">Back</button>
-      <button type="button" class="tour-btn primary" @click="go(stepIndex + 1)">
-        {{ isLast ? 'Done' : 'Next' }}
-      </button>
-    </div>
+    <TourStepCard
+      :title="step.title"
+      :title-id="titleId"
+      :index="stepIndex"
+      :total="STEPS.length"
+      :can-go-back="stepIndex > 0"
+      @back="go(stepIndex - 1)"
+      @next="go(stepIndex + 1)"
+      @skip="end"
+    >
+      {{ step.body }}
+    </TourStepCard>
   </Spotlight>
 </template>
