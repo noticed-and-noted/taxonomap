@@ -237,6 +237,23 @@ describe('createLocateControl', () => {
   });
 });
 
+describe('createLocateControl without a location to read', () => {
+  it('says so when the browser has no geolocation, and when a read fails for another reason', () => {
+    const control = createLocateControl(vi.fn());
+    const button = (control.onAdd({} as MlMap) as HTMLElement).querySelector('button')!;
+    Object.defineProperty(navigator, 'geolocation', { value: undefined, configurable: true });
+    delete (navigator as { geolocation?: unknown }).geolocation;
+    button.click();
+    expect(button.title).toBe('Your location isn’t available right now');
+
+    const geolocation = { getCurrentPosition: vi.fn() };
+    Object.defineProperty(navigator, 'geolocation', { value: geolocation, configurable: true });
+    button.click();
+    geolocation.getCurrentPosition.mock.calls[0]![1]({ code: 2, PERMISSION_DENIED: 1 });
+    expect(button.title).toBe('Your location isn’t available right now');
+  });
+});
+
 describe('recordCentre', () => {
   it('holds a record on its point, else the middle of its area, and nothing when it has no place', () => {
     expect(recordCentre({ point: { type: 'Point', coordinates: [2, 48] }, area: null })).toEqual([2, 48]);

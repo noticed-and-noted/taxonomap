@@ -191,6 +191,17 @@ describe('shareWords in Explore', () => {
     expect(stores.$shareRecord.get()).toBeNull();
   });
 
+  it('toggles the share card from its button, but not while there is nothing to share', async () => {
+    let stores = await loadAt('');
+    stores.toggleMapShare();
+    expect(stores.$shareOpen.get()).toBe(true);
+    stores.toggleMapShare();
+    expect(stores.$shareOpen.get()).toBe(false);
+    stores = await loadAt('?near=1');
+    stores.toggleMapShare();
+    expect(stores.$shareOpen.get()).toBe(false);
+  });
+
   it('adds "in this hex" to the title for a hex picked, upright', async () => {
     const stores = await loadAt('');
     stores.$taxa.set([NO_COMMON_NAME]);

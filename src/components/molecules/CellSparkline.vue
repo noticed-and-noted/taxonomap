@@ -6,7 +6,13 @@
 import { computed, ref, watch } from 'vue';
 import { compact } from '~/lib/format';
 
-const { values, labels, selected, unit, isPickable = false } = defineProps<{
+const {
+  values,
+  labels,
+  selected,
+  unit,
+  isPickable = false,
+} = defineProps<{
   values: number[];
   labels: string[];
   /** The index of the step on the map. */
