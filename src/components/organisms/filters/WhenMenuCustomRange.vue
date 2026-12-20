@@ -299,7 +299,7 @@ onBeforeUnmount(() => clearTimeout(errorTimer));
   right: 0;
   z-index: 1;
   padding: 0.125rem 0.375rem;
-  background: var(--surface-2);
+  background: var(--menu-bg, var(--surface-2));
   font-size: 0.75rem;
   color: var(--danger);
 }

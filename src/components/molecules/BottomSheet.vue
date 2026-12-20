@@ -83,9 +83,10 @@ function onKey(event: KeyboardEvent) {
       </WindowHeader>
       <!-- Fixed above the scrolling body (e.g. tabs). -->
       <div v-if="$slots.top" class="px-4"><slot name="top" /></div>
-      <div v-if="flush" class="flex min-h-0 flex-1 flex-col pb-[env(safe-area-inset-bottom)]"><slot /></div>
+      <div v-if="flush" data-sheet-body class="flex min-h-0 flex-1 flex-col pb-[env(safe-area-inset-bottom)]"><slot /></div>
       <div
         v-else
+        data-sheet-body
         class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3"
       >
         <slot />

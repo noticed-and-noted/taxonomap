@@ -5,9 +5,11 @@
  * or picked by year, month or day. It writes $dateRange, which the slider also
  * writes, so moving the slider updates the menu (and an open custom range).
  *
- * The panel floats (teleported to <body>, fixed) under the nearest positioned
- * ancestor (the slider), so opening it never pushes the controls below it
- * down and the flyout's scroll box can't clip it.
+ * The panel floats (teleported to <body>, fixed) just under its button, as
+ * wide as the nearest positioned ancestor (the slider), so opening it never
+ * pushes the controls below it down and the flyout's scroll box can't clip it.
+ * In a bottom sheet (phones) it covers the sheet's body instead, titled and closed
+ * by Done, as the results panel's filter menus do.
  */
 import { useStore } from '@nanostores/vue';
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
@@ -19,9 +21,9 @@ import WhenMenuPresets from './WhenMenuPresets.vue';
 
 /** Room kept between the panel and the window's edge, in px. */
 const EDGE_MARGIN = 12;
-/** Gap between the panel and the slider or label it hangs from, in px. */
+/** Gap between the panel and the button it hangs from, in px. */
 const PANEL_GAP = 4;
-/** Below the slider gets at least this much room before the panel flips above it, in px. */
+/** Below the button gets at least this much room before the panel flips above it, in px. */
 const MIN_ROOM_BELOW = 320;
 
 /** A range to show instead of the store's, e.g. while the slider is dragged. */
@@ -35,27 +37,42 @@ const view = ref<'presets' | 'custom'>('presets');
 const root = ref<HTMLElement>();
 const trigger = ref<HTMLButtonElement>();
 const panel = ref<HTMLElement>();
+const fillsSheet = ref(false);
 const place = ref<Record<'top' | 'bottom' | 'left' | 'width' | 'maxHeight', string> | null>(null);
 
 const isCustom = computed(() => !!range.value && !('preset' in range.value));
 const label = computed(() => props.live ?? (range.value ? rangeLabel(range.value) : 'Any time'));
 
-/** Places the panel under the slider, or over it when a short window leaves more room there. */
-function position() {
-  const anchor = (root.value?.offsetParent as HTMLElement | null) ?? root.value;
-  if (!anchor) return;
-  const rect = anchor.getBoundingClientRect();
+/** Covers a bottom sheet's body. */
+function coverSheet(sheetBody: Element) {
+  const body = sheetBody.getBoundingClientRect();
   const px = (value: number) => `${Math.round(value)}px`;
-  // Flipped, the panel ends just above the range label, covering the slider.
-  const triggerRect = trigger.value?.getBoundingClientRect() ?? rect;
-  const below = innerHeight - rect.bottom - EDGE_MARGIN;
-  const above = triggerRect.top - EDGE_MARGIN;
+  place.value = {
+    top: px(body.top),
+    bottom: px(innerHeight - body.bottom),
+    left: px(body.left),
+    width: px(body.width),
+    maxHeight: 'none',
+  };
+}
+
+/** Hangs the panel from its button, as wide as the slider, or over the button when a short window leaves more room there. */
+function position() {
+  const sheetBody = root.value?.closest('[data-sheet-body]');
+  fillsSheet.value = !!sheetBody;
+  if (sheetBody) return coverSheet(sheetBody);
+  const button = trigger.value?.getBoundingClientRect();
+  const slider = (root.value?.offsetParent as HTMLElement | null)?.getBoundingClientRect() ?? button;
+  if (!button || !slider) return;
+  const px = (value: number) => `${Math.round(value)}px`;
+  const below = innerHeight - button.bottom - EDGE_MARGIN;
+  const above = button.top - EDGE_MARGIN;
   const isBelow = below >= MIN_ROOM_BELOW || below >= above;
   place.value = {
-    top: isBelow ? px(rect.bottom + PANEL_GAP) : 'auto',
-    bottom: isBelow ? 'auto' : px(innerHeight - triggerRect.top + PANEL_GAP),
-    left: px(rect.left),
-    width: px(rect.width),
+    top: isBelow ? px(button.bottom + PANEL_GAP) : 'auto',
+    bottom: isBelow ? 'auto' : px(innerHeight - button.top + PANEL_GAP),
+    left: px(slider.left),
+    width: px(slider.width),
     maxHeight: px(isBelow ? below : above),
   };
 }
@@ -129,9 +146,14 @@ onBeforeUnmount(() => listen(false));
         :id="`${uniqueId}-menu`"
         ref="panel"
         class="panel"
+        :class="{ 'fills-sheet': fillsSheet }"
         :style="place"
         @keydown.esc.stop="close()"
       >
+        <div v-if="fillsSheet" class="sheet-head">
+          <p class="flex-1 truncate font-medium">Date range</p>
+          <button type="button" class="h-11 rounded-md px-3.5 font-medium text-accent" @click="close()">Done</button>
+        </div>
         <WhenMenuPresets v-if="view === 'presets'" :range="range" @choose="choose" @custom="view = 'custom'" />
         <WhenMenuCustomRange v-else :range="range" @apply="apply" @cancel="close()" @back="view = 'presets'" />
       </div>
@@ -166,6 +188,7 @@ onBeforeUnmount(() => listen(false));
   transform: rotate(180deg);
 }
 .panel {
+  --menu-bg: var(--surface-2);
   position: fixed;
   z-index: 50;
   overflow-y: auto;
@@ -174,8 +197,25 @@ onBeforeUnmount(() => listen(false));
   padding: 0.375rem;
   border-radius: var(--radius-lg);
   border: 1px solid var(--border-strong);
-  background: var(--surface-2);
+  background: var(--menu-bg);
   font-weight: 400;
   white-space: normal;
+}
+/* Over a sheet's body: flat, on the sheet's own surface, as the results panel's filter layers are. */
+.panel.fills-sheet {
+  --menu-bg: var(--surface);
+  padding-top: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 3.5rem;
+  margin: 0 -0.375rem 0.375rem;
+  padding: 0 0.5rem 0 1rem;
+  border-bottom: 1px solid var(--border);
 }
 </style>

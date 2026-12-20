@@ -67,7 +67,8 @@ const isCustom = computed(() => !!props.range && !('preset' in props.range));
   margin: 0.375rem -0.375rem -0.375rem;
   padding: 0.375rem;
   border-top: 1px solid var(--border);
-  background: var(--surface-2);
+  /* The panel's surface, which a sheet changes. */
+  background: var(--menu-bg, var(--surface-2));
 }
 @media (pointer: coarse) {
   .item {
