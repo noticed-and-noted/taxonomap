@@ -1,7 +1,8 @@
 <script setup lang="ts" generic="Value extends string">
 /**
  * A row of mutually exclusive options drawn as one pill (visually hidden radios in labels). One highlight sits
- * behind the selected option's text and slides across to the next one picked.
+ * behind the selected option's text and slides across to the next one picked. The chosen option lifts to
+ * `--surface-3` rather than filling with accent, which is kept for selection in lists, focus and the primary action.
  */
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
@@ -70,7 +71,7 @@ watch(selected, () => nextTick(placeHighlight));
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 2px;
-  background: var(--surface);
+  background: var(--surface-2);
 }
 :where(.segmented label) {
   position: relative;
@@ -84,7 +85,7 @@ watch(selected, () => nextTick(placeHighlight));
   color: var(--text);
 }
 .segmented label.on {
-  color: var(--accent-contrast);
+  color: var(--text);
 }
 /* Behind the labels, inside the control, so it moves with it and never covers the text. Its corners are concentric
    with the control's: the radius less the 1px border and 2px padding. */
@@ -94,7 +95,8 @@ watch(selected, () => nextTick(placeHighlight));
   bottom: 2px;
   left: 0;
   border-radius: calc(var(--radius) - 3px);
-  background: var(--accent);
+  background: var(--surface-3);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
 }
 .highlight.sliding {
   transition:

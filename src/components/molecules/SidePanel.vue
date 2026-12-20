@@ -9,7 +9,7 @@
  */
 import { computed } from 'vue';
 
-import PanelSubtitle from './PanelSubtitle.vue';
+import WindowHeader from './WindowHeader.vue';
 
 const props = defineProps<{
   title: string;
@@ -60,31 +60,15 @@ const tabName = computed(() =>
         :aria-label="title"
         :inert="collapsed"
       >
-        <header class="flex items-center justify-between h-11 shrink-0 gap-2 border-b border-border px-4">
-          <h2 class="flex min-w-0 items-baseline gap-2 font-display text-base">
-            <span class="truncate">{{ title }}</span>{{ ' ' }}
-            <PanelSubtitle v-if="subtitle?.length" :parts="subtitle" />
-          </h2>
-          <slot name="actions" />
-          <button
-            v-if="!collapsible || closable"
-            type="button"
-            class="grid size-11 place-items-center sm:size-8 rounded-md text-muted hover:bg-surface-2 hover:text-text"
-            :aria-label="closeLabel ?? 'Close panel'"
-            @click="emit('close')"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              class="size-4"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              aria-hidden="true"
-            >
-              <path d="M6 6l12 12M18 6 6 18" />
-            </svg>
-          </button>
-        </header>
+        <WindowHeader
+          :title="title"
+          :subtitle="subtitle"
+          :close-label="!collapsible || closable ? (closeLabel ?? 'Close panel') : undefined"
+          @close="emit('close')"
+        >
+          <template v-if="$slots.leading" #leading><slot name="leading" /></template>
+          <template v-if="$slots.actions" #actions><slot name="actions" /></template>
+        </WindowHeader>
         <!-- Fixed above the scrolling body (e.g. tabs). -->
         <div v-if="$slots.top" class="px-4 pt-1"><slot name="top" /></div>
         <div v-if="flush" class="flex min-h-0 flex-1 flex-col"><slot /></div>

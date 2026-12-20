@@ -10,7 +10,7 @@ import { computed, watch } from 'vue';
 import { useKeyboardInset } from '~/composables/useKeyboardInset';
 import { useSheetSnap } from '~/composables/useSheetSnap';
 
-import PanelSubtitle from './PanelSubtitle.vue';
+import WindowHeader from './WindowHeader.vue';
 
 const props = defineProps<{
   title: string;
@@ -84,26 +84,17 @@ function onKey(event: KeyboardEvent) {
       >
         <span class="block h-1 w-10 rounded-full bg-border-strong"></span>
       </button>
-      <header
-        class="flex touch-none items-center justify-between gap-2 select-none border-b border-border px-4 pb-2"
+      <WindowHeader
+        class="h-12 touch-none select-none"
+        :title="title"
+        :subtitle="subtitle"
+        :close-label="closeLabel ?? 'Close panel'"
         v-on="dragEvents"
+        @close="emit('close')"
       >
-        <h2 class="flex min-w-0 items-baseline gap-2 font-display text-lg">
-          <span class="truncate">{{ title }}</span>{{ ' ' }}
-          <PanelSubtitle v-if="subtitle?.length" :parts="subtitle" />
-        </h2>
-        <slot name="actions" />
-        <button
-          type="button"
-          class="grid size-11 place-items-center sm:size-8 rounded-md text-muted hover:bg-surface-2"
-          :aria-label="closeLabel ?? 'Close panel'"
-          @click="emit('close')"
-        >
-          <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <path d="M6 6l12 12M18 6 6 18" />
-          </svg>
-        </button>
-      </header>
+        <template v-if="$slots.leading" #leading><slot name="leading" /></template>
+        <template v-if="$slots.actions" #actions><slot name="actions" /></template>
+      </WindowHeader>
       <!-- Fixed above the scrolling body (e.g. tabs). -->
       <div v-if="$slots.top" class="px-4"><slot name="top" /></div>
       <div v-if="flush" class="flex min-h-0 flex-1 flex-col pb-[env(safe-area-inset-bottom)]"><slot /></div>

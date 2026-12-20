@@ -3,6 +3,7 @@
  * A header pill that opens a menu of options below it: hover with a mouse, or a click, tap or the keyboard (see
  * useHoverMenu). The trigger's content is the `trigger` slot, followed by a chevron; each option is a row of its
  * icon in a tile, name and optional line on what it is, the picked one marked by its tile filled in accent and its name in accent.
+ * The menu is a small palette: `--surface-2` on a `--border-strong` hairline, its rounded rows lifting to `--surface-3`.
  */
 import { useTemplateRef } from 'vue';
 
@@ -165,12 +166,12 @@ const descriptionId = (value: Value) => `${props.menuId}-${value}-description`;
 .menu {
   display: flex;
   flex-direction: column;
+  gap: 0.125rem;
   width: 18rem;
-  border: 1px solid var(--border);
+  padding: 0.375rem;
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
-  /* Rows meet the menu's edges: its corners cut off their fills. */
-  overflow: hidden;
-  background: var(--surface);
+  background: var(--surface-2);
   box-shadow: var(--shadow);
 }
 
@@ -180,8 +181,9 @@ const descriptionId = (value: Value) => `${props.menuId}-${value}-description`;
   column-gap: 0.625rem;
   align-items: center;
   width: 100%;
-  min-height: 2.5rem;
-  padding: 0.5rem 0.75rem;
+  min-height: 3rem;
+  padding: 0.375rem 0.5rem;
+  border-radius: var(--radius);
   color: var(--text-muted);
   outline-offset: -2px;
   text-align: left;
@@ -191,7 +193,7 @@ const descriptionId = (value: Value) => `${props.menuId}-${value}-description`;
 }
 
 .row:hover {
-  background: var(--surface-2);
+  background: var(--surface-3);
   color: var(--text);
 }
 
@@ -208,6 +210,10 @@ const descriptionId = (value: Value) => `${props.menuId}-${value}-description`;
   height: 2rem;
   border-radius: var(--radius);
   background: var(--surface-3);
+}
+
+.row:hover .row-icon {
+  background: var(--border);
 }
 
 .row.on .row-icon {

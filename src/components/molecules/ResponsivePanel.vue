@@ -27,8 +27,8 @@ $mode.listen(() => {
  * keep parts in place and scroll the rest itself.
  */
 import { onBeforeUnmount, onMounted } from 'vue';
-import BottomSheet from '~/components/atoms/BottomSheet.vue';
-import SidePanel from '~/components/atoms/SidePanel.vue';
+import BottomSheet from './BottomSheet.vue';
+import SidePanel from './SidePanel.vue';
 import { SIDE_PANEL_QUERY } from '~/lib/breakpoints';
 
 defineProps<{
@@ -82,6 +82,7 @@ onBeforeUnmount(() => {
     @expand="emit('open')"
   >
     <template v-if="$slots.top" #top><slot name="top" /></template>
+    <template v-if="$slots.leading" #leading><slot name="leading" /></template>
     <template v-if="$slots.actions" #actions><slot name="actions" /></template>
     <slot />
   </SidePanel>
@@ -95,11 +96,13 @@ onBeforeUnmount(() => {
     @close="emit('close')"
   >
     <template v-if="$slots.top" #top><slot name="top" /></template>
+    <template v-if="$slots.leading" #leading><slot name="leading" /></template>
     <template v-if="$slots.actions" #actions><slot name="actions" /></template>
     <slot />
   </SidePanel>
   <BottomSheet v-else :title="title" :subtitle="subtitle" :flush="flush" :open="open" @close="emit('close')">
     <template v-if="$slots.top" #top><slot name="top" /></template>
+    <template v-if="$slots.leading" #leading><slot name="leading" /></template>
     <template v-if="$slots.actions" #actions><slot name="actions" /></template>
     <slot />
   </BottomSheet>

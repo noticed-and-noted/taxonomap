@@ -11,13 +11,14 @@
 import { useStore } from '@nanostores/vue';
 import { computed, onMounted, ref, shallowRef, watch } from 'vue';
 import KeyHint from '~/components/atoms/KeyHint.vue';
+import PanelFoot from '~/components/atoms/PanelFoot.vue';
+import PanelTabs, { type PanelTab } from '~/components/atoms/PanelTabs.vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import InlineAlert from '~/components/molecules/InlineAlert.vue';
 import FilterMenu, { type FilterChoice } from '~/components/molecules/FilterMenu.vue';
 import SortMenu from '~/components/molecules/SortMenu.vue';
 import ResultsStats from '~/components/molecules/ResultsStats.vue';
 import { useHexSummary } from '~/composables/useHexSummary';
-import { compact } from '~/lib/format';
 import type { ListSort, SortField } from '~/lib/list-sort';
 import type { SpeciesRow } from '~/lib/species/groups';
 import { loadSpeciesManifest } from '~/lib/species/links';
@@ -29,8 +30,6 @@ import HexRecords, { type RecordSortField } from './HexRecords.vue';
 import ResultsSpeciesList from './ResultsSpeciesList.vue';
 
 type Tab = 'species' | 'records';
-const TABS: readonly Tab[] = ['species', 'records'];
-const TAB_STEP_KEYS: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1 };
 const RECORD_SORTS: readonly SortField<RecordSortField>[] = [
   { value: 'date', label: 'Date', ascending: 'Oldest', descending: 'Newest', startsDescending: true },
   { value: 'name', label: 'Name', ascending: 'A to Z', descending: 'Z to A', startsDescending: false },
@@ -45,7 +44,8 @@ onMounted(() => void loadSpeciesManifest());
 
 // A link or reload with a record open opens the records on it.
 if ($openRecord.get() !== null) $hexTab.set('records');
-const tab = useStore($hexTab);
+const storedTab = useStore($hexTab);
+const tab = computed<Tab>({ get: () => storedTab.value, set: (next) => $hexTab.set(next) });
 watch(tab, (mode) => mode === 'species' && $openRecord.set(null));
 
 const selectedSpecies = shallowRef<SpeciesRow | null>(null);
@@ -72,17 +72,10 @@ watch(
   () => (selectedSpecies.value = null),
 );
 
-const tabCounts = computed<Record<Tab, number | null>>(() => ({ species: speciesTotal.value, records: count.value }));
-
-/** Arrow keys move between the tabs, as ARIA tabs do. */
-function onTabKey(event: KeyboardEvent) {
-  const delta = TAB_STEP_KEYS[event.key];
-  if (!delta) return;
-  event.preventDefault();
-  const next = TABS[(TABS.indexOf(tab.value) + delta + TABS.length) % TABS.length]!;
-  $hexTab.set(next);
-  (event.currentTarget as HTMLElement).querySelector<HTMLElement>(`#results-tab-${next}`)?.focus();
-}
+const tabs = computed<PanelTab<Tab>[]>(() => [
+  { value: 'species', label: 'Species', count: speciesTotal.value },
+  { value: 'records', label: 'Records', count: count.value },
+]);
 
 /** Switches to the records tab, listing one species. */
 function seeRecordsOf(row: SpeciesRow) {
@@ -119,31 +112,7 @@ function showSpecies(row: SpeciesRow) {
       </p>
 
       <div v-else class="flex min-h-0 flex-1 flex-col">
-        <div
-          role="tablist"
-          aria-label="Results"
-          class="flex h-11 shrink-0 items-center gap-1 border-b border-border px-2.5 max-md:grid max-md:h-12 max-md:grid-cols-2 max-md:gap-0 max-md:px-0"
-          @keydown="onTabKey"
-        >
-          <button
-            v-for="mode in TABS"
-            :id="`results-tab-${mode}`"
-            :key="mode"
-            role="tab"
-            type="button"
-            :aria-selected="tab === mode"
-            :aria-controls="`results-panel-${mode}`"
-            :tabindex="tab === mode ? 0 : -1"
-            class="flex h-[1.875rem] items-center gap-2 rounded-md px-2.5 text-[0.8125rem] max-md:h-full max-md:justify-center max-md:rounded-none max-md:text-sm"
-            :class="tab === mode ? 'bg-surface-3 text-text' : 'text-muted hover:bg-surface-2 hover:text-text'"
-            @click="$hexTab.set(mode)"
-          >
-            {{ mode === 'species' ? 'Species' : 'Records' }}
-            <span v-if="tabCounts[mode] !== null" class="text-xs text-subtle tabular-nums">
-              {{ compact(tabCounts[mode]!) }}
-            </span>
-          </button>
-        </div>
+        <PanelTabs v-model="tab" :tabs="tabs" label="Results" id-prefix="results" />
 
         <div
           v-if="tab === 'species'"
@@ -194,13 +163,15 @@ function showSpecies(row: SpeciesRow) {
         </div>
       </div>
 
-      <p
-        class="flex shrink-0 items-center justify-end gap-1.5 border-t border-border bg-surface-2 px-4 py-2.5 text-xs text-subtle pointer-coarse:hidden"
-      >
-        <KeyHint keys="↑↓" aria-hidden="true" />
-        <span aria-hidden="true">to browse</span>
-        <span class="sr-only">Up and down arrows move between results</span>
-      </p>
+      <PanelFoot>
+        <template #hints>
+          <span class="hint">
+            <KeyHint keys="↑↓" aria-hidden="true" />
+            <span aria-hidden="true">to browse</span>
+            <span class="sr-only">Up and down arrows move between results</span>
+          </span>
+        </template>
+      </PanelFoot>
     </template>
   </div>
 </template>

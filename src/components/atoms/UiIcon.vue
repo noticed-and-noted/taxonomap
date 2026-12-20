@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts">
 /** Small stroke icons used in place of Unicode arrows, which render differently per OS (some as emoji). */
 const PATHS = {
   'sort-asc': 'm7 14 5-5 5 5',
@@ -52,7 +52,12 @@ const FILLS: Partial<Record<keyof typeof PATHS, string>> = {
   mouse: 'M12 3h-2a4 4 0 0 0-4 4v4h6z',
 };
 
-const { name, size = '1em' } = defineProps<{ name: keyof typeof PATHS; size?: string | number }>();
+/** Every icon's name. */
+export type IconName = keyof typeof PATHS;
+</script>
+
+<script setup lang="ts">
+const { name, size = '1em' } = defineProps<{ name: IconName; size?: string | number }>();
 </script>
 
 <template>
