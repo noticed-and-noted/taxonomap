@@ -20,6 +20,7 @@
   --color-accent-contrast: var(--accent-contrast);
   --color-accent-soft: var(--accent-soft);
   --color-danger: var(--danger);
+  --color-gain: var(--gain);
   --color-photo: var(--photo-placeholder);
 
   --font-sans: 'Lexend Variable', ui-sans-serif, system-ui, sans-serif;
@@ -246,6 +247,52 @@
     font-style: italic;
   }
 
+  /* An open row's outlined actions in the results lists (records and species); -icon for an icon alone. */
+  .row-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    min-height: 2rem;
+    padding: 0 0.625rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    color: var(--text);
+    transition: background-color var(--dur-fast) var(--ease);
+  }
+  .row-action-icon {
+    min-width: 2rem;
+    padding: 0;
+  }
+  .row-action:hover {
+    background: var(--surface-3);
+  }
+  .row-action:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .row-action svg {
+    width: 0.875rem;
+    height: 0.875rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .row-action-icon svg {
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+  @media (max-width: 767px) {
+    .row-action {
+      min-height: 2.5rem;
+    }
+    .row-action-icon {
+      min-width: 2.5rem;
+    }
+  }
+
   .skip-link {
     position: absolute;
     left: 0.5rem;
@@ -303,6 +350,18 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
+}
+
+/* While a results-list row opens or closes, only the list and that row's photo and name animate, and the overlay is
+   clipped to the list (startListTransition). The page stays out, live underneath, or the clip would hide it. */
+.clips-transition {
+  view-transition-name: results-list;
+}
+html.list-transition {
+  view-transition-name: none;
+}
+html.list-transition::view-transition {
+  clip-path: var(--list-clip);
 }
 
 @media (prefers-reduced-motion: reduce) {

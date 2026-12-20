@@ -1,6 +1,6 @@
 /**
  * Data for the selected hex (or every record the filters match, with none selected), with no N+1 calls:
- *  1. one facet request: total count, months, the classes (groups), how many species there are and the first
+ *  1. one facet request: total count, the classes (groups), how many species there are and the first
  *     page of them
  *  2. each "more species", or a group picked: one facet request for that page of species
  *  3. names from the baked index, then from the facet itself (GBIF's GraphQL
@@ -12,7 +12,8 @@
 import { useStore } from '@nanostores/vue';
 import { computed, ref, shallowRef, watch, type Ref } from 'vue';
 import { loadNameIndex } from '~/lib/data/name-index';
-import { MONTHS_IN_YEAR, monthCounts, namedOccurrenceFacets, type OccurrenceFilter } from '~/lib/gbif';
+import { namedOccurrenceFacets, searchOccurrencesByDate, type Occurrence, type OccurrenceFilter } from '~/lib/gbif';
+import { yearTrend, type YearTrend } from '~/lib/yearTrend';
 import { rememberCount } from '~/lib/map/cellCounts';
 import { namedClasses, topSpecies, type ClassGroup, type SpeciesRow } from '~/lib/species/groups';
 import { $occurrenceFilter, $resultsFilter } from '~/stores/filters';
@@ -24,12 +25,12 @@ export const SPECIES_PAGE = 20;
 /** The most groups the filter offers; a cell rarely holds more. */
 const CLASS_LIMIT = 50;
 
-/** One facet request for a cell: total, months, the classes, the species count and the first page of species. */
+/** One facet request for a cell: total, the classes, the species count and the first page of species. */
 function fetchCellFacets(areaFilter: OccurrenceFilter, signal: AbortSignal) {
   // The rows are named from the index, so start fetching it alongside.
   void loadNameIndex();
-  return namedOccurrenceFacets(areaFilter, ['month', 'classKey', 'speciesKey'], {
-    limits: { month: MONTHS_IN_YEAR, classKey: CLASS_LIMIT, speciesKey: SPECIES_PAGE },
+  return namedOccurrenceFacets(areaFilter, ['classKey', 'speciesKey'], {
+    limits: { classKey: CLASS_LIMIT, speciesKey: SPECIES_PAGE },
     distinct: ['speciesKey'],
     signal,
   });
@@ -96,28 +97,66 @@ function useClassGroups(
   return { classes, group, speciesArea };
 }
 
-/** The area's record and species totals and its records by month, from the cell's facet request. */
+/** The newest record of an area, and how its year compares with the one before. */
+export interface RecentActivity {
+  newest: Occurrence | null;
+  trend: YearTrend | null;
+}
+
+/** The newest record of an area, by event date; null when it has none. */
+async function newestRecord(areaFilter: OccurrenceFilter, signal: AbortSignal): Promise<Occurrence | null> {
+  const { results } = await searchOccurrencesByDate(areaFilter, { order: 'DESC', limit: 1, offset: 0 }, signal);
+  return results[0] ?? null;
+}
+
+/**
+ * The area's newest record and year-on-year trend.
+ * Never throws: a missing stat is better than an error over the counts, which load on their own.
+ */
+export async function recentActivity(areaFilter: OccurrenceFilter, signal: AbortSignal): Promise<RecentActivity> {
+  const missing = () => null;
+  const [newest, trend] = await Promise.all([
+    newestRecord(areaFilter, signal).catch(missing),
+    yearTrend(areaFilter, signal).catch(missing),
+  ]);
+  return { newest, trend };
+}
+
+/** The area's record and species totals, from the cell's facet request, and how recent it is, from their own. */
 function useAreaTotals() {
   const count = ref<number | null>(null);
   const speciesTotal = ref<number | null>(null);
-  const months = ref<number[]>(Array(MONTHS_IN_YEAR).fill(0));
+  /** The newest record and the year's trend: undefined while they load. */
+  const recent = ref<RecentActivity>();
 
   /** Clears the old counts, so the panel shows its skeleton, not stale numbers. */
   function clear() {
     count.value = null;
     speciesTotal.value = null;
+    recent.value = undefined;
   }
 
-  /** Shows a facet request's totals; the map's tooltip shows this cell's exact count from then on. */
-  function show(result: Awaited<ReturnType<typeof fetchCellFacets>>) {
+  /** Looks up how recent the area is without holding the counts back; a cell picked since drops the answer. */
+  function loadRecent(areaFilter: OccurrenceFilter, signal: AbortSignal) {
+    void recentActivity(areaFilter, signal).then((found) => {
+      if (!signal.aborted) recent.value = found;
+    });
+  }
+
+  /** Shows a facet request's totals, and starts on how recent it is; the map's tooltip shows this cell's exact count from then on. */
+  function show(
+    result: Awaited<ReturnType<typeof fetchCellFacets>>,
+    areaFilter: OccurrenceFilter,
+    signal: AbortSignal,
+  ) {
     count.value = result.count;
     speciesTotal.value = result.distinct?.speciesKey ?? null;
-    months.value = monthCounts(result.facets.month);
+    loadRecent(areaFilter, signal);
     const cell = $hexGeometry.get();
     if (cell) rememberCount($occurrenceFilter.get(), cell.wkt, result.count);
   }
 
-  return { count, speciesTotal, months, clear, show };
+  return { count, speciesTotal, recent, clear, show };
 }
 
 /** Everything about the selected hex, or about all results when none is selected; see the file comment. */
@@ -136,8 +175,7 @@ export function useHexSummary() {
     await run(async (signal) => {
       const result = await fetchCellFacets(areaFilter, signal);
       if (signal.aborted) return;
-      totals.show(result);
-
+      totals.show(result, areaFilter, signal);
       const [rows, groups] = await Promise.all([
         topSpecies(areaFilter, { known: result.facets.speciesKey, signal }),
         namedClasses(result.facets.classKey),
@@ -154,7 +192,6 @@ export function useHexSummary() {
     if (!areaFilter || isComplete.value || isLoadingMore.value) return;
     await loadNext(areaFilter);
   }
-
   watch(
     () => JSON.stringify(area.value),
     () => void load(),
@@ -166,7 +203,7 @@ export function useHexSummary() {
     error,
     count: totals.count,
     speciesTotal: totals.speciesTotal,
-    months: totals.months,
+    recent: totals.recent,
     classes,
     group,
     species,

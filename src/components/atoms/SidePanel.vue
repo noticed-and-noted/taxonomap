@@ -9,6 +9,8 @@
  */
 import { computed } from 'vue';
 
+import PanelSubtitle from './PanelSubtitle.vue';
+
 const props = defineProps<{
   title: string;
   open: boolean;
@@ -17,8 +19,8 @@ const props = defineProps<{
   closable?: boolean;
   closeLabel?: string | undefined;
   tabLabel?: string | undefined;
-  /** Muted words after the title. */
-  subtitle?: string | undefined;
+  /** Small details after the title, the first muted and the rest fainter. */
+  subtitle?: readonly string[] | undefined;
   /** The body neither pads nor scrolls: its content fills it and scrolls its own parts. */
   flush?: boolean;
   instant?: boolean;
@@ -58,10 +60,10 @@ const tabName = computed(() =>
         :aria-label="title"
         :inert="collapsed"
       >
-        <header class="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
-          <h2 class="flex min-w-0 items-baseline gap-2 font-display text-lg">
+        <header class="flex items-center justify-between h-11 shrink-0 gap-2 border-b border-border px-4">
+          <h2 class="flex min-w-0 items-baseline gap-2 font-display text-base">
             <span class="truncate">{{ title }}</span>{{ ' ' }}
-            <span v-if="subtitle" class="truncate font-sans text-sm text-muted">{{ subtitle }}</span>
+            <PanelSubtitle v-if="subtitle?.length" :parts="subtitle" />
           </h2>
           <slot name="actions" />
           <button

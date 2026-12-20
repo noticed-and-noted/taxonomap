@@ -27,42 +27,44 @@ Always use the tokens (`var(--accent)`, or Tailwind's `bg-surface`, `text-muted`
 
 ### Dark theme (default)
 
-| Token               | Value                    | Name   | Use                               |
-| ------------------- | ------------------------ | ------ | --------------------------------- |
-| `--bg`              | `#0c120f`                | Spruce | Page background, app-icon tile    |
-| `--surface`         | `#121a16`                | Canopy | Panels, pills, cards              |
-| `--surface-2`       | `#18231e`                |        | Hover, nested surfaces            |
-| `--surface-3`       | `#202d26`                |        | Pressed, deepest nesting          |
-| `--border`          | `#2b3c33`                | Moss   | Hairlines                         |
-| `--border-strong`   | `#3e5247`                |        | Emphasised dividers               |
-| `--text`            | `#f2ede2`                | Bone   | Body text, wordmark (16.2:1)      |
-| `--text-muted`      | `#a8b8ae`                | Lichen | Secondary text (9.1:1)            |
-| `--text-subtle`     | `#93a79b`                |        | Captions, metadata (7.4:1)        |
-| `--accent`          | `#e89141`                | Amber  | Selection, focus, the fern's coil |
-| `--accent-contrast` | `#1d1404`                |        | Text on an accent fill            |
-| `--accent-hover`    | `#f2a865`                |        | A hovered accent fill (9.2:1)     |
-| `--accent-soft`     | `rgb(232 145 65 / 0.16)` |        | Selected-row and active tints     |
-| `--focus`           | `#f2a865`                |        | Focus ring                        |
-| `--danger`          | `#ff8a7a`                |        | Errors                            |
+| Token               | Value                    | Name   | Use                                |
+| ------------------- | ------------------------ | ------ | ---------------------------------- |
+| `--bg`              | `#0c120f`                | Spruce | Page background, app-icon tile     |
+| `--surface`         | `#121a16`                | Canopy | Panels, pills, cards               |
+| `--surface-2`       | `#18231e`                |        | Hover, nested surfaces             |
+| `--surface-3`       | `#202d26`                |        | Pressed, deepest nesting           |
+| `--border`          | `#2b3c33`                | Moss   | Hairlines                          |
+| `--border-strong`   | `#3e5247`                |        | Emphasised dividers                |
+| `--text`            | `#f2ede2`                | Bone   | Body text, wordmark (16.2:1)       |
+| `--text-muted`      | `#a8b8ae`                | Lichen | Secondary text (9.1:1)             |
+| `--text-subtle`     | `#93a79b`                |        | Captions, metadata (7.4:1)         |
+| `--accent`          | `#e89141`                | Amber  | Selection, focus, the fern's coil  |
+| `--accent-contrast` | `#1d1404`                |        | Text on an accent fill             |
+| `--accent-hover`    | `#f2a865`                |        | A hovered accent fill (9.2:1)      |
+| `--accent-soft`     | `rgb(232 145 65 / 0.16)` |        | Selected-row and active tints      |
+| `--focus`           | `#f2a865`                |        | Focus ring                         |
+| `--danger`          | `#ff8a7a`                |        | Errors, a fall in the stats ticker |
+| `--gain`            | `#86c995`                |        | A rise in the stats ticker         |
 
 ### Light theme (`[data-theme='light']` on `<html>`, or on the share card's preview)
 
-| Token               | Value                   | Name   | Use                               |
-| ------------------- | ----------------------- | ------ | --------------------------------- |
-| `--bg`              | `#f5efe3`               | Paper  | Page background                   |
-| `--surface`         | `#fdfaf3`               | Vellum | Panels, pills, cards              |
-| `--surface-2`       | `#efe7d7`               |        | Hover, nested surfaces            |
-| `--surface-3`       | `#e5dbc6`               |        | Pressed                           |
-| `--border`          | `#d8ccb5`               | Sand   | Hairlines                         |
-| `--border-strong`   | `#b9a989`               |        | Emphasised dividers               |
-| `--text`            | `#0e1813`               | Forest | Body text, wordmark (15.8:1)      |
-| `--text-muted`      | `#3f5c4c`               | Fern   | Secondary text (6.4:1)            |
-| `--text-subtle`     | `#556159`               |        | Captions, metadata (5.7:1)        |
-| `--accent`          | `#a45710`               | Rust   | Selection, focus, the fern's coil |
-| `--accent-contrast` | `#fffaf0`               |        | Text on an accent fill            |
-| `--accent-hover`    | `#8a480c`               |        | A hovered accent fill (6.7:1)     |
-| `--accent-soft`     | `rgb(164 87 16 / 0.12)` |        | Selected-row and active tints     |
-| `--danger`          | `#b3261e`               |        | Errors                            |
+| Token               | Value                   | Name   | Use                                |
+| ------------------- | ----------------------- | ------ | ---------------------------------- |
+| `--bg`              | `#f5efe3`               | Paper  | Page background                    |
+| `--surface`         | `#fdfaf3`               | Vellum | Panels, pills, cards               |
+| `--surface-2`       | `#efe7d7`               |        | Hover, nested surfaces             |
+| `--surface-3`       | `#e5dbc6`               |        | Pressed                            |
+| `--border`          | `#d8ccb5`               | Sand   | Hairlines                          |
+| `--border-strong`   | `#b9a989`               |        | Emphasised dividers                |
+| `--text`            | `#0e1813`               | Forest | Body text, wordmark (15.8:1)       |
+| `--text-muted`      | `#3f5c4c`               | Fern   | Secondary text (6.4:1)             |
+| `--text-subtle`     | `#556159`               |        | Captions, metadata (5.7:1)         |
+| `--accent`          | `#a45710`               | Rust   | Selection, focus, the fern's coil  |
+| `--accent-contrast` | `#fffaf0`               |        | Text on an accent fill             |
+| `--accent-hover`    | `#8a480c`               |        | A hovered accent fill (6.7:1)      |
+| `--accent-soft`     | `rgb(164 87 16 / 0.12)` |        | Selected-row and active tints      |
+| `--danger`          | `#b3261e`               |        | Errors, a fall in the stats ticker |
+| `--gain`            | `#1f6b3a`               |        | A rise in the stats ticker         |
 
 `--leaf` (`#27553a`, Leaf) colours the leaf on the fern mark in both themes. It is decoration, not text: on forest it sits low (2.2:1), as drawn.
 
@@ -145,8 +147,8 @@ The logo is a **fiddlehead fern** (a frond unfurling: life still being discovere
   - The header reads "Explore" with a muted "results" or "selected cell" after it. On desktop a tuck-aside button sits before the close.
   - Then a stats strip (`ResultsStats.vue`): Records, with twelve month bars in `--ramp-2` and the busiest in `--ramp-4`, Species and the Busiest month, split by `--border` hairlines.
   - Then pill tabs with their counts (the chosen one filled `--surface-3`; arrow keys move between them), then the tab's search as a 52 px `--surface-2` band ruled off below (focused, a 3 px `--focus` bar fades in down its left edge, over the rules above and below, and the icon turns `--text`, in place of the clipped ring) (`SearchInput` `strip`: an 18 px icon, 15 px text), which stays put while the rows scroll in their own box, with no edge fade. The records search's options hang under the band as a full-width `--surface-2` sheet of 36 px single-line rows (the name, its scientific name in italics, the count), the highlighted one `--surface-3`. It unrolls from under the band (a top-down reveal and a 0.5rem slide, `--dur`) and rolls back up as it closes. On Records, one line holding the date sort ("Newest first") takes the place of the column headings, and the rows match the species rows: rounded, with no rules between them (hover and an open record `--surface-2`, the open one joined to its details), a 32 px photo, the name over its scientific name in `--text-subtle`, the type tag in its usual colours (its name on hover) and a short date in `--text-subtle` ("24 Nov" this year, "Nov 2019" before; the full date on hover). The tabs row is 44 px, also ruled off below.
-  - Species rows (`ResultsSpeciesRow.vue`) are 48 px: a 32 px photo, the common name over the italic scientific name, a 36 px `--ramp-4` bar and the count. A click picks a row (`--accent-soft`); More species loads 20 at a time.
-  - The action bar (`ActionBar.vue`) is always at the foot, on `--surface-2`: a hint while nothing is picked, else the main action and Actions, whose menu opens upward. Shortcuts show as `KeyHint.vue` keycaps; only Enter (on a species) and ⌘K / Ctrl+K (while the panel has focus) are live.
+  - Species rows (`ResultsSpeciesRow.vue`) are 48 px: a 32 px photo, the common name over the italic scientific name, a 36 px `--ramp-4` bar and the count. A click opens a row in place (`--surface-2`, like an open record) on `ResultsSpeciesDetails.vue`, laid out and animated like an open record (`useRowTransition`: the row's photo grows into the details as its name slides into the photo's place): a square photo (`OpenRowPhoto.vue`, shared with records; it enlarges, licence badge bottom left) beside its trend here over the past year, its latest record here, its records here by month (`CellSparkline`, this month in accent) and, along the photo's bottom edge, Map, Records and an About icon as outlined 32 px buttons (`.row-action`, shared with records). A second click (or Enter) closes it. More species loads 20 at a time.
+  - At the foot, on `--surface-2`, a `KeyHint.vue` keycap (↑↓) right-aligned: on either tab, the up and down arrows open the row before or after the focused one.
 - **Phone bottom row** (below 768 px): a wide button named after the mode, which opens Explore's results, Near me's list or Analyse's panel, with the record count in Explore (everything the filters match) and Near me (within the radius); a Share icon button (the map's own share button hides below 768 px; the bar's is off, with the reason as its title, while there is nothing to share), and Filters as a square icon button with its count badge. Both are 44 px tall with `--radius` corners. The legend dock and the map's share, zoom and info buttons sit above the row, in the desktop's order: share on top (not on phones, where Share is in the bar), info at the bottom.
 - **Map controls**: MapLibre's zoom buttons, the share button and folded credits (the info button) are restyled in `MapCanvas.vue` to match: 40 px squares (44 px below 768 px, as the Filters button beside them) in a `--border` hairline box with `--radius` corners and the shadow, the house stroke icons drawn in `--text` (info in `--text-muted`) through a CSS mask so both themes need no filter, and the `--focus` ring for keyboard focus only. Open credits never overlap the other floating pieces: from 768 px they wrap before the legend dock (and an open side panel) and sit above Analyse's floating player; below it the legend dock hides while they're open. Share and its hint are described under [Share card](#share-card).
 - **Share card**: the map's share button, its dialog and the image it makes are described under [Share card](#share-card).

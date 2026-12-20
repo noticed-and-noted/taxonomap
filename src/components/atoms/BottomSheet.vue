@@ -7,12 +7,14 @@ import { computed, watch } from 'vue';
 
 import { useSheetSnap } from '~/composables/useSheetSnap';
 
+import PanelSubtitle from './PanelSubtitle.vue';
+
 const props = defineProps<{
   title: string;
   open: boolean;
   closeLabel?: string | undefined;
-  /** Muted words after the title. */
-  subtitle?: string | undefined;
+  /** Small details after the title, the first muted and the rest fainter. */
+  subtitle?: readonly string[] | undefined;
   /** The body neither pads nor scrolls: its content fills it and scrolls its own parts. */
   flush?: boolean;
 }>();
@@ -72,7 +74,7 @@ function onKey(event: KeyboardEvent) {
       >
         <h2 class="flex min-w-0 items-baseline gap-2 font-display text-lg">
           <span class="truncate">{{ title }}</span>{{ ' ' }}
-          <span v-if="subtitle" class="truncate font-sans text-sm text-muted">{{ subtitle }}</span>
+          <PanelSubtitle v-if="subtitle?.length" :parts="subtitle" />
         </h2>
         <slot name="actions" />
         <button

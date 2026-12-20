@@ -378,7 +378,7 @@ describe('record list scrolling', () => {
   });
 
   it('scrolls the list up to a row above it, and down to details below the panel’s edge', async () => {
-    const { revealInList } = await import('~/components/organisms/cell/recordListScroll');
+    const { revealInList } = await import('~/components/organisms/cell/listTransition');
     const { box, row, details, place } = listInPanel(new DOMRect(0, 100, 100, 400), new DOMRect(0, 0, 100, 300));
     box.scrollTop = 200;
     place(row, 50, 20);
@@ -398,7 +398,7 @@ describe('record list scrolling', () => {
   });
 
   it('keeps a lone row in view, and does nothing without a row or a list', async () => {
-    const { revealInList } = await import('~/components/organisms/cell/recordListScroll');
+    const { revealInList } = await import('~/components/organisms/cell/listTransition');
     const { box, row, place } = listInPanel(new DOMRect(0, 100, 100, 100));
     row.remove();
     const lone = box.firstElementChild as HTMLElement;
@@ -412,19 +412,19 @@ describe('record list scrolling', () => {
   });
 
   it('clips the view transition to the list while it runs', async () => {
-    const { startListTransition } = await import('~/components/organisms/cell/recordListScroll');
+    const { startListTransition } = await import('~/components/organisms/cell/listTransition');
     const { box } = listInPanel(new DOMRect(10, 100, 200, 400), new DOMRect(0, 0, 300, 300));
     const root = document.documentElement;
     let wasClipped = false;
     document.startViewTransition = ((update: () => Promise<void>) => {
-      wasClipped = root.classList.contains('records-transition');
+      wasClipped = root.classList.contains('list-transition');
       return { finished: update() };
     }) as never;
     await startListTransition(box, async () => {});
     expect(wasClipped).toBe(true);
-    expect(root.style.getPropertyValue('--records-clip')).toBe('rect(100px 210px 300px 10px)');
-    expect(root.classList.contains('records-transition')).toBe(false);
+    expect(root.style.getPropertyValue('--list-clip')).toBe('rect(100px 210px 300px 10px)');
+    expect(root.classList.contains('list-transition')).toBe(false);
     await startListTransition(undefined, async () => {});
-    expect(root.classList.contains('records-transition')).toBe(false);
+    expect(root.classList.contains('list-transition')).toBe(false);
   });
 });

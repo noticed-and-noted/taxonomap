@@ -1,70 +1,54 @@
 <script setup lang="ts">
 /**
- * The results panel's stats strip: how many records and species, and the busiest month, with the
- * records per month as small bars under the record count (the busiest one picked out).
+ * The results panel's stats strip: how many records and species, and how recent the newest record is.
  */
-import { computed } from 'vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
-import { compact, MONTH_NAMES, MONTHS } from '~/lib/format';
+import TrendTicker from '~/components/atoms/TrendTicker.vue';
+import type { RecentActivity } from '~/composables/useHexSummary';
+import { capitalise, compact, timeAgo } from '~/lib/format';
+import { recordDate, recordShortDate } from '~/lib/record-fields';
 
-const props = defineProps<{
+defineProps<{
   /** Records matched, or null while counting. */
   count: number | null;
   /** Distinct species (GBIF's estimate), or null while counting. */
   speciesTotal: number | null;
-  /** Records per calendar month, January first. */
-  months: readonly number[];
+  /** The newest record and the last year's trend: undefined while they load. */
+  recent: RecentActivity | undefined;
 }>();
 
-/** Shortest bar, as a share of the busiest, so a quiet month still shows. */
-const MIN_BAR_SHARE = 0.06;
-
-const busiest = computed(() => props.months.indexOf(Math.max(...props.months)));
-const hasMonths = computed(() => props.months.some((records) => records > 0));
-const bars = computed(() => {
-  const most = Math.max(1, ...props.months);
-  return props.months.map((records, index) => ({
-    label: MONTHS[index],
-    height: `${Math.max(MIN_BAR_SHARE, records / most) * 100}%`,
-    isBusiest: index === busiest.value,
-  }));
-});
+const thisYear = new Date().getFullYear();
 </script>
 
 <template>
-  <dl class="results-stats grid grid-cols-[1.3fr_1fr_1fr] border-b border-border" aria-live="polite">
-    <div class="px-4 py-2.5">
+  <dl class="results-stats grid grid-cols-[1fr_1fr_1.4fr] border-b border-border" aria-live="polite">
+    <div class="px-4 py-3">
       <dt class="text-xs text-subtle">Records</dt>
-      <dd class="mt-0.5 text-lg font-medium tabular-nums">
+      <dd class="mt-0.5 text-lg leading-tight font-medium tabular-nums">
         <SkeletonBlock v-if="count === null" height="1.5rem" width="4rem" label="Counting records" />
         <template v-else>{{ compact(count) }}</template>
       </dd>
-      <dd v-if="hasMonths" class="mt-1.5 flex h-4 items-end gap-0.5" aria-hidden="true">
-        <span
-          v-for="bar in bars"
-          :key="bar.label"
-          class="flex-1 rounded-[1px]"
-          :class="bar.isBusiest ? 'bg-[var(--ramp-4)]' : 'bg-[var(--ramp-2)]'"
-          :style="{ height: bar.height }"
-        ></span>
-      </dd>
+      <dd class="h-4 leading-4"><TrendTicker :change="recent?.trend?.records" /></dd>
     </div>
-    <div class="border-l border-border px-3 py-2.5">
+    <div class="border-l border-border px-4 py-3">
       <dt class="text-xs text-subtle">Species</dt>
-      <dd class="mt-0.5 text-lg font-medium tabular-nums">
+      <dd class="mt-0.5 text-lg leading-tight font-medium tabular-nums">
         <SkeletonBlock v-if="speciesTotal === null" height="1.5rem" width="3rem" label="Counting species" />
         <template v-else>{{ compact(speciesTotal) }}</template>
       </dd>
+      <dd class="h-4 leading-4"><TrendTicker :change="recent?.trend?.species" /></dd>
     </div>
-    <div class="border-l border-border px-3 py-2.5">
-      <dt class="text-xs text-subtle">Busiest</dt>
-      <dd class="mt-0.5 text-lg font-medium">
-        <SkeletonBlock v-if="count === null" height="1.5rem" width="3.5rem" label="Finding the busiest month" />
-        <template v-else-if="hasMonths">{{ MONTH_NAMES[busiest] }}</template>
+    <div class="border-l border-border px-4 py-3">
+      <dt class="text-xs text-subtle">Latest record</dt>
+      <dd class="mt-0.5 text-lg leading-tight font-medium">
+        <SkeletonBlock v-if="recent === undefined" height="1.5rem" width="5rem" label="Finding the latest record" />
+        <template v-else-if="recent.newest && recordDate(recent.newest)">
+          {{ capitalise(timeAgo(recordDate(recent.newest)!)) }}
+        </template>
         <template v-else>–</template>
       </dd>
-      <dd v-if="hasMonths" class="mt-1.5 text-xs text-muted tabular-nums">
-        {{ compact(months[busiest] ?? 0) }} records
+      <dd v-if="recent?.newest" class="h-4 text-xs leading-4 text-muted tabular-nums">
+        {{ recordShortDate(recent.newest, thisYear) }}
       </dd>
     </div>
   </dl>

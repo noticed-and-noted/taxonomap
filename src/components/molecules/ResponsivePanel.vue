@@ -23,7 +23,7 @@ $mode.listen(() => {
  * `collapsible`: on desktop, closing slides the panel aside to a strip
  * instead of removing it; `open` asks for it back. Its tab emits `collapse`, its close button `close`.
  * `tabLabel` (with collapsible): a word written up the tucked panel's tab.
- * `subtitle`: muted words after the title. `flush`: the body neither pads nor scrolls, so the content can
+ * `subtitle`: small details after the title. `flush`: the body neither pads nor scrolls, so the content can
  * keep parts in place and scroll the rest itself.
  */
 import { onBeforeUnmount, onMounted } from 'vue';
@@ -36,7 +36,7 @@ defineProps<{
   open: boolean;
   collapsible?: boolean;
   tabLabel?: string;
-  subtitle?: string;
+  subtitle?: readonly string[] | undefined;
   flush?: boolean;
 }>();
 const emit = defineEmits<{ close: []; collapse: []; open: [] }>();

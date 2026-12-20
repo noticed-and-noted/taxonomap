@@ -35,7 +35,7 @@ function run<T>(callback: () => T) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('useHexSummary', () => {
-  it('loads the selected cell: count, months, the species total and the first page of species', async () => {
+  it('loads the selected cell: count, the species total and the first page of species', async () => {
     const firstPage = Array.from({ length: 20 }, (_unused, index) => ({
       key: String(index + 1),
       count: 40 - index,
@@ -43,13 +43,17 @@ describe('useHexSummary', () => {
     }));
     const calls = stubNetwork((url) => {
       if (!isGraphql(url)) return snapshots({ tree: TREE, names: [] })(url);
+      if (url.searchParams.get('query')?.includes('DatedRecords'))
+        return {
+          data: { occurrenceSearch: { documents: { total: 40, results: [{ key: '1', eventDate: '2026-05-06' }] } } },
+        };
       if (url.searchParams.get('query')?.includes('from: 20'))
         return namedFacets(40, 'speciesKey', [[21, 2, 'Pica pica']]);
       return {
         data: {
           occurrenceSearch: {
             documents: { total: 40 },
-            facet: { month: [{ key: 3, count: 7 }], speciesKey: firstPage },
+            facet: { speciesKey: firstPage },
             cardinality: { speciesKey: 21 },
           },
         },
@@ -64,22 +68,22 @@ describe('useHexSummary', () => {
     expect(summary.species.value[0]).toMatchObject({ key: 1, scientificName: 'Species 1' });
     expect(summary.count.value).toBe(40);
     expect(summary.speciesTotal.value).toBe(21);
-    expect(summary.months.value[2]).toBe(7);
     expect(summary.hasMoreSpecies.value).toBe(true);
     expect(summary.loading.value).toBe(false);
-    // Totals, months, the species count and named species in one request, limited to the cell.
-    const facetCalls = calls.filter(isGraphql);
+    // Totals, the species count and named species in one request, limited to the cell.
+    const facetCalls = calls.filter(isGraphql).filter((url) => url.searchParams.get('query')?.includes('classKey'));
     expect(facetCalls).toHaveLength(1);
+    await vi.waitFor(() => expect(summary.recent.value?.newest?.eventDate).toBe('2026-05-06'));
     expect(facetCalls[0]!.searchParams.get('variables')).toContain(JSON.stringify(CELL.wkt));
     expect(facetCalls[0]!.searchParams.get('query')).toMatch(
-      /month\(size: 12\).*speciesKey\(size: 20\).*cardinality \{ speciesKey \}/s,
+      /classKey.*speciesKey\(size: 20\).*cardinality \{ speciesKey \}/s,
     );
 
     // The next page starts after the rows shown; a short page means there are no more.
     await summary.loadMoreSpecies();
     expect(summary.species.value.map((row) => row.key).slice(-2)).toEqual([20, 21]);
     expect(summary.hasMoreSpecies.value).toBe(false);
-    const pageCall = calls.filter(isGraphql)[1]!;
+    const pageCall = calls.filter(isGraphql).find((url) => url.searchParams.get('query')?.includes('from: 20'))!;
     expect(pageCall.searchParams.get('query')).toMatch(/speciesKey\(size: 20, from: 20\)/);
     expect(pageCall.searchParams.get('variables')).toContain(JSON.stringify(CELL.wkt));
     stop();

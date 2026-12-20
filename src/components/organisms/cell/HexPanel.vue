@@ -1,31 +1,29 @@
 <script setup lang="ts">
 /**
  * Results for the selected cell, or for every record the filters match when no cell is selected:
- * a stats strip, Species and Records tabs, and an action bar for the selected species or open record.
+ * a stats strip, Species and Records tabs, and a foot hinting that the arrow keys step through the open list's rows.
  * It fills a flush panel: the stats, tabs, search and bar stay put and only the list scrolls.
  * Each tab's search band holds its sort and a group (class) filter, which both tabs share.
- * While the panel has focus, ⌘K / Ctrl+K opens the actions menu.
  */
 import { useStore } from '@nanostores/vue';
 import { computed, onMounted, ref, shallowRef, watch } from 'vue';
+import KeyHint from '~/components/atoms/KeyHint.vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
-import ActionBar from '~/components/molecules/ActionBar.vue';
 import InlineAlert from '~/components/molecules/InlineAlert.vue';
 import FilterMenu, { type FilterChoice } from '~/components/molecules/FilterMenu.vue';
 import SortMenu from '~/components/molecules/SortMenu.vue';
 import ResultsStats from '~/components/molecules/ResultsStats.vue';
 import { useHexSummary } from '~/composables/useHexSummary';
 import { compact } from '~/lib/format';
-import type { Occurrence } from '~/lib/gbif';
 import type { ListSort, SortField } from '~/lib/list-sort';
 import type { SpeciesRow } from '~/lib/species/groups';
 import { loadSpeciesManifest } from '~/lib/species/links';
 import { $hexTab, $openRecord, $selectedHex } from '~/stores/explorer';
 import { $resultsFilter } from '~/stores/filters';
 import { $hexGeometry } from '~/stores/map-messages';
+import { replaceTaxa } from '~/stores/taxon';
 import HexRecords, { type RecordSortField } from './HexRecords.vue';
 import ResultsSpeciesList, { type SpeciesSortField } from './ResultsSpeciesList.vue';
-import { useResultsActions } from './useResultsActions';
 
 type Tab = 'species' | 'records';
 const TABS: readonly Tab[] = ['species', 'records'];
@@ -41,7 +39,7 @@ const RECORD_SORTS: readonly SortField<RecordSortField>[] = [
 ];
 
 const summary = useHexSummary();
-const { loading, error, count, speciesTotal, months, species, classes, group, reload } = summary;
+const { loading, error, count, speciesTotal, recent, species, classes, group, reload } = summary;
 const area = useStore($resultsFilter);
 const geometry = useStore($hexGeometry);
 const hex = useStore($selectedHex);
@@ -53,10 +51,8 @@ const tab = useStore($hexTab);
 watch(tab, (mode) => mode === 'species' && $openRecord.set(null));
 
 const selectedSpecies = shallowRef<SpeciesRow | null>(null);
-const openRecord = shallowRef<Occurrence | null>(null);
 /** The species the records tab lists, or '' for all. */
 const recordsSpecies = ref<number | ''>('');
-const isMenuOpen = ref(false);
 const speciesSort = ref<ListSort<SpeciesSortField>>({ field: 'records', isDescending: true });
 const recordSort = ref<ListSort<RecordSortField>>({ field: 'date', isDescending: true });
 const groupChoices = computed<FilterChoice<number | null>[]>(() => [
@@ -79,17 +75,6 @@ watch(
   () => (selectedSpecies.value = null),
 );
 
-const subject = useResultsActions({
-  tab,
-  selectedSpecies,
-  openRecord,
-  speciesName: (row) => row.commonName ?? row.scientificName,
-  seeRecordsOf: (row) => {
-    recordsSpecies.value = row.key;
-    $hexTab.set('records');
-  },
-});
-
 const tabCounts = computed<Record<Tab, number | null>>(() => ({ species: speciesTotal.value, records: count.value }));
 
 /** Arrow keys move between the tabs, as ARIA tabs do. */
@@ -102,18 +87,15 @@ function onTabKey(event: KeyboardEvent) {
   (event.currentTarget as HTMLElement).querySelector<HTMLElement>(`#results-tab-${next}`)?.focus();
 }
 
-/** ⌘K / Ctrl+K opens the actions menu, while there is something to act on. */
-function onPanelKey(event: KeyboardEvent) {
-  const isMenuShortcut = event.key.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey);
-  if (!isMenuShortcut || !subject.value) return;
-  event.preventDefault();
-  isMenuOpen.value = !isMenuOpen.value;
+/** Switches to the records tab, listing one species. */
+function seeRecordsOf(row: SpeciesRow) {
+  recordsSpecies.value = row.key;
+  $hexTab.set('records');
 }
 
-/** Enter on a species row runs the bar's main action for it. */
+/** Filters the map to one species. */
 function showSpecies(row: SpeciesRow) {
-  selectedSpecies.value = row;
-  subject.value?.primary.run();
+  replaceTaxa({ key: row.key, scientificName: row.scientificName, rank: 'SPECIES' });
 }
 </script>
 
@@ -123,7 +105,7 @@ function showSpecies(row: SpeciesRow) {
     <p class="mt-1 text-sm text-subtle">Finding the selected cell on the map…</p>
   </div>
 
-  <div v-else class="hex-panel flex min-h-0 flex-1 flex-col" @keydown="onPanelKey">
+  <div v-else class="hex-panel flex min-h-0 flex-1 flex-col">
     <InlineAlert v-if="error" class="m-4" :kind="error" @retry="reload">
       {{
         error === 'unavailable'
@@ -133,7 +115,7 @@ function showSpecies(row: SpeciesRow) {
     </InlineAlert>
 
     <template v-else>
-      <ResultsStats :count="count" :species-total="speciesTotal" :months="months" />
+      <ResultsStats :count="count" :species-total="speciesTotal" :recent="recent" />
 
       <p v-if="!loading && count === 0" class="m-4 rounded-md bg-surface-2 p-3 text-sm text-muted">
         No records match the current filters here. Try widening the year range or removing a filter.
@@ -184,6 +166,7 @@ function showSpecies(row: SpeciesRow) {
             :selected-key="selectedSpecies?.key ?? null"
             @select="selectedSpecies = $event"
             @show="showSpecies"
+            @records="seeRecordsOf"
             @more="summary.loadMoreSpecies"
           >
             <template #search-actions>
@@ -207,7 +190,6 @@ function showSpecies(row: SpeciesRow) {
             fill
             search-placeholder="Search records"
             palette
-            @open-record="openRecord = $event"
           >
             <template #search-actions>
               <SortMenu v-model="recordSort" label="Sort records" :fields="RECORD_SORTS" />
@@ -217,13 +199,10 @@ function showSpecies(row: SpeciesRow) {
         </div>
       </div>
 
-      <ActionBar
-        v-model:menu-open="isMenuOpen"
-        :subject="subject?.name ?? null"
-        :primary="subject?.primary ?? null"
-        :actions="subject?.actions ?? []"
-        :empty-hint="tab === 'species' ? 'Pick a species to act on it' : 'Open a record to act on it'"
-      />
+      <p class="flex shrink-0 justify-end border-t border-border bg-surface-2 px-4 py-2.5">
+        <KeyHint keys="↑↓" aria-hidden="true" />
+        <span class="sr-only">Up and down arrows move between results</span>
+      </p>
     </template>
   </div>
 </template>

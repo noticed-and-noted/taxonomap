@@ -1,5 +1,5 @@
 /**
- * Scrolling and view transitions for the cell's record list. The list scrolls inside a panel body
+ * Scrolling and view transitions for the results lists (records and species). A list scrolls inside a panel body
  * that scrolls too on phones, so "in view" means inside both.
  */
 
@@ -43,8 +43,8 @@ function listBox(box: HTMLElement) {
  */
 function clipTransitionTo({ left, top, right, bottom }: ReturnType<typeof listBox>) {
   const root = document.documentElement;
-  root.style.setProperty('--records-clip', `rect(${top}px ${right}px ${bottom}px ${left}px)`);
-  root.classList.add('records-transition');
+  root.style.setProperty('--list-clip', `rect(${top}px ${right}px ${bottom}px ${left}px)`);
+  root.classList.add('list-transition');
 }
 
 /**
@@ -71,6 +71,6 @@ export async function startListTransition(box: HTMLElement | undefined, update: 
   try {
     await document.startViewTransition(updateAndWiden).finished;
   } finally {
-    document.documentElement.classList.remove('records-transition');
+    document.documentElement.classList.remove('list-transition');
   }
 }

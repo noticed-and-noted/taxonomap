@@ -196,8 +196,8 @@ test('rail filters write the URL and clear in one step', async ({ page }) => {
 
 test('a hex selected in the URL opens the cell panel', async ({ page }) => {
   await page.goto('/?taxon=2492462&view=-1.50,52.50,5.0&hex=-1.5000,52.5000&panel=hex');
-  await expect(page.getByRole('heading', { name: 'Explore selected cell' })).toBeVisible();
-  await expect(page.getByText('Busiest')).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Hex/ })).toBeVisible();
+  await expect(page.getByText('Latest record')).toBeVisible();
 });
 
 test('the cell panel lists records with their type, expands one and filters them by species', async ({ page }) => {
@@ -441,7 +441,7 @@ test('the records’ species filter answers the arrow keys, Enter and Escape', a
   await expect(search).toHaveValue('zzzz');
 });
 
-test('the cell’s species list says when a search matches nothing, and a picked species opens from Actions', async ({
+test('the cell’s species list says when a search matches nothing, and the arrows step through the species', async ({
   page,
 }) => {
   await page.goto('/?view=-1.50,52.50,5.0&hex=-1.5000,52.5000&panel=hex');
@@ -450,15 +450,42 @@ test('the cell’s species list says when a search matches nothing, and a picked
   await search.fill('zzzz');
   await expect(panel.getByText(/No species here match/)).toBeVisible();
   await search.fill('');
-  await expect(panel.getByRole('button', { name: 'Actions' })).toBeDisabled();
-  await panel
-    .getByRole('list', { name: 'Species' })
-    .getByRole('button', { name: / records$/ })
-    .first()
-    .click();
-  await panel.getByRole('button', { name: 'Actions' }).click();
-  await page.getByRole('menuitem', { name: 'Open species page' }).click();
+  const rows = panel.getByRole('list', { name: 'Species' }).getByRole('button', { name: / records$/ });
+  await rows.first().click();
+  await expect(rows.first()).toHaveAttribute('aria-expanded', 'true');
+
+  await page.keyboard.press('ArrowDown');
+  await expect(rows.nth(1)).toHaveAttribute('aria-expanded', 'true');
+  await expect(rows.nth(1)).toBeFocused();
+  await expect(rows.first()).toHaveAttribute('aria-expanded', 'false');
+  await page.keyboard.press('ArrowUp');
+  await expect(rows.first()).toHaveAttribute('aria-expanded', 'true');
+
+  await panel.getByRole('link', { name: /^About / }).click();
   await expect(page).toHaveURL(/\/species\//);
+});
+
+test('a click opens a cell’s species on its photo, latest record and actions, and another closes it', async ({
+  page,
+}) => {
+  await page.goto('/?view=-1.50,52.50,5.0&hex=-1.5000,52.5000&panel=hex');
+  const panel = page.locator('.hex-panel');
+  const species = panel.getByRole('list', { name: 'Species' });
+  const row = species.getByRole('button', { name: / records$/ }).first();
+
+  await row.click();
+  await expect(row).toHaveAttribute('aria-expanded', 'true');
+  await expect(species.getByText('Latest record here')).toBeVisible();
+  await expect(species.getByRole('img', { name: /^Records by month/ })).toBeVisible();
+  await expect(species.getByRole('link', { name: /^About / })).toHaveAttribute('href', /\/species\//);
+
+  await row.click();
+  await expect(row).toHaveAttribute('aria-expanded', 'false');
+  await expect(species.getByText('Latest record here')).toBeHidden();
+
+  await row.click();
+  await species.getByRole('button', { name: 'Records', exact: true }).click();
+  await expect(panel.getByRole('tab', { name: /^Records/ })).toHaveAttribute('aria-selected', 'true');
 });
 
 /** The map canvas, once its cells have loaded (a hover tooltip shows over the centre). */
@@ -482,7 +509,7 @@ test('a click or Enter on the map selects the cell there, and Escape or a click 
   const { canvas, box, centre } = await mapWithCells(page);
   await page.mouse.click(centre.x, centre.y);
   await expect(page).toHaveURL(/hex=/);
-  await expect(page.getByRole('heading', { name: 'Explore selected cell' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Hex/ })).toBeVisible();
   // Far out in the Atlantic there are no cells, so a click there clears the selection.
   await page.mouse.click(box.x + 5, box.y + box.height - 5);
   await expect(page).not.toHaveURL(/hex=/);
@@ -591,7 +618,7 @@ test('Explore lists every matching record when no cell is selected', { tag: '@mo
     .filter({ visible: true })
     .click();
   await expect(page).toHaveURL(/panel=results/);
-  await expect(page.getByRole('heading', { name: 'Explore results' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'All records' })).toBeVisible();
 });
 
 test('open filters move between the rail and the sheet as the window crosses the phone width', async ({ page }) => {

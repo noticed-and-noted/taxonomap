@@ -29,13 +29,14 @@ import ModeSwitcher from '~/components/organisms/site/ModeSwitcher.vue';
 import { useLatestLoad } from '~/composables/useLatestLoad';
 import { NO_RAIL_QUERY, SHEET_QUERY } from '~/lib/breakpoints';
 import { $activeFilterCount, type FilterGroupId } from '~/lib/filter-groups';
-import { compact } from '~/lib/format';
+import { roundedArea, compact, coordinates } from '~/lib/format';
 import { occurrenceCount } from '~/lib/gbif';
 import { MODE_OPTIONS } from '~/lib/map-modes';
+import { ringAreaKm2 } from '~/lib/map/ringArea';
 import { clearHexSelection, $panel, $selectedHex } from '~/stores/explorer';
 import { $occurrenceFilter, clearFilters } from '~/stores/filters';
 import { $spreadHeatShowing, $spreadMap } from '~/stores/spread';
-import { $mapUnsupported, $railOpen, $viewCheck } from '~/stores/map-messages';
+import { $hexGeometry, $mapUnsupported, $railOpen, $viewCheck } from '~/stores/map-messages';
 import { $analysePanelOpen, $mode, ANALYSE_FILTER_GROUPS, settleModeLink } from '~/stores/mode';
 import { $nearAt, $nearCountFailed, $nearMode, $nearPanelOpen, $nearTotal } from '~/stores/near';
 import { $analyseTourSeen, $tourSeen } from '~/stores/onboarding';
@@ -90,7 +91,15 @@ const resultsOpen = computed(
 );
 const filtersOpen = computed(() => panel.value === 'filters');
 const panelOpen = computed(() => resultsOpen.value || filtersOpen.value);
-const resultsTitle = computed(() => (hex.value ? 'selected cell' : 'results'));
+const resultsTitle = computed(() => (hex.value ? 'Hex' : 'All records'));
+const hexGeometry = useStore($hexGeometry);
+
+/** Where the hex was picked and roughly how big it is: "52.50° N, 1.50° W", "1,200 km²". */
+const hexSubtitle = computed(() => {
+  if (!hex.value || !hexGeometry.value) return undefined;
+  const [lng, lat] = hex.value;
+  return [coordinates(lng, lat), roundedArea(ringAreaKm2(hexGeometry.value.ring))];
+});
 
 /** Shows the results panel: the selected cell's, or all results when none is selected. */
 function showResults() {
@@ -375,8 +384,8 @@ onBeforeUnmount(() => {
       <!-- Only fills while open, so a tucked panel makes no requests. -->
       <ResponsivePanel
         v-if="isExplore"
-        title="Explore"
-        :subtitle="resultsTitle"
+        :title="resultsTitle"
+        :subtitle="hexSubtitle"
         :open="resultsOpen"
         collapsible
         flush

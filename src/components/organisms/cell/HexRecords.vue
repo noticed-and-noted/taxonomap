@@ -36,7 +36,8 @@ import { $recordPlace } from '~/stores/map-messages';
 import HexRecordDetails from './HexRecordDetails.vue';
 import HexRecordRow from './HexRecordRow.vue';
 import HexRecordsSpeciesFilter from './HexRecordsSpeciesFilter.vue';
-import { revealInList, startListTransition } from './recordListScroll';
+import { revealInList, startListTransition } from './listTransition';
+import { useRowTransition } from './useRowTransition';
 import { useOpenRecord } from './useOpenRecord';
 import { useRecordNames, type ApplyNames } from './useRecordNames';
 
@@ -63,8 +64,6 @@ const props = defineProps<{
    */
   palette?: boolean;
 }>();
-/** The open record, as it opens, closes or loads. */
-const emit = defineEmits<{ 'open-record': [occurrence: Occurrence | null] }>();
 /** Chosen speciesKey, or '' for all species. */
 const speciesKey = defineModel<number | ''>('speciesKey', { default: '' });
 // shortcut: GBIF's search can't sort by name, so name sorts only the pages loaded so far (by date, newest first);
@@ -98,6 +97,7 @@ const isResorting = ref(false);
 /** Expanded row's occurrence key, kept in the URL. */
 const { expanded, withOpenRecord } = useOpenRecord();
 const scroller = ref<HTMLElement>();
+const { animating, transitionStyle, animate } = useRowTransition('rec', scroller);
 const { fadeBottom, update: updateFade } = useScrollFade(scroller);
 
 const detailsId = (key: number) => `${uniqueId}-rec-${key}`;
@@ -190,7 +190,6 @@ watch(
   () => {
     const record = expandedRecord.value;
     $recordPlace.set(record ? recordPlace(record) : null);
-    emit('open-record', record ?? null);
   },
 );
 onBeforeUnmount(() => $recordPlace.set(null));
@@ -264,29 +263,13 @@ async function onListKey(event: KeyboardEvent) {
  */
 const usedPointer = ref(false);
 
-/** Row whose photo and name carry view-transition names while it opens or closes (one row, so others don't animate). */
-const animating = ref<number | null>(null);
-const transitionName = (occurrence: Occurrence, part: 'photo' | 'name') =>
-  animating.value === occurrence.key ? { viewTransitionName: `rec-${part}-${occurrence.key}` } : undefined;
-
 /** Expand or collapse a row; where supported the photo moves into the details and the name slides into its place. */
 function toggle(occurrence: Occurrence) {
   const next = expanded.value === occurrence.key ? null : occurrence.key;
-  if (!document.startViewTransition) {
+  animate(occurrence.key, async () => {
     expanded.value = next;
-    return;
-  }
-  animating.value = occurrence.key;
-  void nextTick(async () => {
-    try {
-      await startListTransition(scroller.value, async () => {
-        expanded.value = next;
-        await nextTick();
-        if (next !== null) revealDetails(next);
-      });
-    } finally {
-      if (animating.value === occurrence.key) animating.value = null;
-    }
+    await nextTick();
+    if (next !== null) revealDetails(next);
   });
 }
 </script>
@@ -330,14 +313,13 @@ function toggle(occurrence: Occurrence) {
           <colgroup>
             <col class="w-14" />
             <col />
-            <col class="w-[3.25rem]" />
             <col class="w-[5.4rem]" />
+            <col class="w-[3.25rem]" />
           </colgroup>
           <tbody>
             <tr>
               <td colspan="2" class="py-1.5 pl-4" aria-hidden="true">Species</td>
-              <td class="py-1.5 text-center" aria-hidden="true">Type</td>
-              <td class="py-1.5 pr-4 text-right">
+              <td class="py-1.5 pr-2 text-right">
                 <button
                   type="button"
                   class="sort"
@@ -347,6 +329,7 @@ function toggle(occurrence: Occurrence) {
                   Date<UiIcon :name="dateOrder === 'DESC' ? 'sort-desc' : 'sort-asc'" class="ml-0.5" />
                 </button>
               </td>
+              <td class="py-1.5 pr-4 text-center" aria-hidden="true">Type</td>
             </tr>
           </tbody>
         </table>
@@ -370,26 +353,26 @@ function toggle(occurrence: Occurrence) {
           <colgroup v-if="palette">
             <col class="w-13" />
             <col />
-            <col class="w-12" />
             <col class="w-[4.5rem]" />
+            <col class="w-12" />
           </colgroup>
           <colgroup v-else>
             <col class="w-14" />
             <col />
-            <col class="w-[3.25rem]" />
             <col class="w-[5.4rem]" />
+            <col class="w-[3.25rem]" />
           </colgroup>
           <thead class="sr-only">
             <tr>
               <th scope="col">Photo</th>
               <th scope="col">Species</th>
-              <th scope="col">Type</th>
               <th
                 scope="col"
                 :aria-sort="sort.field === 'name' ? undefined : dateOrder === 'DESC' ? 'descending' : 'ascending'"
               >
                 Date
               </th>
+              <th scope="col">Type</th>
             </tr>
           </thead>
           <tbody :class="{ 'used-pointer': usedPointer }" @keydown="onListKey" @pointerdown="usedPointer = true">
@@ -404,8 +387,8 @@ function toggle(occurrence: Occurrence) {
                 :name="names.recordName(occurrence)"
                 :is-name-pending="names.isNamePending(occurrence)"
                 :scientific-name-style="scientificNameStyle(occurrence)"
-                :photo-style="transitionName(occurrence, 'photo')"
-                :name-style="transitionName(occurrence, 'name')"
+                :photo-style="transitionStyle(occurrence.key, 'photo')"
+                :name-style="transitionStyle(occurrence.key, 'name')"
                 :palette="palette"
                 @toggle="toggle(occurrence)"
                 @photo-loaded="markLoaded"
@@ -424,7 +407,7 @@ function toggle(occurrence: Occurrence) {
                     :is-photo-loaded="isPhotoLoaded(occurrence)"
                     :name="names.recordName(occurrence)"
                     :about-href="aboutHref(occurrence)"
-                    :photo-style="transitionName(occurrence, 'photo')"
+                    :photo-style="transitionStyle(occurrence.key, 'photo')"
                     @photo-loaded="markLoaded"
                     @photo-broken="markBroken"
                     @enlarge="openPhotos(occurrence)"
@@ -488,18 +471,6 @@ function toggle(occurrence: Occurrence) {
 /* A row clicked after arrowing through the list loses its focus ring, as any clicked row would. */
 .used-pointer :deep(button:focus-visible) {
   outline: none;
-}
-/* While a row opens or closes, only the list and that row's photo and name animate, and the overlay is clipped to the
-   list (startListTransition). The page stays out, live underneath, or the clip would hide it. Global: these hang
-   off <html>, which a scoped selector would never match. */
-.clips-transition {
-  view-transition-name: rec-list;
-}
-:global(html.records-transition) {
-  view-transition-name: none;
-}
-:global(html.records-transition::view-transition) {
-  clip-path: var(--records-clip);
 }
 .sort {
   color: inherit;

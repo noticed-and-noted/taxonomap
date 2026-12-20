@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * One record's row in the cell's record list: photo, name, type code and date. Clicking it
+ * One record's row in the cell's record list: photo, name, date and type code. Clicking it
  * toggles the details row below. Expanded, the photo moves into the details and the name
  * takes its column. `palette` gives the results panel's look: rounded rows with no rules between them
  * and a short date (the full one on hover).
@@ -112,12 +112,7 @@ const emit = defineEmits<{
         </span>
       </button>
     </td>
-    <td class="py-1.5 text-center">
-      <span class="type-code" tabindex="0" :data-tip="typeLabel(occurrence)" :aria-label="typeLabel(occurrence)">{{
-        typeCode(occurrence)
-      }}</span>
-    </td>
-    <td v-if="palette" class="py-1.25 pr-2.5 text-right text-xs text-subtle tabular-nums">
+    <td v-if="palette" class="py-1.25 pr-2 text-right text-xs text-subtle tabular-nums">
       <span
         v-if="recordShortDate(occurrence, THIS_YEAR)"
         class="tip"
@@ -128,7 +123,7 @@ const emit = defineEmits<{
       >
       <template v-else>—</template>
     </td>
-    <td v-else class="py-1.5 pr-4 text-right text-xs tabular-nums">
+    <td v-else class="py-1.5 pr-2 text-right text-xs tabular-nums">
       <span
         v-if="recordDateTime(occurrence)"
         class="tip"
@@ -138,6 +133,11 @@ const emit = defineEmits<{
         >{{ recordDate(occurrence) }}</span
       >
       <template v-else>{{ recordDate(occurrence) ?? '—' }}</template>
+    </td>
+    <td class="text-center" :class="palette ? 'py-1.25 pr-2.5' : 'py-1.5 pr-4'">
+      <span class="type-code" tabindex="0" :data-tip="typeLabel(occurrence)" :aria-label="typeLabel(occurrence)">{{
+        typeCode(occurrence)
+      }}</span>
     </td>
   </tr>
 </template>
