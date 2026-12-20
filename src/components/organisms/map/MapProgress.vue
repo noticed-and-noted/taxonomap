@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The map's status column: the new-version and "GBIF is busy" notes, then the tile loading ring
+ * The map's status column: the new-version, locate and "GBIF is busy" notes, then the tile loading ring
  * ("40 / 60 tiles") below it, also shown while Analyse's Spread loads its cells or the heat map's baseline. The ring fades in only for loads that last, and
  * lingers briefly after the map goes idle, so quick pans don't make it flicker.
  * The notes slide open and shut, so whatever sits below moves smoothly.
@@ -8,10 +8,12 @@
 import { useStore } from '@nanostores/vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import BusyNotice from '~/components/organisms/site/BusyNotice.vue';
+import LocateNotice from '~/components/molecules/LocateNotice.vue';
 import TilesNotice from '~/components/molecules/TilesNotice.vue';
 import UpdateNotice from '~/components/organisms/site/UpdateNotice.vue';
 import { $gbifStale } from '~/lib/gbif';
 import { $applyUpdate } from '~/stores/app-update';
+import { $locateFailure } from '~/stores/fly-to-location';
 import { $mapLoad, $tilesFailed } from '~/stores/map-messages';
 import { $spreadDrawsMap } from '~/stores/spread';
 import { $spreadHeatLoading } from '~/stores/spread-nearest';
@@ -27,6 +29,7 @@ const load = useStore($mapLoad);
 const stale = useStore($gbifStale);
 const tilesFailed = useStore($tilesFailed);
 const applyUpdate = useStore($applyUpdate);
+const locateFailure = useStore($locateFailure);
 const spreadDrawsMap = useStore($spreadDrawsMap);
 const isSpreadLoading = useStore($spreadHeatLoading);
 const hasTileCount = computed(() => load.value.loading && load.value.total > 0);
@@ -52,6 +55,11 @@ onBeforeUnmount(() => clearTimeout(timer));
     <Transition name="slide">
       <div v-if="applyUpdate" class="slide-box">
         <div class="slide-inner"><UpdateNotice class="note" /></div>
+      </div>
+    </Transition>
+    <Transition name="slide">
+      <div v-if="locateFailure" class="slide-box">
+        <div class="slide-inner"><LocateNotice class="note" /></div>
       </div>
     </Transition>
     <!-- Both notes link GBIF's status; the tile note says more, so it stands in for the busy one. -->

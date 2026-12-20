@@ -219,7 +219,8 @@ describe('createLocateControl', () => {
     const geolocation = { getCurrentPosition: vi.fn() };
     Object.defineProperty(navigator, 'geolocation', { value: geolocation, configurable: true });
     const onFound = vi.fn();
-    const control = createLocateControl(onFound);
+    const onSettled = vi.fn();
+    const control = createLocateControl(onFound, onSettled);
     const container = control.onAdd({} as MlMap) as HTMLElement;
     const button = container.querySelector('button')!;
     expect(button.getAttribute('aria-label')).toBe('Go to my location');
@@ -231,7 +232,11 @@ describe('createLocateControl', () => {
     expect(onFound).toHaveBeenCalledWith(-0.128, 51.507);
     expect(button.hasAttribute('aria-busy')).toBe(false);
     failed({ code: 1, PERMISSION_DENIED: 1 });
-    expect(button.title).toBe('Location permission was declined');
+    expect(button.title).toBe('Location is turned off for this site. Allow it in your browser’s settings.');
+    expect(onSettled.mock.calls).toEqual([
+      [null],
+      ['Location is turned off for this site. Allow it in your browser’s settings.'],
+    ]);
     control.onRemove({} as MlMap);
     expect(container.isConnected).toBe(false);
   });
@@ -244,13 +249,13 @@ describe('createLocateControl without a location to read', () => {
     Object.defineProperty(navigator, 'geolocation', { value: undefined, configurable: true });
     delete (navigator as { geolocation?: unknown }).geolocation;
     button.click();
-    expect(button.title).toBe('Your location isn’t available right now');
+    expect(button.title).toBe('Your location isn’t available right now.');
 
     const geolocation = { getCurrentPosition: vi.fn() };
     Object.defineProperty(navigator, 'geolocation', { value: geolocation, configurable: true });
     button.click();
     geolocation.getCurrentPosition.mock.calls[0]![1]({ code: 2, PERMISSION_DENIED: 1 });
-    expect(button.title).toBe('Your location isn’t available right now');
+    expect(button.title).toBe('Your location isn’t available right now.');
   });
 });
 

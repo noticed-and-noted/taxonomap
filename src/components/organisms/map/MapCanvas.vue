@@ -91,7 +91,7 @@ import {
   $viewCheck,
 } from '~/stores/map-messages';
 import { flyToLinkedTaxa } from '~/stores/fly-to-taxa';
-import { flyToLocation } from '~/stores/fly-to-location';
+import { $locateFailure, flyToLocation } from '~/stores/fly-to-location';
 import { $nearAt, $nearRadius, setNearLocation } from '~/stores/near';
 import { $lightboxOpen } from '~/stores/lightbox';
 import { $hexOpacity } from '~/stores/hex-opacity';
@@ -709,7 +709,10 @@ function decorateMap(maplibre: MapLibre, element: HTMLElement) {
   if (!map) return;
   // Each control goes on top of the last: locate above the zoom buttons (not shown on phones), info below them.
   map.addControl(new maplibre.NavigationControl({ showCompass: false }), 'bottom-right');
-  map.addControl(createLocateControl(flyToLocation), 'bottom-right');
+  map.addControl(
+    createLocateControl(flyToLocation, (failure) => $locateFailure.set(failure)),
+    'bottom-right',
+  );
   publishShareSource(maplibre.Map, map);
   if (import.meta.env.DEV) (window as unknown as { __map?: MlMap }).__map = map;
   map.touchZoomRotate.disableRotation();
@@ -1130,6 +1133,13 @@ onBeforeUnmount(() => {
 .map-canvas .maplibregl-ctrl-attrib.maplibregl-compact-show {
   padding: 0.5rem 2.25rem 0.5rem 0.75rem;
 }
+/* Phones: folded, it is a circle, as round as the floating bottom bar under it; open credits keep their corners. */
+@media (max-width: 767.98px) {
+  .map-canvas .maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show),
+  .map-canvas .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button {
+    border-radius: 50%;
+  }
+}
 
 .map-canvas .maplibregl-ctrl-attrib {
   background: color-mix(in srgb, var(--surface) 85%, transparent);
@@ -1152,14 +1162,14 @@ onBeforeUnmount(() => {
     display: none;
   }
   .app-shell:has(.phone-bottom-row) .map-canvas .maplibregl-ctrl-bottom-right {
-    bottom: calc(3rem + env(safe-area-inset-bottom));
+    bottom: var(--phone-bar-top);
     display: flex;
     flex-direction: column;
     align-items: flex-end;
   }
   /* Analyse's timeline tray (AnalyseDialTray) sits on the bottom row, so the buttons stand on it instead. */
   .app-shell:has(.dial-tray) .map-canvas .maplibregl-ctrl-bottom-right {
-    bottom: calc(3rem + var(--dial-tray-height) + env(safe-area-inset-bottom));
+    bottom: calc(var(--phone-bar-top) + var(--dial-tray-height));
   }
   /* Open credits are full width here, so they take the same margin on the left as on the right. */
   .map-canvas .maplibregl-ctrl-attrib.maplibregl-compact-show {

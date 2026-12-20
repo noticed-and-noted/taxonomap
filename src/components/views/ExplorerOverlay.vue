@@ -42,7 +42,7 @@ import { $hexGeometry, $mapUnsupported, $railOpen, $viewCheck } from '~/stores/m
 import { $analysePanelOpen, $mode, ANALYSE_FILTER_GROUPS, settleModeLink } from '~/stores/mode';
 import { $nearAt, $nearCountFailed, $nearMode, $nearPanelOpen, $nearTotal } from '~/stores/near';
 import { $analyseTourSeen, $tourSeen } from '~/stores/onboarding';
-import { flyToLocation } from '~/stores/fly-to-location';
+import { $locateFailure, flyToLocation } from '~/stores/fly-to-location';
 import { $shareOpen } from '~/stores/share';
 
 const panel = useStore($panel);
@@ -172,7 +172,6 @@ const modeListOpen = computed(() => {
 });
 
 const isLocating = ref(false);
-const locateFailure = ref<string | null>(null);
 
 /** The bottom bar's Go to my location: reads the location once and flies the map there. */
 function locate() {
@@ -180,7 +179,7 @@ function locate() {
   isLocating.value = true;
   readLocation(flyToLocation, (failure) => {
     isLocating.value = false;
-    locateFailure.value = failure;
+    $locateFailure.set(failure);
   });
 }
 
@@ -270,7 +269,7 @@ onBeforeUnmount(() => {
       class="top-bar pointer-events-none absolute left-3 right-3 top-3 flex items-start justify-between gap-2 *:pointer-events-auto"
     >
       <!-- Below the row, centred on the page. -->
-      <MapProgress v-if="!near" class="bar-status absolute left-1/2 top-9 -translate-x-1/2 rail:top-11" />
+      <MapProgress v-if="!near" class="bar-status absolute left-1/2 -translate-x-1/2" />
       <!-- The header's right end, level with the search: the basemap from 640px (phones have it in the sheet),
            and the modes at every width. -->
       <Teleport defer to="#header-map">
@@ -288,7 +287,7 @@ onBeforeUnmount(() => {
     <!-- Phones: a slim bar along the bottom, within a thumb's reach. Its left side opens the mode's own list
          (Explore's results, Near me's list or Analyse's panel) under its record count; its right side opens Filters,
          marked by a dot while any are on. -->
-    <div class="phone-bottom-row pointer-events-auto absolute inset-x-0 bottom-0 flex rail:hidden">
+    <div class="phone-bottom-row pointer-events-auto absolute flex rail:hidden">
       <button type="button" class="list-btn" :aria-expanded="modeListOpen" @click="toggleModeList">
         <svg
           viewBox="0 0 24 24"
@@ -316,7 +315,7 @@ onBeforeUnmount(() => {
         type="button"
         class="locate-btn"
         :aria-label="LOCATE_LABEL"
-        :title="locateFailure ?? LOCATE_LABEL"
+        :title="LOCATE_LABEL"
         :aria-busy="isLocating"
         @click="locate"
       >
@@ -453,17 +452,51 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* Phones: one 48px row on the window's bottom edge, clear of the home indicator, with no boxes inside it. */
+/* The map's notes sit the filter summary's 6px under the header, or 6px under the summary itself while it shows.
+   They are placed in the top bar, which starts 0.75rem below the header. */
+.bar-status {
+  top: calc(0.375rem - 0.75rem);
+  transition: top var(--dur) var(--ease);
+}
+:global(.app-shell:has(.filter-summary) .bar-status) {
+  top: 2rem;
+}
+
+/* Phones: a 48px pill floating over the map, clear of the home indicator, with no boxes inside it. */
 .phone-bottom-row {
+  left: var(--header-gap);
+  right: var(--header-gap);
+  bottom: var(--phone-bar-lift);
   align-items: stretch;
-  height: calc(3rem + env(safe-area-inset-bottom));
-  padding-bottom: env(safe-area-inset-bottom);
-  border-top: 1px solid var(--border);
+  height: 3rem;
+  border: 1px solid var(--border);
+  /* A pill: half its height, so the corners run round its ends. */
+  border-radius: 1.5rem;
   background: var(--surface);
   color: var(--text);
   font-size: 0.875rem;
   /* Above the sheets (z-20), so one slides up from behind the bar and stays above it. */
   z-index: 21;
+  transition-property: left, right, bottom, height, padding, border-radius, background-color;
+  transition-duration: var(--dur);
+  transition-timing-function: var(--ease);
+}
+/* While a sheet is open the bar docks: full width on the window's bottom edge, as the sheet's foot, in --bg so it
+   runs on into Safari's toolbar, which takes the page's background colour. */
+.explorer-overlay:has(.bottom-sheet) .phone-bottom-row {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(3rem + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  border-width: 1px 0 0;
+  border-radius: 0;
+  background: var(--bg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .phone-bottom-row {
+    transition: none;
+  }
 }
 /* The sheets open from the bar's top edge, not over it, and stop short of the header's bottom as before. */
 .explorer-overlay:has(.phone-bottom-row) :deep(.bottom-sheet) {
@@ -568,18 +601,18 @@ onBeforeUnmount(() => {
   }
 }
 
-/* The legend dock sits above the bottom bar (its 3rem row + 0.5rem gap), and above Analyse's tray while it shows. */
+/* The legend dock sits above the bottom bar (0.5rem over its top), and above Analyse's tray while it shows. */
 @media (max-width: 767.98px) {
   .explorer-overlay:has(.phone-bottom-row) .bottom-dock {
-    bottom: calc(3.5rem + env(safe-area-inset-bottom));
+    bottom: calc(var(--phone-bar-top) + 0.5rem);
   }
   .explorer-overlay:has(.dial-tray) .bottom-dock {
-    bottom: calc(3.5rem + var(--dial-tray-height) + env(safe-area-inset-bottom));
+    bottom: calc(var(--phone-bar-top) + var(--dial-tray-height) + 0.5rem);
   }
 }
 /* Below the sheets (z-20), so an open one covers the tray rather than the tray its foot. */
 .phone-tray {
-  bottom: calc(3rem + env(safe-area-inset-bottom));
+  bottom: var(--phone-bar-top);
   z-index: 19;
 }
 
@@ -615,7 +648,9 @@ onBeforeUnmount(() => {
    opens, closes or is tucked aside (a closing panel stays in the page while it slides out, so it no longer counts). */
 @media (min-width: 768px) {
   .bar-status {
-    transition: margin-left var(--dur-slow) var(--ease);
+    transition:
+      top var(--dur) var(--ease),
+      margin-left var(--dur-slow) var(--ease);
   }
   .explorer-overlay:has(.side-panel:not(.collapsed, .slide-leave-active)) .bar-status {
     margin-left: calc(-1 * (var(--panel-width) + 0.75rem) / 2);

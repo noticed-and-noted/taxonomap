@@ -122,6 +122,9 @@
   --header-height: 44px;
   /* Analyse's timeline tray on phones: a hairline, then a 2.75rem row with 0.5rem above and below. */
   --dial-tray-height: calc(3.75rem + 1px);
+  /* Phones: the bottom bar floats this far up, clear of the home indicator, and what stands on it starts at its top. */
+  --phone-bar-lift: max(0.5rem, env(safe-area-inset-bottom));
+  --phone-bar-top: calc(3rem + var(--phone-bar-lift));
   --header-gap: 0.75rem;
   /* Space the floating header occupies above page content. */
   --header-offset: calc(var(--header-height) + var(--header-gap));

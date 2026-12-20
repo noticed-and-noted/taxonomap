@@ -2,8 +2,8 @@
 import type { IControl } from 'maplibre-gl';
 
 export const LOCATE_LABEL = 'Go to my location';
-const DENIED = 'Location permission was declined';
-const UNAVAILABLE = 'Your location isn’t available right now';
+const DENIED = 'Location is turned off for this site. Allow it in your browser’s settings.';
+const UNAVAILABLE = 'Your location isn’t available right now.';
 const GEO_OPTIONS: PositionOptions = { enableHighAccuracy: false, timeout: 10_000, maximumAge: 300_000 };
 
 /** The locate button, its icon drawn by MapCanvas's styles. */
@@ -40,8 +40,12 @@ export function readLocation(onFound: (lng: number, lat: number) => void, onSett
 /**
  * The locate button as a MapLibre control: a press reads the location once and hands it on.
  * @param onFound What to do with the location (fly the map there).
+ * @param onSettled Told how each read ended: null on success, else why it failed (to show it).
  */
-export function createLocateControl(onFound: (lng: number, lat: number) => void): IControl {
+export function createLocateControl(
+  onFound: (lng: number, lat: number) => void,
+  onSettled: (failure: string | null) => void = () => {},
+): IControl {
   const container = document.createElement('div');
   container.className = 'maplibregl-ctrl maplibregl-ctrl-group';
   const button = createButton();
@@ -50,6 +54,7 @@ export function createLocateControl(onFound: (lng: number, lat: number) => void)
   function settle(failure: string | null) {
     button.removeAttribute('aria-busy');
     button.title = failure ?? LOCATE_LABEL;
+    onSettled(failure);
   }
 
   button.addEventListener('click', () => {
