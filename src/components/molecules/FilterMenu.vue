@@ -71,7 +71,7 @@ function onKey(event: KeyboardEvent, close: () => void) {
 <template>
   <IconMenu :label="label" icon="filter" :is-active="isActive">
     <template #default="{ close }">
-      <label class="flex h-10 shrink-0 items-center gap-2 border-b border-border px-3">
+      <label class="flex h-10 shrink-0 items-center gap-2 border-b border-border px-3 max-md:h-12 max-md:px-4">
         <UiIcon name="search" class="text-subtle" />
         <span class="sr-only">{{ label }}</span>
         <input
@@ -84,7 +84,7 @@ function onKey(event: KeyboardEvent, close: () => void) {
           :aria-activedescendant="shownChoices.length ? optionId(activeIndex) : undefined"
           :placeholder="placeholder"
           data-autofocus
-          class="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-subtle"
+          class="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-subtle max-md:text-base"
           @keydown="onKey($event, close)"
         />
       </label>
@@ -92,7 +92,7 @@ function onKey(event: KeyboardEvent, close: () => void) {
         :id="`${uniqueId}-list`"
         role="listbox"
         :aria-label="label"
-        class="max-h-64 overflow-y-auto overscroll-contain p-1.5"
+        class="max-h-64 overflow-y-auto overscroll-contain p-1.5 max-md:max-h-none max-md:flex-1"
       >
         <li
           v-for="(choice, index) in shownChoices"
@@ -100,7 +100,7 @@ function onKey(event: KeyboardEvent, close: () => void) {
           :key="String(choice.value)"
           role="option"
           :aria-selected="choice.value === picked"
-          class="flex h-9 cursor-pointer items-center gap-2 rounded-md border-b-2 border-transparent bg-clip-padding px-2 text-sm"
+          class="flex h-9 cursor-pointer items-center gap-2 rounded-md border-b-2 border-transparent bg-clip-padding px-2 text-sm max-md:h-12 max-md:gap-3 max-md:px-3 max-md:text-[0.9375rem]"
           :class="{ 'bg-surface-3': index === activeIndex }"
           @mousedown.prevent
           @mouseenter="activeIndex = index"

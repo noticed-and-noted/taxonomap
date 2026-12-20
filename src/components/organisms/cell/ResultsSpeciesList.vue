@@ -4,8 +4,8 @@
  * the next page. The search stays put while the rows scroll in their own box, which fills the space
  * left. Photos, and names the baked index lacked, are looked up as rows come into view.
  * Search matches the loaded rows by name, plus species further down the list that the shared name
- * search finds in the area. A click opens a row on its details (the selected species) and another closes it; the up and down arrows open the row before or after. `sort` orders them by record count or name, either way, and the `search-actions` slot sits in the
- * search band, for the sort and filter buttons.
+ * search finds in the area. A click opens a row on its details (the selected species) and another closes it; the up and down arrows open the row before or after. The `search-actions` slot sits in the
+ * search band, for the filter button.
  */
 import { useStore } from '@nanostores/vue';
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue';
@@ -17,7 +17,6 @@ import { useCellNameSearch } from '~/composables/useCellNameSearch';
 import { useRowDetails } from '~/composables/useRowDetails';
 import { normalise } from '~/lib/data/name-index';
 import type { OccurrenceFilter, UiErrorKind } from '~/lib/gbif';
-import { sortedByName, type ListSort } from '~/lib/list-sort';
 import type { SpeciesRow } from '~/lib/species/groups';
 import { $speciesManifest, speciesPath } from '~/lib/species/links';
 import { debounce } from '~/lib/util/debounce';
@@ -26,16 +25,10 @@ import { revealInList } from './listTransition';
 import ResultsSpeciesRow from './ResultsSpeciesRow.vue';
 import { useRowTransition } from './useRowTransition';
 
-/** What the rows can be sorted by. */
-export type SpeciesSortField = 'records' | 'name';
-
 const props = defineProps<{
   rows: readonly SpeciesRow[];
   /** The area listed: it names the data set and bounds the name search. */
   area: OccurrenceFilter | null;
-  // shortcut: any sort but most records first sorts only the pages loaded so far (GBIF's facets rank by count, most
-  // first, alone); fine while a page holds most of a cell's species, revisit if people page far with one on.
-  sort: ListSort<SpeciesSortField>;
   isLoading: boolean;
   hasMore: boolean;
   isLoadingMore: boolean;
@@ -74,12 +67,6 @@ const matchingRows = computed(() => {
   const matches = props.rows.filter((row) => matchesQuery(row, needle));
   return [...matches, ...nameSearch.outside.value];
 });
-const shownRows = computed(() => {
-  const { field, isDescending } = props.sort;
-  if (field === 'name') return sortedByName(matchingRows.value, displayName, isDescending);
-  return isDescending ? matchingRows.value : [...matchingRows.value].reverse();
-});
-// The matching rows in any order, so names arriving (which reorder them by name) never start another lookup.
 const details = useRowDetails({
   rows: () => matchingRows.value,
   dataset: () => JSON.stringify(props.area),
@@ -126,8 +113,8 @@ async function onListKey(event: KeyboardEvent) {
   const item = event.target instanceof HTMLElement && event.target.closest<HTMLElement>('li[data-key]');
   if (!delta || !item) return;
   event.preventDefault();
-  const position = shownRows.value.findIndex((row) => row.key === Number(item.dataset['key']));
-  const next = shownRows.value[position + delta];
+  const position = matchingRows.value.findIndex((row) => row.key === Number(item.dataset['key']));
+  const next = matchingRows.value[position + delta];
   if (!next) return;
   emit('select', withNames(next));
   await nextTick();
@@ -169,7 +156,7 @@ function observeRows() {
   for (const row of list.value?.querySelectorAll<HTMLElement>('li[data-key]') ?? []) observer.observe(row);
 }
 
-watch([shownRows, list], () => void nextTick(observeRows), { immediate: true });
+watch([matchingRows, list], () => void nextTick(observeRows), { immediate: true });
 watch(
   () => JSON.stringify(props.area),
   () => {
@@ -213,7 +200,7 @@ async function enlarge(row: SpeciesRow) {
     </SearchInput>
 
     <ListSkeleton v-if="isLoading && !rows.length" class="pt-3" label="Loading species" fill />
-    <p v-else-if="query.trim() && !shownRows.length && !isSearching" class="pt-3 text-sm text-muted">
+    <p v-else-if="query.trim() && !matchingRows.length && !isSearching" class="pt-3 text-sm text-muted">
       No species here match “{{ query.trim() }}”.
     </p>
 
@@ -225,7 +212,7 @@ async function enlarge(row: SpeciesRow) {
     >
       <ul ref="list" aria-label="Species" @keydown="onListKey">
         <ResultsSpeciesRow
-          v-for="row in shownRows"
+          v-for="row in matchingRows"
           :key="row.key"
           :data-key="row.key"
           :name="displayName(row)"

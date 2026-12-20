@@ -14,3 +14,6 @@ export const SIDE_PANEL_QUERY = '(min-width: 768px)';
 
 /** Below this width the filter rail is hidden and the filters live in the Filters sheet: the same width as the sheets. */
 export const NO_RAIL_QUERY = SHEET_QUERY;
+
+/** Touch screens: no hover and no arrow keys to expect, and a tap can't be as precise as a mouse. */
+export const TOUCH_QUERY = '(pointer: coarse)';

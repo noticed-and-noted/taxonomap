@@ -77,7 +77,8 @@ const barWidth = computed(() => `${Math.max(MIN_BAR_SHARE, props.records / props
           <span v-else class="block truncate text-sm">{{ name }}</span>
           <span v-if="scientificName" class="sci-name block truncate text-xs text-subtle">{{ scientificName }}</span>
         </span>
-        <span class="h-1 w-9 shrink-0 overflow-hidden rounded-full bg-surface-3" aria-hidden="true">
+        <!-- Phones give the bar's room to the names. -->
+        <span class="h-1 w-9 shrink-0 overflow-hidden rounded-full bg-surface-3 max-sm:hidden" aria-hidden="true">
           <span class="block h-full rounded-full bg-[var(--ramp-4)]" :style="{ width: barWidth }"></span>
         </span>
         <span class="w-[2.75rem] shrink-0 text-right text-sm text-muted tabular-nums">

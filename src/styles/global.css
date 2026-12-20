@@ -264,8 +264,11 @@
     min-width: 2rem;
     padding: 0;
   }
-  .row-action:hover {
-    background: var(--surface-3);
+  /* Only where hover is real: on a touch screen the fill would stick after a tap. */
+  @media (hover: hover) {
+    .row-action:hover {
+      background: var(--surface-3);
+    }
   }
   .row-action:focus-visible {
     outline: 2px solid var(--focus);
@@ -286,10 +289,10 @@
   }
   @media (max-width: 767px) {
     .row-action {
-      min-height: 2.5rem;
+      min-height: 2.75rem;
     }
     .row-action-icon {
-      min-width: 2.5rem;
+      min-width: 2.75rem;
     }
   }
 

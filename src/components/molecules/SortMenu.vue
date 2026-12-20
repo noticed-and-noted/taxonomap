@@ -49,7 +49,7 @@ function onRowKey(event: KeyboardEvent) {
         role="menuitemradio"
         :aria-checked="field.value === sort.field"
         :data-autofocus="field.value === sort.field || undefined"
-        class="flex h-9 w-full items-center gap-2 rounded-md border-b-2 border-transparent bg-clip-padding px-2 text-left text-sm outline-none hover:bg-surface-3 focus-visible:bg-surface-3"
+        class="flex h-9 w-full items-center gap-2 rounded-md border-b-2 border-transparent bg-clip-padding px-2 text-left text-sm outline-none max-md:h-12 max-md:gap-3 max-md:px-3 max-md:text-[0.9375rem] hover:bg-surface-3 focus-visible:bg-surface-3"
         @click="sort = pickSort(sort, field)"
       >
         <span class="w-4 shrink-0 text-accent">

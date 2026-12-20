@@ -4,8 +4,12 @@
  * key hints (`hints` slot). On opening, focus moves to the content's `[data-autofocus]` element. Escape, a press
  * outside or focus leaving closes it; the slot's `close` closes it from inside, focus back on the button.
  * A dot on the button marks a setting other than the default (`isActive`).
+ * Below the side panel's width it opens as a layer over the whole results panel instead, titled with `label` and closed
+ * by Done; there the touch screen's keyboard stays down until the search box is tapped, and the key hints are hidden.
+ * The layer is `fixed` but fills the results panel, not the screen, as the panel contains layout.
  */
 import { nextTick, ref, watch } from 'vue';
+import { TOUCH_QUERY } from '~/lib/breakpoints';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import { useDismiss } from '~/composables/useDismiss';
 
@@ -19,6 +23,7 @@ const props = defineProps<{
 const root = ref<HTMLElement>();
 const toggle = ref<HTMLButtonElement>();
 const panel = ref<HTMLElement>();
+const done = ref<HTMLButtonElement>();
 const isOpen = ref(false);
 
 useDismiss(root, () => (isOpen.value = false), toggle);
@@ -26,7 +31,10 @@ useDismiss(root, () => (isOpen.value = false), toggle);
 watch(isOpen, async (open) => {
   if (!open) return;
   await nextTick();
-  panel.value?.querySelector<HTMLElement>('[data-autofocus]')?.focus();
+  // Focusing the search box on a touch screen would raise the keyboard over the choices.
+  const isTouch = window.matchMedia(TOUCH_QUERY).matches;
+  const target = isTouch ? done.value : panel.value?.querySelector<HTMLElement>('[data-autofocus]');
+  target?.focus();
 });
 
 /** Closes the popover, handing focus back to its button. */
@@ -46,7 +54,7 @@ function onFocusOut(event: FocusEvent) {
     <button
       ref="toggle"
       type="button"
-      class="relative grid size-8 place-items-center rounded-md text-subtle hover:bg-surface-3 hover:text-text"
+      class="relative grid size-8 place-items-center rounded-md max-md:size-11 text-subtle hover:bg-surface-3 hover:text-text"
       :class="{ 'bg-surface-3 text-text': isOpen || props.isActive }"
       :aria-label="label"
       :aria-expanded="isOpen"
@@ -63,11 +71,19 @@ function onFocusOut(event: FocusEvent) {
     <div
       v-if="isOpen"
       ref="panel"
-      class="absolute right-0 top-full z-30 mt-1.5 flex w-64 flex-col overflow-hidden rounded-lg border border-border-strong bg-surface-2 shadow-panel"
+      class="absolute right-0 top-full z-30 mt-1.5 flex w-64 flex-col overflow-hidden rounded-lg border border-border-strong bg-surface-2 shadow-panel max-md:fixed max-md:inset-0 max-md:mt-0 max-md:w-auto max-md:rounded-none max-md:border-0 max-md:bg-surface max-md:shadow-none"
+      :aria-label="label"
+      role="dialog"
     >
+      <div class="flex h-14 shrink-0 items-center gap-2 border-b border-border pl-4 pr-2 md:hidden">
+        <p class="flex-1 truncate font-medium">{{ label }}</p>
+        <button ref="done" type="button" class="h-11 rounded-md px-3.5 font-medium text-accent" @click="close">
+          Done
+        </button>
+      </div>
       <slot :close="close" />
       <div
-        class="flex h-8 shrink-0 items-center gap-3 border-t border-border px-2.5 text-[0.6875rem] text-subtle"
+        class="flex h-8 shrink-0 items-center gap-3 border-t border-border px-2.5 text-[0.6875rem] text-subtle pointer-coarse:hidden"
         aria-hidden="true"
       >
         <slot name="hints" />

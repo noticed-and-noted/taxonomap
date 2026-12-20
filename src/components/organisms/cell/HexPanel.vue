@@ -3,7 +3,10 @@
  * Results for the selected cell, or for every record the filters match when no cell is selected:
  * a stats strip, Species and Records tabs, and a foot hinting that the arrow keys step through the open list's rows.
  * It fills a flush panel: the stats, tabs, search and bar stay put and only the list scrolls.
- * Each tab's search band holds its sort and a group (class) filter, which both tabs share.
+ * It is the `results` size container, so the stats can fold to one line when the panel is short (a half bottom sheet),
+ * and contains layout, so the filter and sort menus' phone layer (`fixed`) fills the panel rather than the screen.
+ * On touch screens the arrow-key foot is hidden, and on sheets the tabs split the width at full touch height.
+ * Each tab's search band holds a group (class) filter, which both tabs share, and the records tab's sort too.
  */
 import { useStore } from '@nanostores/vue';
 import { computed, onMounted, ref, shallowRef, watch } from 'vue';
@@ -23,19 +26,14 @@ import { $resultsFilter } from '~/stores/filters';
 import { $hexGeometry } from '~/stores/map-messages';
 import { replaceTaxa } from '~/stores/taxon';
 import HexRecords, { type RecordSortField } from './HexRecords.vue';
-import ResultsSpeciesList, { type SpeciesSortField } from './ResultsSpeciesList.vue';
+import ResultsSpeciesList from './ResultsSpeciesList.vue';
 
 type Tab = 'species' | 'records';
 const TABS: readonly Tab[] = ['species', 'records'];
 const TAB_STEP_KEYS: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1 };
-const NAME_FIELD = { label: 'Name', ascending: 'A to Z', descending: 'Z to A', startsDescending: false };
-const SPECIES_SORTS: readonly SortField<SpeciesSortField>[] = [
-  { value: 'records', label: 'Number of records', ascending: 'Fewest', descending: 'Most', startsDescending: true },
-  { ...NAME_FIELD, value: 'name' },
-];
 const RECORD_SORTS: readonly SortField<RecordSortField>[] = [
   { value: 'date', label: 'Date', ascending: 'Oldest', descending: 'Newest', startsDescending: true },
-  { ...NAME_FIELD, value: 'name' },
+  { value: 'name', label: 'Name', ascending: 'A to Z', descending: 'Z to A', startsDescending: false },
 ];
 
 const summary = useHexSummary();
@@ -53,7 +51,6 @@ watch(tab, (mode) => mode === 'species' && $openRecord.set(null));
 const selectedSpecies = shallowRef<SpeciesRow | null>(null);
 /** The species the records tab lists, or '' for all. */
 const recordsSpecies = ref<number | ''>('');
-const speciesSort = ref<ListSort<SpeciesSortField>>({ field: 'records', isDescending: true });
 const recordSort = ref<ListSort<RecordSortField>>({ field: 'date', isDescending: true });
 const groupChoices = computed<FilterChoice<number | null>[]>(() => [
   { value: null, label: 'All groups', ...(count.value !== null && { count: count.value }) },
@@ -105,7 +102,7 @@ function showSpecies(row: SpeciesRow) {
     <p class="mt-1 text-sm text-subtle">Finding the selected cell on the map…</p>
   </div>
 
-  <div v-else class="hex-panel flex min-h-0 flex-1 flex-col">
+  <div v-else class="hex-panel flex min-h-0 flex-1 flex-col [container:results/size] [contain:layout]">
     <InlineAlert v-if="error" class="m-4" :kind="error" @retry="reload">
       {{
         error === 'unavailable'
@@ -125,7 +122,7 @@ function showSpecies(row: SpeciesRow) {
         <div
           role="tablist"
           aria-label="Results"
-          class="flex h-11 shrink-0 items-center gap-1 border-b border-border px-2.5"
+          class="flex h-11 shrink-0 items-center gap-1 border-b border-border px-2.5 max-md:grid max-md:h-12 max-md:grid-cols-2 max-md:gap-0 max-md:px-0"
           @keydown="onTabKey"
         >
           <button
@@ -137,7 +134,7 @@ function showSpecies(row: SpeciesRow) {
             :aria-selected="tab === mode"
             :aria-controls="`results-panel-${mode}`"
             :tabindex="tab === mode ? 0 : -1"
-            class="flex h-[1.875rem] items-center gap-2 rounded-md px-2.5 text-[0.8125rem]"
+            class="flex h-[1.875rem] items-center gap-2 rounded-md px-2.5 text-[0.8125rem] max-md:h-full max-md:justify-center max-md:rounded-none max-md:text-sm"
             :class="tab === mode ? 'bg-surface-3 text-text' : 'text-muted hover:bg-surface-2 hover:text-text'"
             @click="$hexTab.set(mode)"
           >
@@ -158,7 +155,6 @@ function showSpecies(row: SpeciesRow) {
           <ResultsSpeciesList
             :rows="species"
             :area="area"
-            :sort="speciesSort"
             :is-loading="loading || (summary.isLoadingMore.value && !species.length)"
             :has-more="summary.hasMoreSpecies.value"
             :is-loading-more="summary.isLoadingMore.value"
@@ -170,7 +166,6 @@ function showSpecies(row: SpeciesRow) {
             @more="summary.loadMoreSpecies"
           >
             <template #search-actions>
-              <SortMenu v-model="speciesSort" label="Sort species" :fields="SPECIES_SORTS" />
               <FilterMenu v-model="group" v-bind="groupFilter" />
             </template>
           </ResultsSpeciesList>
@@ -199,8 +194,11 @@ function showSpecies(row: SpeciesRow) {
         </div>
       </div>
 
-      <p class="flex shrink-0 justify-end border-t border-border bg-surface-2 px-4 py-2.5">
+      <p
+        class="flex shrink-0 items-center justify-end gap-1.5 border-t border-border bg-surface-2 px-4 py-2.5 text-xs text-subtle pointer-coarse:hidden"
+      >
         <KeyHint keys="↑↓" aria-hidden="true" />
+        <span aria-hidden="true">to browse</span>
         <span class="sr-only">Up and down arrows move between results</span>
       </p>
     </template>

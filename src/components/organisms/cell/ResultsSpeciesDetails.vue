@@ -56,8 +56,15 @@ watch(
 </script>
 
 <template>
-  <div class="grid grid-cols-2 items-start gap-3 px-2.5 pt-0.5 pb-2.5">
-    <OpenRowPhoto :photo="photo" :name="name" :photo-style="photoStyle" @enlarge="emit('enlarge')" />
+  <!-- Phones stack a wide photo over the facts and actions, as two columns there squeeze the month chart. -->
+  <div class="grid grid-cols-2 items-start gap-3 px-2.5 pt-0.5 pb-2.5 max-sm:grid-cols-1">
+    <OpenRowPhoto
+      class="max-sm:aspect-video"
+      :photo="photo"
+      :name="name"
+      :photo-style="photoStyle"
+      @enlarge="emit('enlarge')"
+    />
 
     <div class="flex min-w-0 flex-col gap-2 self-stretch text-xs" aria-live="polite">
       <SkeletonBlock v-if="activity === undefined" height="100%" label="Loading its records here" />
@@ -95,7 +102,7 @@ watch(
         </div>
       </template>
 
-      <div class="mt-auto flex flex-wrap gap-1.5">
+      <div class="mt-auto flex flex-wrap gap-1.5 max-sm:grid max-sm:grid-cols-[1fr_1fr_auto]">
         <button
           type="button"
           class="row-action"

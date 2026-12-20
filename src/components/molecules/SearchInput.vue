@@ -89,6 +89,7 @@ function clear() {
         ref="input"
         v-model="query"
         type="search"
+        enterkeyhint="search"
         v-bind="$attrs"
         class="search-input w-full min-w-0"
         :class="[
