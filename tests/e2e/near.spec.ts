@@ -70,12 +70,11 @@ test(
   },
 );
 
-test('Change area opens the place search over a set area', async ({ page }) => {
+test('Change area clears the pin and opens the place search', async ({ page }) => {
   await page.goto(LONDON);
   await page.getByRole('button', { name: 'Change area' }).click();
   await expect(page.getByRole('combobox', { name: 'Search for a place' })).toBeVisible();
-  await page.getByRole('button', { name: 'Change area' }).click();
-  await expect(page.getByRole('tab', { name: /^Species/ })).toBeVisible();
+  await expect(page).not.toHaveURL(/at=/);
 });
 
 test('the place search picks by keyboard or pointer, and closes on Escape or a click away', async ({ page }) => {

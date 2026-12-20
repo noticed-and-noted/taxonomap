@@ -85,13 +85,13 @@ function onKey(event: KeyboardEvent) {
         </WindowHeader>
         <!-- Fixed above the scrolling body (e.g. tabs). -->
         <div v-if="$slots.top" class="px-4"><slot name="top" /></div>
-        <div v-if="flush" data-sheet-body class="flex min-h-0 flex-1 flex-col pb-[env(safe-area-inset-bottom)]">
+        <div v-if="flush" data-sheet-body class="flex min-h-0 flex-1 flex-col pb-[var(--sheet-inset)]">
           <slot />
         </div>
         <div
           v-else
           data-sheet-body
-          class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3"
+          class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(1rem,var(--sheet-inset))] pt-3"
         >
           <slot />
         </div>
@@ -102,6 +102,8 @@ function onKey(event: KeyboardEvent) {
 
 <style scoped>
 .bottom-sheet {
+  /* Room for the home indicator; zero where the sheet sits on a bar that already clears it. */
+  --sheet-inset: env(safe-area-inset-bottom);
   bottom: 0;
   transition: height var(--dur) var(--ease);
 }

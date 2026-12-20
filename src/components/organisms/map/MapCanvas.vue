@@ -91,6 +91,7 @@ import {
   $viewCheck,
 } from '~/stores/map-messages';
 import { flyToLinkedTaxa } from '~/stores/fly-to-taxa';
+import { flyToLocation } from '~/stores/fly-to-location';
 import { $nearAt, $nearRadius, setNearLocation } from '~/stores/near';
 import { $lightboxOpen } from '~/stores/lightbox';
 import { $hexOpacity } from '~/stores/hex-opacity';
@@ -703,20 +704,12 @@ function publishShareSource(MapClass: MapLibre['Map'], page: MlMap) {
   cleanups.push(() => $shareSource.set(null));
 }
 
-/** How close a press of the locate button zooms in, at least: a town and its surroundings. */
-const LOCATE_ZOOM = 10;
-
 /** Controls, accessibility label, dev hook and size tracking for a freshly created map. */
 function decorateMap(maplibre: MapLibre, element: HTMLElement) {
   if (!map) return;
   // Each control goes on top of the last: locate above the zoom buttons (not shown on phones), info below them.
   map.addControl(new maplibre.NavigationControl({ showCompass: false }), 'bottom-right');
-  map.addControl(
-    createLocateControl((lng, lat) =>
-      $flyTo.set({ kind: 'point', lng, lat, zoom: Math.max(map?.getZoom() ?? 0, LOCATE_ZOOM) }),
-    ),
-    'bottom-right',
-  );
+  map.addControl(createLocateControl(flyToLocation), 'bottom-right');
   publishShareSource(maplibre.Map, map);
   if (import.meta.env.DEV) (window as unknown as { __map?: MlMap }).__map = map;
   map.touchZoomRotate.disableRotation();
@@ -1082,13 +1075,13 @@ onBeforeUnmount(() => {
   --control-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round'%3E%3Cpath d='M6 12h12'/%3E%3C/svg%3E");
 }
 
-/* "You are here": a dot with two fading rings, the mask's opacities doing the fading. */
+/* The navigation arrow, for "go to my location". */
 .map-canvas .maplibregl-ctrl-group .maplibregl-ctrl-locate .maplibregl-ctrl-icon {
   display: block;
   width: 100%;
   height: 100%;
   mask-size: 1.25rem;
-  --control-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28' fill='none' stroke='black' stroke-width='1.5'%3E%3Ccircle cx='14' cy='14' r='12' stroke-opacity='.25'/%3E%3Ccircle cx='14' cy='14' r='8.5' stroke-opacity='.55'/%3E%3Ccircle cx='14' cy='14' r='4' fill='black' stroke='none'/%3E%3C/svg%3E");
+  --control-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 11.5 20 4l-7.5 16-1.8-6.7z'/%3E%3C/svg%3E");
 }
 /* Reading the location: the icon pulses until it is found or refused (dimmed still, for reduced motion). */
 .map-canvas .maplibregl-ctrl-locate[aria-busy='true'] .maplibregl-ctrl-icon {
@@ -1151,10 +1144,11 @@ onBeforeUnmount(() => {
   z-index: 20;
 }
 
-/* Phones: the locate and info buttons sit above the bottom bar (ExplorerOverlay), in the desktop's order; pinching
-   zooms, so the zoom buttons go. */
+/* Phones: the info button sits above the bottom bar (ExplorerOverlay), which holds locate; pinching zooms, so the
+   zoom buttons go. */
 @media (max-width: 767.98px) {
-  .map-canvas .maplibregl-ctrl-group:has(.maplibregl-ctrl-zoom-in) {
+  .map-canvas .maplibregl-ctrl-group:has(.maplibregl-ctrl-zoom-in),
+  .map-canvas .maplibregl-ctrl-group:has(.maplibregl-ctrl-locate) {
     display: none;
   }
   .app-shell:has(.phone-bottom-row) .map-canvas .maplibregl-ctrl-bottom-right {

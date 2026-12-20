@@ -57,8 +57,6 @@ const query = ref(
   import.meta.env.SSR ? '' : ((document.getElementById('omnibox-input') as HTMLInputElement | null)?.value ?? ''),
 );
 const open = ref(false);
-/** While the box has focus; on phones the search is then a full layer over the page. */
-const isFocused = ref(false);
 /** Highlighted row; the first result by default, so Enter picks it. */
 const active = ref(0);
 const {
@@ -183,7 +181,6 @@ function onInput() {
 
 /** Warms the data a search needs, and reopens the list over what's typed. */
 function onFocus() {
-  isFocused.value = true;
   void loadNameIndex(); // warm the index on first focus
   void loadSpeciesManifest(); // so About links go to pre-rendered pages
   if (query.value) reopen();
@@ -223,8 +220,8 @@ function showSpecies() {
 }
 
 /** Picking a result in place, per page; none where a pick opens its About page. */
-const SELECT_ACTIONS: Partial<Record<SearchMode, { label: string; caption: string; icon: 'filter' | 'tree' }>> = {
-  map: { label: 'Filter on map', caption: 'Filter', icon: 'filter' },
+const SELECT_ACTIONS: Partial<Record<SearchMode, { label: string; caption: string; icon: 'globe' | 'tree' }>> = {
+  map: { label: 'Filter on map', caption: 'Filter', icon: 'globe' },
   tree: { label: 'Show in tree', caption: 'Tree', icon: 'tree' },
 };
 
@@ -331,15 +328,7 @@ function onKeydown(event: KeyboardEvent) {
 /** Closes the list when focus leaves the search and its dropdown. */
 function onBlur(event: FocusEvent) {
   const next = event.relatedTarget as Node | null;
-  if (next && (event.currentTarget as HTMLElement).parentElement?.contains(next)) return;
-  close();
-  isFocused.value = false;
-}
-
-/** Phones' Cancel: puts the list and the keyboard away, keeping what's typed. */
-function cancel() {
-  close();
-  input.value?.blur();
+  if (!next || !(event.currentTarget as HTMLElement).parentElement?.contains(next)) close();
 }
 
 const dropdown = ref<HTMLDivElement>();
@@ -360,17 +349,12 @@ onMounted(() => {
 </script>
 
 <template>
-  <div
-    class="omnibox relative w-full max-w-xl"
-    :class="{ 'is-focused': isFocused }"
-    data-tour="search"
-    @focusout="onBlur"
-  >
+  <div class="omnibox relative w-full max-w-xl" data-tour="search" @focusout="onBlur">
     <label for="omnibox-input" class="sr-only">Search species or places</label>
     <div
-      class="search-bar flex items-center gap-2 rounded-[var(--radius)] border border-border bg-surface px-3 shadow-panel transition-colors duration-200 has-[input:focus]:border-accent has-[input:focus]:outline has-[input:focus]:outline-2 has-[input:focus]:outline-[var(--focus)]"
+      class="flex items-center gap-2 rounded-[var(--radius)] border border-border bg-surface px-3 shadow-panel transition-colors duration-200 has-[input:focus]:border-accent has-[input:focus]:outline has-[input:focus]:outline-2 has-[input:focus]:outline-[var(--focus)]"
     >
-      <span class="leading contents"><slot name="leading" /></span>
+      <slot name="leading" />
       <svg
         viewBox="0 0 24 24"
         class="size-4 shrink-0 text-subtle"
@@ -409,7 +393,6 @@ onMounted(() => {
           @keydown="onKeydown"
         />
       </div>
-      <button type="button" class="cancel" @mousedown.prevent @click="cancel">Cancel</button>
     </div>
 
     <!-- One floating panel 6 px under the bar, as the filter summary sits: the results, and beside them the preview. -->
@@ -512,60 +495,6 @@ onMounted(() => {
   .omnibox {
     position: static;
     max-width: none;
-  }
-}
-
-/* Phones: while the box has focus the search is a full layer, the bar a band with Cancel and the results filling the
-   screen under it, as panels flush with the layer. */
-.cancel {
-  display: none;
-}
-
-@media (max-width: 639.98px) {
-  .omnibox.is-focused {
-    position: fixed;
-    inset: 0;
-    z-index: 60;
-    display: flex;
-    flex-direction: column;
-    background: var(--surface);
-  }
-
-  .is-focused .search-bar {
-    min-height: 3.25rem;
-    padding: 0 0.25rem 0 1rem;
-    border: 0;
-    border-bottom: 1px solid var(--border);
-    border-radius: 0;
-    outline: none;
-    background: var(--surface-2);
-    box-shadow: none;
-  }
-
-  .is-focused .leading {
-    display: none;
-  }
-
-  .is-focused .cancel {
-    display: block;
-    min-height: 2.75rem;
-    padding: 0 0.75rem;
-    color: var(--accent);
-    font-size: 0.9375rem;
-  }
-
-  .is-focused .dropdown {
-    position: static;
-    flex: 1;
-    min-height: 0;
-    margin: 0;
-    border: 0;
-    border-radius: 0;
-    box-shadow: none;
-  }
-
-  .is-focused .results-panel ul {
-    max-height: none;
   }
 }
 

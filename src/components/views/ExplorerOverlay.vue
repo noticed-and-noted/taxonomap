@@ -33,6 +33,7 @@ import { $activeFilterCount, type FilterGroupId } from '~/lib/filter-groups';
 import { roundedArea, compact, coordinates } from '~/lib/format';
 import { occurrenceCount } from '~/lib/gbif';
 import { MODE_OPTIONS } from '~/lib/map-modes';
+import { LOCATE_LABEL, readLocation } from '~/lib/map/locateControl';
 import { ringAreaKm2 } from '~/lib/map/ringArea';
 import { clearHexSelection, $panel, $selectedHex } from '~/stores/explorer';
 import { $occurrenceFilter, clearFilters } from '~/stores/filters';
@@ -41,13 +42,13 @@ import { $hexGeometry, $mapUnsupported, $railOpen, $viewCheck } from '~/stores/m
 import { $analysePanelOpen, $mode, ANALYSE_FILTER_GROUPS, settleModeLink } from '~/stores/mode';
 import { $nearAt, $nearCountFailed, $nearMode, $nearPanelOpen, $nearTotal } from '~/stores/near';
 import { $analyseTourSeen, $tourSeen } from '~/stores/onboarding';
-import { $shareBlockedReason, $shareOpen, toggleMapShare } from '~/stores/share';
+import { flyToLocation } from '~/stores/fly-to-location';
+import { $shareOpen } from '~/stores/share';
 
 const panel = useStore($panel);
 const tourSeen = useStore($tourSeen);
 const analyseTourSeen = useStore($analyseTourSeen);
 const shareOpen = useStore($shareOpen);
-const shareBlockedReason = useStore($shareBlockedReason);
 const hex = useStore($selectedHex);
 const activeFilters = useStore($activeFilterCount);
 /** Phone Filters sheet: one tab per group (as the desktop rail), plus map settings. */
@@ -169,6 +170,19 @@ const modeListOpen = computed(() => {
   if (isExplore.value) return allResultsOpen.value;
   return near.value ? nearPanelOpen.value : analysePanelOpen.value;
 });
+
+const isLocating = ref(false);
+const locateFailure = ref<string | null>(null);
+
+/** The bottom bar's Go to my location: reads the location once and flies the map there. */
+function locate() {
+  if (isLocating.value) return;
+  isLocating.value = true;
+  readLocation(flyToLocation, (failure) => {
+    isLocating.value = false;
+    locateFailure.value = failure;
+  });
+}
 
 /** The phone's mode button: toggles Explore's all results, or Near me's or Analyse's panel. */
 function toggleModeList() {
@@ -300,24 +314,23 @@ onBeforeUnmount(() => {
       </button>
       <button
         type="button"
-        class="share-btn"
-        aria-label="Share this view"
-        aria-haspopup="dialog"
-        :aria-disabled="shareBlockedReason !== null"
-        :title="shareBlockedReason ?? 'Share this view'"
-        @click="toggleMapShare"
+        class="locate-btn"
+        :aria-label="LOCATE_LABEL"
+        :title="locateFailure ?? LOCATE_LABEL"
+        :aria-busy="isLocating"
+        @click="locate"
       >
         <svg
           viewBox="0 0 24 24"
           class="size-[1.375rem]"
           fill="none"
           stroke="currentColor"
-          stroke-width="2"
+          stroke-width="1.7"
           stroke-linecap="round"
           stroke-linejoin="round"
           aria-hidden="true"
         >
-          <path d="M12 4v11M8 8l4-4 4 4M6 12v6.5A1.5 1.5 0 0 0 7.5 20h9a1.5 1.5 0 0 0 1.5-1.5V12" />
+          <path d="M4 11.5 20 4l-7.5 16-1.8-6.7z" />
         </svg>
       </button>
       <button
@@ -455,6 +468,7 @@ onBeforeUnmount(() => {
 /* The sheets open from the bar's top edge, not over it, and stop short of the header's bottom as before. */
 .explorer-overlay:has(.phone-bottom-row) :deep(.bottom-sheet) {
   --sheet-floor: calc(3rem + env(safe-area-inset-bottom));
+  --sheet-inset: 0px;
   bottom: var(--sheet-floor);
   max-height: calc(92dvh - var(--sheet-floor));
 }
@@ -472,22 +486,23 @@ onBeforeUnmount(() => {
 .list-btn[aria-expanded='true'] svg {
   transform: rotate(180deg);
 }
-.share-btn {
+.locate-btn {
   position: relative;
   display: grid;
   place-items: center;
   width: 3.25rem;
 }
 /* A hairline sets the pair of icons apart from the results label. */
-.share-btn::before {
+.locate-btn::before {
   content: '';
   position: absolute;
   inset: 0.625rem auto 0.625rem 0;
   width: 1px;
   background: var(--border);
 }
-.share-btn[aria-disabled='true'] {
-  color: var(--text-subtle);
+/* Reading the location: dimmed until it is found or refused. */
+.locate-btn[aria-busy='true'] {
+  opacity: 0.6;
 }
 .filters-btn {
   position: relative;

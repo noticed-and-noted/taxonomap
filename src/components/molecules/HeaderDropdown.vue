@@ -3,10 +3,12 @@
  * A header pill that opens a menu of options below it: hover with a mouse, or a click, tap or the keyboard (see
  * useHoverMenu). The trigger's content is the `trigger` slot, followed by a chevron; each option is a row of its
  * icon in a tile, name and optional line on what it is, the picked one marked by its tile filled in accent and its name in accent.
+ * With `hasArrows` each row ends in an arrow; with `isFullWidthOnPhones` the menu spans the screen under the header on phones.
  * The menu is a small palette: `--surface-2` on a `--border-strong` hairline, its rounded rows lifting to `--surface-3`.
  */
 import { useTemplateRef } from 'vue';
 
+import UiIcon from '~/components/atoms/UiIcon.vue';
 import { useHoverMenu } from '~/composables/useHoverMenu';
 
 export interface DropdownOption<OptionValue extends string> {
@@ -27,8 +29,12 @@ const props = withDefaults(
     options: readonly DropdownOption<Value>[];
     /** Which edge of the trigger the menu lines up with. */
     align?: 'start' | 'end';
+    /** Ends each row in an arrow. */
+    hasArrows?: boolean;
+    /** On phones the menu spans the screen's width instead of hanging from the trigger. */
+    isFullWidthOnPhones?: boolean;
   }>(),
-  { align: 'start' },
+  { align: 'start', hasArrows: false, isFullWidthOnPhones: false },
 );
 const selected = defineModel<Value>({ required: true });
 
@@ -71,7 +77,7 @@ const descriptionId = (value: Value) => `${props.menuId}-${value}-description`;
       </svg>
     </button>
     <Transition name="menu">
-      <div v-show="isOpen" class="menu-gap" :class="align">
+      <div v-show="isOpen" class="menu-gap" :class="[align, { 'full-on-phones': isFullWidthOnPhones }]">
         <ul :id="menuId" class="menu overscroll-contain">
           <li v-for="option in options" :key="option.value">
             <button
@@ -102,6 +108,7 @@ const descriptionId = (value: Value) => `${props.menuId}-${value}-description`;
                 aria-hidden="true"
                 >{{ option.description }}</span
               >
+              <UiIcon v-if="hasArrows" name="arrow-right" size="1rem" class="row-arrow" />
             </button>
           </li>
         </ul>
@@ -160,6 +167,21 @@ const descriptionId = (value: Value) => `${props.menuId}-${value}-description`;
 
 .menu-gap.end {
   right: 0;
+}
+
+/* Fixed to the screen, lined up with the header's pills, so it is as wide as the header whichever pill opened it. */
+@media (max-width: 639.98px) {
+  .menu-gap.full-on-phones {
+    position: fixed;
+    top: calc(var(--header-offset) + 6px);
+    right: var(--header-gap);
+    left: var(--header-gap);
+    padding-top: 0;
+  }
+
+  .full-on-phones .menu {
+    width: 100%;
+  }
 }
 
 .menu {
@@ -228,6 +250,16 @@ const descriptionId = (value: Value) => `${props.menuId}-${value}-description`;
 /* A little of the text colour keeps Rust at AA on paper, hover fill included. */
 .row.on .row-label {
   color: color-mix(in srgb, var(--accent) 85%, var(--text));
+}
+
+.row:has(.row-arrow) {
+  grid-template-columns: 2rem 1fr auto;
+}
+
+.row-arrow {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  color: var(--text-subtle);
 }
 
 .row-description {

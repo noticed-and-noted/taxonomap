@@ -1,13 +1,12 @@
 <script setup lang="ts">
 /**
  * Place search for the near-me panel, as the window's search band: searched as you type (usePlaceSearch), matches
- * listed under it as a Places section of dense rows, to pick with the mouse or arrow keys; Enter picks the
+ * listed under it as dense rows, to pick with the mouse or arrow keys; Enter picks the
  * highlighted match, or the first. ARIA 1.2 combobox with a listbox. Emits `picked` once a place is set; the
- * `isListing` model says while the box holds text, so the panel can swap its start rows for the results' foot.
+ * `isListing` model says while the box holds text with results shown (from the first results on), so the panel can swap its start rows for the results' foot.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import ListRow from '~/components/atoms/ListRow.vue';
-import ListSection from '~/components/atoms/ListSection.vue';
 import SearchInput from '~/components/molecules/SearchInput.vue';
 import { usePlaceSearch } from '~/composables/usePlaceSearch';
 import type { Place } from '~/lib/geocode';
@@ -25,7 +24,11 @@ const { places, loading, failed, answered, search, flush, reset } = usePlaceSear
 
 const open = ref(true);
 const active = ref(-1);
-watch([query, open], () => (isListing.value = open.value && query.value.trim() !== ''));
+// Listing starts once the first results arrive, so the start rows stay until then, and holds while the text lasts.
+watch([query, open, places], () => {
+  const hasText = open.value && query.value.trim() !== '';
+  isListing.value = hasText && (isListing.value || places.value.length > 0);
+});
 const activeId = computed(() => (active.value >= 0 ? `${uniqueId}-place-${active.value}` : undefined));
 
 watch(places, () => {
@@ -111,7 +114,6 @@ function onInput() {
       </label>
     </form>
     <template v-if="open && places.length">
-      <ListSection title="Places" :detail="places.length" class="-mx-2 mt-2" />
       <ul :id="listId" role="listbox" aria-label="Places" class="-mx-2">
         <ListRow
           v-for="(place, index) in places"

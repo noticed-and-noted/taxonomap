@@ -51,9 +51,8 @@ const panelOpen = useStore($nearPanelOpen);
 const openPanel = () => $nearPanelOpen.set(true);
 const closePanel = () => $nearPanelOpen.set(false);
 const geoState = ref<'idle' | 'asking' | 'denied' | 'unavailable'>('idle');
-/** The start view over a set area, until a new place is picked or the button is pressed again. */
-const isChangingArea = ref(false);
-const showsStart = computed(() => !at.value || isChangingArea.value);
+/** The start view, until an area is picked. */
+const showsStart = computed(() => !at.value);
 
 const area = computed<Area | null>(() =>
   at.value
@@ -139,9 +138,9 @@ function flyToArea() {
 }
 
 watch([at, radius], flyToArea);
-// A new pin, from the map or the search, ends changing the area.
 watch(at, (point) => {
-  isChangingArea.value = false;
+  // The search box remounts empty, so its listing flag must not outlive it.
+  isListingPlaces.value = false;
   if (!point) onSummarised(null, false);
 });
 
@@ -173,32 +172,28 @@ onBeforeUnmount(() => {
         @collapse="closePanel"
         @open="openPanel"
       >
+        <template v-if="at" #leading>
+          <QuietIconButton icon="chevron-left" label="Change area" @click="$nearAt.set(null)" />
+        </template>
         <template v-if="at" #actions>
           <ShareButton />
-          <QuietIconButton
-            icon="map-pin"
-            label="Change area"
-            :is-active="isChangingArea"
-            :aria-pressed="isChangingArea"
-            @click="isChangingArea = !isChangingArea"
-          />
         </template>
 
         <section v-if="showsStart" class="flex min-h-0 flex-1 flex-col" aria-label="Pick an area">
-          <NearPlaceSearch v-model:is-listing="isListingPlaces" @picked="isChangingArea = false" />
+          <NearPlaceSearch v-model:is-listing="isListingPlaces" />
           <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4">
-            <ListSection :title="isListingPlaces ? 'Or' : 'Start here'" heading-tag="h3" class="mt-2" />
-            <ListRow v-if="isLocationRefused" as="div">
-              <template #leading><IconTile icon="locate" /></template>
-              {{ LOCATION_NOTES[geoState].title }}
-              <template #subtitle>{{ LOCATION_NOTES[geoState].detail }}</template>
-            </ListRow>
-            <ListRow v-else :disabled="geoState === 'asking'" :aria-busy="geoState === 'asking'" @click="locate">
-              <template #leading><IconTile icon="locate" is-accent /></template>
-              {{ LOCATION_NOTES[geoState].title }}
-              <template #subtitle>{{ LOCATION_NOTES[geoState].detail }}</template>
-            </ListRow>
             <template v-if="!isListingPlaces">
+              <ListSection title="Start here" heading-tag="h3" class="mt-2" />
+              <ListRow v-if="isLocationRefused" as="div">
+                <template #leading><IconTile icon="locate" /></template>
+                {{ LOCATION_NOTES[geoState].title }}
+                <template #subtitle>{{ LOCATION_NOTES[geoState].detail }}</template>
+              </ListRow>
+              <ListRow v-else :disabled="geoState === 'asking'" :aria-busy="geoState === 'asking'" @click="locate">
+                <template #leading><IconTile icon="locate" is-accent /></template>
+                {{ LOCATION_NOTES[geoState].title }}
+                <template #subtitle>{{ LOCATION_NOTES[geoState].detail }}</template>
+              </ListRow>
               <ListRow as="div">
                 <template #leading><IconTile icon="map-pin" /></template>
                 Drop a pin
