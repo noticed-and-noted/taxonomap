@@ -26,17 +26,22 @@ const DEFAULT_PANEL_WIDTH = '400px';
 export function coveredEdges(map: MlMap): CoveredEdges {
   const box = map.getContainer().getBoundingClientRect();
   const header = document.querySelector('.app-header')?.getBoundingClientRect();
+  const panel = document.querySelector('.side-panel:not(.collapsed)')?.getBoundingClientRect();
+  return {
+    top: header ? Math.max(0, header.bottom - box.top) : 0,
+    bottom: Math.min(sheetCover(), box.height / 2),
+    left: 0,
+    right: panel ? Math.max(0, box.right - panel.left) : 0,
+  };
+}
+
+/** How much of the map's foot the phone's sheet and bottom bar cover, in px, however far the sheet is open. */
+export function sheetCover(): number {
   // offsetHeight, not the rect: the sheet may still be sliding in.
   const sheet = document.querySelector<HTMLElement>('.bottom-sheet')?.offsetHeight ?? 0;
   // The phone's bottom bar stays under the sheet, so the sheet's cover starts above it.
   const bar = document.querySelector<HTMLElement>('.phone-bottom-row')?.offsetHeight ?? 0;
-  const panel = document.querySelector('.side-panel:not(.collapsed)')?.getBoundingClientRect();
-  return {
-    top: header ? Math.max(0, header.bottom - box.top) : 0,
-    bottom: Math.min(sheet + bar, box.height / 2),
-    left: 0,
-    right: panel ? Math.max(0, box.right - panel.left) : 0,
-  };
+  return sheet + bar;
 }
 
 /** The covered edges, plus a margin, once the cell panel is open too, since the tour opens it on the hex it picks. */

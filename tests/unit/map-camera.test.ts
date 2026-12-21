@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Camera flights: to a point clear of the chrome, fitting a box, and keeping a box's size at another centre. */
 import type { Map as MlMap } from 'maplibre-gl';
-import { flyMap, flyToBounds } from '~/lib/map/camera';
+import { centreLatPlacing, easeToPoint, flyMap, flyToBounds } from '~/lib/map/camera';
 import { zoomDrop } from '~/lib/map/occGrid';
 
 const motion = vi.hoisted(() => ({ isReduced: false }));
@@ -20,6 +20,7 @@ function fakeMap(camera?: { center?: [number, number] | { lng: number; lat: numb
     getZoom: () => 3,
     getMinZoom: () => 1,
     flyTo: vi.fn(),
+    easeTo: vi.fn(),
     fitBounds: vi.fn(),
     cameraForBounds: vi.fn(() => camera),
   };
@@ -38,6 +39,47 @@ function showHeader() {
 afterEach(() => {
   document.body.replaceChildren();
   motion.isReduced = false;
+});
+
+describe('easeToPoint', () => {
+  it('glides at the zoom the map is at, the point below the centre clear of the header, so a pinned tip stays open', () => {
+    showHeader();
+    const map = fakeMap();
+    easeToPoint(asMap(map), 2, 48);
+    expect(map.easeTo).toHaveBeenCalledWith({
+      center: [2, centreLatPlacing(48, 30, 3)],
+      duration: 600,
+      essential: false,
+    });
+  });
+
+  it('zooms in just enough when the globe is too small to reach the clear part', () => {
+    const sheet = document.createElement('div');
+    sheet.className = 'app-header';
+    sheet.getBoundingClientRect = () => new DOMRect(0, 0, WIDTH, 700);
+    document.body.append(sheet);
+    const map = fakeMap();
+    map.getZoom = () => 1;
+    easeToPoint(asMap(map), 2, 48);
+    const { zoom } = map.easeTo.mock.calls[0]![0];
+    expect(zoom).toBeGreaterThan(1);
+  });
+});
+
+describe('centreLatPlacing', () => {
+  /** A point's distance below the centre on the globe, drawn at the centre's scale as MapLibre does. */
+  const drawnBelow = (lat: number, centreLat: number, zoom: number) => {
+    const radius = (512 * 2 ** zoom) / (2 * Math.PI) / Math.cos((centreLat * Math.PI) / 180);
+    return radius * Math.sin(((centreLat - lat) * Math.PI) / 180);
+  };
+
+  it.each([
+    [-20, -175, 2.1],
+    [48, 30, 3],
+    [-67, -150, 2],
+  ])('puts a point at %f° %f px below the centre at zoom %f', (lat, downPx, zoom) => {
+    expect(drawnBelow(lat, centreLatPlacing(lat, downPx, zoom), zoom)).toBeCloseTo(downPx, 0);
+  });
 });
 
 describe('flyMap', () => {

@@ -10,7 +10,7 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useStore } from '@nanostores/vue';
 import type { GeoJSONSource, Map as MlMap, MapMouseEvent } from 'maplibre-gl';
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { createChangeCounter, knownChange, type CellChange } from '~/lib/analyse/cellChange';
 import { SHEET_QUERY } from '~/lib/breakpoints';
 import { compact, MONTHS, pluralise } from '~/lib/format';
@@ -21,7 +21,7 @@ import { keepGlobeTilesOnWrapJumps } from '~/lib/map/globeWrap';
 import { hexCentre, zoomPastLevel, type Hex } from '~/lib/map/occGrid';
 import { spreadLevel } from '~/lib/analyse/spread';
 import { tameAttribution } from '~/lib/map/attribution';
-import { flyMap, flyToBounds } from '~/lib/map/camera';
+import { easeToPoint, flyMap, flyToBounds } from '~/lib/map/camera';
 import { createOccLayer, type OccLayer, type OccLayerOptions } from '~/lib/map/occLayer';
 import { readMapColors } from '~/lib/map/mapColors';
 import { PIN_CURSOR } from '~/lib/map/pinCursors';
@@ -73,7 +73,7 @@ import {
 } from '~/stores/analyse';
 import { createSpreadCellCounter, liveChange, liveTipProperties, loadLiveSpreadCell } from '~/stores/spread-cell';
 import { exploreAnalyseCell } from '~/stores/analyse-explore';
-import { $mode } from '~/stores/mode';
+import { $analyseCellPinned, $analyseCellPoint, $mode } from '~/stores/mode';
 import {
   $busiestHexBox,
   $busiestHexRequest,
@@ -135,6 +135,18 @@ interface CellTip {
 
 const tooltip = ref<CellTip | null>(null);
 
+/** Phones show a pinned tip's details in Analyse's sheet rather than over the map. */
+const isTipInSheet = ref(false);
+
+watch(
+  () => Boolean(tooltip.value?.pinned),
+  (isPinned) => $analyseCellPinned.set(isPinned),
+);
+watch(
+  () => tooltip.value?.pinned?.point ?? null,
+  (point) => $analyseCellPoint.set(point && [point[0], point[1]]),
+);
+
 /** Room kept from the map's sides for a pinned tip's centre: half its width and a margin. */
 const PINNED_EDGE_PX = 136;
 
@@ -146,6 +158,15 @@ const pinnedLeft = computed(() => {
   const width = container.value?.clientWidth ?? 0;
   const pointerX = tooltip.value?.x ?? 0;
   return Math.min(Math.max(pointerX, PINNED_EDGE_PX), Math.max(width - PINNED_EDGE_PX, PINNED_EDGE_PX));
+});
+
+const FLOATING_TIP_CLASS =
+  'pointer-events-auto absolute z-10 w-64 -translate-x-1/2 overflow-hidden rounded-lg border border-border bg-surface text-text shadow-panel';
+
+/** A pinned tip fills the phone sheet, or floats by its cell, above or below it. */
+const pinnedTipClass = computed(() => {
+  if (isTipInSheet.value) return 'text-text';
+  return [FLOATING_TIP_CLASS, isPinnedBelow.value ? 'translate-y-2' : '-translate-y-[calc(100%+0.5rem)]'];
 });
 
 let map: MlMap | undefined;
@@ -367,6 +388,11 @@ function clearHover() {
   setData('hover', EMPTY);
 }
 
+/** Analyse's sheet closed the pinned cell's details (its back button, or sliding away). */
+function closeUnpinnedTip(isPinned: boolean) {
+  if (!isPinned && tooltip.value?.pinned) clearHover();
+}
+
 /** What a pinned tip says when its cell has nothing drawn at the step now on the map. */
 const NO_RECORDS_TEXT = 'No records';
 
@@ -540,18 +566,50 @@ function pickAt(point: ScreenPoint, lngLat: LngLatPoint) {
     return;
   }
   // A tap fires a hover tip first, which would sit over the sheet the selection opens.
-  if (hasSheetLayout()) clearHover();
+  const isSheet = hasSheetLayout();
+  if (isSheet) clearHover();
   selectAt(point, lngLat);
+  // The hex sheet opens with the selection, so its height is only known after the render.
+  if (isSheet && $selectedHex.get()) void nextTick(() => centreAboveSheet(lngLat.lng, lngLat.lat));
 }
 
-/** Pins the picked cell's tip, with its details and a way into Explore; with a tip pinned, a click only closes it. */
+/**
+ * Pins the picked cell's tip, with its details and a way into Explore. With a tip by its cell, a click only closes
+ * it; with the details in the phone sheet, a tap on another cell moves them there (and one off the cells closes them).
+ */
 function pinTip(point: ScreenPoint, lngLat: LngLatPoint) {
-  const wasPinned = Boolean(tooltip.value?.pinned);
+  const isClosingOnly = Boolean(tooltip.value?.pinned) && !isTipInSheet.value;
   clearHover();
-  if (wasPinned) return;
+  if (isClosingOnly) return;
   onMove({ point });
   const target = tooltip.value && exploreTarget(tooltip.value, point, lngLat);
-  if (tooltip.value && target) tooltip.value = { ...tooltip.value, pinned: target };
+  if (!tooltip.value || !target) return;
+  isTipInSheet.value = hasSheetLayout();
+  tooltip.value = { ...tooltip.value, pinned: target };
+  // The sheet opens with the pin, so its height is only known after the render.
+  const [lng, lat] = target.point ?? [];
+  if (isTipInSheet.value && lng !== undefined && lat !== undefined) void nextTick(() => centreAboveSheet(lng, lat));
+}
+
+/** Centres a tapped cell in the band of map left above the phone sheet. */
+function centreAboveSheet(lng: number, lat: number) {
+  if (map) easeToPoint(map, lng, lat);
+}
+
+/**
+ * A tip by its cell stays where it was put, so it goes as the map moves from under it. Details in the sheet stay:
+ * they are about the cell, which keeps its outline, and on the globe even a pan can change the zoom.
+ */
+function clearUnlessInSheet() {
+  if (!(tooltip.value?.pinned && isTipInSheet.value)) clearHover();
+}
+
+/** Keeps a sheet tip's point on its cell as the map moves, as a Migration step reads the hex there (refreshHexTip). */
+function followSheetTip() {
+  const [lng, lat] = tooltip.value?.pinned?.point ?? [];
+  if (!map || !tooltip.value || !isTipInSheet.value || lng === undefined || lat === undefined) return;
+  const { x, y } = map.project([lng, lat]);
+  tooltip.value = { ...tooltip.value, x, y };
 }
 
 /** The tip's cell as Explore selects it: Spread's cell by its id (one of Explore's at its level), else the hex at the point. */
@@ -734,11 +792,15 @@ function listenToMap() {
   map.on('resize', followBusiestHex);
   map.on('mousemove', onMove);
   map.on('mouseout', onMouseOut);
-  map.on('dragstart', clearHover);
-  // A pinned tip stays where it was put, so it goes as the map zooms out from under it.
-  map.on('zoomstart', clearHover);
+  map.on('dragstart', clearUnlessInSheet);
+  map.on('zoomstart', clearUnlessInSheet);
+  map.on('moveend', followSheetTip);
   // A new month or filter changes every cell's count, so a tip still up would be stale.
-  cleanups.push($mapFilter.listen(onMapFilter), $spreadHeat.listen(showSpreadRedraw));
+  cleanups.push(
+    $mapFilter.listen(onMapFilter),
+    $spreadHeat.listen(showSpreadRedraw),
+    $analyseCellPinned.listen(closeUnpinnedTip),
+  );
   map.on('click', onClick);
   map.on('style.load', syncOverlays);
   map.getCanvas().addEventListener('keydown', onKey);
@@ -937,23 +999,25 @@ onBeforeUnmount(() => {
       aria-label="Occurrence map"
     ></div>
     <div class="crosshair" aria-hidden="true"></div>
-    <div
-      v-if="tooltip?.pinned"
-      class="pointer-events-auto absolute z-10 -translate-x-1/2 overflow-hidden rounded-lg border border-border bg-surface text-text shadow-panel"
-      :class="isPinnedBelow ? 'translate-y-2' : '-translate-y-[calc(100%+0.5rem)]'"
-      :style="{ left: `${pinnedLeft}px`, top: `${tooltip.y}px` }"
-      @keydown.esc="clearHover"
-    >
-      <AnalyseCellTip
-        :key="tooltip.wkt"
-        :wkt="tooltip.pinned.geometry.wkt"
-        :cell-id="tooltip.wkt"
-        :text="tooltip.text"
-        :change="tooltip.change ?? null"
-        @explore="viewInExplore"
-        @close="clearHover"
-      />
-    </div>
+    <!-- AnalysePanel renders the sheet's place for it in the same update as the pin, hence defer. -->
+    <Teleport v-if="tooltip?.pinned" defer to=".analyse-cell-sheet" :disabled="!isTipInSheet">
+      <div
+        :class="pinnedTipClass"
+        :style="isTipInSheet ? undefined : { left: `${pinnedLeft}px`, top: `${tooltip.y}px` }"
+        @keydown.esc="clearHover"
+      >
+        <AnalyseCellTip
+          :key="tooltip.wkt"
+          :wkt="tooltip.pinned.geometry.wkt"
+          :cell-id="tooltip.wkt"
+          :text="tooltip.text"
+          :change="tooltip.change ?? null"
+          :is-in-sheet="isTipInSheet"
+          @explore="viewInExplore"
+          @close="clearHover"
+        />
+      </div>
+    </Teleport>
     <div
       v-else-if="tooltip"
       class="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-[calc(100%+0.5rem)] rounded-md bg-surface px-2.5 py-2 text-xs leading-none text-text shadow-panel"

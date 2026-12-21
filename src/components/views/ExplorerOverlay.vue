@@ -494,8 +494,9 @@ onBeforeUnmount(() => {
   transition-timing-function: var(--ease);
 }
 /* While a sheet is open the bar docks: full width on the window's bottom edge, as the sheet's foot, in --bg so it
-   runs on into Safari's toolbar, which takes the page's background colour. */
-.explorer-overlay:has(.bottom-sheet) .phone-bottom-row {
+   runs on into Safari's toolbar, which takes the page's background colour. Analyse's tray docks it too, as its foot. */
+.explorer-overlay:has(.bottom-sheet) .phone-bottom-row,
+.explorer-overlay:has(.dial-tray) .phone-bottom-row {
   left: 0;
   right: 0;
   bottom: 0;
@@ -621,6 +622,10 @@ onBeforeUnmount(() => {
   .explorer-overlay:has(.dial-tray) .bottom-dock {
     bottom: calc(var(--phone-bar-top) + var(--dial-tray-height) + 0.5rem);
   }
+}
+/* The docked bar's top, so the tray sits on it and the legend and map controls stay above the tray. */
+:global(.app-shell:has(.dial-tray)) {
+  --phone-bar-top: calc(3rem + env(safe-area-inset-bottom));
 }
 /* Below the sheets (z-20), so an open one covers the tray rather than the tray its foot. */
 .phone-tray {

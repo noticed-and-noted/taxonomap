@@ -3,7 +3,8 @@
  * An icon button that opens a popover under it, Raycast-style: the content in the default slot, then a footer of
  * key hints (`hints` slot). On opening, focus moves to the content's `[data-autofocus]` element. Escape, a press
  * outside or focus leaving closes it; the slot's `close` closes it from inside, focus back on the button.
- * A dot on the button marks a setting other than the default (`isActive`). With `text` the button names the setting
+ * Turning `disabled` on closes it: the list it acts on is reloading, for another cell.
+ * A dot on the button marks a setting other than the default (`isActive`); the fill marks only an open popover. With `text` the button names the setting
  * with a chevron instead of an icon (Near me's "5 km"). It emits `open` as it opens, so content can load then.
  * Below the side panel's width it opens as a layer over the whole results panel instead, titled with `label` and closed
  * by Done (or Escape) alone, not a press outside; there the touch screen's keyboard stays down until the search box is
@@ -24,6 +25,8 @@ const props = defineProps<{
   isActive?: boolean;
   /** A form rather than a list of options (Analyse's settings): a wider popover. */
   isWide?: boolean;
+  /** Greyed out and inert, as while the list it acts on loads. */
+  disabled?: boolean;
 }>();
 const emit = defineEmits<{ open: [] }>();
 
@@ -37,6 +40,13 @@ const isOpen = ref(false);
 const isLayer = () => window.matchMedia(SHEET_QUERY).matches;
 
 useDismiss(root, () => (isOpen.value = false), toggle, isLayer);
+
+// Sync, so a load that starts and ends within one tick (a cached cell) still closes it.
+watch(
+  () => props.disabled,
+  (isDisabled) => isDisabled && (isOpen.value = false),
+  { flush: 'sync' },
+);
 
 watch(isOpen, async (open) => {
   if (!open) return;
@@ -66,13 +76,14 @@ function onFocusOut(event: FocusEvent) {
     <button
       ref="toggle"
       type="button"
-      class="relative grid h-8 place-items-center rounded-md max-md:h-11 text-subtle hover:bg-surface-3 hover:text-text"
+      class="relative grid h-8 place-items-center rounded-md max-md:h-11 text-subtle enabled:hover:bg-surface-3 enabled:hover:text-text disabled:opacity-60"
       :class="[
         text ? 'grid-flow-col gap-1 pl-2.5 pr-1.5 text-[0.8125rem] text-muted' : 'size-8 max-md:size-11',
-        { 'bg-surface-3 text-text': isOpen || props.isActive },
+        { 'bg-surface-3 text-text': isOpen, 'text-text': props.isActive },
       ]"
       :aria-label="label"
       :aria-expanded="isOpen"
+      :disabled="disabled"
       @click="isOpen = !isOpen"
     >
       <template v-if="text">

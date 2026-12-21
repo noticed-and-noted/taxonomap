@@ -131,7 +131,7 @@ const readout = computed(() => {
     role="group"
     aria-label="Timeline"
     data-tour="analyse-player"
-    class="dial-tray flex items-center gap-3 border-t border-border bg-surface px-3 py-2"
+    class="dial-tray flex items-center gap-3 border-t border-border bg-bg px-3 py-2"
   >
     <button
       type="button"

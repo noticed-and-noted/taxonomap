@@ -109,6 +109,9 @@ function schedule(requested: 'push' | 'replace'): void {
   if (!flushTimer && !microtaskQueued) flushTimer = setTimeout(flush, REPLACE_THROTTLE_MS);
 }
 
+/** Whether the stores are being set from the URL (a link, back or forward) rather than by the viewer. */
+export const isApplyingUrl = (): boolean => applyingFromUrl;
+
 /** Re-read all stores from the current URL without writing back. */
 export function syncFromUrl(search = isBrowser() ? window.location.search : ''): void {
   const params = new URLSearchParams(search);

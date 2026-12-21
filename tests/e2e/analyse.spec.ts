@@ -166,3 +166,26 @@ test('both views can adjust for recording effort', { tag: '@mobile' }, async ({ 
   await expect(page).toHaveURL(/ame=world/);
   await expect(page.getByRole('group', { name: 'Per million records, by year' })).toBeVisible();
 });
+
+test(
+  'on phones a pinned cell fills the analysis sheet, and its back button brings the analysis back',
+  { tag: '@mobile' },
+  async ({ page }, info) => {
+    test.skip(info.project.name !== 'mobile', 'Desktop pins the details by the cell, over the map.');
+    await page.goto('/?analyse=1&ak=2490719&view=-1.50,52.50,5.0');
+    const migrationTab = page.getByRole('tab', { name: 'Migration' });
+    await expect(migrationTab).toBeVisible();
+
+    // Enter pins the cell under the crosshair, as a tap does; the cells load after the map, so try until one is there.
+    const details = page.getByRole('dialog', { name: 'Cell details' });
+    await expect(async () => {
+      await page.locator('.maplibregl-canvas').press('Enter');
+      await expect(details).toBeVisible({ timeout: 500 });
+    }).toPass();
+    await expect(migrationTab).toBeHidden();
+
+    await page.getByRole('button', { name: 'Back to the analysis' }).click();
+    await expect(details).toBeHidden();
+    await expect(migrationTab).toBeVisible();
+  },
+);

@@ -40,6 +40,12 @@ export const ANALYSE_FILTER_GROUPS: readonly FilterGroupId[] = ['where', 'how'];
 /** Whether Analyse's panel is showing; the phone's bottom button opens it again once it's slid away. */
 export const $analysePanelOpen = atom(true);
 
+/** Whether the map has an Analyse cell's details pinned; on phones they fill Analyse's sheet. Set false to close them. */
+export const $analyseCellPinned = atom(false);
+
+/** Where the pinned cell was picked, for the phone sheet's subtitle; null with none pinned. */
+export const $analyseCellPoint = atom<readonly [lng: number, lat: number] | null>(null);
+
 /** Analyse as it was left: its choices, the filters it keeps, the map's view and whether its panel showed. */
 interface LeftAnalyse {
   choices: AnalyseChoices;

@@ -6,14 +6,19 @@ const LONDON = '/?near=1&at=51.507,-0.128&r=2';
 test(
   'near me is a mode of the map page that explains location use before asking',
   { tag: '@mobile' },
-  async ({ page }) => {
+  async ({ page }, info) => {
     await page.goto('/');
     await chooseMode(page, 'Near me');
     await expect(page).toHaveURL(/near=1/);
     await expect(page.getByRole('heading', { name: 'Your location' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Use my location' })).toBeVisible();
-    // Closing the panel only tucks it away; the mode switch leaves Near me.
-    await page.getByRole('button', { name: 'Close panel' }).filter({ visible: true }).click();
+    // Closing the panel only tucks it away; the mode switch leaves Near me. Phone sheets have no close button: the
+    // bottom bar's button that opened the sheet closes it.
+    const closeButton =
+      info.project.name === 'mobile'
+        ? page.getByRole('button', { name: /^Near me/, expanded: true })
+        : page.getByRole('button', { name: 'Close panel' });
+    await closeButton.click();
     await expect(page).toHaveURL(/near=1/);
     await chooseMode(page, 'Explore');
     await expect(page).not.toHaveURL(/near=1/);

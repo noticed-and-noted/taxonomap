@@ -3,6 +3,7 @@
  * Mobile bottom sheet with three snap points (peek / half / full). Drag it from anywhere, buttons included
  * (pointer events; a list that can still scroll takes the drag first), or use the handle button / arrow keys to snap.
  * It keeps its place while typing: the browser scrolls the page to keep the focused field above the keyboard.
+ * It has no close button: sliding it down, Escape on the handle or the bottom bar's button that opened it closes it.
  */
 import { computed, watch } from 'vue';
 
@@ -13,7 +14,6 @@ import WindowHeader from './WindowHeader.vue';
 const props = defineProps<{
   title: string;
   open: boolean;
-  closeLabel?: string | undefined;
   /** Small details after the title, the first muted and the rest fainter. */
   subtitle?: readonly string[] | undefined;
   /** The body neither pads nor scrolls: its content fills it and scrolls its own parts. */
@@ -25,6 +25,7 @@ const emit = defineEmits<{ close: []; closed: [] }>();
 // Peek leaves room for a results panel's header, one-line stats, tabs, search and its first row.
 const SNAPS = [0.3, 0.55, 0.92] as const;
 const HALF = 1;
+const FULL = SNAPS.length - 1;
 
 const { snap, dragOffset, isDragging, dragEvents, onHandleClick, onKeydown } = useSheetSnap({
   snapCount: SNAPS.length,
@@ -57,6 +58,7 @@ function onKey(event: KeyboardEvent) {
       v-if="open"
       class="bottom-sheet absolute inset-x-0 z-20 flex flex-col rounded-t-lg border-t border-border bg-surface shadow-panel"
       :class="{ dragging: isDragging }"
+      :data-sheet-full="snap === FULL || undefined"
       :style="{ height }"
       :aria-label="title"
       v-on="dragEvents"
@@ -73,13 +75,7 @@ function onKey(event: KeyboardEvent) {
       </button>
       <!-- Under the handle: holds fixed layers (a title-bar menu, as IconMenu's) so they leave the handle showing. -->
       <div class="sheet-content flex min-h-0 flex-1 flex-col">
-        <WindowHeader
-          class="sheet-header touch-none select-none"
-          :title="title"
-          :subtitle="subtitle"
-          :close-label="closeLabel ?? 'Close panel'"
-          @close="emit('close')"
-        >
+        <WindowHeader class="sheet-header touch-none select-none" :title="title" :subtitle="subtitle" is-stacked>
           <template v-if="$slots.leading" #leading><slot name="leading" /></template>
           <template v-if="$slots.actions" #actions><slot name="actions" /></template>
         </WindowHeader>
@@ -118,9 +114,9 @@ function onKey(event: KeyboardEvent) {
 
 /* Taller than a window's bar, so the 44px phone close button clears the hairline by 2px. */
 .sheet-header {
-  height: 3rem;
-  /* A quarter of the handle's height, so the title clears the handle without a full row for it. */
-  margin-top: 0.25rem;
+  height: 3.25rem;
+  /* The handle's row (its 0.5rem inset and bar), so a title with its subtitle under it clears the handle. */
+  margin-top: 0.75rem;
   padding-bottom: 1px;
 }
 .sheet-enter-active,

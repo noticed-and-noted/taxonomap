@@ -160,7 +160,7 @@ function showSpecies(row: SpeciesRow) {
           >
             <template #search-actions>
               <slot name="band-actions" />
-              <FilterMenu v-model="group" v-bind="groupFilter" />
+              <FilterMenu v-model="group" v-bind="groupFilter" :disabled="loading" />
             </template>
           </ResultsSpeciesList>
         </div>
@@ -183,8 +183,8 @@ function showSpecies(row: SpeciesRow) {
           >
             <template #search-actions>
               <slot name="band-actions" />
-              <SortMenu v-model="recordSort" label="Sort records" :fields="RECORD_SORTS" />
-              <FilterMenu v-model="group" v-bind="groupFilter" />
+              <SortMenu v-model="recordSort" label="Sort records" :fields="RECORD_SORTS" :disabled="loading" />
+              <FilterMenu v-model="group" v-bind="groupFilter" :disabled="loading" />
             </template>
           </HexRecords>
         </div>

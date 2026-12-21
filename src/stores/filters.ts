@@ -19,12 +19,14 @@ import {
   $iucn,
   $maxUncertainty,
   $months,
+  $openRecord,
   $selectedHex,
   $taxonKeys,
 } from './explorer';
 import { $hexGeometry } from './map-messages';
 import { $publisherKeys, $publisherNames, publisherName } from './publisher';
 import { $recorders } from './recorder';
+import { isApplyingUrl } from './url-sync';
 
 /** The filter rail's groups (see lib/filter-groups.ts for labels and icons). */
 export type FilterGroupId = 'what' | 'when' | 'where' | 'how';
@@ -189,6 +191,11 @@ function combineFilters(values: readonly unknown[], included: (filterDef: Filter
 
 /** The URL filters as one OccurrenceFilter (only the ones that are set). */
 export const $occurrenceFilter = computed(filterValues, (values) => combineFilters(values, () => true));
+
+// The open record may no longer match; a link (or back) sets its record with its filters, so keep that one.
+$occurrenceFilter.listen(() => {
+  if (!isApplyingUrl()) $openRecord.set(null);
+});
 
 /**
  * The filters Analyse offers: How less Citizen science only, and Where's location accuracy.

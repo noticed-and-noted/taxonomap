@@ -12,8 +12,12 @@ function resultsContainer(element: HTMLElement) {
   return ancestor;
 }
 
-/** Whether `container` is short enough to fold the strip; rem follows the reading text size. */
+/**
+ * Whether `container` is short enough to fold the strip; rem follows the reading text size. A fully open bottom sheet
+ * never is: on a phone it can still fall under the fold height, and full is where there's room for the whole strip.
+ */
 function isShort(container: HTMLElement) {
+  if (container.closest('[data-sheet-full]')) return false;
   const remPixels = parseFloat(getComputedStyle(document.documentElement).fontSize);
   return container.clientHeight <= FOLD_HEIGHT_REM * remPixels;
 }

@@ -19,6 +19,7 @@ import { useSpreadBaselines } from '~/composables/useSpreadBaselines';
 import { useSpreadCells } from '~/composables/useSpreadCells';
 import { recordingGroup } from '~/lib/analyse/effort';
 import { NO_RAIL_QUERY } from '~/lib/breakpoints';
+import { coordinates } from '~/lib/format';
 import { getSpecies } from '~/lib/gbif';
 import {
   $analyseGroup,
@@ -29,7 +30,7 @@ import {
   yearsIncluded,
   type AnalyseView,
 } from '~/stores/analyse';
-import { $analysePanelOpen } from '~/stores/mode';
+import { $analyseCellPinned, $analyseCellPoint, $analysePanelOpen } from '~/stores/mode';
 import AnalyseCountries from './AnalyseCountries.vue';
 import AnalyseDialTray from './AnalyseDialTray.vue';
 import AnalyseFloatingPlayer from './AnalyseFloatingPlayer.vue';
@@ -67,11 +68,16 @@ const { commonName, scientificName, isMissing } = useAnalyseSpecies(taxon);
 /** The name the species goes by, common where it has one: the window's title and the settings' share of its records. */
 const shownName = computed(() => commonName.value ?? scientificName.value);
 const analyseYears = useStore($analyseYears);
-/** The years included, after why there is no name when GBIF has none. The title alone names the species. */
+const cellPoint = useStore($analyseCellPoint);
+/**
+ * The years included, after why there is no name when GBIF has none, or before where a cell was picked on phones
+ * ("52.50° N, 1.50° W"). The title alone names the species.
+ */
 const subtitle = computed(() => {
   if (taxon.value === null) return ['Pick a species'];
   const [first, last] = yearsIncluded(analyseYears.value);
   const years = `${first}–${last}`;
+  if (showsCell.value && cellPoint.value) return [years, coordinates(...cellPoint.value)];
   return isMissing.value ? ['Not found in GBIF', years] : [years];
 });
 
@@ -99,7 +105,27 @@ const baselineLoad = useSpreadBaselines();
 const playback = useAnalysePlayback();
 
 const openPanel = () => $analysePanelOpen.set(true);
-const closePanel = () => $analysePanelOpen.set(false);
+
+const closeCell = () => $analyseCellPinned.set(false);
+
+/** The sheet holds the pinned cell's details, so they go with it. */
+function closePanel() {
+  closeCell();
+  $analysePanelOpen.set(false);
+}
+
+const isCellPinned = useStore($analyseCellPinned);
+/** On phones a pinned cell's details take the sheet's body; the map teleports them into it. */
+const showsCell = computed(() => hasTray.value && isCellPinned.value);
+
+// The sheet opens for a pinned cell and, if it was closed before, closes again with it.
+let wasOpenBeforeCell = true;
+watch(showsCell, (isShowing) => {
+  if (isShowing) {
+    wasOpenBeforeCell = isOpen.value;
+    openPanel();
+  } else if (!wasOpenBeforeCell) $analysePanelOpen.set(false);
+});
 </script>
 
 <template>
@@ -116,7 +142,8 @@ const closePanel = () => $analysePanelOpen.set(false);
       @open="openPanel"
     >
       <template v-if="taxon !== null" #leading>
-        <QuietIconButton icon="chevron-left" label="Change species" @click="$analyseTaxon.set(null)" />
+        <QuietIconButton v-if="showsCell" icon="chevron-left" label="Back to the analysis" @click="closeCell" />
+        <QuietIconButton v-else icon="chevron-left" label="Change species" @click="$analyseTaxon.set(null)" />
       </template>
       <template v-if="taxon !== null" #actions>
         <ShareButton />
@@ -129,11 +156,16 @@ const closePanel = () => $analysePanelOpen.set(false);
         </IconMenu>
       </template>
 
+      <div v-if="showsCell" class="analyse-cell-sheet min-h-0 flex-1 overflow-y-auto overscroll-contain"></div>
       <AnalyseSpeciesTable v-if="taxon === null" />
 
       <!-- Fills the panel, so the country table takes the height the rest leaves; a short phone sheet scrolls to it.
            The results container folds the stats strip to one line when the panel is short, as Explore's does. -->
-      <div v-else class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain [container:results/size]">
+      <div
+        v-else
+        v-show="!showsCell"
+        class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain [container:results/size]"
+      >
         <AnalyseStats />
         <PanelTabs v-model="tabModel" :tabs="VIEW_TABS" label="Analysis" id-prefix="analysis" />
 

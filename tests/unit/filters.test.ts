@@ -84,6 +84,17 @@ describe('explorer filter stores', () => {
     expect(explorer.$occurrenceFilter.get()).toEqual({});
   });
 
+  it('close the open record when a filter changes, but not when a link sets both', async () => {
+    const explorer = { ...(await import('~/stores/explorer')), ...(await import('~/stores/filters')) };
+    const { syncFromUrl } = await import('~/stores/url-sync');
+    explorer.$openRecord.set(42);
+    explorer.$hasPhoto.set(true);
+    expect(explorer.$openRecord.get()).toBeNull();
+    syncFromUrl('?record=42');
+    expect(explorer.$openRecord.get()).toBe(42);
+    explorer.clearFilters();
+  });
+
   it('count set filters per rail group', async () => {
     const explorer = { ...(await import('~/stores/explorer')), ...(await import('~/stores/filters')) };
     explorer.clearFilters();

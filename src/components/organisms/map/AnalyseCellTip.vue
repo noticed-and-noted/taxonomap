@@ -16,7 +16,7 @@ import type { CellChange } from '~/lib/analyse/cellChange';
 import { compact } from '~/lib/format';
 import { $analyseMonth, $analyseYear } from '~/stores/analyse';
 
-const { wkt, cellId, text, change } = defineProps<{
+const { wkt, cellId, text, change, isInSheet } = defineProps<{
   /** The cell's geometry. */
   wkt: string;
   /** Spread's id for the cell; its geometry in Migration. */
@@ -24,6 +24,8 @@ const { wkt, cellId, text, change } = defineProps<{
   /** Its records (or share), as the hover tip says them; empty while a new step's count loads. */
   text: string;
   change: CellChange | null;
+  /** Shown in Analyse's phone sheet, whose title bar and back button stand in for its own country and close. */
+  isInSheet?: boolean;
 }>();
 
 const emit = defineEmits<{ explore: []; close: [] }>();
@@ -48,8 +50,8 @@ const barWidth = (count: number) => `${total.value ? (count / total.value) * 100
 </script>
 
 <template>
-  <div class="w-64 text-xs" role="dialog" aria-label="Cell details">
-    <div class="flex h-11 items-center gap-2 border-b border-border pr-1.5 pl-4">
+  <div class="text-xs" role="dialog" aria-label="Cell details">
+    <div v-if="!isInSheet" class="flex h-11 items-center gap-2 border-b border-border pr-1.5 pl-4">
       <SkeletonLine v-if="isFirstLoad" width="6rem" class="grow" />
       <p v-else class="grow truncate font-display text-base">{{ country ?? 'Unknown country' }}</p>
       <QuietIconButton icon="close" label="Close" @click="emit('close')" />
@@ -101,7 +103,7 @@ const barWidth = (count: number) => `${total.value ? (count / total.value) * 100
           <p v-else-if="!rows.length" class="mt-1 text-muted">None named.</p>
           <ul v-else class="mt-1 space-y-1">
             <li v-for="row in rows" :key="row.name" class="flex items-center gap-1.5">
-              <span class="w-24 truncate" :title="row.name">{{ row.name }}</span>
+              <span class="w-[45%] truncate" :title="row.name">{{ row.name }}</span>
               <span class="h-1.5 grow overflow-hidden rounded-full bg-surface-2">
                 <span class="block h-full bg-[var(--ramp-4)]" :style="{ width: barWidth(row.count) }"></span>
               </span>
@@ -112,7 +114,11 @@ const barWidth = (count: number) => `${total.value ? (count / total.value) * 100
       </template>
     </div>
 
-    <div class="flex items-center border-t border-border bg-surface-2 px-2 py-1.5">
+    <!-- In the sheet the button sits in the body; floating, it has a foot of its own. -->
+    <div
+      class="flex items-center"
+      :class="isInSheet ? 'px-4 pt-1 pb-4' : 'border-t border-border bg-surface-2 px-2 py-1.5'"
+    >
       <LegendAction @click="emit('explore')">View in Explore</LegendAction>
     </div>
   </div>
