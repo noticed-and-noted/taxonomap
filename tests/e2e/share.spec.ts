@@ -154,7 +154,7 @@ async function openMapShare(page: Page) {
 /** Opens the first record in the list on the page, and its own Share. */
 async function shareFirstRecord(page: Page) {
   await page.getByRole('tab', { name: 'Records' }).click();
-  await page.getByRole('table', { name: 'Records' }).locator('tbody tr').first().getByRole('button').click();
+  await page.getByRole('table', { name: 'Records' }).locator('tbody tr').first().getByRole('button').first().click();
   const shareRecord = page.getByRole('button', { name: 'Share this record' });
   await shareRecord.click();
   return shareRecord;

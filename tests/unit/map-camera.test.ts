@@ -53,6 +53,14 @@ describe('easeToPoint', () => {
     });
   });
 
+  it('jumps without a glide for someone who prefers reduced motion', () => {
+    showHeader();
+    motion.isReduced = true;
+    const map = fakeMap();
+    easeToPoint(asMap(map), 2, 48);
+    expect(map.easeTo).toHaveBeenCalledWith(expect.objectContaining({ duration: 0 }));
+  });
+
   it('zooms in just enough when the globe is too small to reach the clear part', () => {
     const sheet = document.createElement('div');
     sheet.className = 'app-header';

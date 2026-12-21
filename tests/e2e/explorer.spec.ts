@@ -252,7 +252,7 @@ test('an open record lives in the URL, and a reload opens it again, even past th
 async function expandFirstRecord(page: Page) {
   await page.goto('/?taxon=212&view=-1.50,52.50,5.0&hex=-1.5000,52.5000&panel=hex');
   await page.getByRole('tab', { name: 'Records' }).click();
-  const row = page.getByRole('table', { name: 'Records' }).locator('tbody tr').first().getByRole('button');
+  const row = page.getByRole('table', { name: 'Records' }).locator('tbody tr').first().getByRole('button').first();
   await row.click();
   // It opens inside a view transition: a key pressed before that lands would be undone by it.
   await expect(row).toHaveAttribute('aria-expanded', 'true');

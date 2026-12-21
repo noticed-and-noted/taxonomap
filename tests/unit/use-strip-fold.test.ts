@@ -22,7 +22,7 @@ let animate: ReturnType<typeof vi.fn>;
 let disconnect: ReturnType<typeof vi.fn>;
 
 /** Mounts a strip inside a `results` container, returning the composable's state and the elements. */
-function mountStrip({ hasContainer = true } = {}) {
+function mountStrip({ hasContainer = true, inside = document.body } = {}) {
   const container = document.createElement('div');
   container.className = hasContainer ? 'results' : 'plain';
   Object.defineProperty(container, 'clientHeight', { get: () => containerHeight });
@@ -31,7 +31,7 @@ function mountStrip({ hasContainer = true } = {}) {
   Object.defineProperty(strip, 'offsetHeight', { get: () => stripHeight });
   Object.defineProperty(strip, 'animate', { value: animate });
   container.append(strip);
-  document.body.append(container);
+  inside.append(container);
   const stripRef = ref<HTMLElement | undefined>(strip);
   let state!: ReturnType<typeof useStripFold>;
   const app = createApp(
@@ -121,6 +121,15 @@ describe('useStripFold without a view transition', () => {
     resizeTo(SHORT + 10);
     expect(isFolded.value).toBe(true);
     resizeTo(TALL);
+    expect(isFolded.value).toBe(false);
+  });
+
+  it('stays unfolded in a fully open bottom sheet, however short', () => {
+    containerHeight = SHORT;
+    const container = document.createElement('div');
+    container.dataset.sheetFull = '';
+    document.body.append(container);
+    const { isFolded } = mountStrip({ inside: container });
     expect(isFolded.value).toBe(false);
   });
 
