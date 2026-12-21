@@ -568,7 +568,8 @@ test('a filter with no records anywhere offers to edit the filters', { tag: '@mo
     route.fulfill({ status: 200, contentType: 'application/x-protobuf', body: Buffer.alloc(0) }),
   );
   await page.goto('/?taxon=2492462&basis=FOSSIL_SPECIMEN');
-  await page.getByRole('button', { name: 'Edit filters' }).click();
+  // The phone's filter card holds an Edit filters of its own while closed, inert; this is the legend's.
+  await page.getByRole('button', { name: 'Edit filters' }).and(page.locator(':not([inert] *)')).click();
   if (info.project.name === 'mobile') await expect(page).toHaveURL(/panel=filters/);
   else await expect(page.locator('#filter-flyout')).toBeVisible();
 });
