@@ -68,7 +68,10 @@ function clear() {
       <svg
         v-if="icon !== 'none'"
         class="search-icon pointer-events-none absolute top-1/2 -translate-y-1/2 text-subtle"
-        :class="strip ? 'left-4 size-[1.125rem]' : 'left-2.5 size-3.5'"
+        :class="[
+          strip ? 'left-4 size-[1.125rem]' : 'left-2.5 size-3.5',
+          { 'opacity-60': $attrs.disabled !== undefined },
+        ]"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"

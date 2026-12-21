@@ -21,6 +21,7 @@ import MapProgress from '~/components/organisms/map/MapProgress.vue';
 import { useLatestLoad } from '~/composables/useLatestLoad';
 import { occurrenceCount, RADIUS_STEPS_KM, type RadiusKm } from '~/lib/gbif';
 import { circleRing } from '~/lib/gbif/params';
+import { SHEET_QUERY } from '~/lib/breakpoints';
 import { boundsOf } from '~/lib/map/recordFit';
 import { nearFilter, type Area } from '~/lib/near/data';
 import { $occurrenceFilter } from '~/stores/filters';
@@ -50,6 +51,10 @@ const monthName = new Date().toLocaleString('en', { month: 'long' });
 const panelOpen = useStore($nearPanelOpen);
 const openPanel = () => $nearPanelOpen.set(true);
 const closePanel = () => $nearPanelOpen.set(false);
+/** On a phone the sheet covers the map, so dropping a pin starts by getting it out of the way. */
+const startPinDrop = () => {
+  if (window.matchMedia(SHEET_QUERY).matches) closePanel();
+};
 const geoState = ref<'idle' | 'asking' | 'denied' | 'unavailable'>('idle');
 /** The start view, until an area is picked. */
 const showsStart = computed(() => !at.value);
@@ -141,7 +146,8 @@ watch([at, radius], flyToArea);
 watch(at, (point) => {
   // The search box remounts empty, so its listing flag must not outlive it.
   isListingPlaces.value = false;
-  if (!point) onSummarised(null, false);
+  if (point) openPanel();
+  else onSummarised(null, false);
 });
 
 onMounted(() => {
@@ -194,7 +200,7 @@ onBeforeUnmount(() => {
                 {{ LOCATION_NOTES[geoState].title }}
                 <template #subtitle>{{ LOCATION_NOTES[geoState].detail }}</template>
               </ListRow>
-              <ListRow as="div">
+              <ListRow @click="startPinDrop">
                 <template #leading><IconTile icon="map-pin" /></template>
                 Drop a pin
                 <template #subtitle>

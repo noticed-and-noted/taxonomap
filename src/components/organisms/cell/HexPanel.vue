@@ -19,6 +19,7 @@ import PanelTabs, { type PanelTab } from '~/components/atoms/PanelTabs.vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import InlineAlert from '~/components/molecules/InlineAlert.vue';
 import FilterMenu, { type FilterChoice } from '~/components/molecules/FilterMenu.vue';
+import SearchInput from '~/components/molecules/SearchInput.vue';
 import SortMenu from '~/components/molecules/SortMenu.vue';
 import ResultsStats from '~/components/molecules/ResultsStats.vue';
 import { useHexSummary } from '~/composables/useHexSummary';
@@ -129,11 +130,33 @@ function showSpecies(row: SpeciesRow) {
     <template v-else>
       <ResultsStats :count="count" :species-total="speciesTotal" :recent="recent" />
 
-      <slot v-if="!loading && count === 0" name="empty">
-        <p class="m-4 rounded-md bg-surface-2 p-3 text-sm text-muted">
-          No records match the current filters here. Try widening the year range or removing a filter.
-        </p>
-      </slot>
+      <div v-if="!loading && count === 0" class="flex min-h-0 flex-1 flex-col">
+        <!-- The controls stay as a preview of what records would unlock; all but the radius are off, as there is nothing to act on. -->
+        <div class="opacity-60" inert>
+          <PanelTabs v-model="tab" :tabs="TABS" label="Results" id-prefix="results-empty" />
+        </div>
+        <div class="px-4">
+          <SearchInput
+            model-value=""
+            :placeholder="tab === 'species' ? 'Search species' : 'Search records'"
+            aria-label="Search"
+            strip
+            disabled
+          >
+            <template #trailing>
+              <slot name="band-actions" />
+              <FilterMenu v-model="group" v-bind="groupFilter" disabled />
+            </template>
+          </SearchInput>
+        </div>
+        <div class="min-h-0 flex-1 overflow-y-auto">
+          <slot name="empty">
+            <p class="m-4 rounded-md bg-surface-2 p-3 text-sm text-muted">
+              No records match the current filters here. Try widening the year range or removing a filter.
+            </p>
+          </slot>
+        </div>
+      </div>
 
       <div v-else class="flex min-h-0 flex-1 flex-col">
         <PanelTabs v-model="tab" :tabs="TABS" label="Results" id-prefix="results" />
