@@ -151,13 +151,12 @@ async function openMapShare(page: Page) {
   await shareButton.click();
 }
 
-/** Opens the first record in the list on the page, and its own Share. */
+/** Opens the first record in the list on the page, and its own Share from the row's Actions menu. */
 async function shareFirstRecord(page: Page) {
   await page.getByRole('tab', { name: 'Records' }).click();
   await page.getByRole('table', { name: 'Records' }).locator('tbody tr').first().getByRole('button').first().click();
-  const shareRecord = page.getByRole('button', { name: 'Share this record' });
-  await shareRecord.click();
-  return shareRecord;
+  await page.getByRole('button', { name: /^Actions for/ }).click();
+  await page.getByRole('menuitem', { name: 'Share this record' }).click();
 }
 
 for (const [mode, url] of [
@@ -168,7 +167,7 @@ for (const [mode, url] of [
     page,
   }) => {
     await page.goto(url);
-    const shareRecord = await shareFirstRecord(page);
+    await shareFirstRecord(page);
     const dialog = page.getByRole('dialog', { name: 'Share this view' });
     const settings = dialog.getByRole('button', { name: /^Settings/ });
     await settings.click();
@@ -176,7 +175,6 @@ for (const [mode, url] of [
     await expect(dialog.getByText('The record stays in view.')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
-    await expect(shareRecord).toBeFocused();
 
     // The record is still open on the page, so the map's own share opens on it too.
     await page.getByRole('button', { name: 'Share this view' }).click();

@@ -11,8 +11,10 @@ import UiIcon from '~/components/atoms/UiIcon.vue';
 import SpeciesThumb from '~/components/molecules/SpeciesThumb.vue';
 import EnlargeablePhoto from '~/components/organisms/photos/EnlargeablePhoto.vue';
 import type { AnalyseTag } from '~/lib/analyse/starting-species';
+import { SIDE_PANEL_QUERY } from '~/lib/breakpoints';
 import type { UsableImage } from '~/lib/gbif';
 import { $analyseView, analyseSpecies } from '~/stores/analyse';
+import { $analysePanelOpen } from '~/stores/mode';
 
 defineProps<{
   speciesKey: number;
@@ -32,12 +34,18 @@ const TAG_DOTS: Record<AnalyseTag, string> = {
 };
 
 const view = useStore($analyseView);
+
+/** Analyses the species; on phones the sheet goes so the map shows it. */
+function pick(speciesKey: number) {
+  analyseSpecies(speciesKey, view.value);
+  if (!window.matchMedia(SIDE_PANEL_QUERY).matches) $analysePanelOpen.set(false);
+}
 </script>
 
 <template>
   <!-- The photo button can't sit inside the row's button, so it lies over a spacer of the same size. -->
   <li class="relative">
-    <ListRow @click="analyseSpecies(speciesKey, view)">
+    <ListRow @click="pick(speciesKey)">
       <template #leading>
         <span v-if="image && !isPhotoPending" class="size-8 shrink-0" aria-hidden="true" />
         <SpeciesThumb v-else :image="image" :pending="isPhotoPending" :name="name" class="size-8" />
