@@ -357,7 +357,7 @@ onMounted(() => {
       <slot name="leading" />
       <svg
         viewBox="0 0 24 24"
-        class="size-4 shrink-0 text-subtle"
+        class="size-4 shrink-0 text-text"
         fill="none"
         stroke="currentColor"
         stroke-width="2"

@@ -16,6 +16,7 @@ import AnalysePanel from '~/components/organisms/analyse/AnalysePanel.vue';
 import HexPanel from '~/components/organisms/cell/HexPanel.vue';
 import FilterGroup from '~/components/organisms/filters/FilterGroup.vue';
 import FilterRail from '~/components/organisms/filters/FilterRail.vue';
+import FilterCard from '~/components/organisms/filters/FilterCard.vue';
 import FilterSummary from '~/components/organisms/filters/FilterSummary.vue';
 import FilterSheetSettings from '~/components/organisms/filters/FilterSheetSettings.vue';
 import FilterSheetTabs from '~/components/organisms/filters/FilterSheetTabs.vue';
@@ -278,9 +279,14 @@ onBeforeUnmount(() => {
       <Teleport defer to="#header-mode">
         <div class="h-full"><ModeSwitcher /></div>
       </Teleport>
-      <!-- The records and filters, under the search. -->
+      <!-- The records and filters, under the search; phones show only the filters, as the bottom bar has the count. -->
       <Teleport defer to="#header-below-search">
-        <FilterSummary v-if="!isAnalyse" :total="modeTotal" :has-count="hasRecordCount" />
+        <template v-if="!isAnalyse">
+          <div class="hidden md:block">
+            <FilterSummary :total="modeTotal" :has-count="hasRecordCount" />
+          </div>
+          <div class="md:hidden"><FilterCard @edit="openFilters" /></div>
+        </template>
       </Teleport>
     </div>
 
@@ -427,7 +433,6 @@ onBeforeUnmount(() => {
       </ResponsivePanel>
       <ResponsivePanel
         :title="filterTab === 'settings' ? 'Map settings' : 'Filters'"
-        :subtitle="activeFilters && filterTab !== 'settings' ? [`${activeFilters} set`] : undefined"
         :open="filtersOpen"
         @close="closeFilters"
       >
@@ -460,6 +465,13 @@ onBeforeUnmount(() => {
 }
 :global(.app-shell:has(.filter-summary) .bar-status) {
   top: 2rem;
+}
+
+/* Phones: under the filter card, whose height FilterCard publishes, as it changes while it opens. */
+@media (max-width: 767.98px) {
+  :global(.app-shell:has(.filter-card) .bar-status) {
+    top: var(--filter-card-height, 2.625rem);
+  }
 }
 
 /* Phones: a 48px pill floating over the map, clear of the home indicator, with no boxes inside it. */
@@ -627,16 +639,12 @@ onBeforeUnmount(() => {
   margin-left: auto;
   height: 2.75rem;
   padding: 0 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  color: var(--text-muted);
-  font-size: 0.8125rem;
-  white-space: nowrap;
-}
-.clear-all:hover {
   color: var(--text);
-  border-color: var(--border-strong);
-  background: var(--surface-2);
+  font-size: 0.9375rem;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 0.2em;
 }
 @media (min-width: 640px) {
   .clear-all {

@@ -60,9 +60,10 @@ function onKey(event: KeyboardEvent) {
       :style="{ height }"
       :aria-label="title"
     >
+      <!-- Floats over the header's middle, so the title centres in the bar as if there were no handle. -->
       <button
         type="button"
-        class="handle-btn mx-auto flex w-full touch-none select-none justify-center pb-1 pt-2"
+        class="handle-btn absolute inset-x-0 top-0 z-10 mx-auto flex w-24 touch-none select-none justify-center pb-4 pt-2"
         :aria-label="`Resize panel (currently ${snapLabel})`"
         v-on="dragEvents"
         @click="onHandleClick"
@@ -117,6 +118,8 @@ function onKey(event: KeyboardEvent) {
 /* Taller than a window's bar, so the 44px phone close button clears the hairline by 2px. */
 .sheet-header {
   height: 3rem;
+  /* A quarter of the handle's height, so the title clears the handle without a full row for it. */
+  margin-top: 0.25rem;
   padding-bottom: 1px;
 }
 .sheet-enter-active,
