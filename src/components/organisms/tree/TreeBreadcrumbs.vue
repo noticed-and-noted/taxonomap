@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** The path from the root to the tree's focus; each step moves the tree back there. */
-import type { TreeNode } from '~/lib/tree/model';
+import { displayName, type TreeNode } from '~/lib/tree/model';
 
 defineProps<{ crumbs: readonly TreeNode[] }>();
 const emit = defineEmits<{ go: [node: TreeNode] }>();
@@ -16,7 +16,7 @@ const emit = defineEmits<{ go: [node: TreeNode] }>();
           :aria-current="index === crumbs.length - 1 ? 'location' : undefined"
           @click="emit('go', crumb)"
         >
-          {{ crumb.common ?? crumb.name }}
+          {{ displayName(crumb) }}
         </button>
         <span v-if="index < crumbs.length - 1" class="text-subtle" aria-hidden="true">›</span>
       </li>

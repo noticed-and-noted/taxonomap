@@ -1,6 +1,7 @@
 import { useStore } from '@nanostores/vue';
 import { computed, nextTick, type ComputedRef, type Ref } from 'vue';
 import { FILTER_GROUPS, type FilterGroupMeta, type FilterGroupId } from '~/lib/filter-groups';
+import { pluralise } from '~/lib/format';
 import { $filterPills } from '~/stores/filters';
 import { $taxa, removeTaxon } from '~/stores/taxon';
 
@@ -22,7 +23,7 @@ export interface FilterGroupRow {
 }
 
 /** "1 filter" or "5 filters". */
-export const filtersText = (count: number): string => `${count} ${count === 1 ? 'filter' : 'filters'}`;
+export const filtersText = (count: number): string => `${count} ${pluralise(count, 'filter')}`;
 
 /**
  * The set filters as removable tokens, a row per group in the rail's order, shared by the desktop summary and the

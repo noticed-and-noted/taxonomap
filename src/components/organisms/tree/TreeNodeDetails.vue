@@ -9,9 +9,9 @@ import ThumbImage from '~/components/atoms/ThumbImage.vue';
 import PhotoLightbox from '~/components/organisms/photos/PhotoLightbox.vue';
 import TreeNodeLinks from '~/components/organisms/tree/TreeNodeLinks.vue';
 import { RANK_BY_CODE } from '~/lib/data/ranks';
-import { compact, full, percent, RANK_LABELS } from '~/lib/format';
+import { compact, full, percent, pluralise, RANK_LABELS } from '~/lib/format';
 import type { UsableImage } from '~/lib/gbif';
-import type { TreeNode } from '~/lib/tree/model';
+import { displayName, type TreeNode } from '~/lib/tree/model';
 
 const props = defineProps<{
   node: TreeNode;
@@ -36,15 +36,15 @@ const CHARACTER_WIDTH_EM = 0.55;
 const lightbox = useTemplateRef<InstanceType<typeof PhotoLightbox>>('lightbox');
 
 const isRoot = computed(() => props.node.rank === 'ROOT');
-const title = computed(() => props.node.common ?? props.node.name);
+const title = computed(() => displayName(props.node));
 const count = computed(() => (props.metric === 'records' ? props.node.records : props.node.species));
 const countNoun = computed(() => {
   if (props.metric === 'species') return 'species';
-  return count.value === 1 ? 'record' : 'records';
+  return pluralise(count.value, 'record');
 });
 const parentName = computed(() => {
   const parent = props.node.parent;
-  return parent ? (parent.common ?? parent.name) : null;
+  return parent ? displayName(parent) : null;
 });
 
 /** Long names shrink so the title and its rank pill share a line; past the smallest size they wrap. */

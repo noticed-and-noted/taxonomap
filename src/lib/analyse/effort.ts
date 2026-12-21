@@ -4,7 +4,7 @@
  * cell by cell, and Spread can show new cells per million records of everything that year.
  */
 import type { HigherKeys } from '~/lib/gbif';
-import { compact, full } from '~/lib/format';
+import { compact, full, pluralise } from '~/lib/format';
 
 /** The group a species' records are compared with: its class, or the nearest rank above it GBIF has. */
 export interface RecordingGroup {
@@ -102,8 +102,8 @@ export function formatRate(rate: number): string {
 /** What Spread's bars measure, as the map does: cells by first record, records, a share of a baseline or a rate. */
 export type SpreadBarMeasure = 'cells' | 'records' | 'share' | 'rate';
 
-/** A count of records in words ("1 record", "1,240 records"). */
-const recordsText = (value: number) => `${compact(value)} record${value === 1 ? '' : 's'}`;
+/** A count of records in words ("1 record", "1.2K records"). */
+const recordsText = (value: number) => `${compact(value)} ${pluralise(value, 'record')}`;
 
 /**
  * A Migration month's value in the words of its measure ("12% of bird records").
@@ -125,7 +125,7 @@ export function spreadValueText(measure: SpreadBarMeasure, groupName: string, va
   if (measure === 'rate') return `${formatRate(value)} per million records`;
   if (measure === 'records') return recordsText(value);
   // Cells come from GBIF's tiles, whose counts are estimates, so their numbers say so.
-  return `about ${full(value)} cell${value === 1 ? '' : 's'}`;
+  return `about ${full(value)} ${pluralise(value, 'cell')}`;
 }
 
 /** A value split for a compact readout: the figure, then what it counts ("242K" over "records"). */
@@ -137,7 +137,7 @@ export interface ValueReadout {
 /** A count of records as a compact readout ("242K" over "records"). */
 const recordsReadout = (value: number): ValueReadout => ({
   amount: compact(value),
-  unit: value === 1 ? 'record' : 'records',
+  unit: pluralise(value, 'record'),
 });
 
 /**
@@ -166,5 +166,5 @@ export function spreadReadout(
   if (measure === 'rate') return { amount: formatRate(value), unit: 'per million records' };
   if (measure === 'records') return recordsReadout(value);
   // Cells come from GBIF's tiles, whose counts are estimates, so their numbers say so.
-  return { amount: `~${compact(freshCells)}`, unit: freshCells === 1 ? 'new cell' : 'new cells' };
+  return { amount: `~${compact(freshCells)}`, unit: `new ${pluralise(freshCells, 'cell')}` };
 }

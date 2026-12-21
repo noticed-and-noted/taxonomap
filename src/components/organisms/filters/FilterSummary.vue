@@ -11,7 +11,7 @@ import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import { useDismiss } from '~/composables/useDismiss';
 import { $activeFilterCount } from '~/lib/filter-groups';
-import { compact } from '~/lib/format';
+import { compact, pluralise } from '~/lib/format';
 import { clearFilters } from '~/stores/filters';
 import { filtersText, removeKeepingFocus, useFilterTokens, type FilterToken } from './useFilterTokens';
 
@@ -53,7 +53,7 @@ function clearAll() {
 const { groupRows } = useFilterTokens();
 
 /** "1 record" or "12,480 records". */
-const recordsText = (total: number) => `${compact(total)} ${total === 1 ? 'record' : 'records'}`;
+const recordsText = (total: number) => `${compact(total)} ${pluralise(total, 'record')}`;
 </script>
 
 <template>
@@ -110,8 +110,7 @@ const recordsText = (total: number) => `${compact(total)} ${total === 1 ? 'recor
         </dl>
         <div class="list-foot">
           <span class="tabular-nums"
-            >{{ filtersText(activeCount) }} in {{ groupRows.length }}
-            {{ groupRows.length === 1 ? 'group' : 'groups' }}</span
+            >{{ filtersText(activeCount) }} in {{ groupRows.length }} {{ pluralise(groupRows.length, 'group') }}</span
           >
           <button type="button" class="clear-all" @click="clearAll">Clear all</button>
         </div>

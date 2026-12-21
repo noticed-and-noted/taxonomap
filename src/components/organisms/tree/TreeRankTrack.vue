@@ -5,7 +5,7 @@
  * and any further ones fold into an ellipsis, since they can't be reached from here.
  */
 import { computed } from 'vue';
-import type { TreeNode } from '~/lib/tree/model';
+import { displayName, type TreeNode } from '~/lib/tree/model';
 import type { RankStep } from '~/lib/tree/ranks';
 
 const props = defineProps<{
@@ -22,7 +22,7 @@ const lastCurrent = computed(() => reachable.value.findLast((step) => step.state
 
 /** What a passed rank's button says to a screen reader. */
 const backLabel = (step: RankStep) =>
-  `Back to the ${step.label.toLowerCase()} level, in ${step.lister?.common ?? step.lister?.name}`;
+  `Back to the ${step.label.toLowerCase()} level, in ${step.lister ? displayName(step.lister) : ''}`;
 </script>
 
 <template>

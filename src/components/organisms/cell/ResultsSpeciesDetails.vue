@@ -11,11 +11,11 @@ import TrendTicker from '~/components/atoms/TrendTicker.vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import CellSparkline from '~/components/molecules/CellSparkline.vue';
 import OpenRowPhoto from '~/components/molecules/OpenRowPhoto.vue';
-import { recentActivity, type RecentActivity } from '~/composables/useHexSummary';
 import { useLatestLoad } from '~/composables/useLatestLoad';
 import { recordsByMonth } from '~/lib/analyse/months';
 import { capitalise, MONTHS, timeAgo } from '~/lib/format';
 import type { OccurrenceFilter, UsableImage } from '~/lib/gbif';
+import { recentActivity, type RecentActivity } from '~/lib/recentActivity';
 import { recordDate, recordShortDate } from '~/lib/record-fields';
 import { $taxonKey } from '~/stores/explorer';
 

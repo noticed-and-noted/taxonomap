@@ -12,9 +12,9 @@
 import { useStore } from '@nanostores/vue';
 import { computed, ref, shallowRef, watch, type Ref } from 'vue';
 import { loadNameIndex } from '~/lib/data/name-index';
-import { namedOccurrenceFacets, searchOccurrencesByDate, type Occurrence, type OccurrenceFilter } from '~/lib/gbif';
-import { yearTrend, type YearTrend } from '~/lib/yearTrend';
+import { namedOccurrenceFacets, type OccurrenceFilter } from '~/lib/gbif';
 import { rememberCount } from '~/lib/map/cellCounts';
+import { recentActivity, type RecentActivity } from '~/lib/recentActivity';
 import { namedClasses, topSpecies, type ClassGroup, type SpeciesRow } from '~/lib/species/groups';
 import { $occurrenceFilter, $resultsFilter } from '~/stores/filters';
 import { $hexGeometry } from '~/stores/map-messages';
@@ -97,31 +97,6 @@ function useClassGroups(
   return { classes, group, speciesArea };
 }
 
-/** The newest record of an area, and how its year compares with the one before. */
-export interface RecentActivity {
-  newest: Occurrence | null;
-  trend: YearTrend | null;
-}
-
-/** The newest record of an area, by event date; null when it has none. */
-async function newestRecord(areaFilter: OccurrenceFilter, signal: AbortSignal): Promise<Occurrence | null> {
-  const { results } = await searchOccurrencesByDate(areaFilter, { order: 'DESC', limit: 1, offset: 0 }, signal);
-  return results[0] ?? null;
-}
-
-/**
- * The area's newest record and year-on-year trend.
- * Never throws: a missing stat is better than an error over the counts, which load on their own.
- */
-export async function recentActivity(areaFilter: OccurrenceFilter, signal: AbortSignal): Promise<RecentActivity> {
-  const missing = () => null;
-  const [newest, trend] = await Promise.all([
-    newestRecord(areaFilter, signal).catch(missing),
-    yearTrend(areaFilter, signal).catch(missing),
-  ]);
-  return { newest, trend };
-}
-
 /** The area's record and species totals, from the cell's facet request, and how recent it is, from their own. */
 function useAreaTotals() {
   const count = ref<number | null>(null);
@@ -145,15 +120,15 @@ function useAreaTotals() {
 
   /** Shows a facet request's totals, and starts on how recent it is; the map's tooltip shows this cell's exact count from then on. */
   function show(
-    result: Awaited<ReturnType<typeof fetchCellFacets>>,
+    facetAnswer: Awaited<ReturnType<typeof fetchCellFacets>>,
     areaFilter: OccurrenceFilter,
     signal: AbortSignal,
   ) {
-    count.value = result.count;
-    speciesTotal.value = result.distinct?.speciesKey ?? null;
+    count.value = facetAnswer.count;
+    speciesTotal.value = facetAnswer.distinct?.speciesKey ?? null;
     loadRecent(areaFilter, signal);
     const cell = $hexGeometry.get();
-    if (cell) rememberCount($occurrenceFilter.get(), cell.wkt, result.count);
+    if (cell) rememberCount($occurrenceFilter.get(), cell.wkt, facetAnswer.count);
   }
 
   return { count, speciesTotal, recent, clear, show };
@@ -175,12 +150,12 @@ export function useHexSummary(area: Readonly<Ref<OccurrenceFilter | null>> = use
     totals.clear();
     if (!areaFilter) return cancel();
     await run(async (signal) => {
-      const result = await fetchCellFacets(areaFilter, signal);
+      const facetAnswer = await fetchCellFacets(areaFilter, signal);
       if (signal.aborted) return;
-      totals.show(result, areaFilter, signal);
+      totals.show(facetAnswer, areaFilter, signal);
       const [rows, groups] = await Promise.all([
-        topSpecies(areaFilter, { known: result.facets.speciesKey, signal }),
-        namedClasses(result.facets.classKey),
+        topSpecies(areaFilter, { known: facetAnswer.facets.speciesKey, signal }),
+        namedClasses(facetAnswer.facets.classKey),
       ]);
       if (signal.aborted) return;
       start(rows);

@@ -207,15 +207,15 @@ export async function namedOccurrenceFacets<Field extends FacetField, Distinct e
 
   const { documents, facet, cardinality } = data.occurrenceSearch;
   const byField = facets.map((field) => [field, (facet[graphqlField(field)] ?? []).map(toNamedCount)]);
-  const result: NamedFacetResult<Field, Distinct> = {
+  const facetAnswer: NamedFacetResult<Field, Distinct> = {
     count: documents.total,
     facets: Object.fromEntries(byField) as Record<Field, NamedFacetCount[]>,
   };
   if (distinct.length) {
     const counts = distinct.map((field) => [field, cardinality?.[graphqlField(field)] ?? 0]);
-    result.distinct = Object.fromEntries(counts) as Record<Distinct, number>;
+    facetAnswer.distinct = Object.fromEntries(counts) as Record<Distinct, number>;
   }
-  return result;
+  return facetAnswer;
 }
 
 /** Countries a facet can return (there are about 250). */

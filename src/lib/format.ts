@@ -6,6 +6,15 @@ export function capitalise(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/**
+ * A noun that takes a plain "s", in the form a count needs: "record" for 1, "records" otherwise.
+ * @param count How many there are.
+ * @param noun The singular ("record", "cell").
+ */
+export function pluralise(count: number, noun: string): string {
+  return count === 1 ? noun : `${noun}s`;
+}
+
 /** 1.2M, 34K, 950 */
 export function compact(value: number): string {
   return compactFmt.format(value);

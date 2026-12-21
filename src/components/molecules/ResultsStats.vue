@@ -2,7 +2,7 @@
 /** The results panel's stats strip: how many records and species, and how recent the newest record is. */
 import { computed } from 'vue';
 import TrendTicker from '~/components/atoms/TrendTicker.vue';
-import type { RecentActivity } from '~/composables/useHexSummary';
+import type { RecentActivity } from '~/lib/recentActivity';
 import { capitalise, compact, timeAgo } from '~/lib/format';
 import { recordDate, recordShortDate } from '~/lib/record-fields';
 import StatsStrip, { type StatCell } from './StatsStrip.vue';

@@ -2,7 +2,7 @@
  * How a map cell's records changed since Analyse's step before (last month in Migration, last year in Spread), for
  * the cell's tip.
  */
-import { compact } from '~/lib/format';
+import { compact, pluralise } from '~/lib/format';
 import type { OccurrenceFilter } from '~/lib/gbif';
 import { createHoverCounter, knownCount } from '~/lib/map/cellCounts';
 import type { SpreadCells } from './spread';
@@ -17,7 +17,7 @@ export interface CellChange {
 export function changeLabel(delta: number, since: string): string {
   if (delta === 0) return `No change since ${since}`;
   const size = Math.abs(delta);
-  return `${delta > 0 ? 'Up' : 'Down'} ${compact(size)} record${size === 1 ? '' : 's'} since ${since}`;
+  return `${delta > 0 ? 'Up' : 'Down'} ${compact(size)} ${pluralise(size, 'record')} since ${since}`;
 }
 
 /**

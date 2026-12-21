@@ -1,5 +1,6 @@
-import { namedOccurrenceFacets, type OccurrenceFilter } from '~/lib/gbif';
+import { areaCounts } from '~/lib/areaCounts';
 import { rangeFilter, resolveRange } from '~/lib/dates';
+import type { OccurrenceFilter } from '~/lib/gbif';
 
 /** How much more (or less) there is than the year before: records, and distinct species. */
 export interface YearTrend {
@@ -8,13 +9,8 @@ export interface YearTrend {
 }
 
 /** Records and distinct species within a date range, whatever dates the filter itself holds. */
-async function totalsWithin(filter: OccurrenceFilter, eventDate: string, signal: AbortSignal) {
-  const result = await namedOccurrenceFacets({ ...filter, year: undefined, eventDate }, ['speciesKey'], {
-    limits: { speciesKey: 1 },
-    distinct: ['speciesKey'],
-    signal,
-  });
-  return { records: result.count, species: result.distinct?.speciesKey ?? 0 };
+function countsWithin(filter: OccurrenceFilter, eventDate: string, signal: AbortSignal) {
+  return areaCounts({ ...filter, year: undefined, eventDate }, signal);
 }
 
 /**
@@ -22,13 +18,13 @@ async function totalsWithin(filter: OccurrenceFilter, eventDate: string, signal:
  * @throws GbifRequestError or GbifUnavailableError when GBIF cannot answer.
  */
 export async function yearTrend(filter: OccurrenceFilter, signal: AbortSignal, today = new Date()): Promise<YearTrend> {
-  const thisYear = rangeFilter({ preset: '1y' }, today).eventDate!;
+  const lastTwelveMonths = rangeFilter({ preset: '1y' }, today).eventDate!;
   const yearAgo = resolveRange({ preset: '1y' }, today).from!;
   const twoYearsAgo = resolveRange({ preset: '2y' }, today).from!;
 
   const [recent, before] = await Promise.all([
-    totalsWithin(filter, thisYear, signal),
-    totalsWithin(filter, `${twoYearsAgo},${yearAgo}`, signal),
+    countsWithin(filter, lastTwelveMonths, signal),
+    countsWithin(filter, `${twoYearsAgo},${yearAgo}`, signal),
   ]);
   return { records: recent.records - before.records, species: recent.species - before.species };
 }

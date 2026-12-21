@@ -13,7 +13,7 @@ import type { GeoJSONSource, Map as MlMap, MapMouseEvent } from 'maplibre-gl';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { createChangeCounter, knownChange, type CellChange } from '~/lib/analyse/cellChange';
 import { SHEET_QUERY } from '~/lib/breakpoints';
-import { compact, MONTHS } from '~/lib/format';
+import { compact, MONTHS, pluralise } from '~/lib/format';
 import type { OccurrenceFilter } from '~/lib/gbif';
 import { createHoverCounter, hasKnownEmpty, knownCount } from '~/lib/map/cellCounts';
 import { busiestInView, coveredEdges, ringBox } from '~/lib/map/chrome';
@@ -315,7 +315,7 @@ function followBusiestHex() {
   if ($busiestHexBox.get()) $busiestHexBox.set(pointedBox());
 }
 
-const records = (count: number, text: string) => `${text} record${count === 1 ? '' : 's'}`;
+const records = (count: number, text: string) => `${text} ${pluralise(count, 'record')}`;
 
 /** The hovered cell's exact count, once the pointer has rested on it (lib/map/cellCounts.ts). */
 const hoverCounter = createHoverCounter((wkt, count) => {

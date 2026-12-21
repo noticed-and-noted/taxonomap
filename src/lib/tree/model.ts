@@ -57,6 +57,11 @@ const FACET_FOR: Record<TreeRank, FacetField> = {
   S: 'speciesKey',
 };
 
+/** The name a group goes by on screen: its English name, else its scientific one. */
+export function displayName(node: TreeNode): string {
+  return node.common ?? node.name;
+}
+
 /** Whether the node's rank has children below it. */
 export function isExpandable(node: TreeNode): boolean {
   return !!NEXT_RANK[node.rank];

@@ -14,7 +14,7 @@ import { photosForTaxon } from '~/lib/species/groups';
 export function useAnalyseSpecies(speciesKey: Ref<number | null>) {
   const fromList = computed(() => STARTING_SPECIES.find((species) => species.key === speciesKey.value));
   /** GBIF's name usage for a taxon opened from search or a link; null until it arrives, or if the lookup fails. */
-  const looked = ref<NameUsage | null>(null);
+  const nameUsage = ref<NameUsage | null>(null);
   const isMissing = ref(false);
   const inatCommonName = ref<string>();
 
@@ -22,8 +22,8 @@ export function useAnalyseSpecies(speciesKey: Ref<number | null>) {
   async function rankOf(key: number, signal: AbortSignal): Promise<Rank | null> {
     if (fromList.value) return 'SPECIES';
     try {
-      looked.value = await getSpecies(key, signal);
-      return looked.value.rank;
+      nameUsage.value = await getSpecies(key, signal);
+      return nameUsage.value.rank;
     } catch (error) {
       if (!(error instanceof GbifNotFoundError)) return 'SPECIES';
       isMissing.value = true;
@@ -42,7 +42,7 @@ export function useAnalyseSpecies(speciesKey: Ref<number | null>) {
   watch(
     speciesKey,
     (key, _previous, onCleanup) => {
-      looked.value = null;
+      nameUsage.value = null;
       isMissing.value = false;
       inatCommonName.value = undefined;
       if (key === null) return;
@@ -56,11 +56,13 @@ export function useAnalyseSpecies(speciesKey: Ref<number | null>) {
   const scientificName = computed(
     () =>
       fromList.value?.scientificName ??
-      looked.value?.canonicalName ??
-      looked.value?.scientificName ??
+      nameUsage.value?.canonicalName ??
+      nameUsage.value?.scientificName ??
       `Species ${speciesKey.value}`,
   );
-  const commonName = computed(() => fromList.value?.commonName ?? inatCommonName.value ?? looked.value?.vernacularName);
+  const commonName = computed(
+    () => fromList.value?.commonName ?? inatCommonName.value ?? nameUsage.value?.vernacularName,
+  );
 
   return { commonName, scientificName, isMissing };
 }

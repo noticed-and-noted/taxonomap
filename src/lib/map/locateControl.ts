@@ -4,7 +4,15 @@ import type { IControl } from 'maplibre-gl';
 export const LOCATE_LABEL = 'Go to my location';
 const DENIED = 'Location is turned off for this site. Allow it in your browser’s settings.';
 const UNAVAILABLE = 'Your location isn’t available right now.';
-const GEO_OPTIONS: PositionOptions = { enableHighAccuracy: false, timeout: 10_000, maximumAge: 300_000 };
+/** How long to wait for a location before calling it unavailable. */
+const LOCATE_TIMEOUT_MS = 10_000;
+/** How old a location the device already has may be and still be used, rather than reading a fresh one. */
+const LOCATION_MAX_AGE_MS = 300_000;
+const GEO_OPTIONS: PositionOptions = {
+  enableHighAccuracy: false,
+  timeout: LOCATE_TIMEOUT_MS,
+  maximumAge: LOCATION_MAX_AGE_MS,
+};
 
 /** The locate button, its icon drawn by MapCanvas's styles. */
 function createButton(): HTMLButtonElement {

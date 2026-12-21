@@ -20,7 +20,7 @@ import { RANK_BY_CODE } from '~/lib/data/ranks';
 import { normalise } from '~/lib/data/name-index';
 import { capitalise, compact, full, percent } from '~/lib/format';
 import { colourOf } from '~/lib/tree/colours';
-import { isExpandable, NEXT_RANK, type TreeNode } from '~/lib/tree/model';
+import { displayName, isExpandable, NEXT_RANK, type TreeNode } from '~/lib/tree/model';
 import { countLine, listNoun, pluralOf, rankSteps } from '~/lib/tree/ranks';
 
 const props = defineProps<{
@@ -111,7 +111,7 @@ watch(visibleChildren, updateFade, { flush: 'post' });
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col">
-    <h3 class="sr-only">{{ capitalise(noun) }} in {{ focus.common ?? focus.name }}</h3>
+    <h3 class="sr-only">{{ capitalise(noun) }} in {{ displayName(focus) }}</h3>
     <TreeRankTrack
       class="-mx-4"
       :steps="steps"
@@ -127,11 +127,7 @@ watch(visibleChildren, updateFade, { flush: 'post' });
     <p class="sr-only" aria-live="polite">{{ summary }}</p>
     <ListSection v-if="groupQuery" :title="summary" class="mt-2" />
     <!-- Padding gives the rows' focus ring room inside the scroll box. -->
-    <TreeRowsSkeleton
-      v-if="opening"
-      role="status"
-      :aria-label="`Loading the groups in ${opening.common ?? opening.name}`"
-    />
+    <TreeRowsSkeleton v-if="opening" role="status" :aria-label="`Loading the groups in ${displayName(opening)}`" />
     <ol
       v-else
       ref="list"
@@ -156,7 +152,7 @@ watch(visibleChildren, updateFade, { flush: 'post' });
           <SpeciesThumb v-else :image="undefined" :pending="isPending(child.key)" :name="child.name" class="size-10" />
           <span class="min-w-0 flex-1 space-y-1.5">
             <span class="block min-w-0 leading-tight">
-              <span class="block truncate">{{ child.common ?? child.name }}</span>
+              <span class="block truncate">{{ displayName(child) }}</span>
               <span v-if="child.common" class="sci-name mt-0.5 block truncate text-sm text-subtle">{{
                 child.name
               }}</span>
@@ -178,7 +174,7 @@ watch(visibleChildren, updateFade, { flush: 'post' });
         <EnlargeablePhoto
           v-if="images.get(child.key)"
           :image="images.get(child.key)!"
-          :name="child.common ?? child.name"
+          :name="displayName(child)"
           :taxon="{ key: child.key, rank: RANK_BY_CODE[child.rank as keyof typeof RANK_BY_CODE] }"
           class="absolute top-1/2 left-[calc(0.5rem+1px)] size-10 -translate-y-1/2"
         />

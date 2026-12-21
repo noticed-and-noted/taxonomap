@@ -20,6 +20,7 @@ import { useKeyboardFit } from '~/composables/useKeyboardFit';
 import { useNameSearch } from '~/composables/useNameSearch';
 import { usePlaceSearch } from '~/composables/usePlaceSearch';
 import { loadNameIndex } from '~/lib/data/name-index';
+import { pluralise } from '~/lib/format';
 import { sortByRank, type NameHit } from '~/lib/gbif';
 import type { Place } from '~/lib/geocode';
 import { $speciesManifest, loadSpeciesManifest, speciesPath } from '~/lib/species/links';
@@ -483,7 +484,7 @@ onMounted(() => {
       />
     </div>
     <p class="sr-only" aria-live="polite">
-      {{ open ? `${taxa.length} species result${taxa.length === 1 ? '' : 's'}` : '' }}
+      {{ open ? `${taxa.length} species ${pluralise(taxa.length, 'result')}` : '' }}
     </p>
   </div>
 </template>

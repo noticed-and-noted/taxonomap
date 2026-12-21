@@ -4,7 +4,7 @@
  */
 import { compact, full, percent } from '~/lib/format';
 import type { TreeRank } from '~/lib/data/types';
-import type { TreeNode } from '~/lib/tree/model';
+import { displayName, type TreeNode } from '~/lib/tree/model';
 import { countLine, singularOf } from '~/lib/tree/ranks';
 
 export interface TreeStatCell {
@@ -15,13 +15,11 @@ export interface TreeStatCell {
   detail?: string;
 }
 
-const nameOf = (node: TreeNode) => node.common ?? node.name;
-
 function recordsCell(node: TreeNode): TreeStatCell {
   const parent = node.parent;
   const cell = { label: 'Records', value: compact(node.records) };
   if (!parent?.records) return cell;
-  return { ...cell, detail: `${percent(node.records / parent.records)} of ${nameOf(parent)}` };
+  return { ...cell, detail: `${percent(node.records / parent.records)} of ${displayName(parent)}` };
 }
 
 function speciesCell(node: TreeNode): TreeStatCell {
@@ -40,7 +38,7 @@ function biggestCell(node: TreeNode, metric: 'records' | 'species'): TreeStatCel
   return {
     label: 'Biggest',
     labelMore: ` ${singularOf(biggest.rank as TreeRank)}`,
-    value: nameOf(biggest),
+    value: displayName(biggest),
     detail: `${percent(biggest[metric] / total)} of ${metric}`,
   };
 }

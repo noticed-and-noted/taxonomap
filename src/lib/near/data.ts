@@ -2,7 +2,8 @@
  * Data for "What's near me": the circle as an occurrence filter, which the results panel lists, and how many
  * species each radius holds (one facet request each).
  */
-import { circleToWkt, namedOccurrenceFacets, type OccurrenceFilter } from '~/lib/gbif';
+import { areaCounts } from '~/lib/areaCounts';
+import { circleToWkt, type OccurrenceFilter } from '~/lib/gbif';
 
 export interface Area {
   lat: number;
@@ -24,11 +25,6 @@ export const nearFilter = (area: Area, extra: { taxonKey?: number; classKey?: nu
 
 /** How many species have records in the area (GBIF's estimate), for the radius menu. */
 export async function speciesCountNear(area: Area, signal?: AbortSignal): Promise<number> {
-  // One species bucket is the least a facet query can ask for; only the distinct count is wanted.
-  const result = await namedOccurrenceFacets(nearFilter(area), ['speciesKey'], {
-    facetLimit: 1,
-    distinct: ['speciesKey'],
-    ...(signal && { signal }),
-  });
-  return result.distinct?.speciesKey ?? 0;
+  const { species } = await areaCounts(nearFilter(area), signal);
+  return species;
 }

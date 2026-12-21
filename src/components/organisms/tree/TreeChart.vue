@@ -16,7 +16,7 @@ import ChartTip from '~/components/atoms/ChartTip.vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import { compact, percent, RANK_LABELS } from '~/lib/format';
 import { colourOf } from '~/lib/tree/colours';
-import { isExpandable, type TreeNode } from '~/lib/tree/model';
+import { displayName, isExpandable, type TreeNode } from '~/lib/tree/model';
 import { prefersReducedMotion } from '~/stores/reading';
 
 const props = defineProps<{
@@ -198,7 +198,7 @@ function sunLabel(shape: Shape) {
   const rotation = midAngle - 90;
   const flip = midAngle > 180;
   const maxChars = Math.floor((ring.value - 8) / LABEL_CHAR_PX);
-  const text = labelText(shape.node);
+  const text = displayName(shape.node);
   return {
     transform: `rotate(${rotation}) translate(${radius},0) rotate(${flip ? 180 : 0})`,
     text: text.length > maxChars ? `${text.slice(0, Math.max(3, maxChars - 1))}…` : text,
@@ -220,9 +220,6 @@ function cellRect(shape: Shape) {
     height: Math.max(0, (shape.x1 - shape.x0) * availableHeight - 1),
   };
 }
-
-/** A node's display name: its common name, else its scientific one. */
-const labelText = (node: TreeNode) => node.common ?? node.name;
 
 /* tooltip */
 const tooltip = ref<{ x: number; y: number; node: TreeNode; value: number } | null>(null);
@@ -306,7 +303,7 @@ const callout = computed(() => {
     ...line,
     start,
     colour: colourOf(shape.node),
-    name: labelText(shape.node),
+    name: displayName(shape.node),
     share: focusTotal.value ? `${percent(shape.value / focusTotal.value)} of ${props.metric}` : '',
   };
 });
@@ -347,7 +344,7 @@ function stackedLine(start: Point, radialBend: Point, outermostRing: number, isA
     anchor: 'middle',
   };
 }
-const centreLabel = computed(() => props.focus.common ?? props.focus.name);
+const centreLabel = computed(() => displayName(props.focus));
 </script>
 
 <template>
@@ -482,9 +479,9 @@ const centreLabel = computed(() => props.focus.common ?? props.focus.name);
           fill="var(--bg)"
         >
           {{
-            labelText(shape.node).length > columnWidth / 6.5
-              ? `${labelText(shape.node).slice(0, Math.floor(columnWidth / 6.5) - 1)}…`
-              : labelText(shape.node)
+            displayName(shape.node).length > columnWidth / 6.5
+              ? `${displayName(shape.node).slice(0, Math.floor(columnWidth / 6.5) - 1)}…`
+              : displayName(shape.node)
           }}
         </text>
       </g>

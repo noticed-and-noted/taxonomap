@@ -11,7 +11,7 @@ import InfoTip from '~/components/molecules/InfoTip.vue';
 import type { AnalysePlayback } from '~/composables/useAnalysePlayback';
 import { useSpreadMeasure } from '~/composables/useSpreadMeasure';
 import type { UiErrorKind } from '~/lib/gbif';
-import { full } from '~/lib/format';
+import { full, pluralise } from '~/lib/format';
 import { $analyseMinRecords, $spreadYearOnly } from '~/stores/analyse';
 import { $spreadYear } from '~/stores/spread';
 import AnalysePlaybackControls from './AnalysePlaybackControls.vue';
@@ -42,8 +42,7 @@ const { spreadBars, measure, current, valueText } = useSpreadMeasure();
       </span>
       <span v-if="current && measure === 'cells'" class="text-muted tabular-nums" aria-live="polite">
         <!-- Cells come from GBIF's tiles, whose counts are estimates. -->
-        About <span class="text-text">{{ full(current.fresh) }}</span> new
-        {{ current.fresh === 1 ? 'cell' : 'cells' }} ·
+        About <span class="text-text">{{ full(current.fresh) }}</span> new {{ pluralise(current.fresh, 'cell') }} ·
         {{ full(current.value) }}
         {{ isYearOnly ? `recorded in ${year}` : 'in all' }}
       </span>

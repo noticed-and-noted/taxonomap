@@ -8,6 +8,7 @@ import {
   full,
   initials,
   percent,
+  pluralise,
   timeAgo,
 } from '~/lib/format';
 import { ringAreaKm2 } from '~/lib/map/ringArea';
@@ -82,5 +83,13 @@ describe('monthsLabel', () => {
     expect(monthsLabel([5])).toBe('May');
     expect(monthsLabel([6, 4, 5])).toBe('Apr to Jun');
     expect(monthsLabel([1, 3])).toBe('2 months');
+  });
+});
+
+describe('pluralise', () => {
+  it('keeps the singular for one and adds an s for any other count', () => {
+    expect(pluralise(1, 'record')).toBe('record');
+    expect(pluralise(0, 'record')).toBe('records');
+    expect(pluralise(2, 'cell')).toBe('cells');
   });
 });

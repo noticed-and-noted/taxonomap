@@ -95,7 +95,7 @@ function clearAll() {
     <!-- Takes the tap that closes the card, so it doesn't reach the map. -->
     <div v-if="isOpen" class="backdrop" aria-hidden="true" @click="close"></div>
 
-    <section class="card" :class="{ 'is-open': isOpen }" :style="cardStyle" aria-label="Filters">
+    <section class="card" :class="{ 'is-open': isOpen }" :style="cardStyle" aria-label="Set filters">
       <div class="head">
         <span ref="closedRow" class="closed-row">
           <button

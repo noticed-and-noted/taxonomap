@@ -86,7 +86,11 @@ const groupFilter = computed(() => ({
 }));
 watch(
   () => JSON.stringify(area.value),
-  () => (selectedSpecies.value = null),
+  () => {
+    selectedSpecies.value = null;
+    // HexRecords clears its own pick only while mounted; on the Species tab it isn't.
+    recordsSpecies.value = '';
+  },
 );
 
 const TABS: readonly PanelTab<Tab>[] = [

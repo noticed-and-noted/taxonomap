@@ -30,6 +30,7 @@ import { classifyError, type UiErrorKind, type UsableImage } from '~/lib/gbif';
 import { leadPhoto } from '~/lib/photos/taxon-photos';
 import { loadSpeciesManifest } from '~/lib/species/links';
 import {
+  displayName,
   findNode,
   isExpandable,
   loadBakedTree,
@@ -99,14 +100,9 @@ const statCells = computed(() =>
   detail.value ? treeStats(detail.value, metric.value).map((cell) => ({ ...cell, loadingLabel: cell.label })) : [],
 );
 /** The details window's title and, after it, the open level's nearest ancestors. */
-const focusTitle = computed(() => (focus.value ? (focus.value.common ?? focus.value.name) : ''));
+const focusTitle = computed(() => (focus.value ? displayName(focus.value) : ''));
 const PATH_PARTS = 2;
-const pathSubtitle = computed(() =>
-  crumbs.value
-    .slice(0, -1)
-    .slice(-PATH_PARTS)
-    .map((node) => node.common ?? node.name),
-);
+const pathSubtitle = computed(() => crumbs.value.slice(0, -1).slice(-PATH_PARTS).map(displayName));
 
 /**
  * The pick to mark in the chart and list: only one that stays a slice. A group being opened

@@ -137,14 +137,17 @@ test("Analyse makes a GIF of the species' months without moving the page's month
   await expect(dialog).toBeHidden();
 });
 
-/** Opens the share dialog from the map's Share, which on wide screens sits in the Explore panel and so needs it out first. */
+/** Opens the share dialog from the map's Share, which sits in the Explore panel (a sheet on phones) and so needs it out first. */
 async function openMapShare(page: Page) {
-  const panelTab = page.getByRole('button', { name: 'Explore panel' });
+  const explore = page.getByRole('button', { name: /^Explore\b/ }).filter({ visible: true });
   const shareButton = page.getByRole('button', { name: 'Share this view' });
-  // The page hydrates after load, so wait for either control before asking whether the panel tab exists.
-  await expect(panelTab.or(shareButton).first()).toBeVisible();
-  if ((await panelTab.count()) > 0 && (await panelTab.getAttribute('aria-expanded')) === 'false')
-    await panelTab.click();
+  // The page hydrates after load, so wait for either control before asking whether the panel needs opening.
+  await expect(explore.or(shareButton).first()).toBeVisible();
+  // The side panel's tab says whether it is out, even while its contents are in the page; the phone's button has no
+  // such state and opens a sheet.
+  const isPanelTab = (await explore.count()) > 0 && (await explore.getAttribute('aria-expanded')) !== null;
+  const isOut = isPanelTab ? (await explore.getAttribute('aria-expanded')) === 'true' : await shareButton.isVisible();
+  if (!isOut) await explore.click();
   await shareButton.click();
 }
 
