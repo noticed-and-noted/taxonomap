@@ -14,6 +14,7 @@ import UiIcon from '~/components/atoms/UiIcon.vue';
 import InlineAlert from '~/components/molecules/InlineAlert.vue';
 import ListSkeleton from '~/components/molecules/ListSkeleton.vue';
 import PhotoLightbox from '~/components/organisms/photos/PhotoLightbox.vue';
+import { useDismiss } from '~/composables/useDismiss';
 import { useLatestLoad } from '~/composables/useLatestLoad';
 import { useScrollFade } from '~/composables/useScrollFade';
 import { compact, pluralise } from '~/lib/format';
@@ -34,6 +35,7 @@ import { $speciesManifest, speciesPath } from '~/lib/species/links';
 import { $resultsFilter } from '~/stores/filters';
 import { $recordPlace } from '~/stores/map-messages';
 import HexRecordDetails from './HexRecordDetails.vue';
+import HexRecordMenuSheet from './HexRecordMenuSheet.vue';
 import HexRecordRow from './HexRecordRow.vue';
 import HexRecordsSpeciesFilter from './HexRecordsSpeciesFilter.vue';
 import { revealInList, startListTransition } from './listTransition';
@@ -96,6 +98,12 @@ const hasMore = computed(() => total.value !== null && searchedCount.value < Mat
 const isResorting = ref(false);
 /** Expanded row's occurrence key, kept in the URL. */
 const { expanded, withOpenRecord } = useOpenRecord();
+
+/** Whether the open record's actions menu is open; a record opening or closing shuts it. */
+const isMenuOpen = ref(false);
+const rows = ref<HTMLElement>();
+watch(expanded, () => (isMenuOpen.value = false));
+useDismiss(rows, () => (isMenuOpen.value = false));
 const scroller = ref<HTMLElement>();
 const { animating, transitionStyle, animate } = useRowTransition('rec', scroller);
 const { fadeBottom, update: updateFade } = useScrollFade(scroller);
@@ -355,12 +363,14 @@ function toggle(occurrence: Occurrence) {
             <col />
             <col class="w-[4.5rem]" />
             <col class="w-12" />
+            <col v-if="expanded !== null" class="w-12" />
           </colgroup>
           <colgroup v-else>
             <col class="w-14" />
             <col />
             <col class="w-[5.4rem]" />
             <col class="w-[3.25rem]" />
+            <col v-if="expanded !== null" class="w-12" />
           </colgroup>
           <thead class="sr-only">
             <tr>
@@ -375,7 +385,12 @@ function toggle(occurrence: Occurrence) {
               <th scope="col">Type</th>
             </tr>
           </thead>
-          <tbody :class="{ 'used-pointer': usedPointer }" @keydown="onListKey" @pointerdown="usedPointer = true">
+          <tbody
+            ref="rows"
+            :class="{ 'used-pointer': usedPointer }"
+            @keydown="onListKey"
+            @pointerdown="usedPointer = true"
+          >
             <template v-for="occurrence in listedRecords" :key="occurrence.key">
               <HexRecordRow
                 :occurrence="occurrence"
@@ -390,7 +405,10 @@ function toggle(occurrence: Occurrence) {
                 :photo-style="transitionStyle(occurrence.key, 'photo')"
                 :name-style="transitionStyle(occurrence.key, 'name')"
                 :palette="palette"
+                :has-menu-column="expanded !== null"
+                :is-menu-open="isMenuOpen"
                 @toggle="toggle(occurrence)"
+                @toggle-menu="isMenuOpen = !isMenuOpen"
                 @photo-loaded="markLoaded"
                 @photo-broken="markBroken"
               />
@@ -400,17 +418,27 @@ function toggle(occurrence: Occurrence) {
                 :data-record="occurrence.key"
                 :class="{ 'border-b border-border': !palette }"
               >
-                <td colspan="4" :class="palette ? 'open-details px-2.5 pt-0.5 pb-2.5' : 'bg-surface-2 px-4 py-3'">
+                <td
+                  colspan="5"
+                  class="relative"
+                  :class="palette ? 'open-details px-2.5 pt-0.5 pb-2.5' : 'bg-surface-2 px-4 py-3'"
+                >
                   <HexRecordDetails
                     :occurrence="occurrence"
                     :photos="photos(occurrence)"
                     :is-photo-loaded="isPhotoLoaded(occurrence)"
                     :name="names.recordName(occurrence)"
-                    :about-href="aboutHref(occurrence)"
                     :photo-style="transitionStyle(occurrence.key, 'photo')"
                     @photo-loaded="markLoaded"
                     @photo-broken="markBroken"
                     @enlarge="openPhotos(occurrence)"
+                  />
+                  <HexRecordMenuSheet
+                    :is-open="isMenuOpen"
+                    :record-key="occurrence.key"
+                    :name="names.recordName(occurrence)"
+                    :about-href="aboutHref(occurrence)"
+                    @close="isMenuOpen = false"
                   />
                 </td>
               </tr>

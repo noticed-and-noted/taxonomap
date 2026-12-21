@@ -2,7 +2,7 @@
 /**
  * One species in the results list: its photo (which enlarges), names, a bar against the most
  * recorded and its count. A click opens the row on its details (the default slot), which take over its photo, and a
- * second closes it.
+ * second closes it. While open, the `actions` slot sits at the end of the header, and what it opens spans the whole row, edge to edge, from under the header.
  */
 import { computed, useId, type StyleValue } from 'vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
@@ -38,7 +38,7 @@ const barWidth = computed(() => `${Math.max(MIN_BAR_SHARE, props.records / props
 
 <template>
   <li
-    class="rounded-md border-b-2 border-transparent bg-clip-padding hover:bg-surface-2"
+    class="relative rounded-md border-b-2 border-transparent bg-clip-padding hover:bg-surface-2"
     :class="{ '-mx-1.5 rounded-none bg-surface-2 px-1.5': isOpen }"
   >
     <!-- Clicks on the row's padding act as the name button's; .self leaves the buttons' own. -->
@@ -85,6 +85,7 @@ const barWidth = computed(() => `${Math.max(MIN_BAR_SHARE, props.records / props
           {{ compact(records) }}<span class="sr-only"> records</span>
         </span>
       </button>
+      <slot v-if="isOpen" name="actions" />
     </div>
     <div v-if="isOpen" :id="detailsId" class="row-details"><slot /></div>
   </li>

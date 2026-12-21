@@ -208,7 +208,8 @@ test('the cell panel lists records with their type, expands one and filters them
   const rows = page.getByRole('table', { name: 'Records' }).locator('tbody tr');
   await expect(rows.first().getByLabel('Human observation')).toHaveText('OBS');
   await rows.first().getByRole('button').click();
-  await expect(page.getByRole('link', { name: /GBIF record/ })).toBeVisible();
+  await page.getByRole('button', { name: /^Actions for/ }).click();
+  await expect(page.getByRole('menuitem', { name: /View on GBIF/ })).toBeVisible();
   const search = page.getByRole('combobox', { name: 'Filter records by species' });
   await search.click();
   const first = page.getByRole('listbox', { name: 'Species in this cell' }).getByRole('option').first();
@@ -240,7 +241,8 @@ test('an open record lives in the URL, and a reload opens it again, even past th
   await page.reload();
   const opened = page.locator(`tbody tr[data-record="${key}"] [aria-expanded="true"]`);
   await expect(opened).toBeVisible();
-  await expect(page.getByRole('link', { name: /GBIF record/ })).toBeVisible();
+  await page.getByRole('button', { name: /^Actions for/ }).click();
+  await expect(page.getByRole('menuitem', { name: /View on GBIF/ })).toBeVisible();
 
   await page.getByRole('tab', { name: 'Species' }).click();
   await expect(page).not.toHaveURL(/record=/);
@@ -464,7 +466,8 @@ test('the cell’s species list says when a search matches nothing, and the arro
   await page.keyboard.press('ArrowUp');
   await expect(rows.first()).toHaveAttribute('aria-expanded', 'true');
 
-  await panel.getByRole('link', { name: /^About / }).click();
+  await panel.getByRole('button', { name: /^Actions for/ }).click();
+  await panel.getByRole('menuitem', { name: /^About / }).click();
   await expect(page).toHaveURL(/\/species\//);
 });
 
@@ -480,14 +483,15 @@ test('a click opens a cell’s species on its photo, latest record and actions, 
   await expect(row).toHaveAttribute('aria-expanded', 'true');
   await expect(species.getByText('Latest record here')).toBeVisible();
   await expect(species.getByRole('img', { name: /^Records by month/ })).toBeVisible();
-  await expect(species.getByRole('link', { name: /^About / })).toHaveAttribute('href', /\/species\//);
 
   await row.click();
   await expect(row).toHaveAttribute('aria-expanded', 'false');
   await expect(species.getByText('Latest record here')).toBeHidden();
 
   await row.click();
-  await species.getByRole('button', { name: 'View records' }).click();
+  await species.getByRole('button', { name: /^Actions for/ }).click();
+  await expect(species.getByRole('menuitem', { name: /^About / })).toHaveAttribute('href', /\/species\//);
+  await species.getByRole('menuitem', { name: 'View records' }).click();
   await expect(panel.getByRole('tab', { name: /^Records/ })).toHaveAttribute('aria-selected', 'true');
 });
 

@@ -26,7 +26,7 @@ import type { OccurrenceFilter } from '~/lib/gbif';
 import type { ListSort, SortField } from '~/lib/list-sort';
 import type { SpeciesRow } from '~/lib/species/groups';
 import { loadSpeciesManifest } from '~/lib/species/links';
-import { $hexTab, $openRecord, $selectedHex } from '~/stores/explorer';
+import { $hexTab, $openRecord, $panel, $selectedHex } from '~/stores/explorer';
 import { $resultsFilter } from '~/stores/filters';
 import { $hexGeometry } from '~/stores/map-messages';
 import { replaceTaxa } from '~/stores/taxon';
@@ -104,9 +104,10 @@ function seeRecordsOf(row: SpeciesRow) {
   tabStore.set('records');
 }
 
-/** Filters the map to one species. */
+/** Filters the map to one species and tucks the panel away, so the map it was filtered for is in view. */
 function showSpecies(row: SpeciesRow) {
   replaceTaxa({ key: row.key, scientificName: row.scientificName, rank: 'SPECIES' });
+  $panel.set('none');
 }
 </script>
 

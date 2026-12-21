@@ -28,6 +28,10 @@ const PATHS = {
   // Lucide's earth (ISC).
   globe:
     'M21.54 15H17a2 2 0 0 0-2 2v4.54M7 3.34V5a3 3 0 0 0 3 3 2 2 0 0 1 2 2c0 1.1.9 2 2 2a2 2 0 0 0 2-2c0-1.1.9-2 2-2h3.17M11 21.95V18a2 2 0 0 0-2-2 2 2 0 0 1-2-2v-1a2 2 0 0 0-2-2H2.05M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0',
+  // Three dots (small circles, as the stroke alone draws pinpricks), for a menu of more actions.
+  more: 'M10.8 5a1.2 1.2 0 1 0 2.4 0 1.2 1.2 0 1 0-2.4 0M10.8 12a1.2 1.2 0 1 0 2.4 0 1.2 1.2 0 1 0-2.4 0M10.8 19a1.2 1.2 0 1 0 2.4 0 1.2 1.2 0 1 0-2.4 0',
+  // Three ruled lines with bullets, for a list of records.
+  list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
   // Two slider tracks with their knobs, for a settings summary.
   sliders: 'M4 8h9m4 0h3M15 6v4M4 16h3m4 0h9M9 14v4',
   // The header's Tree of Life sprout.

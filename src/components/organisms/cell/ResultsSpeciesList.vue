@@ -19,10 +19,12 @@ import type { OccurrenceFilter, UiErrorKind } from '~/lib/gbif';
 import type { SpeciesRow } from '~/lib/species/groups';
 import { $speciesManifest, speciesPath } from '~/lib/species/links';
 import { debounce } from '~/lib/util/debounce';
+import { $taxonKey } from '~/stores/explorer';
 import ResultsSpeciesDetails from './ResultsSpeciesDetails.vue';
 import { revealInList } from './listTransition';
 import ResultsSpeciesRow from './ResultsSpeciesRow.vue';
 import ResultsSpeciesSkeleton from './ResultsSpeciesSkeleton.vue';
+import SpeciesRowMenu from './SpeciesRowMenu.vue';
 import { useRowTransition } from './useRowTransition';
 
 const props = defineProps<{
@@ -52,6 +54,8 @@ const ROW_KEYS: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
 const IN_VIEW_MARGIN = '0px 0px 120px 0px';
 
 const manifest = useStore($speciesManifest);
+/** The species the map is filtered to, which Show on the map would set. */
+const taxonKey = useStore($taxonKey);
 const searchId = useId();
 const query = ref('');
 const list = ref<HTMLElement>();
@@ -232,15 +236,21 @@ async function enlarge(row: SpeciesRow) {
           @enlarge="enlarge(row)"
           @photo-broken="broken = new Set(broken).add(row.key)"
         >
+          <template #actions>
+            <SpeciesRowMenu
+              :name="displayName(row)"
+              :href="speciesPath(row.key, manifest)"
+              :is-on-map="taxonKey === row.key"
+              @show="emit('show', withNames(row))"
+              @records="emit('records', withNames(row))"
+            />
+          </template>
           <ResultsSpeciesDetails
             :species-key="row.key"
             :name="displayName(row)"
             :photo="photoOf(row)"
             :photo-style="transitionStyle(row.key, 'photo')"
             :area="area"
-            :href="speciesPath(row.key, manifest)"
-            @show="emit('show', withNames(row))"
-            @records="emit('records', withNames(row))"
             @enlarge="enlarge(row)"
           />
         </ResultsSpeciesRow>

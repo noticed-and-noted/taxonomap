@@ -3,11 +3,13 @@
  * One record's row in the cell's record list: photo, name, date and type code. Clicking it
  * toggles the details row below. Expanded, the photo moves into the details and the name
  * takes its column. `palette` gives the results panel's look: rounded rows with no rules between them
- * and a short date (the full one on hover).
+ * and a short date (the full one on hover). While a record is open (`hasMenuColumn`) every row gains a narrow last cell,
+ * which holds the open record's "more" button (see `HexRecordMenuSheet`) and stays empty on the others.
  */
 import type { StyleValue } from 'vue';
 import NameSkeleton from '~/components/molecules/NameSkeleton.vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
+import RowMenuToggle from '~/components/molecules/RowMenuToggle.vue';
 import ThumbImage from '~/components/atoms/ThumbImage.vue';
 import type { Occurrence, UsableImage } from '~/lib/gbif';
 import { initials } from '~/lib/format';
@@ -46,9 +48,14 @@ defineProps<{
   scientificNameStyle?: StyleValue | undefined;
   /** The results panel's look (see the file comment). */
   palette?: boolean;
+  /** Whether the list has a last cell for the open record's menu button. */
+  hasMenuColumn?: boolean;
+  /** Whether the open record's menu is open. */
+  isMenuOpen?: boolean;
 }>();
 const emit = defineEmits<{
   toggle: [];
+  'toggle-menu': [];
   'photo-loaded': [photo: UsableImage];
   'photo-broken': [photo: UsableImage];
 }>();
@@ -138,6 +145,15 @@ const emit = defineEmits<{
       <span class="type-code" tabindex="0" :data-tip="typeLabel(occurrence)" :aria-label="typeLabel(occurrence)">{{
         typeCode(occurrence)
       }}</span>
+    </td>
+    <td v-if="hasMenuColumn" :class="palette ? 'py-1.25 pr-0.5' : 'py-1.5 pr-0.5'">
+      <RowMenuToggle
+        v-if="isExpanded"
+        class="ml-auto"
+        :label="`Actions for ${name}`"
+        :is-open="isMenuOpen"
+        @click.stop="emit('toggle-menu')"
+      />
     </td>
   </tr>
 </template>

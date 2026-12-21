@@ -1,10 +1,9 @@
 <script setup lang="ts">
 /**
  * An expanded record's details: its photo (opening the lightbox of all its photos), who recorded it,
- * how precise it is, who published it, its source, its sound, and links to the species and to GBIF.
- * Clicking a recorder or the publisher filters the map to their records. Share opens the share card on this record.
+ * how precise it is, who published it, its source and its sound. The record's actions (its species page, Share, GBIF)
+ * are in its header menu (`HexRecordMenuSheet`). Clicking a recorder or the publisher filters the map to their records.
  */
-import { useStore } from '@nanostores/vue';
 import { computed, ref, watch, type StyleValue } from 'vue';
 import ChartTip from '~/components/atoms/ChartTip.vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
@@ -13,10 +12,8 @@ import SoundPlayer from '~/components/molecules/SoundPlayer.vue';
 import { getOrganization, type Occurrence, type UsableImage } from '~/lib/gbif';
 import { usableSounds } from '~/lib/gbif/licence';
 import { accuracy, recordRecorders } from '~/lib/record-fields';
-import { $mapUnsupported } from '~/stores/map-messages';
 import { $publisherKeys } from '~/stores/publisher';
 import { $recorders } from '~/stores/recorder';
-import { openShare } from '~/stores/share';
 
 const props = defineProps<{
   occurrence: Occurrence;
@@ -26,8 +23,6 @@ const props = defineProps<{
   isPhotoLoaded: boolean;
   /** The record's display name. */
   name: string;
-  /** The species page to link to, when the record is named to a taxon. */
-  aboutHref?: string | undefined;
   /** The photo's view-transition name while the row opens or closes. */
   photoStyle?: StyleValue | undefined;
 }>();
@@ -44,11 +39,6 @@ const sound = computed(() => usableSounds(props.occurrence)[0]);
 const publisher = ref<string>();
 
 const recorders = computed(() => recordRecorders(props.occurrence));
-
-/** The share card needs the map, which some browsers can't draw. */
-const mapUnsupported = useStore($mapUnsupported);
-
-const shareRecord = () => openShare(props.occurrence.key);
 
 /** Filter the map to a recorder's records from this record's publisher. */
 function filterToRecorder(recorder: string): void {
@@ -153,41 +143,6 @@ watch(
             <dd>{{ source }}</dd>
           </div>
         </dl>
-        <div class="flex gap-1.5">
-          <a
-            v-if="aboutHref"
-            :href="aboutHref"
-            class="row-action row-action-icon"
-            :aria-label="`About ${name}`"
-            :title="`About ${name}`"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="12" r="9" />
-              <path d="M12 11v5M12 8h.01" />
-            </svg>
-          </a>
-          <button
-            v-if="!mapUnsupported"
-            type="button"
-            class="row-action row-action-icon"
-            aria-label="Share this record"
-            title="Share this record"
-            @click="shareRecord"
-          >
-            <UiIcon name="share" />
-          </button>
-          <a
-            :href="`https://www.gbif.org/occurrence/${occurrence.key}`"
-            target="_blank"
-            rel="noopener"
-            class="row-action"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
-            </svg>
-            GBIF<span class="sr-only"> record (opens in a new tab)</span>
-          </a>
-        </div>
       </div>
     </div>
     <SoundPlayer v-if="sound" :key="sound.url" class="col-span-2" :sound="sound" />
