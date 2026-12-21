@@ -9,13 +9,13 @@ import { useStore } from '@nanostores/vue';
 import { computed, ref, watch } from 'vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import type { AnalysePlayback } from '~/composables/useAnalysePlayback';
+import { useAnalyseReadout } from '~/composables/useAnalyseReadout';
 import { useDialSpin } from '~/composables/useDialSpin';
 import { useMigrationMeasure } from '~/composables/useMigrationMeasure';
 import { useSpreadMeasure } from '~/composables/useSpreadMeasure';
-import { migrationReadout, spreadReadout } from '~/lib/analyse/effort';
 import { wrapStep } from '~/lib/analyse/timeline';
 import { MONTH_NAMES, MONTHS } from '~/lib/format';
-import { $analyseGroup, $analyseMonth, $analyseYear } from '~/stores/analyse';
+import { $analyseMonth, $analyseYear } from '~/stores/analyse';
 import { $spreadRange, $spreadYear } from '~/stores/spread';
 
 /** The width each step takes on the dial. */
@@ -38,7 +38,6 @@ const props = defineProps<{ playback: AnalysePlayback }>();
 const month = useStore($analyseMonth);
 const year = useStore($spreadYear);
 const range = useStore($spreadRange);
-const group = useStore($analyseGroup);
 const migration = useMigrationMeasure();
 const spread = useSpreadMeasure();
 
@@ -114,16 +113,7 @@ const visibleSteps = computed(() => {
 /** A step's value in words, for its line's label. */
 const valueText = (value: number) => (isMonths.value ? migration.valueText(value) : spread.valueText(value));
 
-/** The picked step's value, compact over its unit; null while the values load. */
-const readout = computed(() => {
-  const groupName = group.value?.name ?? 'group';
-  if (isMonths.value) {
-    const value = migration.monthValue.value;
-    return value === undefined ? null : migrationReadout(migration.months.value?.measure ?? 'none', groupName, value);
-  }
-  const current = spread.current.value;
-  return current ? spreadReadout(spread.measure.value, groupName, current.value, current.fresh) : null;
-});
+const readout = useAnalyseReadout(isMonths);
 </script>
 
 <template>

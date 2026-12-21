@@ -76,6 +76,7 @@ const inPlaces = ref(false);
 const {
   places,
   loading: placeLoading,
+  slow: placeSlow,
   failed: placeFailed,
   answered: placesAnswered,
   search: searchPlaces,
@@ -405,6 +406,22 @@ onMounted(() => {
       :style="fitHeight ? { maxHeight: `${fitHeight}px` } : undefined"
     >
       <div class="results-panel flex min-h-0 min-w-0 flex-1 flex-col">
+        <!-- The switch back to species waits for results, so a stuck search needs its own way out. -->
+        <div
+          v-if="inPlaces && placeSlow"
+          class="flex min-h-9 shrink-0 items-center gap-3 border-b border-border bg-surface-2 py-1.5 pl-5 pr-4 text-sm"
+        >
+          <UiIcon name="info" size="1rem" class="shrink-0 text-subtle" />
+          <span class="min-w-0 flex-1 text-muted">Place search is taking a long time</span>
+          <button
+            type="button"
+            class="shrink-0 text-text underline underline-offset-2"
+            @mousedown.prevent
+            @click="showSpecies"
+          >
+            Back to species
+          </button>
+        </div>
         <!-- The switch to places (or species) sits below the scrolling rows, so it never moves as they scroll. -->
         <div
           id="omnibox-listbox"

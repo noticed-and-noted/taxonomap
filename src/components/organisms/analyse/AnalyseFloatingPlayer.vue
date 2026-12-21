@@ -1,12 +1,13 @@
 <script setup lang="ts">
 /**
  * The timeline shown while Analyse's panel is closed, from the rail breakpoint (phones have AnalyseDialTray): back,
- * play and on, the month or year showing with its value, floating over the map, adding the view's bars (which pick a
+ * play and on, the value for the month or year showing, floating over the map, adding the view's bars (which pick a
  * step as they do in the panel) once there's room for them.
  */
 import { computed } from 'vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import type { AnalysePlayback } from '~/composables/useAnalysePlayback';
+import { useAnalyseReadout } from '~/composables/useAnalyseReadout';
 import { useMigrationMeasure } from '~/composables/useMigrationMeasure';
 import { useSpreadMeasure } from '~/composables/useSpreadMeasure';
 import AnalyseMigrationBars from './AnalyseMigrationBars.vue';
@@ -20,7 +21,7 @@ const props = defineProps<{ playback: AnalysePlayback }>();
 const migration = useMigrationMeasure();
 const spread = useSpreadMeasure();
 const isMigration = computed(() => props.playback.unit.value === 'month');
-const valueText = computed(() => (isMigration.value ? migration.currentText.value : spread.currentText.value));
+const readout = useAnalyseReadout(isMigration);
 const hasBars = computed(() => (isMigration.value ? !!migration.months.value : !!spread.spreadBars.value));
 </script>
 
@@ -43,7 +44,7 @@ const hasBars = computed(() => (isMigration.value ? !!migration.months.value : !
         </button>
         <button
           type="button"
-          class="grid size-11 place-items-center rounded-full bg-accent text-accent-contrast"
+          class="grid size-11 place-items-center rounded-md bg-accent text-accent-contrast"
           :aria-label="playback.isPlaying.value ? 'Pause' : 'Play'"
           @click="playback.toggle"
         >
@@ -59,15 +60,17 @@ const hasBars = computed(() => (isMigration.value ? !!migration.months.value : !
         </button>
       </div>
 
-      <div class="flex min-w-[7.5rem] flex-col border-l border-border pl-3 leading-tight" aria-live="polite">
-        <span class="font-display text-lg font-semibold tabular-nums">{{ playback.stepLabel.value }}</span>
-        <span class="min-h-4 truncate text-xs text-muted tabular-nums">{{ valueText }}</span>
-      </div>
-
       <template v-if="hasBars">
         <AnalyseMigrationBars v-if="isMigration" :bar-max-px="BAR_MAX_PX" class="bar-strip w-60 min-w-0 shrink" />
         <AnalyseSpreadBars v-else :bar-max-px="BAR_MAX_PX" class="bar-strip w-60 min-w-0 shrink" />
       </template>
+
+      <div class="ml-1 flex flex-col items-end leading-tight" aria-live="polite">
+        <template v-if="readout">
+          <span class="font-display text-lg font-semibold tabular-nums">{{ readout.amount }}</span>
+          <span class="text-xs text-muted">{{ readout.unit }}</span>
+        </template>
+      </div>
     </div>
   </div>
 </template>
