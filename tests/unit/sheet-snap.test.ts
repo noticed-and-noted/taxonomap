@@ -6,7 +6,12 @@ const HEIGHTS = [100, 400, 800];
 
 /** A press on the handle at a screen height, as the composable reads it. */
 const pointerAt = (clientY: number) =>
-  ({ clientY, pointerId: 1, currentTarget: { setPointerCapture: () => undefined } }) as unknown as PointerEvent;
+  ({
+    clientX: 0,
+    clientY,
+    pointerId: 1,
+    currentTarget: { setPointerCapture: () => undefined },
+  }) as unknown as PointerEvent;
 
 /** Presses at one height, drags to another and lets go. */
 function drag(sheet: ReturnType<typeof useSheetSnap>, fromY: number, toY: number) {
@@ -24,6 +29,14 @@ describe('useSheetSnap', () => {
     const sheet = useSheetSnap({ snapCount: 3, initial: 0, heightAt: (index) => HEIGHTS[index]! });
     drag(sheet, 700, 350);
     expect(sheet.snap.value).toBe(1);
+    expect(sheet.dragOffset.value).toBe(0);
+  });
+
+  it('leaves a sideways move to the browser', () => {
+    const sheet = useSheetSnap({ snapCount: 3, initial: 0, heightAt: (index) => HEIGHTS[index]! });
+    sheet.dragEvents.pointerdown(pointerAt(700));
+    sheet.dragEvents.pointermove({ ...pointerAt(690), clientX: 60 } as PointerEvent);
+    expect(sheet.isDragging.value).toBe(false);
     expect(sheet.dragOffset.value).toBe(0);
   });
 
@@ -74,7 +87,7 @@ describe('useSheetSnap', () => {
   it('lets a press that never travels stay a tap, and takes hold of the pointer once it does', () => {
     const capture = vi.fn();
     const at = (clientY: number) =>
-      ({ clientY, pointerId: 1, currentTarget: { setPointerCapture: capture } }) as unknown as PointerEvent;
+      ({ clientX: 0, clientY, pointerId: 1, currentTarget: { setPointerCapture: capture } }) as unknown as PointerEvent;
     const sheet = useSheetSnap({ snapCount: 3, initial: 1, heightAt: (index) => HEIGHTS[index]! });
     sheet.dragEvents.pointerdown(at(500));
     sheet.dragEvents.pointermove(at(502));

@@ -17,15 +17,17 @@ export interface SheetSnapOptions {
 }
 
 /**
- * A bottom sheet's snap points: drag its top bar (pointer events, from anywhere on it, buttons included) to the
- * nearest one, tap the handle to step through them, or use the arrow keys. The sheet sets its own height from `snap` less `dragOffset`.
+ * A bottom sheet's snap points: drag the element the events are bound to (pointer events, from anywhere on it,
+ * buttons included) to the nearest one, tap the handle to step through them, or use the arrow keys. A drag that a
+ * list inside can still scroll, or a sideways one, is left to the browser. The sheet sets its own height from `snap`
+ * less `dragOffset`.
  * @returns The current snap, the live drag offset in px, whether a drag is under way, and the handlers to bind.
  */
 export function useSheetSnap(options: SheetSnapOptions) {
   const snap = ref(options.initial);
   const dragOffset = ref(0);
   const isDragging = ref(false);
-  let startY = 0;
+  let start = { clientX: 0, clientY: 0 }; // where the press went down
   let isPressed = false;
   let hasMoved = false;
 
@@ -33,15 +35,17 @@ export function useSheetSnap(options: SheetSnapOptions) {
   function onPointerDown(event: PointerEvent) {
     isPressed = true;
     hasMoved = false;
-    startY = event.clientY;
+    start = { clientX: event.clientX, clientY: event.clientY };
   }
 
   /** Follows the pointer while pressed, taking hold of it (so a button under it gets no click) once it is a drag. */
   function onPointerMove(event: PointerEvent) {
     if (!isPressed) return;
-    const travel = event.clientY - startY;
+    const travel = event.clientY - start.clientY;
     if (!isDragging.value) {
-      if (Math.abs(travel) <= DRAG_THRESHOLD_PX) return;
+      const intent = pressIntent(event, event.clientX - start.clientX, travel);
+      if (intent === 'release') isPressed = false;
+      if (intent !== 'drag') return;
       isDragging.value = true;
       hasMoved = true;
       (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
@@ -56,10 +60,7 @@ export function useSheetSnap(options: SheetSnapOptions) {
     isDragging.value = false;
     const sheetHeight = options.heightAt(snap.value) - dragOffset.value;
     dragOffset.value = 0;
-    if (options.onDismiss && sheetHeight < options.heightAt(0) * DISMISS_SHARE) {
-      options.onDismiss();
-      return;
-    }
+    if (options.onDismiss && sheetHeight < options.heightAt(0) * DISMISS_SHARE) return options.onDismiss();
     snap.value = nearestSnap(options, sheetHeight);
   }
 
@@ -77,9 +78,32 @@ export function useSheetSnap(options: SheetSnapOptions) {
     pointermove: onPointerMove,
     pointerup: onPointerUp,
     pointercancel: onPointerUp,
+    touchmove: (event: TouchEvent) => isDragging.value && event.cancelable && event.preventDefault(), // no scroll while held
   };
 
   return { snap, dragOffset, isDragging, dragEvents, onHandleClick, onKeydown };
+}
+
+/**
+ * What a press that has moved should become: still a tap (`wait`), a drag of the sheet, or the browser's to scroll
+ * (`release`), as it went sideways or a list under it can still scroll that way.
+ */
+function pressIntent(event: PointerEvent, sideways: number, travel: number) {
+  if (Math.max(Math.abs(sideways), Math.abs(travel)) <= DRAG_THRESHOLD_PX) return 'wait';
+  if (Math.abs(sideways) > Math.abs(travel)) return 'release';
+  return scrollsWithDrag(event.target as Element | null, event.currentTarget as Element, travel) ? 'release' : 'drag';
+}
+
+/** Whether a scrolling element between `target` and `sheet` can still scroll the way a finger moving `travel` px would take it. */
+function scrollsWithDrag(target: Element | null, sheet: Element, travel: number) {
+  for (let element = target; element && element !== sheet; element = element.parentElement) {
+    const { overflowY } = getComputedStyle(element);
+    if (overflowY !== 'auto' && overflowY !== 'scroll') continue;
+    const canShowAbove = element.scrollTop > 0;
+    const canShowBelow = element.scrollTop + element.clientHeight < element.scrollHeight - 1;
+    if (travel > 0 ? canShowAbove : canShowBelow) return true;
+  }
+  return false;
 }
 
 /** The snap whose height is closest to a height in px. */

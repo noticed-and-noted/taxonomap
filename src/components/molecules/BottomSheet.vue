@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * Mobile bottom sheet with three snap points (peek / half / full). Drag the
- * handle or header, buttons included (pointer events), or use the handle button / arrow keys to snap.
+ * Mobile bottom sheet with three snap points (peek / half / full). Drag it from anywhere, buttons included
+ * (pointer events; a list that can still scroll takes the drag first), or use the handle button / arrow keys to snap.
  * It keeps its place while typing: the browser scrolls the page to keep the focused field above the keyboard.
  */
 import { computed, watch } from 'vue';
@@ -59,13 +59,13 @@ function onKey(event: KeyboardEvent) {
       :class="{ dragging: isDragging }"
       :style="{ height }"
       :aria-label="title"
+      v-on="dragEvents"
     >
       <!-- Floats over the header's middle, so the title centres in the bar as if there were no handle. -->
       <button
         type="button"
         class="handle-btn absolute inset-x-0 top-0 z-10 mx-auto flex w-24 touch-none select-none justify-center pb-4 pt-2"
         :aria-label="`Resize panel (currently ${snapLabel})`"
-        v-on="dragEvents"
         @click="onHandleClick"
         @keydown="onKey"
       >
@@ -78,7 +78,6 @@ function onKey(event: KeyboardEvent) {
           :title="title"
           :subtitle="subtitle"
           :close-label="closeLabel ?? 'Close panel'"
-          v-on="dragEvents"
           @close="emit('close')"
         >
           <template v-if="$slots.leading" #leading><slot name="leading" /></template>
@@ -103,6 +102,8 @@ function onKey(event: KeyboardEvent) {
 
 <style scoped>
 .bottom-sheet {
+  /* The browser pans only lists that scroll; everywhere else a finger drags the sheet. */
+  touch-action: none;
   /* Room for the home indicator; zero where the sheet sits on a bar that already clears it. */
   --sheet-inset: env(safe-area-inset-bottom);
   bottom: 0;
