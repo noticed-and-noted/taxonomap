@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
- * Phones' filter summary, under the search while filters are set: one pill of the count, which opens it, and a cross
- * that clears them all. Opened, the same pill grows into a card of the set values as 44 px tokens, each with its own
- * cross, Clear all beside the close chevron and Edit filters at the foot. A tap elsewhere or Escape closes it, and that
- * tap goes no further, so it never also picks a hex.
+ * Phones' filter summary, under the search while filters are set: one pill split between the count, which opens it,
+ * and a cross that clears them all. Opened, the same pill grows into a card of the set values as 44 px tokens, each
+ * with its own cross, Clear all beside the close chevron and Edit filters at the foot. A tap elsewhere or Escape closes
+ * it, and that tap goes no further, so it never also picks a hex.
  */
 import { useStore } from '@nanostores/vue';
 import { computed, ref, watch, type Ref } from 'vue';
@@ -109,6 +109,7 @@ function clearAll() {
           >
             Filters
             <span class="count">{{ activeCount }}</span>
+            <UiIcon name="chevron-down" size="1rem" class="toggle-chevron closed-only" />
           </button>
           <span class="closed-only">
             <button type="button" class="head-btn" aria-label="Clear all filters" @click="clearAll">
@@ -188,6 +189,11 @@ function clearAll() {
     border-radius var(--card-motion);
 }
 
+/* Inside the buttons: the card clips anything drawn past its edge, which left only a stray bar of the ring. */
+.card :focus-visible {
+  outline-offset: -2px;
+}
+
 .card.is-open {
   width: var(--open-width);
   border-radius: var(--radius-lg);
@@ -198,7 +204,7 @@ function clearAll() {
   display: flex;
   align-items: center;
   width: calc(var(--open-width) - 2px);
-  height: 2.5rem;
+  height: 2.25rem;
 }
 
 .closed-row {
@@ -207,28 +213,27 @@ function clearAll() {
   align-items: center;
 }
 
-/* No right padding: the cross's 44 px button is the gap after the count. */
 .toggle {
   display: flex;
   align-items: center;
-  height: 2.5rem;
+  height: 2.25rem;
   gap: 8px;
-  padding-left: 14px;
+  padding: 0 10px 0 14px;
   color: var(--text);
   font-size: 0.875rem;
   white-space: nowrap;
 }
 
-/* The pill's one accent: how many filters are on. */
+/* Neutral, not the accent: the pill only shows while filters are on, so it needs no colour to say so. */
 .count {
   display: grid;
   place-items: center;
   min-width: 1.25rem;
   height: 1.25rem;
   padding: 0 6px;
-  border-radius: 999px;
-  background: var(--accent);
-  color: var(--accent-contrast);
+  border-radius: var(--radius);
+  background: var(--surface-3);
+  color: var(--text);
   font-size: 0.75rem;
   font-weight: 500;
 }
@@ -237,7 +242,7 @@ function clearAll() {
   display: grid;
   place-items: center;
   width: 2.75rem;
-  height: 2.5rem;
+  height: 2.25rem;
   color: var(--text-muted);
 }
 
@@ -252,6 +257,18 @@ function clearAll() {
 
 .open-only {
   margin-left: auto;
+}
+
+.toggle-chevron {
+  color: var(--text-subtle);
+}
+
+/* A short rule, not the pill's full height, so the cross reads as its own button without cutting the pill in two. */
+.closed-row > .closed-only::before {
+  width: 1px;
+  height: 1.125rem;
+  background: var(--border);
+  content: '';
 }
 
 .card.is-open .closed-only,
