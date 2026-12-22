@@ -9,6 +9,8 @@ export default defineConfig({
     globals: true,
     include: ['tests/unit/**/*.test.ts'],
     environment: 'node',
+    // Each file still gets its own globals and modules, but workers are reused, so jsdom loads once per worker, not per file.
+    pool: 'vmThreads',
     // Never read the data a local `pnpm bake` left behind.
     env: { BAKE_DIR: '.cache/unit-tests-bake-nothing' },
     coverage: {

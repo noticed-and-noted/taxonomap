@@ -12,6 +12,12 @@ async function load() {
   return { ...explorer, ...taxon };
 }
 
+/** Makes the loaded GBIF client retry at once; its real back-off is tested in http.test.ts. */
+async function skipRetryWaits() {
+  const { configureHttp } = await import('~/lib/gbif/http');
+  configureHttp({ sleep: () => Promise.resolve() });
+}
+
 const robin = { key: 2492462, scientificName: 'Erithacus rubecula', rank: 'SPECIES' as const };
 
 afterEach(() => vi.unstubAllGlobals());
@@ -75,6 +81,7 @@ describe('lookupTaxon', () => {
       return snapshots({ names: NAMES })(url);
     });
     const { lookupTaxon } = await load();
+    await skipRetryWaits();
     await expect(lookupTaxon(44)).resolves.toEqual({ key: 44, scientificName: 'Chordata', rank: 'PHYLUM' });
   });
 

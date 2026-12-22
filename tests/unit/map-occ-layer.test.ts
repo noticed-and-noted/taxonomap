@@ -179,8 +179,10 @@ beforeEach(() => {
   vi.stubGlobal('requestAnimationFrame', (callback: () => void) => setImmediate(callback));
   $gbifStale.set(false);
 });
-afterEach(() => {
+afterEach(async () => {
   layers.splice(0).forEach((layer) => layer.destroy());
+  // Cancelled loads still finish in the background, so let them end while the network and frames are faked.
+  await settle();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });

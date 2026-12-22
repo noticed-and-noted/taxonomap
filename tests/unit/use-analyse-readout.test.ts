@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 /** useAnalyseReadout: the picked step's value as a compact amount over its unit, by view. */
 import { ref } from 'vue';
 import { useAnalyseReadout } from '~/composables/useAnalyseReadout';
