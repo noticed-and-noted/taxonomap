@@ -1,12 +1,12 @@
 /**
- * Record counts for each option of a filter group's checkbox lists (continents, record types), for the filter the
- * map shows. One GBIF facet request each time the fields or the filter change, counted with `facetMultiselect`, so
+ * Record counts for each option of a filter group's checkbox lists (continents, record types), for the records
+ * the mode lists. One GBIF facet request each time the fields or the filter change, counted with `facetMultiselect`, so
  * ticking an option leaves the others their counts.
  */
 import { useStore } from '@nanostores/vue';
 import { ref, watch, type Ref } from 'vue';
 import { occurrenceFacets, type FacetField } from '~/lib/gbif';
-import { $occurrenceFilter } from '~/stores/filters';
+import { $countedFilter } from '~/stores/map-filter';
 import { useLatestLoad } from './useLatestLoad';
 
 /** Each field's counts by option value ("EUROPE", "HUMAN_OBSERVATION"). */
@@ -17,7 +17,7 @@ export type FacetCounts = Partial<Record<FacetField, Record<string, number>>>;
  * @returns The latest counts (empty until they arrive, and while a new filter is counted).
  */
 export function useFacetCounts(fields: () => readonly FacetField[]): Ref<FacetCounts> {
-  const filter = useStore($occurrenceFilter);
+  const filter = useStore($countedFilter);
   const counts = ref<FacetCounts>({});
   const { run, cancel } = useLatestLoad();
 

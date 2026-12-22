@@ -24,8 +24,6 @@ import { occurrenceCount, RADIUS_STEPS_KM, type RadiusKm } from '~/lib/gbif';
 import { circleRing } from '~/lib/gbif/params';
 import { SHEET_QUERY } from '~/lib/breakpoints';
 import { boundsOf } from '~/lib/map/recordFit';
-import { nearFilter, type Area } from '~/lib/near/data';
-import { $occurrenceFilter } from '~/stores/filters';
 import { $flyTo, $mapMode } from '~/stores/map-messages';
 import {
   $nearAt,
@@ -38,15 +36,14 @@ import {
   setNearLocation,
   zoomForRadius,
 } from '~/stores/near';
+import { $nearArea, $nearFilter } from '~/stores/near-filter';
 import NearPlaceSearch from './NearPlaceSearch.vue';
 import NearRadiusMenu from './NearRadiusMenu.vue';
 
 const at = useStore($nearAt);
 const radius = useStore($nearRadius);
 const thisMonth = useStore($nearThisMonth);
-const filter = useStore($occurrenceFilter);
 
-const MONTH = new Date().getMonth() + 1;
 const monthName = new Date().toLocaleString('en', { month: 'long' });
 
 const panelOpen = useStore($nearPanelOpen);
@@ -64,18 +61,8 @@ const geoState = ref<'idle' | 'asking' | 'denied' | 'unavailable'>('idle');
 /** The start view, until an area is picked. */
 const showsStart = computed(() => !at.value);
 
-const area = computed<Area | null>(() =>
-  at.value
-    ? {
-        lat: at.value.lat,
-        lng: at.value.lng,
-        radiusKm: radius.value,
-        filter: filter.value,
-        ...(thisMonth.value && { month: MONTH }),
-      }
-    : null,
-);
-const recordsFilter = computed(() => area.value && nearFilter(area.value));
+const area = useStore($nearArea);
+const recordsFilter = useStore($nearFilter);
 const subtitle = computed(() => [`Within ${radius.value} km`, ...(thisMonth.value ? [monthName] : [])]);
 const radiusModel = computed({ get: () => radius.value, set: (radiusKm: RadiusKm) => $nearRadius.set(radiusKm) });
 const widerRadius = computed(() => RADIUS_STEPS_KM.find((radiusKm) => radiusKm > radius.value));

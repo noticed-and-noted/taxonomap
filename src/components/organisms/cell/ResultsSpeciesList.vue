@@ -130,7 +130,8 @@ useKeptScroll({
   scroller,
   listKey: () => JSON.stringify(props.area),
   rowCount: () => props.rows.length,
-  canLoadMore: () => props.hasMore && !props.isLoadingMore && !props.moreError,
+  hasMore: () => props.hasMore && !props.moreError,
+  isLoadingMore: () => props.isLoadingMore,
   loadMore: () => emit('more'),
 });
 

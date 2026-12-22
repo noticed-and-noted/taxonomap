@@ -18,6 +18,7 @@ import {
 } from './analyse';
 import { $analyseKeptFilter, $occurrenceFilter } from './filters';
 import { $mode } from './mode';
+import { $nearFilter } from './near-filter';
 
 /**
  * The species' records in Analyse's years, every month; null outside Analyse or with no species picked. Spread takes
@@ -40,6 +41,15 @@ export const $mapFilter = computed(
     if (!analyse) return filter;
     return view === 'migration' ? { ...analyse, months: [month] } : analyse;
   },
+);
+
+/**
+ * The records the filter options are counted in, as the mode's own totals are: Near me's area, or Analyse's species in
+ * its years (every month, so the counts hold still while Migration plays). Otherwise the filters alone.
+ */
+export const $countedFilter = computed(
+  [$mode, $nearFilter, $analyseFilter, $occurrenceFilter],
+  (mode, near, analyse, filter): OccurrenceFilter => analyse ?? (mode === 'near' ? near : null) ?? filter,
 );
 
 /**

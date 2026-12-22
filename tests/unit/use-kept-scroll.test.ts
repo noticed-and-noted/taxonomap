@@ -5,11 +5,17 @@ import { useKeptScroll } from '~/composables/useKeptScroll';
 
 const PAGE = 20;
 
-/** Mounts a list; its pages arrive when `loadMore` is called. */
+/** Mounts a list; each page `loadMore` asks for arrives when `finishPage` is called. */
 function mountList(listKey: string, { rows = PAGE, hasMore = true, hasScroller = true } = {}) {
   const scrollBox = hasScroller ? document.createElement('div') : undefined;
-  const state = reactive({ rows, hasMore });
-  const loadMore = vi.fn(() => (state.rows += PAGE));
+  const state = reactive({ rows, hasMore, isLoadingMore: false });
+  const loadMore = vi.fn(() => void (state.isLoadingMore = true));
+  const finishPage = async () => {
+    state.rows += PAGE;
+    await nextTick();
+    state.isLoadingMore = false;
+    await nextTick();
+  };
   const app = createApp(
     defineComponent({
       setup() {
@@ -17,7 +23,8 @@ function mountList(listKey: string, { rows = PAGE, hasMore = true, hasScroller =
           scroller: ref(scrollBox),
           listKey: () => listKey,
           rowCount: () => state.rows,
-          canLoadMore: () => state.hasMore,
+          hasMore: () => state.hasMore,
+          isLoadingMore: () => state.isLoadingMore,
           loadMore,
         });
         return () => h('div');
@@ -25,7 +32,7 @@ function mountList(listKey: string, { rows = PAGE, hasMore = true, hasScroller =
     }),
   );
   app.mount(document.createElement('div'));
-  return { app, scrollBox: scrollBox!, state, loadMore };
+  return { app, scrollBox: scrollBox!, state, loadMore, finishPage };
 }
 
 /** Shows a list of three pages scrolled down, then leaves it. */
@@ -38,12 +45,25 @@ function leaveScrolled(listKey: string) {
 describe('useKeptScroll', () => {
   it('loads the pages the list had, then goes back to its place', async () => {
     leaveScrolled('cell A');
-    const { scrollBox, state, loadMore } = mountList('cell A', { rows: 0 });
+    const { scrollBox, state, loadMore, finishPage } = mountList('cell A', { rows: 0 });
     expect(loadMore).not.toHaveBeenCalled();
     state.rows = PAGE;
     await nextTick();
-    await nextTick();
+    expect(loadMore).toHaveBeenCalledTimes(1);
+    await finishPage();
     expect(loadMore).toHaveBeenCalledTimes(2);
+    expect(scrollBox.scrollTop).toBe(0);
+    await finishPage();
+    expect(loadMore).toHaveBeenCalledTimes(2);
+    expect(scrollBox.scrollTop).toBe(900);
+  });
+
+  it('goes back as far as it can when a page fails', async () => {
+    leaveScrolled('cell G');
+    const { scrollBox, state, loadMore } = mountList('cell G');
+    Object.assign(state, { hasMore: false, isLoadingMore: false });
+    await nextTick();
+    expect(loadMore).toHaveBeenCalledTimes(1);
     expect(scrollBox.scrollTop).toBe(900);
   });
 
