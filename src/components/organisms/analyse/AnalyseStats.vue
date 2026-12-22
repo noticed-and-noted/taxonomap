@@ -47,13 +47,24 @@ const current = computed(() => readout(stepIndex.value));
 const peakReadout = computed(() => readout(peak.value));
 /** Only a plain count of records changes in a way worth a ticker; shares and new cells say their unit instead. */
 const isCounting = computed(() => current.value?.unit === 'records');
+/** The value's label for each measure that isn't a plain count of records; its unit goes under the value. */
+const MEASURE_LABELS: Record<string, string> = {
+  cells: 'Added',
+  share: 'Share',
+  group: 'Share',
+  species: 'Share',
+  rate: 'Rate',
+  world: 'Rate',
+};
+const measure = computed(() => (isMigration.value ? migration.months.value?.measure : spread.measure.value));
+const valueLabel = computed(() => MEASURE_LABELS[measure.value ?? ''] ?? 'Records');
 const change = computed(() => changeFromPrevious(values.value, stepIndex.value, isMigration.value));
 const previousName = computed(() => (isMigration.value ? MONTHS[(stepIndex.value + 11) % 12] : String(year.value - 1)));
 const stepCount = computed(() => (isMigration.value ? 12 : range.value[1] - range.value[0] + 1));
 
 const cells = computed((): StatCell[] => [
   { label: isMigration.value ? 'Month' : 'Year', value: stepName(stepIndex.value), loadingLabel: 'Finding the step' },
-  { label: 'Records', value: current.value?.amount ?? null, loadingLabel: 'Counting records' },
+  { label: valueLabel.value, value: current.value?.amount ?? null, loadingLabel: 'Counting records' },
   {
     label: isMigration.value ? 'Peak month' : 'Peak year',
     value: peak.value === -1 ? null : stepName(peak.value),

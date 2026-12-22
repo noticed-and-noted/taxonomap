@@ -43,6 +43,15 @@ export const $mapFilter = computed(
 );
 
 /**
+ * Whether the map's colours fit the records shown rather than the worldwide scale: with filters on. Analyse keeps the
+ * worldwide scale, so its months and years can be compared.
+ */
+export const $fitsColours = computed(
+  [$analyseFilter, $occurrenceFilter],
+  (analyse, filter) => !analyse && Object.keys(filter).length > 0,
+);
+
+/**
  * What the map compares its records with when Migration's measure is the group share: the same records of the
  * species' whole group (all birds, say), cell by cell. Null when the map draws plain record counts.
  */

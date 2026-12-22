@@ -166,6 +166,12 @@ describe('map mode', () => {
     expect(location.search).not.toContain('cs=');
   });
 
+  it('drops a cell panel with no cell, and a record that is not a key, from the link', async () => {
+    const loaded = await loadModeStores('?panel=hex&record=-5');
+    loaded.settleModeLink();
+    expect(location.search).toBe('');
+  });
+
   it('rewrites a backwards year range in the link', async () => {
     const loaded = await loadModeStores('?analyse=1&ak=9515886&ayr=2020-2010');
     loaded.settleModeLink();

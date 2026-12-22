@@ -165,7 +165,8 @@ const ogImageUrl = ogImage && Astro.site ? new URL(ogImage, Astro.site).href : u
           document.addEventListener('astro:after-swap', checkForUpdate);
           document.addEventListener('visibilitychange', checkForUpdate);
           setInterval(checkForUpdate, UPDATE_CHECK_INTERVAL_MS);
-          void wb.register();
+          // Without a worker the site still works, just not offline (Safari's private windows allow none).
+          wb.register().catch(() => undefined);
         });
         // Offline, the worker answers every page with the offline page: reload into it rather than show a broken app.
         // Listen straight away, not once workbox-window loads, or a connection lost while it loads goes unnoticed.

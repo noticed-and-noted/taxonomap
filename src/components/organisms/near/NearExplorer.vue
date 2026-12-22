@@ -10,6 +10,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import KeyHint from '~/components/atoms/KeyHint.vue';
 import ListRow from '~/components/atoms/ListRow.vue';
 import ListSection from '~/components/atoms/ListSection.vue';
+import Notice from '~/components/atoms/Notice.vue';
 import PanelFoot from '~/components/atoms/PanelFoot.vue';
 import EmptyState from '~/components/molecules/EmptyState.vue';
 import IconTile from '~/components/molecules/IconTile.vue';
@@ -51,9 +52,13 @@ const monthName = new Date().toLocaleString('en', { month: 'long' });
 const panelOpen = useStore($nearPanelOpen);
 const openPanel = () => $nearPanelOpen.set(true);
 const closePanel = () => $nearPanelOpen.set(false);
+/** The sheet has gone for a pin to be dropped, so the map says what to do next. */
+const isDroppingPin = ref(false);
 /** On a phone the sheet covers the map, so dropping a pin starts by getting it out of the way. */
 const startPinDrop = () => {
-  if (window.matchMedia(SHEET_QUERY).matches) closePanel();
+  if (!window.matchMedia(SHEET_QUERY).matches) return;
+  isDroppingPin.value = true;
+  closePanel();
 };
 const geoState = ref<'idle' | 'asking' | 'denied' | 'unavailable'>('idle');
 /** The start view, until an area is picked. */
@@ -82,8 +87,8 @@ const showAllMonths = () => $nearThisMonth.set(false);
 const LOCATION_NOTES = {
   idle: { title: 'Use my location', detail: 'Read once, rounded to about 100 m' },
   asking: { title: 'Finding you…', detail: 'Read once, rounded to about 100 m' },
-  denied: { title: 'Location permission was declined', detail: 'You can drop a pin on the map instead.' },
-  unavailable: { title: 'Your location isn’t available right now', detail: 'You can drop a pin on the map instead.' },
+  denied: { title: 'Location permission was declined', detail: 'Allow it to try again, or drop a pin instead.' },
+  unavailable: { title: 'Your location isn’t available right now', detail: 'Try again, or drop a pin instead.' },
 } as const;
 const isLocationRefused = computed(() => geoState.value === 'denied' || geoState.value === 'unavailable');
 const isListingPlaces = ref(false);
@@ -128,7 +133,11 @@ watch(recordsFilter, (areaFilter) => {
     }
   });
 });
-watch(panelOpen, (isOpen) => isOpen && cancelClosedCount());
+watch(panelOpen, (isOpen) => {
+  if (!isOpen) return;
+  isDroppingPin.value = false;
+  cancelClosedCount();
+});
 
 /** Frame the pin and radius, zooming out if the panels leave too little room; filter changes leave the view where it is. */
 function flyToArea() {
@@ -166,6 +175,10 @@ onBeforeUnmount(() => {
     <!-- Below the top row of pills, so a note never runs under the basemap switch; over the map, not the panel. -->
     <MapProgress class="absolute left-1/2 top-12 -translate-x-1/2" :class="{ 'beside-panel': panelOpen }" />
 
+    <Notice v-if="isDroppingPin" class="absolute left-1/2 top-3 w-max -translate-x-1/2"
+      >Tap the map to drop a pin</Notice
+    >
+
     <div class="pointer-events-auto">
       <ResponsivePanel
         title="Near me"
@@ -190,13 +203,8 @@ onBeforeUnmount(() => {
           <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4">
             <template v-if="!isListingPlaces">
               <ListSection title="Start here" heading-tag="h3" class="mt-2" />
-              <ListRow v-if="isLocationRefused" as="div">
-                <template #leading><IconTile icon="locate" /></template>
-                {{ LOCATION_NOTES[geoState].title }}
-                <template #subtitle>{{ LOCATION_NOTES[geoState].detail }}</template>
-              </ListRow>
-              <ListRow v-else :disabled="geoState === 'asking'" :aria-busy="geoState === 'asking'" @click="locate">
-                <template #leading><IconTile icon="locate" is-accent /></template>
+              <ListRow :disabled="geoState === 'asking'" :aria-busy="geoState === 'asking'" @click="locate">
+                <template #leading><IconTile icon="locate" :is-accent="!isLocationRefused" /></template>
                 {{ LOCATION_NOTES[geoState].title }}
                 <template #subtitle>{{ LOCATION_NOTES[geoState].detail }}</template>
               </ListRow>

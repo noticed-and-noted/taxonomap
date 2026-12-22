@@ -10,6 +10,8 @@ import { zoomDrop } from './occGrid';
 
 /** Breathing room between a fitted area and the map's edges, in px. */
 const FIT_PADDING = 60;
+/** The most of the clear band's height that padding takes on each side, so a short one over a phone's sheet keeps most of it. */
+const MAX_PADDING_SHARE = 1 / 6;
 const FIT_MAX_ZOOM = 9;
 const FIT_DURATION_MS = 1200;
 const FLIGHT_DURATION_MS = 1400;
@@ -107,10 +109,12 @@ export function flyToBounds(map: MlMap, request: BoundsRequest): void {
     [west, south],
     [east, north],
   ];
+  const clearHeight = map.getContainer().getBoundingClientRect().height - covered.top - covered.bottom;
+  const verticalPadding = Math.min(FIT_PADDING, Math.max(0, clearHeight * MAX_PADDING_SHARE));
   const fit = {
     padding: {
-      top: covered.top + FIT_PADDING,
-      bottom: covered.bottom + FIT_PADDING,
+      top: covered.top + verticalPadding,
+      bottom: covered.bottom + verticalPadding,
       left: covered.left + FIT_PADDING,
       right: covered.right + FIT_PADDING,
     },

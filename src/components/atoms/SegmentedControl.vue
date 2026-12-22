@@ -85,6 +85,14 @@ watch(selected, () => nextTick(placeHighlight));
   color: var(--text-muted);
   transition: color var(--dur) var(--ease);
 }
+@media (pointer: coarse) {
+  :where(.segmented label) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+  }
+}
 .segmented label:hover {
   color: var(--text);
 }

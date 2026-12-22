@@ -345,6 +345,7 @@ describe('currentShareFrame', () => {
       kind: 'hexes',
       tiles: { filter: { hasImage: true }, baseline: null },
       recordScale: null,
+      peak: null,
       minRecords: null,
     });
 

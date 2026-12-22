@@ -39,7 +39,7 @@ const tabName = computed(() =>
   <Transition name="slide" appear :css="!instant">
     <div
       v-if="open"
-      class="side-panel absolute bottom-3 right-3 top-3 z-20 w-[var(--panel-width)]"
+      class="side-panel absolute bottom-3 right-(--edge-right) top-3 z-20 w-[var(--panel-width)]"
       :class="{ collapsed }"
     >
       <button
@@ -85,9 +85,14 @@ const tabName = computed(() =>
 .side-panel {
   transition: transform var(--dur-slow) var(--ease);
 }
-/* Past the panel's right margin too, so the tab sits against the screen edge. */
+/* Past the panel's right margin too, so the tab sits against the screen edge; on a phone on its side the tab reaches
+   that edge under the camera's cut-out, with its label clear of it. */
 .side-panel.collapsed {
-  transform: translateX(calc(100% + 0.75rem));
+  transform: translateX(calc(100% + var(--edge-right)));
+}
+.side-panel.collapsed .edge-tab {
+  width: calc(1.5rem + env(safe-area-inset-right));
+  padding-right: env(safe-area-inset-right);
 }
 /* Reads bottom to top, as spine labels do. */
 .tab-label {
@@ -100,6 +105,6 @@ const tabName = computed(() =>
 /* Opening and closing slide the panel in from and out past the screen edge, as tucking it aside does. */
 .slide-enter-from,
 .slide-leave-to {
-  transform: translateX(calc(100% + 0.75rem));
+  transform: translateX(calc(100% + var(--edge-right)));
 }
 </style>

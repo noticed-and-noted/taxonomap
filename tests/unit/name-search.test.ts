@@ -167,14 +167,31 @@ describe('sortByRank', () => {
   it('puts broader ranks first and keeps order within a rank', async () => {
     const { sortByRank } = await import('~/lib/gbif');
     const hit = (key: number, rank: string) => ({ key, scientificName: `n${key}`, rank, source: 'index' as const });
-    const sorted = sortByRank([
-      hit(1, 'SPECIES'),
-      hit(2, 'GENUS'),
-      hit(3, 'UNRANKED'),
-      hit(4, 'SPECIES'),
-      hit(5, 'FAMILY'),
-    ]);
+    const sorted = sortByRank(
+      [hit(1, 'SPECIES'), hit(2, 'GENUS'), hit(3, 'UNRANKED'), hit(4, 'SPECIES'), hit(5, 'FAMILY')],
+      'n',
+    );
     expect(sorted.map((entry) => entry.key)).toEqual([5, 2, 1, 4, 3]);
+  });
+
+  it('puts a taxon named exactly what was typed ahead of broader ones', async () => {
+    const { sortByRank } = await import('~/lib/gbif');
+    const foxes = {
+      key: 1,
+      scientificName: 'Vulpes',
+      commonName: 'Red foxes',
+      rank: 'GENUS',
+      source: 'index' as const,
+    };
+    const fox = {
+      key: 2,
+      scientificName: 'Vulpes vulpes',
+      commonName: 'Red Fox',
+      rank: 'SPECIES',
+      source: 'index' as const,
+    };
+    expect(sortByRank([foxes, fox], ' red fox ').map((entry) => entry.key)).toEqual([2, 1]);
+    expect(sortByRank([foxes, fox], 'vulpes').map((entry) => entry.key)).toEqual([1, 2]);
   });
 });
 

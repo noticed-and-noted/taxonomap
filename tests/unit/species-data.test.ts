@@ -137,6 +137,20 @@ describe('loadSpeciesData', () => {
     expect(calls).toHaveLength(0);
   });
 
+  it('shows the rest of a species when the GRIIS table fails to load, and asks for the table again next time', async () => {
+    gbif();
+    const { loadSpeciesData } = await load();
+    vi.doMock('~/data/griis/griis.json', () => {
+      throw new Error('offline');
+    });
+    const data = await loadSpeciesData(2492462);
+    expect(data.key).toBe(2492462);
+    expect(data.distribution).toBeUndefined();
+    vi.doUnmock('~/data/griis/griis.json');
+    const { introducedRange } = await import('~/lib/species/introduced');
+    expect((await introducedRange(5216933))?.invasive).toContain('AU');
+  });
+
   it("puts a listed species' introduced range on its page", async () => {
     // The range is looked up by the usage's own key, here the cane toad's.
     gbif({ ...ROBIN, key: 5216933 });

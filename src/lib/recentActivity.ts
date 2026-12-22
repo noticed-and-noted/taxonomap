@@ -1,9 +1,10 @@
 import { searchOccurrencesByDate, type Occurrence, type OccurrenceFilter } from '~/lib/gbif';
 import { yearTrend, type YearTrend } from '~/lib/yearTrend';
 
-/** The newest record of an area, and how its year compares with the one before. */
+/** The newest record of an area, and how its last complete year compares with the one before. */
 export interface RecentActivity {
   newest: Occurrence | null;
+  /** Null when unknown, or when the area's filter has dates of its own. */
   trend: YearTrend | null;
 }
 

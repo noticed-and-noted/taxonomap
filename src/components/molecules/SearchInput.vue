@@ -52,11 +52,15 @@ const isSpinning = useDelayedSpinner(() => loading);
 
 defineExpose({ input });
 
-// Clears as the browser's button does, so v-model and the caller's input listeners both see it.
+/**
+ * Clears as the browser's button does, so v-model and the caller's input listeners both see it. Focus goes back to
+ * the box, which keeps a phone's keyboard up for the next search.
+ */
 function clear() {
   if (!input.value) return;
   input.value.value = '';
   input.value.dispatchEvent(new Event('input', { bubbles: true }));
+  input.value.focus();
 }
 </script>
 
@@ -93,6 +97,8 @@ function clear() {
         v-model="query"
         type="search"
         enterkeyhint="search"
+        autocorrect="off"
+        autocapitalize="none"
         v-bind="$attrs"
         class="search-input w-full min-w-0"
         :class="[

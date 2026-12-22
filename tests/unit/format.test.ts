@@ -28,6 +28,9 @@ describe('format', () => {
     expect(timeAgo('2026-09-01', now)).toBe('3 months ago');
     expect(timeAgo('2019', now)).toBe('7 years ago');
     expect(timeAgo('2027-01-01', now)).toBe('today');
+    // Just after midnight and just before it, wherever the tests run.
+    expect(timeAgo('2026-12-18', new Date(2026, 11, 19, 0, 5))).toBe('yesterday');
+    expect(timeAgo('2026-12-19', new Date(2026, 11, 19, 23, 55))).toBe('today');
   });
 
   it('names countries, falling back to the code', () => {

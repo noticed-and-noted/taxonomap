@@ -131,7 +131,11 @@ const nullable = <T>(
  */
 export const FILTERS: readonly Filter[] = [
   list($taxonKeys, 'what', (taxonKeys) => ({ taxonKeys })),
-  flag($exactTaxon, 'what', { exactTaxon: true }, 'No subspecies'),
+  {
+    ...flag($exactTaxon, 'what', { exactTaxon: true }, 'No subspecies'),
+    // It says which records of the chosen taxa count, so with none chosen it is off.
+    isSet: (value) => value === true && $taxonKeys.get().length > 0,
+  },
   list(
     $iucn,
     'what',

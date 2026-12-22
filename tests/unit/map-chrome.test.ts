@@ -68,11 +68,16 @@ describe('coveredEdges', () => {
     expect(coveredEdges(flatMap())).toEqual({ top: 0, bottom: 0, left: 0, right: 0 });
   });
 
-  it('measures the header, the sheet (at most half the map) and an open side panel', () => {
+  it('measures the header, the sheet and an open side panel', () => {
     addElement('app-header', new DOMRect(0, 0, WIDTH, 60));
     addElement('bottom-sheet', new DOMRect(0, 0, 0, 0), 600);
     addElement('side-panel', new DOMRect(600, 0, 400, HEIGHT));
-    expect(coveredEdges(flatMap())).toEqual({ top: 60, bottom: HEIGHT / 2, left: 0, right: 400 });
+    expect(coveredEdges(flatMap())).toEqual({ top: 60, bottom: 600, left: 0, right: 400 });
+  });
+
+  it('counts a fully open sheet as covering three quarters of the map at most', () => {
+    addElement('bottom-sheet', new DOMRect(0, 0, 0, 0), HEIGHT);
+    expect(coveredEdges(flatMap()).bottom).toBe(HEIGHT * 0.75);
   });
 
   it('ignores a collapsed side panel', () => {

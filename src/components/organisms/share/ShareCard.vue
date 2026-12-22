@@ -726,6 +726,14 @@ onBeforeUnmount(() => {
   color: var(--accent-contrast);
   font-weight: 500;
 }
+/* Phones: the three share one line, or fill the lines they need. */
+@media (max-width: 639.98px) {
+  .share-foot .row-action {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding-inline: 0.625rem;
+  }
+}
 @media (hover: hover) {
   .share-foot .row-action.primary:hover:not(:disabled) {
     background: var(--accent-hover);
@@ -749,11 +757,6 @@ onBeforeUnmount(() => {
 
 .shape-toggle {
   font-size: 0.75rem;
-}
-@media (pointer: coarse) {
-  .shape-toggle :deep(label) {
-    padding-block: 0.625rem;
-  }
 }
 
 .link-button {

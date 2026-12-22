@@ -66,6 +66,7 @@ const {
   failed: liveFailed,
   search,
   settle,
+  answered: answeredText,
   reset: resetSearch,
 } = useNameSearch({
   max: MAX_RESULTS,
@@ -91,6 +92,17 @@ const input = computed(() => searchBox.value?.input);
 /** What is loading, if anything: shown in the place row's spot. */
 const searching = computed(() =>
   placeLoading.value ? 'places' : liveLoading.value && !inPlaces.value ? 'species' : null,
+);
+
+/** The species search has answered what's typed and found nothing; a busy GBIF has its own note. */
+const hasNoSpecies = computed(
+  () =>
+    !inPlaces.value &&
+    !searching.value &&
+    !liveFailed.value &&
+    !taxa.value.length &&
+    !!query.value.trim() &&
+    answeredText.value === query.value,
 );
 
 /** Placeholder rows to show while results load: enough to make three rows with what's in. */
@@ -465,7 +477,7 @@ onMounted(() => {
               size="1rem"
               class="text-subtle"
             />
-            <span class="text-muted"
+            <span class="min-w-0 truncate text-muted"
               >Search {{ switchOption.kind === 'place-search' ? 'places' : 'species' }} for “{{ query.trim() }}”</span
             >
           </div>
@@ -477,6 +489,7 @@ onMounted(() => {
         >
           No places found.
         </p>
+        <p v-if="hasNoSpecies" class="px-5 py-2.5 text-sm text-muted">No species or groups found.</p>
         <p v-if="inPlaces && placeFailed" class="px-5 py-2.5 text-sm text-muted">
           Place search is unavailable right now.
         </p>

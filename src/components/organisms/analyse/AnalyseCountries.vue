@@ -233,7 +233,7 @@ function showCountry(code: string) {
         </button>
       </div>
       <!-- Outside the scroller, so it shows however far the list is scrolled. "Pick" reads for a tap or a click. -->
-      <p class="text-xs text-subtle">Pick a country to see its records on the map.</p>
+      <p class="text-xs text-subtle">Counts cover all years. Pick a country to see its records on the map.</p>
     </template>
   </section>
 </template>

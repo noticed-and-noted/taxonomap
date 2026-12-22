@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** useTabOverflow: a row of tabs tightens when it barely overflows, and scrolls once most of a tab is hidden. */
-import { createApp, defineComponent, h, nextTick, ref } from 'vue';
+import { createApp, defineComponent, effectScope, h, nextTick, ref } from 'vue';
 import { useTabOverflow } from '~/composables/useTabOverflow';
 
 const ROW_WIDTH = 300;
@@ -73,5 +73,18 @@ describe('useTabOverflow', () => {
     scrollTabs(-1);
     expect(list.scrollLeft).toBeLessThan(200);
     app.unmount();
+  });
+
+  it('does nothing before its row is on the page', async () => {
+    const tabs = ref<string[]>([]);
+    const scope = effectScope();
+    const state = scope.run(() => useTabOverflow(ref(), () => tabs.value))!;
+    state.scrollTabs(1);
+    state.centreSelected();
+    tabs.value = ['Overview'];
+    await nextTick();
+    await nextTick();
+    expect(state.isTight.value).toBe(false);
+    scope.stop();
   });
 });

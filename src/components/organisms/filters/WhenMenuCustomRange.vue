@@ -9,6 +9,7 @@ import UiIcon from '~/components/atoms/UiIcon.vue';
 import {
   endOf,
   formatDate,
+  isoDate,
   keyUnit,
   parseDateInput,
   resolveRange,
@@ -25,7 +26,7 @@ const UNITS: { id: DateUnit; label: string }[] = [
   { id: 'd', label: 'Days' },
 ];
 const EXAMPLE: Record<DateUnit, string> = { y: '2020', m: 'Mar 2020', d: '12 Mar 2020' };
-/** How long the "Try a date like…" hint stays after a date that can't be read. */
+/** How long the note on a typed date that can't be used stays. */
 const TYPE_ERROR_MS = 3000;
 
 /** The stored range, which the draft starts from. */
@@ -62,9 +63,9 @@ function edit(end: RangeEnd) {
   calendarAt.value = (end === 'from' ? from.value : to.value) ?? from.value ?? to.value;
 }
 
-/** Shows the hint for a date that can't be read, for a few seconds. */
-function showTypeError() {
-  typeError.value = `Try a date like ${EXAMPLE[unit.value]}.`;
+/** Says what's wrong with a typed date, for a few seconds. */
+function showTypeError(message: string) {
+  typeError.value = message;
   clearTimeout(errorTimer);
   errorTimer = setTimeout(() => (typeError.value = ''), TYPE_ERROR_MS);
 }
@@ -73,10 +74,8 @@ function showTypeError() {
 function commitText(end: RangeEnd) {
   const text = end === 'from' ? fromText.value : toText.value;
   const key = text.trim() ? parseDateInput(text) : '';
-  if (key === null) {
-    showTypeError();
-    return;
-  }
+  if (key === null) return showTypeError(`Try a date like ${EXAMPLE[unit.value]}.`);
+  if (key && startOf(key, keyUnit(key)) > isoDate(new Date())) return showTypeError('That date is still to come.');
   typeError.value = '';
   if (end === 'from') from.value = key ? startOf(startOf(key, keyUnit(key)), unit.value) : null;
   else to.value = key ? endOf(endOf(key, keyUnit(key)), unit.value) : null;
@@ -291,15 +290,10 @@ onBeforeUnmount(() => clearTimeout(errorTimer));
   line-height: 1rem;
   color: var(--text-subtle);
 }
-/* Floats over the calendar's top edge so showing it doesn't shift the layout. */
+/* On a line of its own, as over the calendar it hid the month and its arrows. */
 .error {
-  position: absolute;
-  top: calc(100% + 0.125rem);
-  left: 0;
-  right: 0;
-  z-index: 1;
-  padding: 0.125rem 0.375rem;
-  background: var(--menu-bg, var(--surface-2));
+  grid-column: 1 / -1;
+  padding: 0 0.375rem;
   font-size: 0.75rem;
   color: var(--danger);
 }

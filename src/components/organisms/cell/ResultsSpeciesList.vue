@@ -12,6 +12,7 @@ import InlineAlert from '~/components/molecules/InlineAlert.vue';
 import SearchInput from '~/components/molecules/SearchInput.vue';
 import PhotoLightbox from '~/components/organisms/photos/PhotoLightbox.vue';
 import { useCellNameSearch } from '~/composables/useCellNameSearch';
+import { useKeptScroll } from '~/composables/useKeptScroll';
 import { useRowDetails } from '~/composables/useRowDetails';
 import { normalise } from '~/lib/data/name-index';
 import type { OccurrenceFilter, UiErrorKind } from '~/lib/gbif';
@@ -123,6 +124,14 @@ watch(
 onBeforeUnmount(() => {
   observer?.disconnect();
   settleInView.cancel();
+});
+
+useKeptScroll({
+  scroller,
+  listKey: () => JSON.stringify(props.area),
+  rowCount: () => props.rows.length,
+  canLoadMore: () => props.hasMore && !props.isLoadingMore && !props.moreError,
+  loadMore: () => emit('more'),
 });
 
 const lightbox = ref<InstanceType<typeof PhotoLightbox>>();

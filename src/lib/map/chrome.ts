@@ -18,6 +18,8 @@ const CENTRAL_SHARE = 0.2;
 const FACING_COS = 0.5;
 /** The bottom sheet's height when it opens (BottomSheet's half snap), as a share of the page. */
 const SHEET_OPEN_SHARE = 0.55;
+/** The most of the map's height a sheet counts as covering: a fully open one would leave nothing to fit things in. */
+const MAX_SHEET_SHARE = 0.75;
 /** The side panel's inset from the map's right edge (right-3). */
 const PANEL_INSET = 12;
 const DEFAULT_PANEL_WIDTH = '400px';
@@ -29,7 +31,7 @@ export function coveredEdges(map: MlMap): CoveredEdges {
   const panel = document.querySelector('.side-panel:not(.collapsed)')?.getBoundingClientRect();
   return {
     top: header ? Math.max(0, header.bottom - box.top) : 0,
-    bottom: Math.min(sheetCover(), box.height / 2),
+    bottom: Math.min(sheetCover(), box.height * MAX_SHEET_SHARE),
     left: 0,
     right: panel ? Math.max(0, box.right - panel.left) : 0,
   };

@@ -93,12 +93,13 @@ export interface OverlayData {
 /**
  * Log bins for cells at this grid level (see lib/ramp.ts); matches the legend.
  * @param scale Multiplies each cell's records first, to even out how much a month is recorded (see lib/analyse/months.ts).
+ * @param peak Fits the bins to this density; null for the fixed ones.
  */
-export function fillColor(level: number, scale = 1): ExpressionSpecification {
+export function fillColor(level: number, scale = 1, peak: number | null = null): ExpressionSpecification {
   const colors = rampColors();
   const total = scale === 1 ? ['get', 'total'] : ['*', ['get', 'total'], scale];
   const step: unknown[] = ['step', total, colors[0]];
-  thresholdsAt(level).forEach((threshold, index) => step.push(threshold, colors[index + 1]));
+  thresholdsAt(level, peak).forEach((threshold, index) => step.push(threshold, colors[index + 1]));
   return step as ExpressionSpecification;
 }
 
@@ -116,6 +117,8 @@ export interface HexPaint {
   isShare: boolean;
   /** Multiplies each cell's records first (Migration's average month); null for none. */
   recordScale: number | null;
+  /** The density the bins are fitted to when filters are on (`$densityPeak`); null for the fixed bins. */
+  peak: number | null;
   /** Hexes with fewer records aren't drawn (Analyse's setting on Migration); null draws them all. */
   minRecords: number | null;
 }
@@ -123,7 +126,7 @@ export interface HexPaint {
 /** Colours the hex layer and hides those below the minimum, on a map whose style has it. */
 export function paintHexLayer(map: Pick<MlMap, 'getLayer' | 'setPaintProperty' | 'setFilter'>, paint: HexPaint): void {
   if (!map.getLayer(HEX_LAYER)) return;
-  const colour = paint.isShare ? shareFillColor() : fillColor(paint.level, paint.recordScale ?? 1);
+  const colour = paint.isShare ? shareFillColor() : fillColor(paint.level, paint.recordScale ?? 1, paint.peak);
   map.setPaintProperty(HEX_LAYER, 'fill-color', colour);
   map.setFilter(HEX_LAYER, paint.minRecords === null ? null : ['>=', ['get', 'total'], paint.minRecords]);
 }

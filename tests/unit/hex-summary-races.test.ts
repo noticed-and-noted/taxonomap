@@ -122,7 +122,9 @@ describe('useHexSummary races', () => {
     await vi.waitFor(() => expect(summary.species.value).toHaveLength(1));
     calls.facets[1]!(FACETS);
     calls.facets[2]!(FACETS);
-    await vi.waitFor(() => expect(summary.recent.value).toEqual({ newest: null, trend: { records: 0, species: 0 } }));
+    await vi.waitFor(() =>
+      expect(summary.recent.value).toMatchObject({ newest: null, trend: { records: 0, species: 0 } }),
+    );
 
     summary.group.value = 7;
     await nextTick();

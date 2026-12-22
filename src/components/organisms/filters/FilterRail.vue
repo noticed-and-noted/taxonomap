@@ -233,10 +233,17 @@ function label(name: string, count: number) {
   flex-direction: column;
   /* The region starts below the header; a margin of the header's height centres the rail on the whole window. */
   margin-bottom: var(--header-offset);
+  max-height: 100%;
   border-radius: var(--radius-lg);
   border: 1px solid var(--border);
   background: var(--surface);
   box-shadow: var(--shadow);
+}
+/* Too short to centre on the whole window (a phone on its side), it takes all the room under the header. */
+@media (max-height: 420px) {
+  .rail {
+    margin-bottom: 0;
+  }
 }
 
 .rail-btn {
@@ -245,7 +252,6 @@ function label(name: string, count: number) {
   place-items: center;
   /* Edge to edge, so a hover or open fill meets the rail's border with no gap. */
   width: 3rem;
-  height: 2.75rem;
   color: var(--text-muted);
   transition:
     color var(--dur-fast) var(--ease),
@@ -302,6 +308,12 @@ function label(name: string, count: number) {
 
 .rail-item {
   position: relative;
+  display: grid;
+}
+/* Buttons keep a full tap target until the window is too short for them all. */
+.rail > * {
+  flex: 0 1 2.75rem;
+  min-height: 0;
 }
 
 /* Over the icon's corner; clicks pass through to the button, which names the count for screen readers. */

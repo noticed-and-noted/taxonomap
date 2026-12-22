@@ -29,7 +29,11 @@ import AboutRelatives from './AboutRelatives.vue';
 import AboutSounds from './AboutSounds.vue';
 import AboutStats from './AboutStats.vue';
 
-const props = defineProps<{ taxonKey: number }>();
+const props = defineProps<{
+  taxonKey: number;
+  /** Its records matching the map's filters, which All records opens on: null while counting, undefined if that failed. */
+  matchingTotal: number | null | undefined;
+}>();
 
 const { data, intro, isIntroLoading, nameParts, photos, sounds, error, reload } = useAboutSpecies(props.taxonKey);
 
@@ -208,8 +212,10 @@ const figures = computed<StatCell[]>(() => {
     <div class="foot">
       <button type="button" @click="$panel.set('results')">
         All records
-        <span v-if="data" class="text-subtle tabular-nums">{{ compact(data.count) }}</span>
-        <SkeletonBlock v-else height="0.75rem" width="2.5rem" label="Counting records" />
+        <span v-if="typeof matchingTotal === 'number'" class="text-subtle tabular-nums">
+          {{ compact(matchingTotal) }}
+        </span>
+        <SkeletonBlock v-else-if="matchingTotal === null" height="0.75rem" width="2.5rem" label="Counting records" />
       </button>
       <a :href="`/tree/?focus=${taxonKey}`">View on tree of life</a>
     </div>

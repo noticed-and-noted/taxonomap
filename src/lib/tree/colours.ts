@@ -57,7 +57,7 @@ export function inkOn(fill: string): string {
  * @param depth How many levels in; lighter with each.
  */
 export function tintOf(fill: string, depth = 1): string {
-  const share = TINT_SHARES[Math.min(depth, TINT_SHARES.length - 1)] ?? 0;
+  const share = TINT_SHARES[Math.min(depth, TINT_SHARES.length - 1)]!;
   const mixed = channelsOf(fill).map((channel) => Math.round(channel + (255 - channel) * share));
   return `#${mixed.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`;
 }

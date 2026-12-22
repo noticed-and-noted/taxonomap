@@ -1,16 +1,13 @@
 <script setup lang="ts">
 /**
- * A stock-ticker style change: a triangle and how many more or fewer ("▲ 1.2K this year"), green when up, red when
- * down and quiet when unchanged. Nothing shows while the change is still loading or unknown. Since last year unless
- * `period` and `before` say otherwise ("vs Mar", "the month before").
+ * A stock-ticker style change: a triangle and how many more or fewer ("▲ 1.2K in 2025"), green when up, red when
+ * down and quiet when unchanged. Nothing shows while the change is still loading or unknown. `period` and `before` say
+ * what is compared ("vs Mar", "the month before").
  */
 import { computed } from 'vue';
 import { compact } from '~/lib/format';
 
-const props = withDefaults(defineProps<{ change: number | null | undefined; period?: string; before?: string }>(), {
-  period: 'this year',
-  before: 'the year before',
-});
+const props = defineProps<{ change: number | null | undefined; period: string; before: string }>();
 
 const direction = computed(() => {
   if (!props.change) return 'flat';

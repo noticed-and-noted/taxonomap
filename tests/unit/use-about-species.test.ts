@@ -115,6 +115,7 @@ it('ignores whatever lands after it closes', async () => {
   let land!: () => void;
   const landing = new Promise<void>((resolve) => (land = resolve));
   vi.mocked(taxonPhotos).mockReturnValue(landing.then(() => []));
+  vi.mocked(taxonSounds).mockReturnValue(landing.then(() => [SONG]));
   vi.mocked(nameMeaning).mockReturnValue(landing.then(() => []));
   const closedLate = openRobin();
   await settle();
@@ -122,5 +123,6 @@ it('ignores whatever lands after it closes', async () => {
   land();
   await settle();
   expect(closedLate.photos.value).toBeNull();
+  expect(closedLate.sounds.value).toBeNull();
   expect(closedLate.nameParts.value).toBeNull();
 });

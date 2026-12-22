@@ -109,6 +109,7 @@ async function syncFocus() {
   const rootNode = root.value;
   if (!rootNode) return;
   notice.value = null;
+  error.value = null;
   const wanted = focusKey.value ?? (taxonKey.value && !focus.value ? taxonKey.value : null);
   if (wanted === null || wanted === ROOT_KEY) {
     focus.value = rootNode;
@@ -157,6 +158,7 @@ function openSheet() {
  */
 async function pick(node: TreeNode) {
   notice.value = null;
+  error.value = null;
   selected.value = node;
   if (!isExpandable(node)) {
     openSheet();
@@ -196,6 +198,7 @@ function up() {
 /** Moves the tree to a breadcrumb, selecting it. */
 function goTo(node: TreeNode) {
   notice.value = null;
+  error.value = null;
   loadingKey.value = null;
   focus.value = node;
   selected.value = node.key === ROOT_KEY ? null : node;

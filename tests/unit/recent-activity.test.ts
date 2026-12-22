@@ -24,7 +24,7 @@ describe('recentActivity', () => {
     const activity = await recentActivity({ country: 'GB' }, new AbortController().signal);
 
     expect(activity.newest).toMatchObject({ key: 7 });
-    expect(activity.trend).toEqual({ records: 0, species: 0 });
+    expect(activity.trend).toMatchObject({ records: 0, species: 0 });
   });
 
   it('leaves out what GBIF could not answer instead of throwing', async () => {

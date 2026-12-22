@@ -78,7 +78,7 @@ const STEPS: TourStep[] = [
   },
   {
     title: 'Inside a hex',
-    body: 'Clicking a hex opens this panel: its record count, the species found there and a list of the records found inside. Click on a record for more information about it.',
+    body: 'Picking a hex opens this panel: its record count, the species found there and a list of the records found inside. Pick a record for more information about it.',
     enter: showHexPanel,
     targets: () => [$selectedHex.get() ? boxOf(PANEL_SELECTOR) : null, $busiestHexBox.get()],
   },
@@ -101,7 +101,7 @@ const STEPS: TourStep[] = [
   {
     title: 'Beyond the map',
     enter: showHexPanel,
-    body: 'Open a species, then its About button, for a profile with more about it. There is also a representation of the Tree of Life that allows you to explore every group by its records.',
+    body: 'Pick a species for a profile with more about it. There is also a representation of the Tree of Life that allows you to explore every group by its records.',
     targets: () => [boxOf('[popovertarget="site-menu"]'), speciesListBox()],
   },
 ];

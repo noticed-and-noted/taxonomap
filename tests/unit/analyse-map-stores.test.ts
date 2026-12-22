@@ -54,6 +54,14 @@ describe('the Analyse map’s filters', () => {
   });
 });
 
+describe('the map’s colours', () => {
+  it('fit the records shown while filters are on, but never in an analysis', async () => {
+    expect((await loadStores()).$fitsColours.get()).toBe(false);
+    expect((await loadStores('?photo=1')).$fitsColours.get()).toBe(true);
+    expect((await loadStores('?analyse=1&ak=5&photo=1')).$fitsColours.get()).toBe(false);
+  });
+});
+
 describe('an Analyse cell’s records', () => {
   it('are Migration’s month in the cell, or all its months for the sparkline', async () => {
     const stores = await loadStores('?analyse=1&ak=5&am=4');

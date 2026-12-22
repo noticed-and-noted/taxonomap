@@ -27,11 +27,12 @@ const agoFmt = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
 
 /**
  * How long ago a date was, in its largest whole unit: "today", "yesterday", "3 days ago", "2 months ago".
- * A date ahead of now reads as today.
+ * A date ahead of now reads as today. Days are the viewer's own, so a record dated yesterday is never "today".
  * @param isoDate YYYY, YYYY-MM or YYYY-MM-DD.
  */
 export function timeAgo(isoDate: string, now = new Date()): string {
-  const days = Math.max(0, Math.floor((now.getTime() - Date.parse(isoDate)) / MS_PER_DAY));
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const days = Math.max(0, (today - Date.parse(isoDate)) / MS_PER_DAY);
   if (days < DAYS_PER_MONTH) return agoFmt.format(-days, 'day');
   if (days < DAYS_PER_YEAR) return agoFmt.format(-Math.floor(days / DAYS_PER_MONTH), 'month');
   return agoFmt.format(-Math.floor(days / DAYS_PER_YEAR), 'year');
@@ -54,7 +55,7 @@ export function percent(fraction: number): string {
   return `${(fraction * 100).toFixed(digits)}%`;
 }
 
-/** "1 record" / "12,345 records" */
+/** Built on first use. */
 let regionNames: Intl.DisplayNames | undefined;
 
 /** GBIF's code for records with no known country, which `Intl` would call "Unknown Region". */

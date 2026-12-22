@@ -181,7 +181,7 @@ export async function loadSpeciesData(key: number, commonName: CommonNameLookup 
     }),
     siblingsOf(usage, commonName).catch(() => []),
     redListOf(usage),
-    distributionOf(usage),
+    distributionOf(usage).catch(() => null),
   ]);
 
   const common = commonName(key) ?? englishName(vernaculars.results, key) ?? undefined;

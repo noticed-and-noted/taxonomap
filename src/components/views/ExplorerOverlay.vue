@@ -31,7 +31,7 @@ import OnboardingTour from '~/components/organisms/onboarding/OnboardingTour.vue
 import ShareCard from '~/components/organisms/share/ShareCard.vue';
 import ModeSwitcher from '~/components/organisms/site/ModeSwitcher.vue';
 import { useLatestLoad } from '~/composables/useLatestLoad';
-import { NO_RAIL_QUERY, SHEET_QUERY } from '~/lib/breakpoints';
+import { LANDSCAPE_PHONE_QUERY, NO_RAIL_QUERY, SHEET_QUERY } from '~/lib/breakpoints';
 import { $activeFilterCount, type FilterGroupId } from '~/lib/filter-groups';
 import { roundedArea, compact, coordinates } from '~/lib/format';
 import { occurrenceCount } from '~/lib/gbif';
@@ -49,7 +49,7 @@ import {
   returnToAbout,
   settleAboutLink,
 } from '~/stores/about';
-import { clearHexSelection, $panel, $selectedHex, $taxonKey } from '~/stores/explorer';
+import { clearHexSelection, $panel, $selectedHex, $taxonKey, type Panel } from '~/stores/explorer';
 import { $occurrenceFilter, clearFilters } from '~/stores/filters';
 import { $spreadHeatShowing, $spreadMap } from '~/stores/spread';
 import { $hexGeometry, $mapUnsupported, $railOpen, $viewCheck } from '~/stores/map-messages';
@@ -75,7 +75,7 @@ const mapUnsupported = useStore($mapUnsupported);
 const hasSheets = ref(window.matchMedia(SHEET_QUERY).matches);
 
 /** Slide the dock off to the left to see the map behind it; phones start with it away, for the map's room. */
-const dockStashed = ref(hasSheets.value);
+const dockStashed = ref(hasSheets.value || window.matchMedia(LANDSCAPE_PHONE_QUERY).matches);
 
 /** The rail's flyout stops above the dock, whose height follows its content (the legend's notice). */
 const dock = ref<HTMLElement>();
@@ -257,23 +257,32 @@ function toggleDock() {
 }
 const onSheetQuery = (event: MediaQueryListEvent) => (hasSheets.value = event.matches);
 
-/** Whether the Filters sheet opened over About, to go back to it. */
-let isAboutUnderFilters = false;
+/** The panel the Filters sheet opened over, to go back to. */
+let panelUnderFilters: Panel = 'none';
 
-/** The phone Filters button: opens the sheet, or closes it back to the cell panel if one is selected. */
+/** Opens the Filters sheet over whatever panel is showing. */
+function showFilters() {
+  panelUnderFilters = $panel.get();
+  $panel.set('filters');
+}
+
+/** The phone Filters button: opens the sheet, or closes it back to what it opened over. */
 function openFilters() {
   if (filtersOpen.value) return closeFilters();
-  isAboutUnderFilters = aboutOpen.value;
   // Analyse offers only some groups; open on one it has.
   const isTabOffered =
     filterTab.value === 'settings' || !isAnalyse.value || ANALYSE_FILTER_GROUPS.includes(filterTab.value);
   if (!isTabOffered) filterTab.value = 'where';
-  $panel.set('filters');
+  showFilters();
 }
 
-/** Closes the filters, back to About if they opened over it (and its taxon is still set), or the cell panel if one is selected. */
+/**
+ * Closes the filters, back to About (while its taxon is still set) or all records if they opened over it, or the cell
+ * panel if one is selected.
+ */
 function closeFilters() {
-  if (isAboutUnderFilters && $taxonKey.get() !== null) return $panel.set('about');
+  if (panelUnderFilters === 'about' && $taxonKey.get() !== null) return $panel.set('about');
+  if (panelUnderFilters === 'results') return $panel.set('results');
   $panel.set(hex.value ? 'hex' : 'none');
 }
 
@@ -284,7 +293,7 @@ function swapFilterLayout(event: MediaQueryListEvent) {
     if (!group) return;
     $railOpen.set(null);
     filterTab.value = group;
-    $panel.set('filters');
+    showFilters();
   } else if (filtersOpen.value) {
     $railOpen.set(filterTab.value);
     closeFilters();
@@ -423,7 +432,7 @@ onBeforeUnmount(() => {
     <!-- Stays in Near me too, on wider screens; on phones an open sheet slides it away (sheetCoversDock). -->
     <div
       ref="dock"
-      class="bottom-dock pointer-events-auto absolute bottom-3 left-3 rounded-lg p-3"
+      class="bottom-dock pointer-events-auto absolute bottom-3 left-(--edge-left) rounded-lg p-3"
       :class="{ stashed: dockHidden, covered: sheetCoversDock }"
     >
       <!-- Same edge tab as SidePanel's: tucked under the dock so its shadow falls across the join. -->
@@ -444,7 +453,7 @@ onBeforeUnmount(() => {
     </div>
 
     <div
-      class="rail-region pointer-events-none absolute bottom-3 left-3 top-3 hidden *:pointer-events-auto rail:block"
+      class="rail-region pointer-events-none absolute bottom-3 left-(--edge-left) top-3 hidden *:pointer-events-auto rail:block"
       :style="{ '--dock-clear': dockClear }"
     >
       <FilterRail :total="modeTotal" />
@@ -490,7 +499,12 @@ onBeforeUnmount(() => {
             </svg>
           </button>
         </template>
-        <AboutPanel v-if="aboutOpen" :key="aboutKey!" :taxon-key="aboutKey!" />
+        <AboutPanel
+          v-if="aboutOpen"
+          :key="aboutKey!"
+          :taxon-key="aboutKey!"
+          :matching-total="exploreError ? undefined : exploreTotal"
+        />
         <HexPanel v-else-if="resultsOpen" />
       </ResponsivePanel>
       <ResponsivePanel
@@ -682,7 +696,7 @@ onBeforeUnmount(() => {
   transition: transform var(--dur-fast) var(--ease);
 }
 .bottom-dock.stashed {
-  transform: translateX(calc(-100% - 0.75rem));
+  transform: translateX(calc(-100% - var(--edge-left)));
 }
 /* Under an open sheet the stash tab has nothing to show, and iOS Safari can paint the slid dock's layer over the
    sheet despite its z-index; so once the slide ends, the dock and its tab are hidden outright. */
@@ -721,7 +735,7 @@ onBeforeUnmount(() => {
 /* The rail's region spans the map's height; only the rail and flyout take clicks. */
 .rail-region {
   /* Rail (3rem + borders) plus gaps, so the flyout never reaches the right edge. */
-  --flyout-max: calc(100vw - 6.5rem);
+  --flyout-max: calc(100vw - 5.75rem - var(--edge-left));
 }
 
 /* In the panel header, pushed right beside the close button. */
@@ -764,7 +778,7 @@ onBeforeUnmount(() => {
     margin-right: clamp(0px, var(--panel-width) + 19.5rem - 50vw, 14rem);
   }
   .panel-open .rail-region {
-    --flyout-max: calc(100vw - var(--panel-width) - 7.5rem);
+    --flyout-max: calc(100vw - var(--panel-width) - 6rem - var(--edge-left) - var(--edge-right));
   }
 }
 

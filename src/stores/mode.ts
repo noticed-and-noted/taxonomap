@@ -5,7 +5,7 @@
 import { atom, computed } from 'nanostores';
 import { SIDE_PANEL_QUERY } from '~/lib/breakpoints';
 import { keepAnalyse, resetAnalyse, restoreAnalyse, type AnalyseChoices } from './analyse';
-import { $mapView, $panel, clearHexSelection, type MapView } from './explorer';
+import { $mapView, $panel, $selectedHex, clearHexSelection, type MapView } from './explorer';
 import {
   clearFilters,
   clearFiltersAnalyseLacks,
@@ -132,5 +132,7 @@ export function settleModeLink(): void {
       resetAnalyse();
     }
     if ($mode.get() === 'analyse') clearFiltersAnalyseLacks();
+    // The cell panel with no cell has nothing to show.
+    if ($panel.get() === 'hex' && !$selectedHex.get()) $panel.set('none');
   });
 }

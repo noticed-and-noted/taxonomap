@@ -93,8 +93,8 @@ const NAME_SURROUND_PX = 36;
 
 /** The size a desktop block's name is set at. */
 export function nameSize({ width, height }: Pick<Box, 'width' | 'height'>): number {
-  const size = NAME_SIZES.find((step) => width >= step.minWidth && height >= step.minHeight);
-  return size?.fontPx ?? NAME_SIZES[NAME_SIZES.length - 1]!.fontPx;
+  // The last size fits any block.
+  return NAME_SIZES.find((step) => width >= step.minWidth && height >= step.minHeight)!.fontPx;
 }
 
 /** What one block will hold, before it is placed. */

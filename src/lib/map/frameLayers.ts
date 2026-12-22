@@ -12,6 +12,8 @@ export interface HexFrame {
   kind: 'hexes';
   tiles: TileSource;
   recordScale: number | null;
+  /** The density the page map's bins are fitted to, so the image is coloured as the page is. */
+  peak: number | null;
   minRecords: number | null;
 }
 
@@ -62,8 +64,8 @@ const sourceOf = (map: MlMap, id: string) => map.getSource(id) as GeoJSONSource 
 
 /** Colours the month's hexes; only called once a month is shown. */
 function paint(state: FrameState) {
-  const { tiles, recordScale, minRecords } = state.hexFrame!;
-  paintHexLayer(state.map, { level: state.level, isShare: tiles.baseline !== null, recordScale, minRecords });
+  const { tiles, ...colouring } = state.hexFrame!;
+  paintHexLayer(state.map, { level: state.level, isShare: tiles.baseline !== null, ...colouring });
 }
 
 /**

@@ -134,7 +134,8 @@ const { map = 'full', search } = Astro.props;
     position: relative;
     min-height: 0;
     display: grid;
-    grid-template-columns: 1fr;
+    /* Not 1fr, which grows to fit a long line (the tree's opened-out path) and pushes the page off the screen. */
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .map-region {

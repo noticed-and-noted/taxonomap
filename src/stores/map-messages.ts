@@ -43,6 +43,9 @@ export const $mapBounds = atom<readonly [number, number, number, number] | null>
 /** The hex grid level on the map (lib/map/occGrid.ts): set by zooming, never by panning. The colour bins follow it. */
 export const $gridLevel = atom(0);
 
+/** The density the map's bins are fitted to while filters are on (`densityPeak` in lib/ramp.ts); null for the fixed bins. */
+export const $densityPeak = atom<number | null>(null);
+
 /** Hex tile loading for the current burst, published by the map (`total` 0: nothing counted yet). */
 export const $mapLoad = atom<{ loading: boolean; done: number; total: number }>({ loading: true, done: 0, total: 0 });
 

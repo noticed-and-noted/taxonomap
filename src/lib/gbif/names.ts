@@ -1,3 +1,4 @@
+import { normalise } from '~/lib/data/name-index';
 import { englishName, isEnglish } from '~/lib/species/names';
 
 import { searchVernacular, suggestSpecies } from './species';
@@ -84,7 +85,17 @@ function rankPosition(rank: Rank): number {
   return position === -1 ? RANK_ORDER.length : position;
 }
 
-/** Hits ordered broadest rank first (genus before species), keeping relevance order within a rank. */
-export function sortByRank(hits: readonly NameHit[]): NameHit[] {
-  return [...hits].sort((first, second) => rankPosition(first.rank) - rankPosition(second.rank));
+/**
+ * Hits named exactly what was typed first, then broadest rank first (genus before species), keeping relevance order
+ * within each.
+ * @param text What was typed.
+ */
+export function sortByRank(hits: readonly NameHit[], text: string): NameHit[] {
+  const typed = normalise(text);
+  const isExact = (hit: NameHit) =>
+    [hit.commonName, hit.scientificName].some((name) => normalise(name ?? '') === typed);
+  return [...hits].sort(
+    (first, second) =>
+      Number(isExact(second)) - Number(isExact(first)) || rankPosition(first.rank) - rankPosition(second.rank),
+  );
 }

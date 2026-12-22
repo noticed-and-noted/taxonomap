@@ -133,6 +133,15 @@ describe('layoutBlocks', () => {
     expect(layoutBlocks(alone, 'records', { width: 200, height: 200 }, DESKTOP_BLOCKS)).toHaveLength(1);
   });
 
+  it('leaves a desktop block closed when a name inside it can’t be shown whole', () => {
+    const longName = 'Pneumonoultramicroscopicsilicovolcanoconiosis';
+    const inner = nodeWith({ key: 2, name: longName, records: 9 });
+    const outer = nodeWith({ key: 1, name: 'Big', records: 9, children: [inner] });
+    const chart = nodeWith({ rank: 'ROOT', records: 9, children: [outer] });
+    const blocks = layoutBlocks(chart, 'records', { width: 220, height: 220 }, DESKTOP_BLOCKS);
+    expect(blocks.map((block) => block.node.name)).toEqual(['Big']);
+  });
+
   it('draws nothing in a box with no room, or for a group with nothing in it', () => {
     expect(layoutBlocks(at(CHORDATES), 'records', { width: 40, height: 40 }, PHONE_BLOCKS)).toEqual([]);
     expect(layoutBlocks(nodeWith({ records: 0 }), 'records', PHONE, PHONE_BLOCKS)).toEqual([]);

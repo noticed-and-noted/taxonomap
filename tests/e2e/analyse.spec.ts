@@ -4,7 +4,7 @@ import { chooseMode, expect, test } from './fixtures';
 test(
   'analyse opens with a species list that narrows as you type and opens a species in a view',
   { tag: '@mobile' },
-  async ({ page }) => {
+  async ({ page, isMobile }) => {
     await page.goto('/');
     await chooseMode(page, 'Analyse');
     await expect(page).toHaveURL(/analyse=1/);
@@ -20,6 +20,8 @@ test(
     await page.getByRole('button', { name: /^Show spread for Harlequin ladybird/ }).click();
     await expect(page).toHaveURL(/ak=4989904/);
     await expect(page).toHaveURL(/av=spread/);
+    // On phones the sheet slides away to show the species on the map, until the bar brings it back.
+    if (isMobile) await page.getByRole('button', { name: 'Analyse', exact: true }).click();
     await expect(page.getByRole('tab', { name: 'Spread' })).toHaveAttribute('aria-selected', 'true');
 
     // The years sit in Settings, closed until opened; a range keeps itself in the URL.

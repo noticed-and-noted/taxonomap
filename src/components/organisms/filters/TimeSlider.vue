@@ -88,6 +88,7 @@ watch(view, () => handles.value?.querySelectorAll('input').forEach(redrawThumb),
 const dragging = ref(false);
 function commit() {
   dragging.value = false;
+  hover.value = null; // it still names the year the handle was picked up at
   if (low.value > high.value) [low.value, high.value] = [high.value, low.value];
   $dateRange.set(low.value === MIN && high.value === MAX ? null : yearsRange(low.value, high.value));
 }

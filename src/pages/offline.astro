@@ -25,6 +25,9 @@ import BaseLayout from '~/layouts/BaseLayout.astro';
   let isLeaving = false;
   window.addEventListener('beforeunload', () => (isLeaving = true));
 
+  // Opened by its own address while online, there is nothing to wait for.
+  if (navigator.onLine && window.location.pathname.startsWith('/offline')) window.location.replace('/');
+
   const tryAgain = () => {
     if (!isLeaving && document.querySelector('[data-offline-page]')) window.location.reload();
   };

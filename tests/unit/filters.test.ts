@@ -249,3 +249,17 @@ describe('explorer filter stores', () => {
     expect(codec.parse('2492462')).toEqual([2492462]);
   });
 });
+
+describe('leaving out subspecies', () => {
+  it('counts only while a taxon is chosen', async () => {
+    const explorer = { ...(await import('~/stores/explorer')), ...(await import('~/stores/filters')) };
+    explorer.clearFilters();
+    explorer.$exactTaxon.set(true);
+    expect(explorer.$filterPills.get()).toEqual([]);
+    expect(explorer.$occurrenceFilter.get()).toEqual({});
+    explorer.$taxonKeys.set([5219173]);
+    expect(explorer.$filterPills.get().map((pill) => pill.text)).toEqual(['No subspecies']);
+    expect(explorer.$occurrenceFilter.get()).toEqual({ taxonKeys: [5219173], exactTaxon: true });
+    explorer.clearFilters();
+  });
+});

@@ -153,7 +153,10 @@ const hexCodec: UrlCodec<HexPoint> = {
 export const $selectedHex = urlAtom(hexCodec);
 export const $panel = urlAtom(codecs.enumOf('panel', PANELS, 'none', { scope: 'map' }));
 /** The record open in the cell's (or near me's) record list. Replaced, not pushed: stepping through rows adds no history. */
-export const $openRecord = urlAtom(codecs.int('record', null, { history: 'replace', scope: 'map' }));
+export const $openRecord = urlAtom({
+  ...codecs.int('record', null, { history: 'replace', scope: 'map' }),
+  parse: (raw) => (/^[1-9]\d*$/.test(raw) ? Number(raw) : undefined),
+});
 
 /** The cell panel's list, kept here so it survives the sidebar closing and opening again. */
 export const $hexTab = atom<'species' | 'records'>('species');

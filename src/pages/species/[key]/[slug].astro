@@ -9,7 +9,7 @@ import ExplorerOverlay from '~/components/views/ExplorerOverlay.vue';
 import AppShell from '~/layouts/AppShell.astro';
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import { prerenderedSpecies, bakeSpeciesManifest, bakedSpeciesPage } from '~/lib/bake';
-import { compact } from '~/lib/format';
+import { compact, countryName } from '~/lib/format';
 import { MAP_HEADING_ID } from '~/lib/map-page';
 import { BAKED_SPECIES_ID } from '~/lib/species/baked';
 import { speciesJsonLd } from '~/lib/species/json-ld';
@@ -29,7 +29,7 @@ const [{ data, intro }, manifest] = await Promise.all([bakedSpeciesPage(key), ba
 const title = data.commonName ? `${data.commonName} (${data.canonicalName})` : data.canonicalName;
 const topCountries = data.countries
   .slice(0, 3)
-  .map(([countryCode]) => countryCode)
+  .map(([countryCode]) => countryName(countryCode))
   .join(', ');
 const description =
   `${title}: ${compact(data.count)} occurrence records on GBIF` +

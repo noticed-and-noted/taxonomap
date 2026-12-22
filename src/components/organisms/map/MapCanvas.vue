@@ -53,7 +53,15 @@ import {
   $selectedHex,
 } from '~/stores/explorer';
 import { formatFineShare, formatRate, formatShare } from '~/lib/analyse/effort';
-import { $analyseFilter, $mapBaseline, $mapFilter, $mapPrevious, $mapUpcoming } from '~/stores/map-filter';
+import { densityPeak } from '~/lib/ramp';
+import {
+  $analyseFilter,
+  $fitsColours,
+  $mapBaseline,
+  $mapFilter,
+  $mapPrevious,
+  $mapUpcoming,
+} from '~/stores/map-filter';
 import { $migrationMinRecords, $migrationRecordScale } from '~/stores/migration';
 import {
   $spreadCells,
@@ -79,6 +87,7 @@ import {
   $busiestHexRequest,
   $shareSource,
   $flyTo,
+  $densityPeak,
   $gridLevel,
   $hexGeometry,
   type HexGeometry,
@@ -198,6 +207,7 @@ function paintHexes(level = $gridLevel.get()) {
     // Compared with a baseline, cells are coloured by their share of its records rather than their own count.
     isShare: $mapBaseline.get() !== null,
     recordScale: $migrationRecordScale.get(),
+    peak: $densityPeak.get(),
     minRecords: $migrationMinRecords.get(),
   });
   const opacity = occOpacityPaint($hexOpacity.get());
@@ -226,11 +236,22 @@ function showSpreadRedraw() {
 /** Cells arriving or leaving as you pan, sent to MapLibre's worker as one diff (no fade-in: that sent each cell twice). */
 function changeHexes(add: Hex[], remove: string[]) {
   void (map?.getSource('occ') as GeoJSONSource | undefined)?.updateData({ add, remove });
+  fitColours(add, $densityPeak.get());
 }
 
 /** A whole new set of cells (new level or filters). */
 function replaceHexes(collection: GeoJSON.FeatureCollection) {
   setData('occ', collection);
+  fitColours(collection.features, null);
+}
+
+/**
+ * Fits the colour bins to the busiest cell while filters are on.
+ * @param known The peak of the cells already drawn; null for a new set.
+ */
+function fitColours(cells: GeoJSON.Feature[], known: number | null) {
+  const totals = cells.map((cell) => Number(cell.properties?.['total'] ?? 0));
+  $densityPeak.set($fitsColours.get() ? densityPeak(totals, $gridLevel.get(), known) : null);
 }
 
 /**
@@ -814,7 +835,15 @@ function onLoadChange(load: { loading: boolean }) {
 }
 
 /** A new density ramp or opacity, comparing with a baseline or not, Migration's minimum or Spread's level only repaints. */
-const HEX_PAINT_STORES = [$ramp, $hexOpacity, $mapBaseline, $migrationRecordScale, $migrationMinRecords, $spreadLevel];
+const HEX_PAINT_STORES = [
+  $ramp,
+  $hexOpacity,
+  $mapBaseline,
+  $migrationRecordScale,
+  $densityPeak,
+  $migrationMinRecords,
+  $spreadLevel,
+];
 
 /** Store → map: view, basemap, ramp, selection, mode, "near me" and fly requests. */
 function listenToStores() {
@@ -1065,6 +1094,7 @@ onBeforeUnmount(() => {
   --control-size: 2.5rem;
 }
 .map-canvas .maplibregl-ctrl-bottom-right {
+  right: calc(var(--edge-right) - 0.75rem); /* the controls carry the 0.75rem as their own margin */
   bottom: 0.25rem;
 }
 /* Phones: 44px for thumbs, the size of the Filters button below them. */
@@ -1083,15 +1113,27 @@ onBeforeUnmount(() => {
   .app-shell:has(.side-panel:not(.collapsed, .slide-leave-active)) .map-canvas .maplibregl-ctrl-bottom-right {
     transform: translateX(calc(-1 * (var(--panel-width) + 0.75rem)));
   }
-  /* Open credits wrap before the legend dock and its tab (18.75rem from the left, plus both gaps). The floor keeps
+  /* Open credits wrap before the legend dock and its tab (18rem wide, plus the gaps). The floor keeps
      them readable in a window too narrow for dock, credits and panel side by side. */
   .map-canvas .maplibregl-ctrl-attrib.maplibregl-compact-show {
-    max-width: max(12rem, 100vw - 20rem);
+    max-width: max(12rem, 100vw - 18.5rem - var(--edge-left) - var(--edge-right));
   }
   .app-shell:has(.side-panel:not(.collapsed, .slide-leave-active))
     .map-canvas
     .maplibregl-ctrl-attrib.maplibregl-compact-show {
-    max-width: max(12rem, 100vw - 20rem - var(--panel-width) - 0.75rem);
+    max-width: max(12rem, 100vw - 19.25rem - var(--edge-left) - var(--edge-right) - var(--panel-width));
+  }
+  /* In a short window the column of controls reaches the panel's edge tab, so it stands clear of it. */
+  @media (max-height: 700px) {
+    .app-shell:has(.side-panel.collapsed) .map-canvas .maplibregl-ctrl-bottom-right {
+      transform: translateX(-1.5rem);
+    }
+    .app-shell:has(.side-panel.collapsed) .map-canvas .maplibregl-ctrl-attrib.maplibregl-compact-show {
+      max-width: max(12rem, 100vw - 20rem - var(--edge-left) - var(--edge-right));
+    }
+    .app-shell:has(.side-panel:not(.collapsed, .slide-leave-active)) .map-canvas .maplibregl-ctrl-bottom-right {
+      transform: translateX(calc(-1 * (var(--panel-width) + 2.25rem)));
+    }
   }
   /* Analyse's floating player holds the bottom centre, so open credits sit above it (its height plus gaps). */
   .app-shell:has(.player-region.floating) .map-canvas .maplibregl-ctrl-attrib.maplibregl-compact-show {
@@ -1216,6 +1258,20 @@ onBeforeUnmount(() => {
   .map-canvas
   .maplibregl-ctrl-bottom-right:has(.maplibregl-compact-show) {
   z-index: 20;
+}
+
+/* A phone on its side (LANDSCAPE_PHONE_QUERY) has no height for them all, and pinching zooms, so the zoom buttons go. */
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  .map-canvas .maplibregl-ctrl-group:has(.maplibregl-ctrl-zoom-in) {
+    display: none;
+  }
+}
+
+/* Too narrow for the legend dock, open credits and an open side panel in a row, so the dock steps aside for the credits. */
+@media (min-width: 768px) and (max-width: 1099.98px) {
+  .app-shell:has(.maplibregl-compact-show):has(.side-panel:not(.collapsed, .slide-leave-active)) .bottom-dock {
+    visibility: hidden;
+  }
 }
 
 /* Phones: the info button sits above the bottom bar (ExplorerOverlay), which holds locate; pinching zooms, so the

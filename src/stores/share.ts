@@ -55,6 +55,7 @@ import { $mode } from './mode';
 import { $nearAt, $nearRadius, $nearThisMonth, $nearTotal } from './near';
 import { $spreadBars, $spreadMap, $spreadRange, spreadMapAt } from './spread';
 import { $mapBaseline, $mapFilter } from './map-filter';
+import { $densityPeak } from './map-messages';
 import { $migrationMinRecords, $migrationMonths, $migrationRecordScale, migrationRecordScaleAt } from './migration';
 import { rememberedChoice } from './remembered-choice';
 import { $shareBars } from './share-bars';
@@ -421,6 +422,7 @@ function migrationFrame(month: number): MapFrame {
     kind: 'hexes',
     tiles: { filter: { ...$mapFilter.get(), months: [month] }, baseline: baseline && { ...baseline, months: [month] } },
     recordScale: migrationRecordScaleAt(month),
+    peak: null,
     minRecords: $migrationMinRecords.get(),
   };
 }
@@ -437,6 +439,7 @@ export function currentShareFrame(): MapFrame {
     kind: 'hexes',
     tiles: { filter: $mapFilter.get(), baseline: $mapBaseline.get() },
     recordScale: $migrationRecordScale.get(),
+    peak: $densityPeak.get(),
     minRecords: $migrationMinRecords.get(),
   };
 }

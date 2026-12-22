@@ -15,9 +15,14 @@ type IntroducedTable = Readonly<Record<string, readonly [string, string]>>;
 
 let table: Promise<IntroducedTable> | undefined;
 
-/** The table, loaded once. */
+/** The table, loaded once; a failed load is forgotten, so the next call tries again. */
 function loadTable() {
-  table ??= import('~/data/griis/griis.json').then((module) => module.default as unknown as IntroducedTable);
+  table ??= import('~/data/griis/griis.json')
+    .then((module) => module.default as unknown as IntroducedTable)
+    .catch((error: unknown) => {
+      table = undefined;
+      throw error;
+    });
   return table;
 }
 

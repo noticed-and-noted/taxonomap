@@ -80,6 +80,23 @@ function followTransition(strip: HTMLElement, fromHeight: number) {
 }
 
 /**
+ * Calls `onChange` when the container resizes, or its bottom sheet becomes fully open or stops being: a sheet dragged
+ * all the way up only counts as full once let go, when the container no longer changes size.
+ * @returns Stops watching.
+ */
+function watchRoom(container: HTMLElement, onChange: () => void) {
+  const resizes = new ResizeObserver(onChange);
+  resizes.observe(container);
+  const sheetChanges = new MutationObserver(onChange);
+  const sheet = container.closest('.bottom-sheet');
+  if (sheet) sheetChanges.observe(sheet, { attributeFilter: ['data-sheet-full'] });
+  return () => {
+    resizes.disconnect();
+    sheetChanges.disconnect();
+  };
+}
+
+/**
  * Folds a stats strip to one line while its `results` container is short, morphing between the two as a view
  * transition where the browser has them. A container query can't do it: the fold must happen inside the transition.
  * @param strip The strip's root element.
@@ -88,7 +105,7 @@ function followTransition(strip: HTMLElement, fromHeight: number) {
 export function useStripFold(strip: Readonly<Ref<HTMLElement | undefined>>) {
   const isFolded = ref(false);
   const isAnimating = ref(false);
-  let observer: ResizeObserver | undefined;
+  let stopWatching = () => {};
   let container: HTMLElement | null | undefined;
 
   /** Folds or unfolds to match the container, animated where the browser can. */
@@ -134,10 +151,9 @@ export function useStripFold(strip: Readonly<Ref<HTMLElement | undefined>>) {
     if (!container) return;
     // The first measurement sets the strip as it starts, so a short panel opens folded rather than folding.
     isFolded.value = isShort(container);
-    observer = new ResizeObserver(sync);
-    observer.observe(container);
+    stopWatching = watchRoom(container, sync);
   });
-  onBeforeUnmount(() => observer?.disconnect());
+  onBeforeUnmount(() => stopWatching());
 
   return { isFolded, isAnimating };
 }

@@ -36,10 +36,8 @@ let chosenView: AnalyseView | null = null;
 /** Which way the last move went, so a step with nothing to show is skipped the same way. */
 let direction = 1;
 
-/** Opens the species that leads the starting list for the chosen view, unless one is open already. */
-function pickSpecies() {
-  if ($analyseTaxon.get() !== null) return;
-  const view = $analyseView.get();
+/** Opens the species that leads the starting list for a view, so Migration shows one that migrates. */
+function pickSpecies(view: AnalyseView) {
   const [first] = speciesForView(STARTING_SPECIES, view);
   if (!first) return;
   analyseSpecies(first.key, view);
@@ -63,8 +61,7 @@ function unpickSpecies() {
 function showView(view: AnalyseView): () => void {
   return () => {
     chosenView ??= $analyseView.get();
-    $analyseView.set(view);
-    pickSpecies();
+    pickSpecies(view);
   };
 }
 
@@ -83,7 +80,7 @@ const STEPS: TourStep[] = [
   },
   {
     title: 'Pick a species',
-    body: 'Search any species in GBIF, or start from these pre-selected options. Click one to see it on the map.',
+    body: 'Search any species in GBIF, or start from these pre-selected options. Pick one to see it on the map.',
     enter: unpickSpecies,
     targets: () => [panelPartBox('[data-tour="analyse-species"]')],
   },

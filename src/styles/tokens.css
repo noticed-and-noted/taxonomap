@@ -126,6 +126,9 @@
   --phone-bar-lift: max(0.5rem, env(safe-area-inset-bottom));
   --phone-bar-top: calc(3rem + var(--phone-bar-lift));
   --header-gap: 0.75rem;
+  /* How far the pieces at the map's sides stand in: past the camera's cut-out on a phone turned on its side. */
+  --edge-left: max(0.75rem, env(safe-area-inset-left));
+  --edge-right: max(0.75rem, env(safe-area-inset-right));
   /* Space the floating header occupies above page content. */
   --header-offset: calc(var(--header-height) + var(--header-gap));
 

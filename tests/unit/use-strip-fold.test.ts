@@ -133,6 +133,18 @@ describe('useStripFold without a view transition', () => {
     expect(isFolded.value).toBe(false);
   });
 
+  it('unfolds when its sheet snaps fully open without resizing', async () => {
+    containerHeight = SHORT;
+    const sheet = document.createElement('div');
+    sheet.className = 'bottom-sheet';
+    document.body.append(sheet);
+    const { isFolded } = mountStrip({ inside: sheet });
+    expect(isFolded.value).toBe(true);
+    sheet.dataset.sheetFull = '';
+    await settle();
+    expect(isFolded.value).toBe(false);
+  });
+
   it('does nothing without a results container to watch, and stops watching when unmounted', () => {
     const { isFolded, app } = mountStrip({ hasContainer: false });
     expect(isFolded.value).toBe(false);
