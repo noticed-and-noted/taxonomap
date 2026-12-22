@@ -1,7 +1,9 @@
-/** Small shared helpers: basemaps, env, country names, the ramp's colours and counts, the home site. */
+/** Small shared helpers and stores: basemaps, env, country names, the ramp, the home site's pages, the lightbox. */
 import { countryName } from '~/lib/format';
 import { HOME_URL } from '~/lib/home';
 import { binLabels, densityPeak, formatCount, nice, rampById, rampColors, RAMPS, thresholdsAt } from '~/lib/ramp';
+import { APP_PAGES, HOME_SITE_PAGES } from '~/lib/site-pages';
+import { $lightboxOpen } from '~/stores/lightbox';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -84,6 +86,14 @@ describe('ramp', () => {
     expect(rampById('nope' as never)).toBe(RAMPS[0]);
   });
 
+  it('scales thresholds by zoom and keeps them increasing', () => {
+    expect(thresholdsAt(6)).toEqual([10, 100, 1_000, 10_000, 100_000, 1_000_000]);
+    expect(thresholdsAt(5)).toEqual([50, 500, 5_000, 50_000, 500_000, 5_000_000]);
+    expect(thresholdsAt(12)).toEqual([1, 10, 100, 1_000, 10_000, 100_000]);
+    expect(nice(37)).toBe(50);
+    expect(binLabels(6)).toEqual(['1', '10', '100', '1K', '10K', '100K', '1M']);
+  });
+
   it('rounds up to the next power of ten and shortens billions', () => {
     expect(nice(8)).toBe(10);
     expect(formatCount(2e9)).toBe('2B');
@@ -120,4 +130,13 @@ describe('densityPeak', () => {
 
 it('names the home site without a trailing slash, so links can append a path', () => {
   expect(HOME_URL).toMatch(/^https:\/\/[^/]+$/);
+});
+
+it('links this app’s pages from its root and the others on the main site', () => {
+  expect(APP_PAGES.every((page) => page.href.startsWith('/'))).toBe(true);
+  expect(HOME_SITE_PAGES.every((page) => page.href.startsWith(`${HOME_URL}/`))).toBe(true);
+});
+
+it('starts with no lightbox open, so the map draws', () => {
+  expect($lightboxOpen.get()).toBe(false);
 });

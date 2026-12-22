@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 /** Name search over a cell's species: listed species match by key, others are checked in the cell. */
 import { effectScope, nextTick, ref } from 'vue';
 import type { NameRow } from '~/lib/data/types';

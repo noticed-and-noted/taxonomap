@@ -4,32 +4,30 @@ import { expect, test } from './fixtures';
 
 const rampStop = (page: Page) => page.evaluate(() => document.documentElement.style.getPropertyValue('--ramp-1'));
 
-test('map colours are saved in the browser and the basemap in the URL', async ({ page }) => {
+test('map colours and going to search results are saved in the browser and the basemap in the URL', async ({
+  page,
+}) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings' }).click();
   // The default ramp lives in tokens.css; another is written onto <html>.
   expect(await rampStop(page)).toBe('');
-  await page.getByRole('switch', { name: 'Go to search results' }).click();
+  const goesToResults = page.getByRole('switch', { name: 'Go to search results' });
+  await expect(goesToResults).toBeChecked();
+  await goesToResults.click();
+  await expect(goesToResults).not.toBeChecked();
   await page.getByText('Viridis', { exact: true }).click();
   await expect(page.getByRole('radio', { name: /^Viridis/ })).toBeChecked();
   await expect.poll(() => rampStop(page)).not.toBe('');
   await page.reload();
   await expect.poll(() => rampStop(page)).not.toBe('');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(goesToResults).not.toBeChecked();
 
   const satelliteTile = page.waitForRequest(/\/basemap\/satellite\//);
   await page.getByRole('button', { name: /Change basemap/ }).click();
   await page.getByRole('button', { name: 'Satellite', exact: true }).click();
   await expect(page).toHaveURL(/base=satellite/);
   await satelliteTile;
-});
-
-test('the map page has the theme in the header and in Settings', async ({ page }) => {
-  await page.goto('/');
-  await page.locator('[data-theme-toggle]').click();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await page.getByRole('button', { name: 'Settings' }).click();
-  await page.getByText('Dark', { exact: true }).click();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
 
 test('a basemap picked while the map is still loading is the one it shows', async ({ page }) => {

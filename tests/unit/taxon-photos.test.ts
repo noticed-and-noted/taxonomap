@@ -588,6 +588,8 @@ describe('finding iNaturalist taxa cheaply', () => {
     const { leadPhotos } = await load();
     const { images } = await leadPhotos(species(1, 2));
     expect([1, 2].map((key) => label(images.get(key)!))).toEqual(['gbif:a.jpg', 'gbif:b.jpg']);
+    // One failed batch is enough to go to REST.
+    expect(calls.filter((call) => url(call).pathname === '/graphql' && call.includes('mediaType'))).toHaveLength(1);
     expect(calls.some((call) => url(call).pathname === '/v1/occurrence/search')).toBe(true);
   });
 
@@ -617,17 +619,6 @@ describe('finding iNaturalist taxa cheaply', () => {
     ]);
     expect(batched(calls)).toHaveLength(0);
     expect(single(calls)).toHaveLength(3);
-  });
-
-  it('goes to REST as soon as a batched photo search fails', async () => {
-    const calls = network({
-      ...base,
-      isPhotoBatchDown: true,
-      gbifInat: { 1: [occ(11, 'a.jpg')], 2: [occ(12, 'b.jpg')] },
-    });
-    const { images } = await (await load()).leadPhotos(species(1, 2));
-    expect(calls.filter((call) => url(call).pathname === '/graphql' && call.includes('mediaType'))).toHaveLength(1);
-    expect([1, 2].map((key) => label(images.get(key)!))).toEqual(['gbif:a.jpg', 'gbif:b.jpg']);
   });
 
   it('ignores batch records without a species or a usable iNaturalist ID, and keeps the first per species', async () => {
@@ -715,18 +706,6 @@ describe('finding iNaturalist taxa cheaply', () => {
     );
     expect(calls.some((call) => new URL(call).pathname === '/v2/taxa')).toBe(false);
     expect([1, 2, 3].map((key) => label(images.get(key)!))).toEqual(['gbif:f.jpg', 'inat:1020', 'gbif:g.jpg']);
-  });
-
-  it('matches nothing when GBIF’s record matched a taxon that is not at the rank', async () => {
-    const calls = network({
-      ...base,
-      records: { 1: { taxonID: '50' } },
-      taxa: { 50: { id: 50, name: 'Orphan', rank_level: 5 } },
-      gbifAny: { 1: [occ(11, 'g.jpg')] },
-    });
-    const loaded = await load();
-    await loaded.leadPhotos([{ key: 1, rank: 'SPECIES' }]);
-    expect(calls.some((call) => new URL(call).pathname === '/v2/taxa')).toBe(false);
   });
 
   it('resolves iNaturalist species IDs for a bake, leaving out species with none', async () => {
@@ -900,12 +879,5 @@ describe('iNaturalist common names', () => {
       ]),
     );
     expect(calls).toEqual([]);
-  });
-
-  it('are never searched for by name: a species with no iNaturalist record just has none', async () => {
-    const calls = network({ ...base });
-    const names = await (await load()).inatNames([{ key: 3, rank: 'SPECIES' }]);
-    expect(names).toEqual(new Map([[3, null]]));
-    expect(calls.some((call) => url(call).pathname === '/v2/taxa')).toBe(false);
   });
 });

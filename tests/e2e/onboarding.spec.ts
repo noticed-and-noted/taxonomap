@@ -1,6 +1,9 @@
 /** First-visit onboarding: the guided tour. */
 import { chooseMode, expect, test } from './fixtures';
 
+/** More Tab presses than a tour card has buttons. */
+const TRAP_PRESSES = 5;
+
 test.use({ showTour: true });
 
 test('the tour walks the map once', { tag: '@mobile' }, async ({ page }) => {
@@ -76,11 +79,16 @@ test('the tour keeps Tab inside its card, goes back a step, and waits for slow c
   await page.getByRole('button', { name: /^Take the tour/ }).click();
   const step = page.getByRole('dialog', { name: 'Every hex contains records' });
   await expect(step).toBeVisible();
-  await step.getByRole('button', { name: 'Next' }).focus();
-  for (let press = 0; press < 4; press++) await page.keyboard.press('Tab');
-  for (let press = 0; press < 4; press++) await page.keyboard.press('Shift+Tab');
-  await expect(step).toBeVisible();
-  await step.getByRole('button', { name: 'Next' }).click();
+  const next = step.getByRole('button', { name: 'Next' });
+  await next.focus();
+  // More presses than the card has buttons, so focus has to go round, forwards and then back.
+  for (const key of ['Tab', 'Shift+Tab']) {
+    for (let press = 0; press < TRAP_PRESSES; press++) {
+      await page.keyboard.press(key);
+      await expect(step.locator(':focus')).toHaveCount(1);
+    }
+  }
+  await next.click();
   await page.getByRole('dialog').getByRole('button', { name: 'Back' }).click();
   await expect(step).toBeVisible();
   await expect(page.locator('.spotlight-ring')).toHaveCount(2);

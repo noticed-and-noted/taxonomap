@@ -11,7 +11,7 @@ test('the What, Where and How groups write each filter to the URL', async ({ pag
   await expect(page).toHaveURL(/exact=1/);
   await subspecies.click();
   await expect(page).not.toHaveURL(/exact=/);
-  await page.getByRole('button', { name: 'Endangered', exact: true }).click();
+  await page.getByRole('button', { name: 'EN, Endangered', exact: true }).click();
   await expect(page).toHaveURL(/iucn=EN/);
   // The flyout's Clear all clears its group.
   await page.getByRole('button', { name: 'Clear all What filters' }).click();
@@ -92,6 +92,16 @@ test('a publisher search that fails says so', async ({ page }) => {
   await expect(page.getByText('Searching publishers is unavailable. Try again shortly.')).toBeVisible();
 });
 
+test('a recorder search that fails says so', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /^How recorded/ }).click();
+  await page.getByRole('button', { name: 'Search for' }).click();
+  await page.getByRole('menuitemradio', { name: 'Recorder' }).click();
+  await page.route(/recordedBy/, (route) => route.fulfill({ status: 500, body: '' }));
+  await page.getByRole('combobox', { name: 'Recorder' }).fill('birder');
+  await expect(page.getByText('Searching recorders is unavailable. Try again shortly.')).toBeVisible();
+});
+
 test('the recorder search picks a name as GBIF holds it, and a link keeps it', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /^How recorded/ }).click();
@@ -139,14 +149,14 @@ test('the year histogram shows each year’s count, and a click or a handle sets
   await page.mouse.click(zoomedOut.x + zoomedOut.width * 0.05, zoomedOut.y + zoomedOut.height / 2);
   await page.mouse.click(zoomedOut.x + zoomedOut.width * 0.99, zoomedOut.y + zoomedOut.height / 2);
 
-  // The handles answer the keyboard, and the range is committed when they let go.
+  // The handles answer the keyboard, a year at a time.
   const from = slider.getByRole('slider', { name: 'From year' });
-  await from.focus();
-  await from.press('ArrowRight');
   const to = slider.getByRole('slider', { name: 'To year' });
-  await to.focus();
+  const [firstYear, lastYear] = [Number(await from.inputValue()), Number(await to.inputValue())];
+  await from.press('ArrowRight');
+  await expect(page).toHaveURL(new RegExp(`when=y(%3A|:)${firstYear + 1}\\.\\.${lastYear}`));
   await to.press('ArrowLeft');
-  await expect(page).toHaveURL(/when=y/);
+  await expect(page).toHaveURL(new RegExp(`when=y(%3A|:)${firstYear + 1}\\.\\.${lastYear - 1}`));
   await page.getByRole('button', { name: 'Clear all When filters' }).click();
   await expect(page).not.toHaveURL(/when=/);
 });
@@ -170,41 +180,51 @@ test('the date menu walks the calendar by keyboard and leaves its custom view se
   await expect(page.getByRole('alert')).toBeHidden({ timeout: 5000 });
 
   // The calendar's focused day moves with the arrows, a page at a time, and to the week's ends.
-  const grid = page.locator('.date-picker .grid');
-  await grid.locator('[tabindex="0"]').focus();
-  for (const key of [
-    'ArrowRight',
-    'ArrowLeft',
-    'ArrowDown',
-    'ArrowUp',
-    'PageDown',
-    'PageUp',
-    'Shift+PageUp',
-    'Shift+PageDown',
-    'Home',
-    'End',
-    'x',
-  ]) {
+  await from.fill('10 Jun 2015');
+  await from.press('Enter');
+  const focused = page.locator('.date-picker .grid [tabindex="0"]');
+  await expect(focused).toHaveAccessibleName('10 June 2015');
+  await focused.focus();
+  for (const [key, day] of [
+    ['ArrowRight', '11 June 2015'],
+    ['ArrowLeft', '10 June 2015'],
+    ['ArrowDown', '17 June 2015'],
+    ['ArrowUp', '10 June 2015'],
+    ['PageDown', '10 July 2015'],
+    ['PageUp', '10 June 2015'],
+    ['Shift+PageUp', '10 June 2014'],
+    ['Shift+PageDown', '10 June 2015'],
+    ['Home', '8 June 2015'],
+    ['End', '14 June 2015'],
+    ['x', '14 June 2015'],
+  ] as const) {
     await page.keyboard.press(key);
+    await expect(focused, key).toHaveAccessibleName(day);
+    await expect(focused, key).toBeFocused();
   }
   // Zoomed out to months, then years, the same keys move by those.
   const title = page.locator('.date-picker .title');
   await title.click();
-  await grid.locator('[tabindex="0"]').focus();
-  await page.keyboard.press('ArrowRight');
-  await page.keyboard.press('Home');
+  await expect(focused).toHaveAccessibleName('June 2015');
+  await focused.press('ArrowRight');
+  await focused.press('Home');
+  await expect(focused).toHaveAccessibleName('July 2015');
   await title.click();
-  // Next then Previous: the calendar's own paging (a decade at a time here).
+  // Next and Previous: the calendar's own paging, a decade at a time here.
   await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(focused).toHaveAccessibleName('2025');
   await page.getByRole('button', { name: 'Previous', exact: true }).click();
   await page.getByRole('button', { name: 'Previous', exact: true }).click();
-  await grid.locator('[tabindex="0"]').focus();
-  await page.keyboard.press('ArrowLeft');
-  await page.keyboard.press('End');
+  await expect(focused).toHaveAccessibleName('2005');
+  await focused.press('ArrowLeft');
+  await focused.press('End');
   // Picking a year goes back down to its months, then days.
-  await grid.locator('[tabindex="0"]').click();
-  await grid.locator('[tabindex="0"]').click();
-  await grid.locator('[tabindex="0"]').click();
+  await expect(focused).toHaveAccessibleName('2004');
+  await focused.click();
+  await expect(focused).toHaveAccessibleName('January 2004');
+  await focused.click();
+  await expect(focused).toHaveAccessibleName('1 January 2004');
+  await focused.click();
   await page.getByRole('button', { name: 'Clear', exact: true }).click();
   await page.getByRole('button', { name: 'Cancel' }).click();
   await expect(page.getByRole('button', { name: 'Custom range' })).toBeHidden();
@@ -224,11 +244,13 @@ test('the What picker moves through its results by keyboard and clears its list'
   const picker = page.getByRole('combobox', { name: 'Add a species or group' });
   await picker.fill('robin');
   await expect(page.getByRole('option').first()).toBeVisible();
+  // The genus is listed first and the species second, so only the right moves pick the species.
+  await picker.press('ArrowDown');
   await picker.press('ArrowDown');
   await picker.press('ArrowDown');
   await picker.press('ArrowUp');
   await picker.press('Enter');
-  await expect(page).toHaveURL(/taxon=/);
+  await expect(page).toHaveURL(/taxon=2492462(&|$)/);
   await picker.fill('thrush');
   await picker.press('Escape');
   await expect(picker).toHaveValue('');

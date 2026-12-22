@@ -163,9 +163,13 @@ const emit = defineEmits<{
 .record button[aria-expanded='true']:focus-visible {
   outline: none;
 }
-/* Type colours: ≥4.5:1 on the code's tint in each theme. */
+/* Type colours: ≥4.5:1 on the code's tint in each theme, on an open or hovered row too. */
 .record {
   --type: var(--text-muted);
+  --type-tint: 16%;
+}
+:root[data-theme='light'] .record {
+  --type-tint: 8%;
 }
 .record[data-type='HUMAN_OBSERVATION'] {
   --type: #5dcaa5;
@@ -242,7 +246,7 @@ const emit = defineEmits<{
   font-weight: 500;
   letter-spacing: 0.02em;
   color: var(--type);
-  background: color-mix(in srgb, var(--type) 16%, transparent);
+  background: color-mix(in srgb, var(--type) var(--type-tint), transparent);
 }
 /* Tooltip to the left, so the scroll box never clips it above or below. Hover devices only: on touch
    it is never seen, and its hidden box sits over the list's scroll surface. */

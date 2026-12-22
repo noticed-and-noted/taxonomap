@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 /** Lazy photo and name lookups for species-table rows. */
 import { effectScope, nextTick, ref } from 'vue';
 import type { SpeciesRow } from '~/lib/species/groups';

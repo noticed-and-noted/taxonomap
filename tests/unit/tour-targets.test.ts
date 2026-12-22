@@ -1,8 +1,6 @@
 // @vitest-environment jsdom
-/** Where the tour points, and the rail's filter groups. */
-import { $activeFilterCount, FILTER_GROUPS, SETTINGS } from '~/lib/filter-groups';
+/** Where the tour points. */
 import { boxOf, PANEL_SELECTOR, panelPartBox, speciesListBox } from '~/lib/tour-targets';
-import { $basisOfRecord, $hasPhoto } from '~/stores/explorer';
 
 /** Adds an element with a fixed box, inside `parent` when given. */
 function addBox(markup: string, rect: DOMRect, parent: Element = document.body): Element {
@@ -56,19 +54,5 @@ describe('panelPartBox', () => {
 
   it('is null when the part isn’t shown', () => {
     expect(panelPartBox('[data-tour="missing"]')).toBeNull();
-  });
-});
-
-describe('filter groups', () => {
-  it('lists the rail’s groups, then Settings', () => {
-    expect(FILTER_GROUPS.map((group) => group.id)).toEqual(['what', 'when', 'where', 'how']);
-    expect(SETTINGS.id).toBe('settings');
-  });
-
-  it('counts every active filter across the groups', () => {
-    expect($activeFilterCount.get()).toBe(0);
-    $basisOfRecord.set(['HUMAN_OBSERVATION', 'PRESERVED_SPECIMEN']);
-    $hasPhoto.set(true);
-    expect($activeFilterCount.get()).toBe(3);
   });
 });

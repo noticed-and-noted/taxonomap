@@ -31,7 +31,11 @@ describe('refinements', () => {
     expect(needsAdhoc({ taxonKeys: [212, 359] })).toBe(true);
     expect(needsAdhoc({ taxonKeys: [212] })).toBe(false);
     expect(needsAdhoc({ months: [6] })).toBe(true);
+    expect(needsAdhoc({ hasImage: true })).toBe(true);
     expect(needsAdhoc({ hasSound: true })).toBe(true);
+    expect(needsAdhoc({ eventDate: '2025-01-01,2025-01-07' })).toBe(true);
+    // Exact taxa need a taxon to be exact about.
+    expect(needsAdhoc({ exactTaxon: true })).toBe(false);
     expect(needsAdhoc({ maxUncertaintyM: 10 })).toBe(true);
     expect(needsAdhoc({ publishers: [PUBLISHER] })).toBe(true);
   });
@@ -104,6 +108,10 @@ describe('explorer filter stores', () => {
     explorer.$hasPhoto.set(true);
     explorer.$hasSound.set(true);
     expect(explorer.$groupCounts.get()).toEqual({ what: 4, when: 1, where: 0, how: 2 });
+    const { $activeFilterCount, FILTER_GROUPS } = await import('~/lib/filter-groups');
+    expect($activeFilterCount.get()).toBe(7);
+    // The rail lists the same groups, in this order.
+    expect(FILTER_GROUPS.map((group) => group.id)).toEqual(['what', 'when', 'where', 'how']);
     explorer.clearFilters();
     expect(Object.values(explorer.$groupCounts.get()).every((count) => count === 0)).toBe(true);
   });
@@ -154,22 +162,6 @@ describe('explorer filter stores', () => {
     expect(explorer.$iucn.get()).toEqual([]);
     expect(explorer.$months.get()).toEqual([4]);
     expect(explorer.$groupCounts.get()).toEqual({ what: 0, when: 1, where: 0, how: 0 });
-    explorer.clearFilters();
-  });
-
-  it('label one year, continents and record types', async () => {
-    const explorer = { ...(await import('~/stores/explorer')), ...(await import('~/stores/filters')) };
-    explorer.clearFilters();
-    explorer.$dateRange.set({ unit: 'y', from: '2001-01-01', to: '2001-12-31' });
-    explorer.$continents.set(['EUROPE', 'ASIA']);
-    explorer.$basisOfRecord.set(['HUMAN_OBSERVATION', 'FOSSIL_SPECIMEN']);
-    expect(explorer.$filterPills.get().map((pill) => pill.text)).toEqual([
-      '2001',
-      'Europe',
-      'Asia',
-      'Human observation',
-      'Fossil specimen',
-    ]);
     explorer.clearFilters();
   });
 

@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 /** The filter flyouts' option counts, run in a Vue effect scope against a fake GBIF. */
 import { effectScope, nextTick, ref } from 'vue';
 import type { FacetField } from '~/lib/gbif';

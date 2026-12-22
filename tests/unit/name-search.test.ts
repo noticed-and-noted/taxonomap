@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 /** The shared species search: index first, then live GBIF, merged and de-duplicated. */
 import { effectScope } from 'vue';
 import type { NameRow } from '~/lib/data/types';

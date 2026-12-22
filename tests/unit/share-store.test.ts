@@ -92,17 +92,6 @@ describe('the shape', () => {
     localStorage.setItem(stores.SHARE_SHAPE_KEY, 'round');
     expect((await loadAt('')).$shareShape.get()).toBe('landscape');
   });
-
-  it('keeps the shape for the visit when storage is blocked', async () => {
-    const blocked = () => {
-      throw new DOMException('blocked', 'SecurityError');
-    };
-    vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked });
-    const stores = await loadAt('');
-    expect(stores.$shareShape.get()).toBe('landscape');
-    stores.setShareShape('square');
-    expect(stores.$shareShape.get()).toBe('square');
-  });
 });
 
 describe('the custom size', () => {

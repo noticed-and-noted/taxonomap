@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 /** The new-release dot on the logo menu, remembered per version. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 

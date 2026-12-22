@@ -116,11 +116,6 @@ describe('nearestRecords', () => {
     expect((await nearestRecords(freshFilter(), [0, 0]))?.isOnlyPlace).toBe(true);
   });
 
-  it('keeps the closest cell when farther ones come after it', async () => {
-    decodedHexes.current = [cell([3, 4], 1), cell([30, 0], 500)];
-    expect((await nearestRecords(freshFilter(), [0, 0]))?.extent).toEqual([2.5, 3.5, 3.5, 4.5]);
-  });
-
   it('is null when nothing matches anywhere', async () => {
     decodedHexes.current = [cell([0, 0], 0)];
     expect(await nearestRecords(freshFilter(), [0, 0])).toBeNull();

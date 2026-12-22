@@ -64,13 +64,14 @@ describe('url-sync', () => {
     expect(location.search).toBe('?taxon=1');
   });
 
-  it('hrefWith carries only map params', () => {
+  it('hrefWith carries only map params, with any overrides on top', () => {
     const taxon = urlAtom(codecs.int('taxon', null, { scope: 'map' }));
     const focus = urlAtom(codecs.int('focus', null));
     taxon.set(5);
     focus.set(1);
     expect(hrefWith('/')).toBe('/?taxon=5');
     expect(hrefWith('/', { taxon: null })).toBe('/');
+    expect(hrefWith('/tree', { focus: '212' })).toBe('/tree?focus=212&taxon=5');
   });
 });
 
@@ -184,10 +185,6 @@ describe('url-sync edge cases', () => {
     taxon.listen(seen);
     syncFromUrl('');
     expect(seen).not.toHaveBeenCalled();
-  });
-
-  it('hrefWith sets overrides', () => {
-    expect(hrefWith('/tree', { focus: '212' })).toBe('/tree?focus=212');
   });
 
   it('codecs reject what they cannot read and write their values back', () => {
