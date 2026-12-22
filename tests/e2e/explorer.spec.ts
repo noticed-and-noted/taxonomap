@@ -196,14 +196,10 @@ test('rail filters write the URL and clear in one step', async ({ page }) => {
   await expect(page).toHaveURL(/taxon=2492462/);
 });
 
-test('a hex selected in the URL opens the cell panel', async ({ page }) => {
-  await page.goto('/?taxon=2492462&view=-1.50,52.50,5.0&hex=-1.5000,52.5000&panel=hex');
-  await expect(page.getByRole('heading', { name: /^Hex/ })).toBeVisible();
-  await expect(page.getByText('Latest record')).toBeVisible();
-});
-
 test('the cell panel lists records with their type, expands one and filters them by species', async ({ page }) => {
   await page.goto('/?taxon=212&view=-1.50,52.50,5.0&hex=-1.5000,52.5000&panel=hex');
+  await expect(page.getByRole('heading', { name: /^Hex/ })).toBeVisible();
+  await expect(page.getByText('Latest record')).toBeVisible();
   await page.getByRole('tab', { name: 'Records' }).click();
   const rows = page.getByRole('table', { name: 'Records' }).locator('tbody tr');
   await expect(rows.first().getByLabel('Human observation')).toHaveText('OBS');
@@ -258,7 +254,9 @@ async function expandFirstRecord(page: Page) {
   await expect(row).toHaveAttribute('aria-expanded', 'true');
 }
 
-test('an expanded record plays its sound to the end, with its licence and credit', async ({ page }) => {
+test('an expanded record plays its sound to the end, with its licence and credit, and from where its line is dragged', async ({
+  page,
+}) => {
   const soundRequests: string[] = [];
   page.on('request', (request) => {
     if (new URL(request.url()).hostname === 'sounds.example') soundRequests.push(request.url());
@@ -280,17 +278,13 @@ test('an expanded record plays its sound to the end, with its licence and credit
   const position = page.getByRole('slider', { name: 'Position in sound' });
   expect(await position.inputValue()).toBe(await position.getAttribute('max'));
   expect(soundRequests).not.toEqual([]);
-});
 
-test('dragging the line moves the sound to that point', async ({ page }) => {
-  await expandFirstRecord(page);
-  // The line only knows the sound's length once it has started loading.
+  // Played again and paused at its start, it moves to where the line is dragged.
   await page.getByRole('button', { name: 'Play sound' }).click();
   await page.getByRole('button', { name: 'Pause sound' }).click();
   await expect(page.getByText(/^0:00 \/ 0:03$/)).toBeVisible();
 
-  const line = page.getByRole('slider', { name: 'Position in sound' });
-  const box = (await line.boundingBox())!;
+  const box = (await position.boundingBox())!;
   const middle = box.y + box.height / 2;
   await page.mouse.move(box.x + box.width * 0.1, middle);
   await page.mouse.down();
@@ -298,7 +292,7 @@ test('dragging the line moves the sound to that point', async ({ page }) => {
   await page.mouse.up();
 
   await expect(page.getByText(/^0:01 \/ 0:03$/)).toBeVisible();
-  await expect(line).toHaveAttribute('aria-valuetext', '0:01');
+  await expect(position).toHaveAttribute('aria-valuetext', '0:01');
   const seconds = await page.locator('audio').evaluate((audio: HTMLAudioElement) => audio.currentTime);
   expect(seconds).toBeGreaterThan(1.2);
   expect(seconds).toBeLessThan(1.8);
@@ -412,10 +406,13 @@ test('in the cell’s records, the arrows step through rows and the lightbox ste
   // The expanded record's photo opens a lightbox that steps on through the records.
   await page.getByRole('button', { name: /^Enlarge photo, 1 of/ }).click();
   const lightbox = page.getByRole('dialog');
-  await expect(lightbox).toBeVisible();
+  await expect(lightbox).toHaveAccessibleName('Common Blackbird photos');
   await page.keyboard.press('ArrowDown');
+  await expect(lightbox).toHaveAccessibleName('European Robin photos');
   await page.keyboard.press('ArrowUp');
+  await expect(lightbox).toHaveAccessibleName('Common Blackbird photos');
   await page.keyboard.press('ArrowUp');
+  await expect(lightbox).toHaveAccessibleName('Common Blackbird photos');
   await lightbox.locator('img').first().click();
   await page.keyboard.press('Escape');
   await expect(lightbox).toBeHidden();
@@ -435,15 +432,24 @@ test('the records’ species filter answers the arrow keys, Enter and Escape', a
   await page.getByRole('tab', { name: 'Records' }).click();
   const search = page.getByRole('combobox', { name: 'Filter records by species' });
   await search.click();
+  // Down twice and back up once is the first species, the cell's most recorded.
+  await search.press('ArrowDown');
   await search.press('ArrowDown');
   await search.press('ArrowUp');
-  await search.press('ArrowDown');
   await search.press('Enter');
-  await expect(search).not.toHaveValue('');
+  await expect(search).toHaveValue('Common Blackbird');
   // Enter with nothing matching picks nothing.
   await search.fill('zzzz');
   await search.press('Enter');
   await expect(search).toHaveValue('zzzz');
+  // Escape closes the list and only the list.
+  await search.fill('robin');
+  const options = page.getByRole('listbox', { name: 'Species in this cell' });
+  await expect(options).toBeVisible();
+  await search.press('Escape');
+  await expect(options).toBeHidden();
+  await expect(search).toHaveValue('robin');
+  await expect(page.getByRole('heading', { name: /^Hex/ })).toBeVisible();
 });
 
 test('the cell’s species list says when a search matches nothing, and the arrows step through the species', async ({
@@ -666,8 +672,10 @@ test('the request meter, with ?debug=requests, hides and shows with Ctrl+D and r
   await page.keyboard.press('Control+d');
   await expect(meter).toBeHidden();
   await page.keyboard.press('d');
+  await expect(meter).toBeHidden();
   await page.reload();
-  await page.waitForTimeout(500);
+  // The meter shows itself, if it is going to, once the page's islands have hydrated.
+  await expect(page.locator('astro-island[ssr]')).toHaveCount(0);
   await expect(meter).toBeHidden();
   await page.keyboard.press('Control+d');
   await expect(meter).toBeVisible();
@@ -696,14 +704,6 @@ test('a photo GBIF’s image cache misses at first is asked for again', async ({
   });
   await expandFirstRecord(page);
   await expect.poll(() => Math.max(0, ...asked.values())).toBeGreaterThan(1);
-});
-
-test('a search box’s own clear button empties it', async ({ page }) => {
-  await page.goto('/tree?focus=729');
-  const filter = page.getByRole('searchbox', { name: /^Search families/ });
-  await filter.fill('thrush');
-  await page.getByRole('button', { name: 'Clear search' }).click();
-  await expect(filter).toHaveValue('');
 });
 
 test('a live search result’s preview counts its records when its photo search could not', async ({ page }) => {

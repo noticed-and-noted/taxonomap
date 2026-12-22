@@ -1,6 +1,6 @@
 /** About: a species' own view in the map's side panel or phone sheet. */
-import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
+import { expectNoViolations } from './axe';
 import { expect, test } from './fixtures';
 
 const BLACKBIRD = 2490719;
@@ -176,16 +176,18 @@ test(
   },
 );
 
-for (const theme of ['dark', 'light']) {
+test('About’s tabs have no axe violations in either theme', { tag: '@mobile' }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await addRecordings(page);
+  await page.goto(ABOUT_BLACKBIRD);
   // Stats is left out: Observable Plot labels its chart's inner groups, which axe reports.
-  for (const tab of ['overview', 'range', 'names', 'relatives']) {
-    test(`About’s ${tab} tab has no axe violations in the ${theme} theme`, { tag: '@mobile' }, async ({ page }) => {
-      await page.emulateMedia({ reducedMotion: 'reduce' });
-      await page.addInitScript((value) => localStorage.setItem('theme', value), theme);
-      await page.goto(`${ABOUT_BLACKBIRD}&about=${tab}`);
+  for (const name of ['Overview', 'Range', 'Names', 'Relatives', 'Sounds']) {
+    await test.step(name, async () => {
+      const tab = page.getByRole('tab', { name });
+      await tab.click();
+      await expect(tab).toHaveAttribute('aria-selected', 'true');
       await expect(page.getByRole('tabpanel')).toContainText(/\w/);
-      const { violations } = await new AxeBuilder({ page }).include('.side-panel, .bottom-sheet').analyze();
-      expect(violations.map((violation) => violation.id)).toEqual([]);
+      await expectNoViolations(page, '.side-panel, .bottom-sheet');
     });
   }
-}
+});

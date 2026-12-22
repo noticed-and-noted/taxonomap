@@ -77,18 +77,16 @@ test('a species address opens its sheet on a phone', { tag: '@mobile' }, async (
 });
 
 // `astro preview` ignores public/_redirects, so here the 404 page answers every link with no pre-rendered page.
-for (const { link, path } of [
-  { link: 'a species page that is gone', path: `/species/${ROBIN}/erithacus-rubecula/` },
-  { link: 'a species link with no name', path: `/species/${ROBIN}` },
-  { link: 'a client-rendered species link', path: `/species/view/${ROBIN}` },
-]) {
-  test(`${link} opens About on the map`, async ({ page }) => {
-    await page.goto(path);
-    await expect(page).toHaveURL((url) => url.pathname === '/' && url.searchParams.get('taxon') === String(ROBIN));
-    const about = page.getByRole('complementary', { name: 'About' });
-    await expect(about.getByRole('heading', { name: 'European Robin' })).toBeVisible();
-  });
-}
+test('old species links, and one whose page is gone, open About on the map', async ({ page }) => {
+  for (const path of [`/species/${ROBIN}/erithacus-rubecula/`, `/species/${ROBIN}`, `/species/view/${ROBIN}`]) {
+    await test.step(path, async () => {
+      await page.goto(path);
+      await expect(page).toHaveURL((url) => url.pathname === '/' && url.searchParams.get('taxon') === String(ROBIN));
+      const about = page.getByRole('complementary', { name: 'About' });
+      await expect(about.getByRole('heading', { name: 'European Robin' })).toBeVisible();
+    });
+  }
+});
 
 test('unknown routes show the 404 page', async ({ page }) => {
   const response = await page.goto('/no-such-page');

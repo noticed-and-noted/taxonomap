@@ -106,15 +106,11 @@ test('the place search picks by keyboard or pointer, and closes on Escape or a c
   await expect(places.getByRole('option')).toHaveCount(1);
   await box.press('Enter');
   await expect(page).toHaveURL(/at=51\.507/);
-});
 
-test('a place picked from the list with the pointer moves the circle there', async ({ page }) => {
-  await page.goto('/?near=1');
-  const box = page.getByRole('combobox', { name: 'Search for a place' });
+  await page.getByRole('button', { name: 'Change area' }).click();
+  await expect(page).not.toHaveURL(/at=/);
   await box.fill('london');
-  const london = page.getByRole('listbox', { name: 'Places' }).getByRole('option', { name: /London/ });
-  await london.hover();
-  await london.click();
+  await places.getByRole('option', { name: /London/ }).click();
   await expect(page).toHaveURL(/at=51\.507/);
 });
 

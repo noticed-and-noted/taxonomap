@@ -9,47 +9,65 @@ const MAKING_MS = 30_000;
 // A journey makes up to three images, each allowed MAKING_MS: the default 30 s budget ran out on CI's software WebGL.
 test.describe.configure({ timeout: 3 * MAKING_MS });
 
+/** Opens the map's share card and waits for its first image. */
+async function openReadyShare(page: Page) {
+  await page.goto('/');
+  await openMapShare(page);
+  const dialog = page.getByRole('dialog', { name: 'Share this view' });
+  const ready = dialog.getByText('Ready', { exact: true });
+  await expect(ready).toBeVisible({ timeout: MAKING_MS });
+  return { dialog, ready };
+}
+
+test('the share dialog downloads a PNG, then a JPG, and Escape closes it', { tag: '@mobile' }, async ({ page }) => {
+  const { dialog, ready } = await openReadyShare(page);
+  const download = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Download PNG' }).click();
+  expect((await download).suggestedFilename()).toBe('taxonomap-all-recorded-life.png');
+
+  // Every browser writes JPG, which then names the file.
+  await dialog.getByRole('button', { name: 'Settings' }).click();
+  await dialog.getByText('JPG', { exact: true }).click();
+  await expect(ready).toBeVisible({ timeout: MAKING_MS });
+  const jpgDownload = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Download JPG' }).click();
+  expect((await jpgDownload).suggestedFilename()).toBe('taxonomap-all-recorded-life.jpg');
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Share this view' })).toBeFocused();
+});
+
+test('dragging the preview or a new title makes the image again, leaving the page map be', async ({ page }) => {
+  const { dialog, ready } = await openReadyShare(page);
+  const pageView = new URL(page.url()).searchParams.get('view');
+  const preview = (await dialog.getByRole('region', { name: /^Image preview map/ }).boundingBox())!;
+  await page.mouse.move(preview.x + preview.width / 2, preview.y + preview.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(preview.x + preview.width / 4, preview.y + preview.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await expect(dialog.getByRole('button', { name: 'Download PNG' })).toBeDisabled();
+  await expect(ready).toBeVisible({ timeout: MAKING_MS });
+  expect(new URL(page.url()).searchParams.get('view')).toBe(pageView);
+
+  // Escape ends the title's edit, not the dialog.
+  await dialog.getByLabel('Image title').fill('My patch');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Download PNG' })).toBeDisabled();
+  await expect(ready).toBeVisible({ timeout: MAKING_MS });
+});
+
 test(
-  'the share dialog frames a PNG by dragging its preview, leaving the page map be, and Escape closes it',
+  'the image has a shape, size and theme of its own, leaving the page’s theme be',
   { tag: '@mobile' },
   async ({ page }) => {
-    await page.goto('/');
-    const shareButton = page.getByRole('button', { name: 'Share this view' });
-    await openMapShare(page);
-    const dialog = page.getByRole('dialog', { name: 'Share this view' });
-    await expect(dialog).toBeVisible();
-    const ready = dialog.getByText('Ready', { exact: true });
-    await expect(ready).toBeVisible({ timeout: MAKING_MS });
-
-    const download = page.waitForEvent('download');
-    await dialog.getByRole('button', { name: 'Download PNG' }).click();
-    expect((await download).suggestedFilename()).toBe('taxonomap-all-recorded-life.png');
-
-    // Dragging the preview makes the image again, and the page's own map stays where it was.
-    const pageView = new URL(page.url()).searchParams.get('view');
-    const preview = (await dialog.getByRole('region', { name: /^Image preview map/ }).boundingBox())!;
-    await page.mouse.move(preview.x + preview.width / 2, preview.y + preview.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(preview.x + preview.width / 4, preview.y + preview.height / 2, { steps: 5 });
-    await page.mouse.up();
-    await expect(dialog.getByRole('button', { name: 'Download PNG' })).toBeDisabled();
-    await expect(ready).toBeVisible({ timeout: MAKING_MS });
-    expect(new URL(page.url()).searchParams.get('view')).toBe(pageView);
-
-    // A new title makes the image again too.
-    await dialog.getByLabel('Image title').fill('My patch');
-    await page.keyboard.press('Escape');
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole('button', { name: 'Download PNG' })).toBeDisabled();
-    await expect(ready).toBeVisible({ timeout: MAKING_MS });
-
+    const { dialog, ready } = await openReadyShare(page);
     // The shape sits outside Settings, which open for the rest.
     await dialog.getByText('Square', { exact: true }).click();
     await dialog.getByRole('button', { name: 'Settings' }).click();
-    await expect(ready).toBeVisible({ timeout: MAKING_MS });
-
-    // High doubles the pixels shown, and a theme of the image's own leaves the page's be.
     await expect(dialog.getByText('1080 × 1080').first()).toBeVisible();
+    // High doubles the pixels shown.
     await dialog.getByText('High', { exact: true }).click();
     await expect(dialog.getByText('2160 × 2160').first()).toBeVisible();
     await dialog.getByText('Large', { exact: true }).click();
@@ -57,17 +75,6 @@ test(
     await expect(dialog.locator('[data-theme="light"]')).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await expect(ready).toBeVisible({ timeout: MAKING_MS });
-
-    // Every browser writes JPG, which then names the file.
-    await dialog.getByText('JPG', { exact: true }).click();
-    await expect(ready).toBeVisible({ timeout: MAKING_MS });
-    const jpgDownload = page.waitForEvent('download');
-    await dialog.getByRole('button', { name: 'Download JPG' }).click();
-    expect((await jpgDownload).suggestedFilename()).toBe('taxonomap-all-recorded-life.jpg');
-
-    await page.keyboard.press('Escape');
-    await expect(dialog).toBeHidden();
-    await expect(shareButton).toBeFocused();
   },
 );
 
