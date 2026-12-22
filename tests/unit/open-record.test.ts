@@ -7,6 +7,8 @@ import { stubNetwork } from './helpers/network';
 const page = (...keys: number[]) => keys.map((key) => ({ key }) as Occurrence);
 
 async function openRecord(urlRecord?: number) {
+  // The last stores may still have a URL write pending, which would land on this address as the fresh stores load.
+  (await import('~/stores/url-sync')).__resetUrlSync();
   vi.resetModules();
   history.replaceState(null, '', urlRecord === undefined ? '/' : `/?record=${urlRecord}`);
   const { $openRecord } = await import('~/stores/explorer');

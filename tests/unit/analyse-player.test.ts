@@ -19,6 +19,8 @@ const flush = () => new Promise((resolve) => setTimeout(resolve));
 
 /** Fresh stores for a URL, as a page load would give. */
 async function loadAt(search: string) {
+  // The last stores may still have a URL write pending, which would land on this address as the fresh stores load.
+  (await import('~/stores/url-sync')).__resetUrlSync();
   vi.resetModules();
   window.matchMedia = vi.fn().mockReturnValue({ matches: false }) as unknown as typeof window.matchMedia;
   history.replaceState(null, '', `/${search}`);

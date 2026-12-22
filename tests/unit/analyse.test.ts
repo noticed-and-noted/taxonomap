@@ -24,6 +24,8 @@ vi.mock('~/lib/photos/taxon-photos', () => ({
 const speciesTaxon = (key: number) => ({ key, rank: 'SPECIES' as const });
 
 async function loadAnalyseStores(search = '') {
+  // The last stores may still have a URL write pending, which would land on this address as the fresh stores load.
+  (await import('~/stores/url-sync')).__resetUrlSync();
   vi.resetModules();
   history.replaceState(null, '', `/${search}`);
   return {

@@ -55,6 +55,8 @@ const CELLS: SpreadCells = {
 };
 
 async function storesAt(search: string) {
+  // The last stores may still have a URL write pending, which would land on this address as the fresh stores load.
+  (await import('~/stores/url-sync')).__resetUrlSync();
   vi.resetModules();
   facetCalls.length = 0;
   window.matchMedia = vi.fn().mockReturnValue({ matches: false }) as unknown as typeof window.matchMedia;
