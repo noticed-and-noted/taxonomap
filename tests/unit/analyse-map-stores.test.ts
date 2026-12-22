@@ -6,6 +6,8 @@ const CELL = 'POLYGON((0 0,1 0,1 1,0 0))';
 const BIRDS = { key: 212, name: 'bird' };
 
 async function loadStores(search = '') {
+  // The last stores may still have a URL write pending, which would land on this address as the fresh stores load.
+  (await import('~/stores/url-sync')).__resetUrlSync();
   vi.resetModules();
   history.replaceState(null, '', `/${search}`);
   return {
