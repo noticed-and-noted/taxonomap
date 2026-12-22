@@ -625,7 +625,9 @@ test('open filters move between the rail and the sheet as the window crosses the
   await expect(page).not.toHaveURL(/panel=filters/);
 });
 
-test('busy GBIF tiles raise a notice that can be dismissed, and failed tiles say so', async ({ page }) => {
+test('busy GBIF tiles raise a notice that can be dismissed, and failed tiles say so until they load', async ({
+  page,
+}) => {
   await page.route(/\.mvt(\?|$)/, (route) => route.fulfill({ status: 503, body: '' }));
   await page.goto('/?taxon=2492462');
   const dismiss = page.getByRole('button', { name: 'Dismiss' });
@@ -637,7 +639,16 @@ test('busy GBIF tiles raise a notice that can be dismissed, and failed tiles say
 
   await page.route(/\.mvt(\?|$)/, (route) => route.abort('failed'));
   await page.goto('/?taxon=212');
-  await expect(page.getByText('Occurrence tiles are unavailable right now.')).toBeVisible();
+  const unavailable = page.getByText('Occurrence tiles are unavailable right now.');
+  await expect(unavailable).toBeVisible();
+  // Still down as the map moves, it stays; once a whole view loads, it goes by itself.
+  const canvas = page.locator('.maplibregl-canvas');
+  await canvas.press('ArrowRight');
+  await expect(page).toHaveURL(/view=/);
+  await expect(unavailable).toBeVisible();
+  await page.unroute(/\.mvt(\?|$)/);
+  await canvas.press('ArrowRight');
+  await expect(unavailable).toBeHidden();
 });
 
 test('the request meter, with ?debug=requests, hides and shows with Ctrl+D and remembers it', async ({ page }) => {
