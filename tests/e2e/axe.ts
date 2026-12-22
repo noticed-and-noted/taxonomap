@@ -18,7 +18,8 @@ export async function expectNoViolations(page: Page, part?: string, allowedRules
   for (const theme of THEMES) {
     await page.evaluate((value) => (document.documentElement.dataset['theme'] = value), theme);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    const scan = new AxeBuilder({ page }).exclude(NOT_OURS).disableRules(allowedRules);
+    // Legacy mode skips opening a second page for each scan, which only frames from other sites need; there are none.
+    const scan = new AxeBuilder({ page }).exclude(NOT_OURS).disableRules(allowedRules).setLegacyMode(true);
     const { violations } = await (part ? scan.include(part) : scan).analyze();
     for (const { id, nodes } of violations) {
       found.push(`${theme}: ${id}: ${nodes.map((node) => node.target.join(' ')).join(' | ')}`);

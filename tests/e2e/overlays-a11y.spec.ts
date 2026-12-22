@@ -10,6 +10,8 @@ const DRAWING_MS = 30_000;
 test.beforeEach(({ page }) => page.emulateMedia({ reducedMotion: 'reduce' }));
 
 test('a cell’s species, its records and an open photo have no axe violations', async ({ page }) => {
+  // Many scans, which overrun the default limit on a CI runner.
+  test.slow();
   await page.goto(CELL);
   await expect(page.getByRole('list', { name: 'Species' }).getByText('Common Blackbird').first()).toBeVisible();
   await expectNoViolations(page);
@@ -41,6 +43,8 @@ test('the share dialog has no axe violations', async ({ page }) => {
 });
 
 test('each filter group and Settings have no axe violations', async ({ page }) => {
+  // Many scans, which overrun the default limit on a CI runner.
+  test.slow();
   await page.goto('/');
   for (const group of ['What', 'Where', 'When', 'How recorded']) {
     await test.step(group, async () => {
@@ -106,6 +110,8 @@ const PHONE_LAYOUTS: Record<string, (page: Page) => Promise<void>> = {
 for (const [layout, open] of Object.entries(PHONE_LAYOUTS)) {
   test(`on a phone, ${layout} have no axe violations`, { tag: '@mobile' }, async ({ page }, info) => {
     test.skip(info.project.name !== 'mobile', 'desktop pages are scanned in a11y.spec.ts');
+    // Up to four scans over two pages, which come near the default limit on a CI runner.
+    test.slow();
     await open(page);
     await expectNoViolations(page);
   });

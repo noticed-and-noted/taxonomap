@@ -185,6 +185,8 @@ test(
 );
 
 test('About’s tabs have no axe violations in either theme', { tag: '@mobile' }, async ({ page }) => {
+  // Ten scans: over 10 s on a fast machine, and past the default limit on a CI runner.
+  test.slow();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await addRecordings(page);
   await page.goto(ABOUT_BLACKBIRD);
