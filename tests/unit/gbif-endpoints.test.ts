@@ -9,22 +9,16 @@ async function gbif() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('occurrence endpoints', () => {
-  it('asks for facets in one request, with per-field limits and paging', async () => {
+  it('asks for facets in one request, with paging', async () => {
     const calls = stubNetwork(() => facets(42, 'SPECIES_KEY', [[5, 3]]));
     const api = await gbif();
     const result = await api.occurrenceFacets({ taxonKey: 212 }, ['speciesKey', 'year'], {
-      limits: { year: 600 },
       facetOffset: 20,
     });
     expect(result).toEqual({ count: 42, facets: { speciesKey: [{ name: '5', count: 3 }] } });
     const params = calls[0]!.searchParams;
     expect(params.getAll('facet')).toEqual(['speciesKey', 'year']);
-    expect([
-      params.get('limit'),
-      params.get('facetLimit'),
-      params.get('year.facetLimit'),
-      params.get('facetOffset'),
-    ]).toEqual(['0', '200', '600', '20']);
+    expect([params.get('limit'), params.get('facetLimit'), params.get('facetOffset')]).toEqual(['0', '200', '20']);
   });
 
   it('counts records with a zero-row search', async () => {

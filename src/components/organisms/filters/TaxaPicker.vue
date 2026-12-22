@@ -17,7 +17,7 @@ import { useNameSearch } from '~/composables/useNameSearch';
 import { loadNameIndex } from '~/lib/data/name-index';
 import { compact, RANK_LABELS } from '~/lib/format';
 import type { NameHit } from '~/lib/gbif';
-import { $speciesManifest, speciesPath } from '~/lib/species/links';
+import { aboutPath } from '~/lib/species/links';
 import { MAX_TAXA, $taxonKeys } from '~/stores/explorer';
 import { $taxa, addTaxon, removeTaxon, taxonFromHit, type TaxonInfo } from '~/stores/taxon';
 
@@ -27,7 +27,6 @@ const listId = `${uniqueId}-taxa-list`;
 
 const keys = useStore($taxonKeys);
 const taxa = useStore($taxa);
-const manifest = useStore($speciesManifest);
 const nameOf = (taxon: TaxonInfo) => taxon.commonName ?? taxon.scientificName;
 
 const query = ref('');
@@ -163,7 +162,7 @@ function onKey(event: KeyboardEvent) {
           <SkeletonBlock v-if="taxon.loading" width="8rem" height="0.75rem" rounded="full" label="Loading taxon name" />
           <span v-else class="min-w-0 truncate">
             <a
-              :href="speciesPath(taxon.key, manifest)"
+              :href="aboutPath(taxon.key)"
               class="taxon-link"
               :class="taxon.commonName ? 'font-medium' : 'sci-name'"
               :title="`About ${nameOf(taxon)}`"

@@ -14,6 +14,12 @@ export function speciesPath(key: number, manifest: SpeciesManifest | null | unde
   return slug ? `/species/${key}/${slug}/` : `/species/view/${key}`;
 }
 
+/** How every link to About on the map starts; the taxon's key follows. */
+export const ABOUT_LINK_START = '/?panel=about&taxon=';
+
+/** Link to a taxon's About in the map's side panel. */
+export const aboutPath = (key: number): string => `${ABOUT_LINK_START}${key}`;
+
 /** Similar species with their page links, for the SimilarSpecies island (which gets no manifest). */
 export function similarItems(siblings: readonly SiblingSpecies[], manifest: SpeciesManifest | null | undefined) {
   return siblings.map((sibling) => ({ ...sibling, href: speciesPath(sibling.key, manifest) }));

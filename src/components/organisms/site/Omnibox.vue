@@ -11,7 +11,6 @@
  * About page; Cmd/Ctrl-Enter opens that page, and Cmd/Ctrl-Shift-Enter
  * searches places (or, from places, goes back to species and groups). ARIA 1.2 combobox with a listbox popup.
  */
-import { useStore } from '@nanostores/vue';
 import { navigate } from 'astro:transitions/client';
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
@@ -23,7 +22,8 @@ import { loadNameIndex } from '~/lib/data/name-index';
 import { pluralise } from '~/lib/format';
 import { sortByRank, type NameHit } from '~/lib/gbif';
 import type { Place } from '~/lib/geocode';
-import { $speciesManifest, loadSpeciesManifest, speciesPath } from '~/lib/species/links';
+import { aboutPath } from '~/lib/species/links';
+import { $openAboutKey, openAbout as openAboutPanel } from '~/stores/about';
 import { viewParam } from '~/stores/explorer';
 import { $occurrenceFilter } from '~/stores/filters';
 import { $flyTo } from '~/stores/map-messages';
@@ -135,12 +135,8 @@ const previewHit = computed<NameHit | null>(() => {
   return option?.kind === 'taxon' ? option.hit : null;
 });
 
-const manifest = useStore($speciesManifest);
-/**
- * Every rank has an About page (pre-rendered, or /species/view); that page
- * falls back to the tree if it cannot load the taxon.
- */
-const aboutHref = (hit: NameHit) => speciesPath(hit.key, manifest.value);
+/** Every rank has an About, in the map's side panel. */
+const aboutHref = (hit: NameHit) => aboutPath(hit.key);
 
 /** What Enter does right now, for the hint bar. */
 const enterLabel = computed(() => {
@@ -166,11 +162,12 @@ function finishPick() {
   input.value?.blur();
 }
 
-/** Opens a result's About page. */
+/** Opens a result's About: in place on the map, going to the map first from other pages. */
 function openAbout(hit: NameHit) {
   const href = aboutHref(hit);
   finishPick();
-  void navigate(href);
+  if (props.mode === 'map') openAboutPanel(hit.key);
+  else void navigate(href);
 }
 
 /** Typing searches species, or places once switched to them. */
@@ -184,7 +181,6 @@ function onInput() {
 /** Warms the data a search needs, and reopens the list over what's typed. */
 function onFocus() {
   void loadNameIndex(); // warm the index on first focus
-  void loadSpeciesManifest(); // so About links go to pre-rendered pages
   if (query.value) reopen();
 }
 
@@ -242,6 +238,11 @@ async function pickTaxon(hit: NameHit) {
   // The tree browses on its own; only "View on map" there touches the filter.
   if (props.mode === 'tree') {
     $treeFocus.set(hit.key);
+    return;
+  }
+  // With About open, the pick is the next thing to read about.
+  if ($openAboutKey.get() !== null) {
+    openAboutPanel(hit.key);
     return;
   }
   replaceTaxa(taxonFromHit(hit));

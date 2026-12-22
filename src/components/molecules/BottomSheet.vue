@@ -7,6 +7,7 @@
  */
 import { computed, watch } from 'vue';
 
+import type { SubtitlePart } from '~/components/atoms/PanelSubtitle.vue';
 import { useSheetSnap } from '~/composables/useSheetSnap';
 
 import WindowHeader from './WindowHeader.vue';
@@ -15,9 +16,11 @@ const props = defineProps<{
   title: string;
   open: boolean;
   /** Small details after the title, the first muted and the rest fainter. */
-  subtitle?: readonly string[] | undefined;
+  subtitle?: readonly SubtitlePart[] | undefined;
   /** The body neither pads nor scrolls: its content fills it and scrolls its own parts. */
   flush?: boolean;
+  /** Each change drops a taller sheet back to half height, for something it did to the map behind it. */
+  mapGlance?: number | undefined;
 }>();
 /** `closed` fires once the sheet has slid away. */
 const emit = defineEmits<{ close: []; closed: [] }>();
@@ -39,6 +42,11 @@ watch(
   (isOpen) => {
     if (isOpen) snap.value = HALF;
   },
+);
+
+watch(
+  () => props.mapGlance,
+  () => (snap.value = Math.min(snap.value, HALF)),
 );
 
 const height = computed(() => `calc(${(SNAPS[snap.value] ?? SNAPS[HALF]) * 100}dvh - ${dragOffset.value}px)`);

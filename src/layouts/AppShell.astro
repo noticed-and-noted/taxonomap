@@ -55,15 +55,33 @@ const { map = 'full', search } = Astro.props;
     overscroll-behavior: none;
   }
 
-  /* The tree's column (max-w-7xl, px-3 sm:px-5), which the header lines up with. */
+  /* The tree takes the window's full width, and the header lines up with it. */
   .app-shell[data-map='hidden'] {
-    --column-width: 80rem;
+    --column-width: 100%;
     --column-pad: 0.75rem;
   }
 
   @media (min-width: 640px) {
     .app-shell[data-map='hidden'] {
       --column-pad: 1.25rem;
+    }
+  }
+
+  /* The tree on a phone turned on its side (LANDSCAPE_PHONE_QUERY): the header keeps to the chart's side of the
+     details panel, both clear of the camera's cut-out. */
+  @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+    .app-shell[data-map='hidden'] {
+      --phone-panel-width: calc(min(22rem, 44vw) + env(safe-area-inset-right));
+    }
+
+    .app-shell[data-map='hidden'] :global(.app-header) {
+      width: auto;
+      margin-right: calc(var(--phone-panel-width) + var(--header-gap));
+      margin-left: max(var(--header-gap), env(safe-area-inset-left));
+    }
+
+    .app-shell[data-map='hidden'] :global(.theme-pill) {
+      display: none;
     }
   }
 

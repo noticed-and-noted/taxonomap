@@ -6,15 +6,19 @@
  * pre-rendered page can hydrate just those as islands.
  */
 import { computed } from 'vue';
+import RedListPill from '~/components/atoms/RedListPill.vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import IntroSkeleton from '~/components/molecules/IntroSkeleton.vue';
 import RadialSeasonality from '~/components/molecules/RadialSeasonality.vue';
-import { compact, countryName, IUCN_LABELS, RANK_LABELS } from '~/lib/format';
-import { LICENCE_URLS } from '~/lib/gbif/licence';
+import { compact, RANK_LABELS } from '~/lib/format';
 import type { SpeciesData } from '~/lib/species/data';
 import type { NamePart } from '~/lib/species/etymology';
-import { nameRuns, type WikipediaIntro } from '~/lib/species/wikipedia';
+import { redListLabel } from '~/lib/species/about';
+import { aboutPath } from '~/lib/species/links';
+import type { WikipediaIntro } from '~/lib/species/wikipedia';
+import IntroducedRange from './IntroducedRange.vue';
 import NameMeaning from './NameMeaning.vue';
+import SpeciesIntro from './SpeciesIntro.vue';
 
 const props = defineProps<{
   data: SpeciesData;
@@ -25,42 +29,9 @@ const props = defineProps<{
   nameParts?: NamePart[] | null;
 }>();
 
-// Introduced lists run to dozens of countries; the rest sit behind a disclosure.
-const INTRODUCED_SHOWN = 5;
-
 const speciesData = computed(() => props.data);
 const displayName = computed(() => speciesData.value.commonName ?? speciesData.value.canonicalName);
-const redList = computed(() => {
-  const status = speciesData.value.redList;
-  if (!status) return null;
-  const code = status.code.toLowerCase();
-  return {
-    code: status.code,
-    label: IUCN_LABELS[status.code] ?? status.code,
-    colours: { background: `var(--iucn-${code})`, color: `var(--iucn-${code}-text)` },
-    // IUCN redirects a bare taxon ID to its latest assessment.
-    href: status.iucnTaxonId && `https://www.iucnredlist.org/species/${status.iucnTaxonId}`,
-  };
-});
-const countryNames = (codes: string[]) => codes.map(countryName).sort((left, right) => left.localeCompare(right));
-const range = computed(() => {
-  const distribution = speciesData.value.distribution;
-  if (!distribution) return null;
-  const introduced = countryNames(distribution.introduced);
-  return {
-    introduced: introduced.slice(0, INTRODUCED_SHOWN),
-    moreIntroduced: introduced.slice(INTRODUCED_SHOWN),
-    invasive: countryNames(distribution.invasive),
-  };
-});
-const intro = computed(() => {
-  const wikipedia = props.intro;
-  if (!wikipedia) return null;
-  return {
-    ...wikipedia,
-    paragraphs: wikipedia.paragraphs.map((paragraph) => nameRuns(paragraph, speciesData.value.canonicalName)),
-  };
-});
+const redList = computed(() => redListLabel(speciesData.value.redList));
 
 const generated = computed(() => speciesData.value.generated.slice(0, 10));
 const otherNames = computed(() =>
@@ -107,9 +78,7 @@ const englishNames = computed(
             class="relative inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-2 py-0.5 pr-2.5 pl-0.5 before:absolute before:inset-x-0 before:-inset-y-3 before:content-['']"
             :class="{ group: redList.href }"
           >
-            <span class="rounded-full px-1.5 font-medium" :style="redList.colours" aria-hidden="true">{{
-              redList.code
-            }}</span>
+            <RedListPill :category="redList" />
             <span class="sr-only">IUCN Red List:</span>
             <span class="underline-offset-2 group-hover:underline">{{ redList.label }}</span>
           </component>
@@ -128,7 +97,7 @@ const englishNames = computed(
         </div>
       </div>
       <div class="flex gap-2 text-sm">
-        <a :href="`/?taxon=${speciesData.key}`" class="rounded-md bg-accent px-3 py-2 font-medium text-accent-contrast"
+        <a :href="aboutPath(speciesData.key)" class="rounded-md bg-accent px-3 py-2 font-medium text-accent-contrast"
           >View on map</a
         >
         <a
@@ -147,26 +116,7 @@ const englishNames = computed(
           </div>
         </slot>
         <slot name="sounds" />
-        <section v-if="intro" class="about mt-5 max-w-prose space-y-3 leading-relaxed" aria-label="About this species">
-          <!-- No JS on the pre-rendered page: every paragraph is rendered, and CSS shows the rest while the toggle is open. -->
-          <p v-for="(paragraph, index) in intro.paragraphs" :key="index" :class="{ more: index > 0 }">
-            <template v-for="(run, runIndex) in paragraph" :key="runIndex">
-              <i v-if="run.isName" class="sci-name">{{ run.text }}</i>
-              <template v-else>{{ run.text }}</template>
-            </template>
-          </p>
-          <details v-if="intro.paragraphs.length > 1" class="text-sm">
-            <summary class="cursor-pointer text-muted hover:text-text">
-              <UiIcon name="chevron-right" class="chevron" />
-              <span class="when-closed">Read more</span>
-              <span class="when-open">Show less</span>
-            </summary>
-          </details>
-          <p class="text-xs text-subtle">
-            From <a :href="intro.url" rel="noopener">“{{ intro.title }}” on Wikipedia</a>, under
-            <a :href="LICENCE_URLS['CC-BY-SA']" rel="license noopener">CC BY-SA 4.0</a>.
-          </p>
-        </section>
+        <SpeciesIntro v-if="intro" class="mt-5" :intro="intro" :canonical-name="speciesData.canonicalName" />
         <IntroSkeleton v-else-if="isIntroLoading" />
       </div>
       <div class="space-y-4">
@@ -174,37 +124,7 @@ const englishNames = computed(
         <div v-if="$slots.map">
           <slot name="map" />
         </div>
-        <section v-if="range" aria-labelledby="range-h">
-          <h2 id="range-h" class="mb-2 font-display text-xl">Introduced range</h2>
-          <div class="space-y-1.5 text-sm">
-            <div class="introduced">
-              <!-- No JS on the pre-rendered page: the extra countries are always rendered, and CSS shows them while the toggle is open. -->
-              <p class="fade-list fade-scroll max-h-[8lh] overflow-y-auto">
-                Introduced to {{ range.introduced.join(' · ')
-                }}<span v-if="range.moreIntroduced.length" class="more"> · {{ range.moreIntroduced.join(' · ') }}</span>
-              </p>
-              <details v-if="range.moreIntroduced.length" class="mt-1">
-                <summary class="cursor-pointer text-muted hover:text-text">
-                  <UiIcon name="chevron-right" class="chevron" />
-                  <span class="when-closed">{{ range.moreIntroduced.length }} more</span>
-                  <span class="when-open">Show less</span>
-                </summary>
-              </details>
-            </div>
-            <p v-if="range.invasive.length" class="flex gap-2">
-              <span class="mt-1.5 size-2 shrink-0 rounded-full bg-(--range-invasive)" aria-hidden="true"></span>
-              <span>Invasive in {{ range.invasive.join(' · ') }}</span>
-            </p>
-          </div>
-          <p class="mt-2 text-xs text-subtle">
-            Adapted from the Global Register of Introduced and Invasive Species: the
-            <a href="https://doi.org/10.5281/zenodo.6348164">Country Compendium</a> (Pagad et al. 2022) and the
-            <a href="https://www.gbif.org/publisher/cdef28b1-db4e-4c58-aa71-3c5238c2d0b5"
-              >country checklists published since by ISSG</a
-            >
-            on GBIF, matched to GBIF species. <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
-          </p>
-        </section>
+        <IntroducedRange v-if="speciesData.distribution" :distribution="speciesData.distribution" />
         <section v-if="englishNames.length || speciesData.vernacular.length" aria-labelledby="names-h">
           <h2 id="names-h" class="mb-2 font-display text-xl">Common names</h2>
           <p v-if="englishNames.length" class="text-sm">{{ englishNames.join(' · ') }}</p>
@@ -282,20 +202,3 @@ const englishNames = computed(
     </footer>
   </article>
 </template>
-
-<style scoped>
-.introduced:not(:has(details[open])) .more,
-.introduced details[open] .when-closed,
-.introduced details:not([open]) .when-open,
-.about:not(:has(details[open])) .more,
-.about details[open] .when-closed,
-.about details:not([open]) .when-open {
-  display: none;
-}
-
-/* Once open, the toggle sits under the text, so its chevron points back up. */
-.introduced details[open] .chevron,
-.about details[open] .chevron {
-  transform: rotate(-90deg);
-}
-</style>

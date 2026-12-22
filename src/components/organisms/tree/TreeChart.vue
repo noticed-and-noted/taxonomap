@@ -1,21 +1,20 @@
 <script setup lang="ts">
 /**
- * Zoomable sunburst / icicle over the tree model (d3-hierarchy partition).
+ * The desktop's sunburst: a zoomable one over the tree model (d3-hierarchy partition).
  * Shows the focus node plus three levels. Zooming tweens a "focus window"
  * (x-range and depth), so every arc moves consistently; honours reduced
  * motion. Hover lights the hovered group (shared with the list) while the rest
- * dim. In the sunburst a leader line names the slice under the pointer, a slice
- * too small for its own label when its row is hovered, and a picked group at the
- * end of the tree; the icicle shows a tooltip instead. All from data already
- * loaded (no fetching).
+ * dim. A leader line names the slice under the pointer, a slice too small for its
+ * own label when its row is hovered, and a picked group at the end of the tree.
+ * All from data already loaded (no fetching). Phones only have Blocks.
  */
 import { hierarchy, partition, type HierarchyRectangularNode } from 'd3-hierarchy';
 import { arc } from 'd3-shape';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
-import ChartTip from '~/components/atoms/ChartTip.vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
-import { compact, percent, RANK_LABELS } from '~/lib/format';
+import { compact, percent } from '~/lib/format';
 import { colourOf } from '~/lib/tree/colours';
+import type { TreeMetric } from '~/lib/tree/groups';
 import { displayName, isExpandable, type TreeNode } from '~/lib/tree/model';
 import { prefersReducedMotion } from '~/stores/reading';
 
@@ -24,8 +23,7 @@ const props = defineProps<{
   focus: TreeNode;
   /** Bumped whenever the (non-reactive) tree is mutated. */
   version: number;
-  metric: 'records' | 'species';
-  layout: 'sunburst' | 'icicle';
+  metric: TreeMetric;
   selectedKey: number | null;
   loadingKey: number | null;
   /** The group under the pointer, here or in the list. */
@@ -63,9 +61,6 @@ const LABEL_CHAR_PX = 6.2;
 const RING_FADE = 0.22;
 /** Gap left at a ring's outer edge. */
 const RING_GAP_PX = 1.5;
-/** Below this box width the icicle stacks its columns under a header row. */
-const NARROW_BOX_PX = 520;
-const NARROW_HEADER_PX = 44;
 
 const box = ref<HTMLDivElement>();
 const width = ref(600);
@@ -205,31 +200,6 @@ function sunLabel(shape: Shape) {
   };
 }
 
-/* icicle: columns by depth, focus in the first column (a header row when narrow) */
-const isNarrow = computed(() => width.value < NARROW_BOX_PX);
-const headerHeight = computed(() => (isNarrow.value ? NARROW_HEADER_PX : 0));
-const columnWidth = computed(() => width.value / (isNarrow.value ? LEVELS : LEVELS + 1));
-
-/** The icicle cell for a shape: its column by depth, its rows by share of the focus. */
-function cellRect(shape: Shape) {
-  const availableHeight = height.value - headerHeight.value;
-  return {
-    x: (isNarrow.value ? shape.rel - 1 : shape.rel) * columnWidth.value,
-    y: headerHeight.value + shape.x0 * availableHeight,
-    width: Math.max(0, columnWidth.value - 2),
-    height: Math.max(0, (shape.x1 - shape.x0) * availableHeight - 1),
-  };
-}
-
-/* tooltip */
-const tooltip = ref<{ x: number; y: number; node: TreeNode; value: number } | null>(null);
-/** Anchors the icicle's tooltip to the hovered cell; the sunburst names slices with a leader line instead. */
-function onMove(event: PointerEvent, shape: Shape) {
-  if (event.pointerType === 'touch' || props.layout === 'sunburst') return;
-  const box = (event.currentTarget as Element).getBoundingClientRect();
-  tooltip.value = { x: box.left + box.width / 2, y: box.top, node: shape.node, value: shape.value };
-}
-
 /** The slice under the pointer here, to tell this chart's hovers from the list's. */
 const chartHoverKey = ref<number | null>(null);
 
@@ -240,9 +210,8 @@ function onEnter(event: PointerEvent, shape: Shape) {
   emit('hover', shape.node.key);
 }
 
-/** Off a slice (into a gap, the centre or out of the chart), its tip and highlight go with it. */
+/** Off a slice (into a gap, the centre or out of the chart), its highlight goes with it. */
 function onLeave() {
-  tooltip.value = null;
   chartHoverKey.value = null;
   emit('hover', null);
 }
@@ -277,7 +246,6 @@ const opacity = (shape: Shape) => {
  * whose slice is too small for its own label, else a picked group at the end of the tree.
  */
 const calloutShape = computed(() => {
-  if (props.layout !== 'sunburst') return null;
   const chartHovered = shapes.value.find((shape) => shape.node.key === chartHoverKey.value);
   if (chartHovered) return chartHovered;
   const isListHover = props.hoverKey !== null && props.hoverKey !== chartHoverKey.value;
@@ -350,7 +318,6 @@ const centreLabel = computed(() => displayName(props.focus));
 <template>
   <div ref="box" class="tree-chart relative size-full select-none" @pointerleave="onLeave">
     <svg
-      v-if="layout === 'sunburst'"
       :width="width"
       :height="height"
       class="absolute inset-0"
@@ -370,7 +337,6 @@ const centreLabel = computed(() => displayName(props.focus));
           class="tree-shape cursor-pointer"
           @pointerenter="onEnter($event, shape)"
           @pointerleave="onLeave"
-          @pointermove="onMove($event, shape)"
           @click="emit('pick', shape.node)"
         />
         <g class="pointer-events-none" fill="var(--bg)">
@@ -401,14 +367,7 @@ const centreLabel = computed(() => displayName(props.focus));
             {{ callout.share }}
           </text>
         </g>
-        <circle
-          :r="ring - 2"
-          fill="var(--surface)"
-          stroke="var(--border)"
-          class="cursor-pointer"
-          @pointerenter="tooltip = null"
-          @click="emit('up')"
-        />
+        <circle :r="ring - 2" fill="var(--surface)" stroke="var(--border)" class="cursor-pointer" @click="emit('up')" />
         <text text-anchor="middle" class="pointer-events-none fill-[var(--text)] font-display text-sm" y="-6">
           {{ centreLabel.length > 18 ? `${centreLabel.slice(0, 17)}…` : centreLabel }}
         </text>
@@ -421,82 +380,6 @@ const centreLabel = computed(() => displayName(props.focus));
         </g>
       </g>
     </svg>
-
-    <svg
-      v-else
-      :width="width"
-      :height="height"
-      class="absolute inset-0"
-      role="img"
-      :aria-label="`Icicle chart of ${centreLabel}, sized by ${metric}. Use the list beside the chart to navigate.`"
-    >
-      <g v-if="isNarrow" class="cursor-pointer" @pointerenter="tooltip = null" @click="emit('up')">
-        <rect :width="width - 2" :height="NARROW_HEADER_PX - 4" rx="2" fill="var(--surface-2)" stroke="var(--border)" />
-        <UiIcon v-if="focus.parent" name="arrow-left" :size="12" x="10" y="15" class="text-[var(--text)]" />
-        <text :x="focus.parent ? 26 : 10" :y="25" class="fill-[var(--text)] font-display text-sm">
-          {{ centreLabel.length > 22 ? `${centreLabel.slice(0, 21)}…` : centreLabel }}
-        </text>
-        <text :x="width - 10" :y="25" text-anchor="end" class="fill-[var(--text-subtle)] text-xs">
-          {{ compact(focusTotal) }} {{ metric }}
-        </text>
-      </g>
-      <g v-else class="cursor-pointer" @pointerenter="tooltip = null" @click="emit('up')">
-        <rect :width="columnWidth - 2" :height="height - 1" rx="2" fill="var(--surface-2)" stroke="var(--border)" />
-        <text :x="10" :y="20" class="fill-[var(--text)] font-display text-sm">{{ centreLabel }}</text>
-        <text :x="10" :y="38" class="fill-[var(--text-subtle)] text-xs">{{ compact(focusTotal) }} {{ metric }}</text>
-        <g v-if="focus.parent" class="text-[var(--text-subtle)]">
-          <UiIcon name="arrow-left" :size="10" x="10" y="48" />
-          <text :x="23" :y="56" class="fill-current text-xs">zoom out</text>
-        </g>
-      </g>
-      <g
-        v-for="shape in shapes"
-        :key="shape.node.key"
-        class="cursor-pointer"
-        @pointerenter="onEnter($event, shape)"
-        @pointerleave="onLeave"
-        @pointermove="onMove($event, shape)"
-        @click="emit('pick', shape.node)"
-      >
-        <rect
-          :x="cellRect(shape).x"
-          :y="cellRect(shape).y"
-          :width="cellRect(shape).width"
-          :height="cellRect(shape).height"
-          rx="0"
-          :fill="colourOf(shape.node)"
-          :fill-opacity="opacity(shape)"
-          :stroke="shape.node.key === selectedKey ? 'var(--accent)' : 'none'"
-          stroke-width="2.5"
-          class="tree-shape"
-          :class="{ 'animate-pulse': shape.node.key === loadingKey }"
-        />
-        <text
-          v-if="cellRect(shape).height > 15 && cellRect(shape).width > 30"
-          :x="cellRect(shape).x + 6"
-          :y="cellRect(shape).y + 13"
-          class="pointer-events-none text-[0.65625rem] font-medium"
-          fill="var(--bg)"
-        >
-          {{
-            displayName(shape.node).length > columnWidth / 6.5
-              ? `${displayName(shape.node).slice(0, Math.floor(columnWidth / 6.5) - 1)}…`
-              : displayName(shape.node)
-          }}
-        </text>
-      </g>
-    </svg>
-
-    <ChartTip v-if="tooltip" :x="tooltip.x" :y="tooltip.y" @dismiss="tooltip = null">
-      <p v-if="tooltip.node.common" class="font-medium text-text">{{ tooltip.node.common }}</p>
-      <p class="sci-name text-muted">{{ tooltip.node.name }}</p>
-      <p class="mt-1 text-subtle">
-        {{ RANK_LABELS[tooltip.node.rank] ?? tooltip.node.rank }} · {{ compact(tooltip.value) }} {{ metric }}
-        <span v-if="focusTotal"
-          >({{ ((tooltip.value / focusTotal) * 100).toFixed(tooltip.value / focusTotal < 0.01 ? 2 : 1) }}%)</span
-        >
-      </p>
-    </ChartTip>
   </div>
 </template>
 

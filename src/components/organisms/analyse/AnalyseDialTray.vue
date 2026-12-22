@@ -99,8 +99,12 @@ const visibleSteps = computed(() => {
   if (count === 0) return [];
   const peak = Math.max(Number.MIN_VALUE, ...steps.value.map((step) => step.value));
   const visible = [];
-  for (let offset = -STEPS_EACH_SIDE; offset <= STEPS_EACH_SIDE; offset++) {
-    const slot = Math.round(spin.shownPosition.value) + offset;
+  // A coast slides the strip from where it began, so those steps stay drawn until it stops.
+  const shown = Math.round(spin.shownPosition.value);
+  const coastStart = spin.coastStart.value === null ? shown : Math.round(spin.coastStart.value);
+  const firstSlot = Math.min(shown, coastStart) - STEPS_EACH_SIDE;
+  const lastSlot = Math.max(shown, coastStart) + STEPS_EACH_SIDE;
+  for (let slot = firstSlot; slot <= lastSlot; slot++) {
     const index = indexOfSlot(slot);
     const step = steps.value[index];
     if (!step) continue;

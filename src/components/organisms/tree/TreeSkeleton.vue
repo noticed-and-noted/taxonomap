@@ -1,14 +1,16 @@
 <script setup lang="ts">
 /**
- * Loading stand-in for TreeChart: a made-up partition drawn in the chart's
- * own shape, with a shimmer that sweeps clockwise round the sunburst and
- * top to bottom down each icicle column.
+ * Loading stand-in for the tree's chart: a made-up partition with a shimmer that sweeps clockwise round the sunburst,
+ * or a few plain blocks.
  */
 import { arc } from 'd3-shape';
 
-const props = defineProps<{ layout: 'sunburst' | 'icicle'; narrow: boolean }>();
+import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
+import type { TreeLayout } from '~/lib/tree/groups';
 
-/** One made-up node: its depth below the focus, and its share of the circle or column (0 to 1). */
+defineProps<{ layout: TreeLayout }>();
+
+/** One made-up node: its depth below the focus, and its share of the circle (0 to 1). */
 type Ghost = { depth: number; x0: number; x1: number };
 
 const LEVELS = 3;
@@ -16,13 +18,9 @@ const VIEW = 400;
 const RING = VIEW / 2 / (LEVELS + 1);
 const SWEEP_SECONDS = 1.8;
 const SWEEP_DURATION = `${SWEEP_SECONDS}s`;
-/** How far each icicle column lags the one before, as a share of the sweep. */
-const COLUMN_LAG = 0.15;
-const HEAD = 44;
-/** Gaps, in viewBox units, between neighbouring rings, cells and the narrow icicle's header. */
+/** Gaps, in viewBox units, between neighbouring rings and round the centre. */
 const RING_GAP = 3;
-const CELL_GAP = 2;
-const HEAD_GAP = 6;
+const CENTRE_GAP = 2;
 /** Angle, in radians, between neighbouring arcs, measured at PAD_RADIUS. */
 const PAD_ANGLE = 0.012;
 const PAD_RADIUS = RING * 1.5;
@@ -67,21 +65,7 @@ const arcPath = arc<Ghost>()
   .innerRadius((ghost) => ghost.depth * RING)
   .outerRadius((ghost) => (ghost.depth + 1) * RING - RING_GAP);
 
-const delay = (seconds: number) => ({ animationDelay: `${(seconds * SWEEP_SECONDS).toFixed(2)}s` });
-const sunDelay = (ghost: Ghost) => delay(ghost.x0);
-const iceDelay = (ghost: Ghost) => delay(ghost.x0 + ghost.depth * COLUMN_LAG);
-
-const top = () => (props.narrow ? HEAD : 0);
-const columnWidth = () => VIEW / (props.narrow ? LEVELS : LEVELS + 1);
-function rect(ghost: Ghost) {
-  const availableHeight = VIEW - top();
-  return {
-    x: (props.narrow ? ghost.depth - 1 : ghost.depth) * columnWidth(),
-    y: top() + ghost.x0 * availableHeight,
-    width: columnWidth() - CELL_GAP,
-    height: (ghost.x1 - ghost.x0) * availableHeight - CELL_GAP,
-  };
-}
+const sweepDelay = (ghost: Ghost) => ({ animationDelay: `${(ghost.x0 * SWEEP_SECONDS).toFixed(2)}s` });
 </script>
 
 <template>
@@ -96,28 +80,15 @@ function rect(ghost: Ghost) {
       :key="index"
       :d="arcPath(ghost) ?? ''"
       class="ghost"
-      :style="sunDelay(ghost)"
+      :style="sweepDelay(ghost)"
     />
-    <circle :r="RING - CELL_GAP" class="ghost still" />
+    <circle :r="RING - CENTRE_GAP" class="ghost still" />
   </svg>
-  <svg
-    v-else
-    :viewBox="`0 0 ${VIEW} ${VIEW}`"
-    preserveAspectRatio="none"
-    class="absolute inset-0 size-full"
-    aria-hidden="true"
-  >
-    <rect v-if="narrow" :width="VIEW" :height="HEAD - HEAD_GAP" rx="2" class="ghost still" />
-    <rect v-else :width="columnWidth() - CELL_GAP" :height="VIEW" rx="2" class="ghost still" />
-    <rect
-      v-for="(ghost, index) in ghosts"
-      :key="index"
-      v-bind="rect(ghost)"
-      rx="0"
-      class="ghost"
-      :style="iceDelay(ghost)"
-    />
-  </svg>
+  <div v-else class="grid h-full grid-cols-3 grid-rows-[3fr_1fr] gap-0.5" aria-hidden="true">
+    <SkeletonBlock height="100%" class="col-span-3" />
+    <SkeletonBlock height="100%" class="col-span-2" />
+    <SkeletonBlock height="100%" />
+  </div>
 </template>
 
 <style scoped>
@@ -126,7 +97,7 @@ function rect(ghost: Ghost) {
   animation: sweep v-bind(SWEEP_DURATION) var(--ease) infinite;
 }
 
-/* The focus (centre or first column) holds still, so the sweep has an anchor. */
+/* The centre holds still, so the sweep has an anchor. */
 .still {
   animation: none;
 }

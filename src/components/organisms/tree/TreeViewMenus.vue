@@ -1,14 +1,13 @@
 <script setup lang="ts">
 /**
- * The tree's Size by and Layout choices as two header dropdowns, each naming what is picked with its icon.
- * TreeExplorer teleports them into the header's right end; compact (on phones) they show their icons alone.
+ * What sizes the tree's groups and, on desktop, how they are laid out (phones only have Blocks): header dropdowns
+ * naming what is picked with its icon. TreeExplorer teleports them into the header's right end.
  */
 import { computed } from 'vue';
 
+import PathIcon from '~/components/atoms/PathIcon.vue';
 import HeaderDropdown, { type DropdownOption } from '~/components/molecules/HeaderDropdown.vue';
-
-type TreeMetric = 'records' | 'species';
-type TreeLayout = 'sunburst' | 'icicle';
+import type { TreeLayout, TreeMetric } from '~/lib/tree/groups';
 
 const METRIC_OPTIONS: readonly DropdownOption<TreeMetric>[] = [
   {
@@ -27,20 +26,20 @@ const METRIC_OPTIONS: readonly DropdownOption<TreeMetric>[] = [
 
 const LAYOUT_OPTIONS: readonly DropdownOption<TreeLayout>[] = [
   {
+    value: 'blocks',
+    label: 'Blocks',
+    description: 'Bigger groups, bigger blocks',
+    icon: 'M4 4h16v16H4zM4 14h16M13 4v10M10 14v6',
+  },
+  {
     value: 'sunburst',
     label: 'Sunburst',
     description: 'Rings out from the centre',
     icon: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM12 3v5M21 12h-5M12 21v-5',
   },
-  {
-    value: 'icicle',
-    label: 'Icicle',
-    description: 'Rows down from the top',
-    icon: 'M3 4h18v4H3zM3 8h8v6H3zM11 8h10v4H11zM3 14h5v6H3z',
-  },
 ];
 
-defineProps<{ isCompact?: boolean }>();
+defineProps<{ isPhone: boolean }>();
 
 const metric = defineModel<TreeMetric>('metric', { required: true });
 const layout = defineModel<TreeLayout>('layout', { required: true });
@@ -55,25 +54,17 @@ const currentLayout = computed(() => LAYOUT_OPTIONS.find((option) => option.valu
     :options="METRIC_OPTIONS"
     menu-id="tree-metric-menu-list"
     align="end"
+    is-full-width-on-phones
     :label="`Size by: ${currentMetric.label}. Change what sizes the groups`"
   >
     <template #trigger>
-      <svg
-        viewBox="0 0 24 24"
-        class="text-muted"
-        :class="isCompact ? 'size-5' : 'size-4'"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.7"
-        aria-hidden="true"
-      >
-        <path :d="currentMetric.icon" stroke-linecap="round" stroke-linejoin="round" />
-      </svg>
-      <span v-if="!isCompact">{{ currentMetric.label }}</span>
+      <PathIcon :path="currentMetric.icon" class="size-4 text-muted" />
+      {{ currentMetric.label }}
     </template>
   </HeaderDropdown>
 
   <HeaderDropdown
+    v-if="!isPhone"
     v-model="layout"
     :options="LAYOUT_OPTIONS"
     menu-id="tree-layout-menu-list"
@@ -81,18 +72,8 @@ const currentLayout = computed(() => LAYOUT_OPTIONS.find((option) => option.valu
     :label="`Layout: ${currentLayout.label}. Change layout`"
   >
     <template #trigger>
-      <svg
-        viewBox="0 0 24 24"
-        class="text-muted"
-        :class="isCompact ? 'size-5' : 'size-4'"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.7"
-        aria-hidden="true"
-      >
-        <path :d="currentLayout.icon" stroke-linecap="round" stroke-linejoin="round" />
-      </svg>
-      <span v-if="!isCompact">{{ currentLayout.label }}</span>
+      <PathIcon :path="currentLayout.icon" class="size-4 text-muted" />
+      {{ currentLayout.label }}
     </template>
   </HeaderDropdown>
 </template>

@@ -455,44 +455,38 @@ test('the cell’s species list says when a search matches nothing, and the arro
   await search.fill('zzzz');
   await expect(panel.getByText(/No species here match/)).toBeVisible();
   await search.fill('');
-  const rows = panel.getByRole('list', { name: 'Species' }).getByRole('button', { name: / records$/ });
-  await rows.first().click();
-  await expect(rows.first()).toHaveAttribute('aria-expanded', 'true');
-
+  const rows = panel.getByRole('list', { name: 'Species' }).getByRole('link', { name: / records$/ });
+  await rows.first().focus();
   await page.keyboard.press('ArrowDown');
-  await expect(rows.nth(1)).toHaveAttribute('aria-expanded', 'true');
   await expect(rows.nth(1)).toBeFocused();
-  await expect(rows.first()).toHaveAttribute('aria-expanded', 'false');
   await page.keyboard.press('ArrowUp');
-  await expect(rows.first()).toHaveAttribute('aria-expanded', 'true');
-
-  await panel.getByRole('button', { name: /^Actions for/ }).click();
-  await panel.getByRole('menuitem', { name: /^About / }).click();
-  await expect(page).toHaveURL(/\/species\//);
+  await expect(rows.first()).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/panel=about/);
 });
 
-test('a click opens a cell’s species on its photo, latest record and actions, and another closes it', async ({
+test('a click anywhere on a cell’s species but its photo opens its About, and Back returns to the cell', async ({
   page,
 }) => {
   await page.goto('/?view=-1.50,52.50,5.0&hex=-1.5000,52.5000&panel=hex');
-  const panel = page.locator('.hex-panel');
-  const species = panel.getByRole('list', { name: 'Species' });
-  const row = species.getByRole('button', { name: / records$/ }).first();
+  const species = page.locator('.hex-panel').getByRole('list', { name: 'Species' });
+  await species
+    .getByRole('button', { name: /^Enlarge photo of/ })
+    .first()
+    .click();
+  await expect(page.getByRole('dialog', { name: /photo/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/panel=hex/);
 
-  await row.click();
-  await expect(row).toHaveAttribute('aria-expanded', 'true');
-  await expect(species.getByText('Latest record here')).toBeVisible();
-  await expect(species.getByRole('img', { name: /^Records by month/ })).toBeVisible();
-
-  await row.click();
-  await expect(row).toHaveAttribute('aria-expanded', 'false');
-  await expect(species.getByText('Latest record here')).toBeHidden();
-
-  await row.click();
-  await species.getByRole('button', { name: /^Actions for/ }).click();
-  await expect(species.getByRole('menuitem', { name: /^About / })).toHaveAttribute('href', /\/species\//);
-  await species.getByRole('menuitem', { name: 'View records' }).click();
-  await expect(panel.getByRole('tab', { name: /^Records/ })).toHaveAttribute('aria-selected', 'true');
+  // The row's own left edge, outside its text.
+  await species
+    .getByRole('listitem')
+    .first()
+    .click({ position: { x: 4, y: 24 } });
+  await expect(page).toHaveURL(/panel=about/);
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(species).toBeVisible();
+  await expect(page).toHaveURL(/hex=/);
 });
 
 /** The map canvas, once its cells have loaded (a hover tooltip shows over the centre). */
@@ -578,7 +572,7 @@ test('a filter with no records anywhere offers to edit the filters', { tag: '@mo
   else await expect(page.locator('#filter-flyout')).toBeVisible();
 });
 
-test('the header search steps with the arrows, switches to places and back, and opens a result’s page', async ({
+test('the header search steps with the arrows, switches to places and back, and opens a result’s About', async ({
   page,
 }) => {
   await page.goto('/');
@@ -599,11 +593,11 @@ test('the header search steps with the arrows, switches to places and back, and 
     .hover();
   await page.getByRole('button', { name: 'Filter on map' }).click();
   await expect(page).toHaveURL(/taxon=2492462/);
-  // Ctrl+Enter opens the highlighted result's About page instead.
+  // Ctrl+Enter opens the highlighted result's About instead.
   await box.fill('common blackbird');
   await expect(page.getByRole('option', { name: /^Common Blackbird/i }).first()).toBeVisible();
   await box.press('Control+Enter');
-  await expect(page).toHaveURL(/\/species\//);
+  await expect(page).toHaveURL(/panel=about&taxon=2490719/);
 });
 
 test('the legend and the results panel slide away and back, the panel keeping its cell', async ({ page }) => {
@@ -706,7 +700,7 @@ test('a photo GBIF’s image cache misses at first is asked for again', async ({
 
 test('a search box’s own clear button empties it', async ({ page }) => {
   await page.goto('/tree?focus=729');
-  const filter = page.getByRole('searchbox', { name: /^Filter / });
+  const filter = page.getByRole('searchbox', { name: /^Search families/ });
   await filter.fill('thrush');
   await page.getByRole('button', { name: 'Clear search' }).click();
   await expect(filter).toHaveValue('');

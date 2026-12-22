@@ -5,6 +5,7 @@ for (const theme of ['dark', 'light']) {
   for (const path of [
     '/',
     '/tree?focus=1',
+    '/tree?focus=729&layout=sunburst',
     '/?near=1',
     '/?analyse=1',
     '/?analyse=1&ak=2490719',

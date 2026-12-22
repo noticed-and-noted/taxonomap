@@ -13,15 +13,20 @@ export interface StatCell {
 
 <script setup lang="ts">
 /**
- * A window's stats strip: three figures, 18 px medium and tabular, each over a line of detail (its `detail`, or the
+ * A window's stats strip: three figures (or two), 18 px medium and tabular, each over a line of detail (its `detail`, or the
  * `extra-0` to `extra-2` slots for richer ones, such as a trend). In a short panel (the `results` container under 40rem tall) it folds to one
  * line of the figures, without their detail, to leave room for the list, each label and figure moving to its place.
+ * The `value-0` to `value-2` slots draw a figure as more than text, once it has loaded.
  */
 import { ref, useId } from 'vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import { useStripFold } from '~/composables/useStripFold';
 
-defineProps<{ cells: readonly StatCell[] }>();
+defineProps<{
+  cells: readonly StatCell[];
+  /** Always the one line of figures, however tall the panel is. */
+  isThin?: boolean;
+}>();
 
 const strip = ref<HTMLElement>();
 const { isFolded, isAnimating } = useStripFold(strip);
@@ -36,15 +41,15 @@ function transitionStyle(part: string) {
 <template>
   <dl
     ref="strip"
-    class="stats-strip grid shrink-0 grid-cols-[1fr_1fr_1.4fr] border-b border-border"
-    :class="{ 'is-folded': isFolded }"
+    class="stats-strip grid shrink-0 border-b border-border"
+    :class="[cells.length === 2 ? 'grid-cols-2' : 'grid-cols-[1fr_1fr_1.4fr]', { 'is-folded': isThin || isFolded }]"
     :style="transitionStyle('strip')"
     aria-live="polite"
   >
     <div
       v-for="(cell, index) in cells"
       :key="cell.label"
-      class="stat min-w-0 px-4 py-3"
+      class="stat min-w-0 py-3 pr-2 pl-4"
       :class="{ 'border-l border-border': index }"
     >
       <dt class="stat-text text-xs text-subtle" :style="transitionStyle(`label-${index}`)">
@@ -61,7 +66,7 @@ function transitionStyle(part: string) {
           width="4rem"
           :label="cell.loadingLabel"
         />
-        <template v-else>{{ cell.value }}</template>
+        <slot v-else :name="`value-${index}`">{{ cell.value }}</slot>
       </dd>
       <dd
         v-if="$slots[`extra-${index}`] || cell.detail"
@@ -89,7 +94,7 @@ function transitionStyle(part: string) {
   vertical-align: text-bottom;
 }
 
-/* Folded (useStripFold): one line of the figures. */
+/* Folded (useStripFold, or always when thin): one line of the figures. */
 .stats-strip.is-folded {
   display: flex;
   align-items: baseline;

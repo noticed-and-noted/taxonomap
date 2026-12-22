@@ -20,6 +20,8 @@ import { $tourOpen, finishAnalyseTour } from '~/stores/onboarding';
 interface TourStep {
   title: string;
   body: string;
+  /** Shorter copy for when the panel is a bottom sheet; `body` when absent. */
+  sheetBody?: string;
   /** What to spotlight; the first box anchors the tip. None at all centres the card; none found skips the step. */
   targets: () => (ScreenBox | null)[];
   /** Centres the card over the page rather than beside its first target (not on phones, where it would hide the sheet). */
@@ -111,6 +113,7 @@ const STEPS: TourStep[] = [
   {
     title: 'More room for the map',
     body: 'Hide the panel with this tab for a wider view of the map. The timeline gets its own controls, and the tab brings the panel back.',
+    sheetBody: 'Hide the panel for a wider view.',
     enter: () => $analysePanelOpen.set(false),
     targets: () => [boxOf('.side-panel .edge-tab'), boxOf('[data-tour="analyse-player"]')],
   },
@@ -187,7 +190,7 @@ onBeforeUnmount(() => $tourOpen.set(false));
       @next="go(stepIndex + 1)"
       @skip="end"
     >
-      {{ step.body }}
+      {{ (isSheet() && step.sheetBody) || step.body }}
     </TourStepCard>
   </Spotlight>
 </template>

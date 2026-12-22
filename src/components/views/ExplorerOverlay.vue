@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Map-page controls (client:only): filter rail, basemap switcher, legend, and
- * the results and filters panels (side panel / bottom sheet). On small screens
+ * the results, About and filters panels (side panel / bottom sheet). On small screens
  * the filters move into the sheet behind a Filters button, with a count on it.
  * The mode switch picks Explore (these controls), Near me (`?near=1`, the NearExplorer panel)
  * or Analyse (`?analyse=1`, the AnalysePanel).
@@ -11,7 +11,9 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import BasemapMenu from '~/components/organisms/settings/BasemapMenu.vue';
 import ResponsivePanel from '~/components/molecules/ResponsivePanel.vue';
+import QuietIconButton from '~/components/molecules/QuietIconButton.vue';
 import ShareButton from '~/components/molecules/ShareButton.vue';
+import AboutPanel from '~/components/organisms/about/AboutPanel.vue';
 import AnalysePanel from '~/components/organisms/analyse/AnalysePanel.vue';
 import HexPanel from '~/components/organisms/cell/HexPanel.vue';
 import FilterGroup from '~/components/organisms/filters/FilterGroup.vue';
@@ -36,7 +38,18 @@ import { occurrenceCount } from '~/lib/gbif';
 import { MODE_OPTIONS } from '~/lib/map-modes';
 import { LOCATE_LABEL, readLocation } from '~/lib/map/locateControl';
 import { ringAreaKm2 } from '~/lib/map/ringArea';
-import { clearHexSelection, $panel, $selectedHex } from '~/stores/explorer';
+import {
+  $aboutFlights,
+  $isAboutBehind,
+  $openAboutKey,
+  $tuckedAboutKey,
+  closeAbout,
+  forgetAbout,
+  openAboutFromLink,
+  returnToAbout,
+  settleAboutLink,
+} from '~/stores/about';
+import { clearHexSelection, $panel, $selectedHex, $taxonKey } from '~/stores/explorer';
 import { $occurrenceFilter, clearFilters } from '~/stores/filters';
 import { $spreadHeatShowing, $spreadMap } from '~/stores/spread';
 import { $hexGeometry, $mapUnsupported, $railOpen, $viewCheck } from '~/stores/map-messages';
@@ -45,6 +58,7 @@ import { $nearAt, $nearCountFailed, $nearMode, $nearPanelOpen, $nearTotal } from
 import { $analyseTourSeen, $tourSeen } from '~/stores/onboarding';
 import { $locateFailure, flyToLocation } from '~/stores/fly-to-location';
 import { $shareOpen } from '~/stores/share';
+import { $taxa } from '~/stores/taxon';
 
 const panel = useStore($panel);
 const tourSeen = useStore($tourSeen);
@@ -93,8 +107,24 @@ const resultsOpen = computed(
   () => isExplore.value && (allResultsOpen.value || (panel.value === 'hex' && hex.value !== null)),
 );
 const filtersOpen = computed(() => panel.value === 'filters');
-const panelOpen = computed(() => resultsOpen.value || filtersOpen.value);
-const resultsTitle = computed(() => (hex.value ? 'Hex' : 'All records'));
+const openAboutKey = useStore($openAboutKey);
+const tuckedAboutKey = useStore($tuckedAboutKey);
+/** The taxon the panel is About, open or tucked aside; null while the panel is the results. */
+const aboutKey = computed(() => (isExplore.value ? (openAboutKey.value ?? tuckedAboutKey.value) : null));
+const aboutOpen = computed(() => isExplore.value && openAboutKey.value !== null);
+const isAboutBehind = useStore($isAboutBehind);
+const aboutFlights = useStore($aboutFlights);
+const panelOpen = computed(() => resultsOpen.value || aboutOpen.value || filtersOpen.value);
+
+const taxa = useStore($taxa);
+const aboutTaxon = computed(() => taxa.value.find((taxon) => taxon.key === aboutKey.value && !taxon.loading));
+const aboutName = computed(() => aboutTaxon.value?.commonName ?? aboutTaxon.value?.scientificName ?? 'About');
+
+const panelTitle = computed(() => {
+  // A sheet has no room for the name under its title, so the name is the title.
+  if (aboutKey.value !== null) return hasSheets.value ? aboutName.value : 'About';
+  return hex.value ? 'Hex' : 'All records';
+});
 const hexGeometry = useStore($hexGeometry);
 
 /** Where the hex was picked and roughly how big it is: "52.50° N, 1.50° W", "1,200 km²". */
@@ -104,9 +134,24 @@ const hexSubtitle = computed(() => {
   return [coordinates(lng, lat), roundedArea(ringAreaKm2(hexGeometry.value.ring))];
 });
 
-/** Shows the results panel: the selected cell's, or all results when none is selected. */
+/** Beside About, the taxon's class and family, each a way into the tree; a sheet has its scientific name and family. */
+const panelSubtitle = computed(() => {
+  if (aboutKey.value === null) return hexSubtitle.value;
+  const scientificName = aboutTaxon.value?.commonName && aboutTaxon.value.scientificName;
+  // The side panel's own heading has it.
+  return hasSheets.value && scientificName ? [{ label: scientificName, isScientific: true }] : [];
+});
+
+/** The panel's back button: from About to where it was opened, and from its records back to it. */
+function goBack() {
+  if (aboutOpen.value) closeAbout();
+  else returnToAbout();
+}
+
+/** Shows the panel again: About if it was tucked away, else the selected cell's results, or all of them with none selected. */
 function showResults() {
-  $panel.set(hex.value ? 'hex' : 'results');
+  if (aboutKey.value !== null) $panel.set('about');
+  else $panel.set(hex.value ? 'hex' : 'results');
 }
 
 /** Tucks the results panel away, keeping the selected cell. */
@@ -116,16 +161,19 @@ function hideResults() {
 
 /** Closes the results panel and drops the selected cell, so it opens on all results next time. */
 function closeResults() {
+  // Sliding a sheet down only puts About away: the bottom bar still names it.
+  if (aboutOpen.value && !hasSheets.value) forgetAbout();
   clearHexSelection();
   $panel.set('none');
 }
 
-/** The phone Explore button: lists everything the filters match (dropping the selected cell), or hides that list. */
+/** The phone Explore button: lists everything the filters match (dropping the selected cell), or About while that is on; or hides it. */
 function toggleAllResults() {
-  if (allResultsOpen.value) {
+  if (allResultsOpen.value || aboutOpen.value) {
     $panel.set('none');
     return;
   }
+  if (aboutKey.value !== null) return returnToAbout();
   clearHexSelection();
   $panel.set('results');
 }
@@ -168,7 +216,7 @@ const hasRecordCount = computed(() => {
   return near.value && nearAt.value !== null && !hasNearCountFailed.value;
 });
 const modeListOpen = computed(() => {
-  if (isExplore.value) return allResultsOpen.value;
+  if (isExplore.value) return allResultsOpen.value || aboutOpen.value;
   return near.value ? nearPanelOpen.value : analysePanelOpen.value;
 });
 
@@ -209,9 +257,13 @@ function toggleDock() {
 }
 const onSheetQuery = (event: MediaQueryListEvent) => (hasSheets.value = event.matches);
 
+/** Whether the Filters sheet opened over About, to go back to it. */
+let isAboutUnderFilters = false;
+
 /** The phone Filters button: opens the sheet, or closes it back to the cell panel if one is selected. */
 function openFilters() {
   if (filtersOpen.value) return closeFilters();
+  isAboutUnderFilters = aboutOpen.value;
   // Analyse offers only some groups; open on one it has.
   const isTabOffered =
     filterTab.value === 'settings' || !isAnalyse.value || ANALYSE_FILTER_GROUPS.includes(filterTab.value);
@@ -219,8 +271,9 @@ function openFilters() {
   $panel.set('filters');
 }
 
-/** Closes the filters, back to the cell panel if one is selected. */
+/** Closes the filters, back to About if they opened over it (and its taxon is still set), or the cell panel if one is selected. */
 function closeFilters() {
+  if (isAboutUnderFilters && $taxonKey.get() !== null) return $panel.set('about');
   $panel.set(hex.value ? 'hex' : 'none');
 }
 
@@ -241,7 +294,9 @@ function swapFilterLayout(event: MediaQueryListEvent) {
 let phoneQuery: MediaQueryList | undefined;
 let sheetQuery: MediaQueryList | undefined;
 onMounted(() => {
+  settleAboutLink();
   settleModeLink();
+  document.addEventListener('click', openAboutFromLink, true);
   phoneQuery = window.matchMedia(NO_RAIL_QUERY);
   phoneQuery.addEventListener('change', swapFilterLayout);
   sheetQuery = window.matchMedia(SHEET_QUERY);
@@ -250,6 +305,7 @@ onMounted(() => {
   if (dock.value) dockObserver.observe(dock.value);
 });
 onBeforeUnmount(() => {
+  document.removeEventListener('click', openAboutFromLink, true);
   phoneQuery?.removeEventListener('change', swapFilterLayout);
   sheetQuery?.removeEventListener('change', onSheetQuery);
   dockObserver?.disconnect();
@@ -308,9 +364,10 @@ onBeforeUnmount(() => {
           <path d="m6 15 6-6 6 6" />
         </svg>
         <!-- Analyse has no count yet, so the mode's name stands alone; a count on its way shows as a placeholder. -->
-        <span class="flex items-center gap-1.5 tabular-nums">
-          <span>{{ currentMode.label }}</span>
-          <span v-if="modeTotal !== null" class="text-muted">· {{ compact(modeTotal) }} records</span>
+        <span class="flex min-w-0 items-center gap-1.5 tabular-nums">
+          <!-- A long name gives way, never the count. -->
+          <span class="truncate">{{ aboutKey === null ? currentMode.label : aboutName }}</span>
+          <span v-if="modeTotal !== null" class="shrink-0 text-muted">· {{ compact(modeTotal) }} records</span>
           <template v-else-if="hasRecordCount">
             <span class="text-muted" aria-hidden="true">·</span>
             <SkeletonBlock width="8.5rem" height="0.75rem" rounded="full" label="Counting records" />
@@ -397,16 +454,20 @@ onBeforeUnmount(() => {
       <!-- Only fills while open, so a tucked panel makes no requests. -->
       <ResponsivePanel
         v-if="isExplore"
-        :title="resultsTitle"
-        :subtitle="hexSubtitle"
-        :open="resultsOpen"
+        :title="panelTitle"
+        :subtitle="panelSubtitle"
+        :open="resultsOpen || aboutOpen"
+        :map-glance="aboutFlights"
         collapsible
         flush
-        tab-label="Explore"
+        :tab-label="aboutKey === null ? 'Explore' : 'About'"
         @close="closeResults"
         @collapse="hideResults"
         @open="showResults"
       >
+        <template v-if="aboutKey !== null || isAboutBehind" #leading>
+          <QuietIconButton icon="chevron-left" :label="aboutKey === null ? 'Back to About' : 'Back'" @click="goBack" />
+        </template>
         <template #actions>
           <ShareButton />
           <!-- Phones have no side panel to tuck aside, so this is desktop only (md: the side panel's breakpoint). -->
@@ -429,7 +490,8 @@ onBeforeUnmount(() => {
             </svg>
           </button>
         </template>
-        <HexPanel v-if="resultsOpen" />
+        <AboutPanel v-if="aboutOpen" :key="aboutKey!" :taxon-key="aboutKey!" />
+        <HexPanel v-else-if="resultsOpen" />
       </ResponsivePanel>
       <ResponsivePanel
         :title="filterTab === 'settings' ? 'Map settings' : 'Filters'"
@@ -523,9 +585,11 @@ onBeforeUnmount(() => {
   flex: 1;
   align-items: center;
   gap: 0.5rem;
+  min-width: 0;
   padding: 0 1rem;
 }
 .list-btn svg {
+  flex-shrink: 0;
   transition: transform var(--dur-fast) var(--ease);
 }
 /* The chevron points down while its list is open: tap to tuck it away. */
@@ -669,6 +733,14 @@ onBeforeUnmount(() => {
     margin-left: calc(-1 * (var(--panel-width) + 0.75rem) / 2);
     /* Keeps a long note from running under the panel or rail. */
     --map-status-max-width: calc(100vw - var(--panel-width) - 8rem);
+  }
+  /* The search ends 18rem right of the page's middle, so on a narrower window the open panel would cover the filter
+     summary under its end: move it left by as much as they overlap. */
+  :global(.app-shell .filter-summary) {
+    transition: margin-right var(--dur-slow) var(--ease);
+  }
+  :global(.app-shell:has(.side-panel:not(.collapsed, .slide-leave-active)) .filter-summary) {
+    margin-right: clamp(0px, var(--panel-width) + 19.5rem - 50vw, 14rem);
   }
   .panel-open .rail-region {
     --flyout-max: calc(100vw - var(--panel-width) - 7.5rem);

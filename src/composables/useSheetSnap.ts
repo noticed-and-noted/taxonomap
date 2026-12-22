@@ -33,6 +33,8 @@ export function useSheetSnap(options: SheetSnapOptions) {
 
   /** Starts tracking a press on the top bar; it only becomes a drag once the pointer travels, so taps still click. */
   function onPointerDown(event: PointerEvent) {
+    // A photo opened from the sheet covers it, but its swipes still bubble up here.
+    if ((event.target as Element | null)?.closest('dialog')) return;
     isPressed = true;
     hasMoved = false;
     start = { clientX: event.clientX, clientY: event.clientY };

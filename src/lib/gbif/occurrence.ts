@@ -115,14 +115,16 @@ export type FacetField =
   | 'continent'
   | 'recordedBy';
 
+/** The most values GBIF returns per occurrence facet; a larger `facetLimit` is silently cut to this. */
+export const FACET_PAGE_SIZE = 1000;
+
 /** Aggregates via limit=0 + facets. One request regardless of facet count. */
 export async function occurrenceFacets(
   filter: OccurrenceFilter,
   facets: readonly FacetField[],
   options: {
+    /** Applies to every facet; GBIF returns at most 1,000 values each and ignores its documented per-field limits. */
     facetLimit?: number;
-    /** Per-field limits (GBIF's `<field>.facetLimit`), e.g. { year: 600, country: 10 }. */
-    limits?: Partial<Record<FacetField, number>>;
     /** Offset into facet values, for paging (applies to every facet). */
     facetOffset?: number;
     /** Counts each facet without its own field's filter (GBIF's `facetMultiselect`), so every option keeps a count. */
@@ -130,9 +132,6 @@ export async function occurrenceFacets(
     signal?: AbortSignal;
   } = {},
 ): Promise<{ count: number; facets: Record<string, FacetCount[]> }> {
-  const perField = Object.fromEntries(
-    Object.entries(options.limits ?? {}).map(([field, limit]) => [`${field}.facetLimit`, limit]),
-  );
   const response = await http().getJson<OccurrenceSearch>(
     '/v1/occurrence/search',
     {
@@ -142,11 +141,33 @@ export async function occurrenceFacets(
       facetLimit: options.facetLimit ?? 200,
       facetOffset: options.facetOffset || undefined,
       facetMultiselect: options.multiselect || undefined,
-      ...perField,
     },
     { ttlMs: HOUR, ...(options.signal && { signal: options.signal }) },
   );
   return { count: response.count, facets: indexFacets(response.facets ?? []) };
+}
+
+/**
+ * Every value of one facet, most recorded first: one request, and another for each time a page comes back full.
+ * @param facet The field to count by.
+ */
+export async function allFacetCounts(
+  filter: OccurrenceFilter,
+  facet: FacetField,
+  signal?: AbortSignal,
+): Promise<FacetCount[]> {
+  const counts: FacetCount[] = [];
+  let page: FacetCount[];
+  do {
+    const { facets } = await occurrenceFacets(filter, [facet], {
+      facetLimit: FACET_PAGE_SIZE,
+      facetOffset: counts.length,
+      ...(signal && { signal }),
+    });
+    page = facets[facet] ?? [];
+    counts.push(...page);
+  } while (page.length === FACET_PAGE_SIZE);
+  return counts;
 }
 
 export const MONTHS_IN_YEAR = 12;

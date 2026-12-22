@@ -41,8 +41,8 @@ export const MAX_TAXA = 10;
 /** Allowed "max coordinate uncertainty" steps, in metres. */
 export const UNCERTAINTY_STEPS_M = [10, 100, 1000, 10000] as const;
 
-/** `hex`: the selected cell's results; `results`: every record the filters match. */
-export const PANELS = ['none', 'hex', 'results', 'filters'] as const;
+/** `hex`: the selected cell's results; `results`: every record the filters match; `about`: the one taxon filtered to (see about.ts). */
+export const PANELS = ['none', 'hex', 'results', 'filters', 'about'] as const;
 export type Panel = (typeof PANELS)[number];
 
 export interface MapView {

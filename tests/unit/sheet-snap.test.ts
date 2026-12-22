@@ -41,6 +41,14 @@ describe('useSheetSnap', () => {
     expect(sheet.dragOffset.value).toBe(0);
   });
 
+  it('stays put for swipes on a photo opened over it', () => {
+    const sheet = useSheetSnap({ snapCount: 3, initial: 0, heightAt: (index) => HEIGHTS[index]! });
+    const photo = document.createElement('dialog').appendChild(document.createElement('img'));
+    sheet.dragEvents.pointerdown({ ...pointerAt(700), target: photo } as unknown as PointerEvent);
+    sheet.dragEvents.pointermove(pointerAt(350));
+    expect(sheet.isDragging.value).toBe(false);
+  });
+
   it('stays at the lowest point without a way to dismiss', () => {
     const sheet = useSheetSnap({ snapCount: 3, initial: 0, heightAt: (index) => HEIGHTS[index]! });
     drag(sheet, 700, 790);

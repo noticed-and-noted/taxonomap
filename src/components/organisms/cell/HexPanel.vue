@@ -12,7 +12,7 @@
  */
 import { useStore } from '@nanostores/vue';
 import type { WritableAtom } from 'nanostores';
-import { computed, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import KeyHint from '~/components/atoms/KeyHint.vue';
 import PanelFoot from '~/components/atoms/PanelFoot.vue';
 import PanelTabs, { type PanelTab } from '~/components/atoms/PanelTabs.vue';
@@ -25,12 +25,9 @@ import ResultsStats from '~/components/molecules/ResultsStats.vue';
 import { useHexSummary } from '~/composables/useHexSummary';
 import type { OccurrenceFilter } from '~/lib/gbif';
 import type { ListSort, SortField } from '~/lib/list-sort';
-import type { SpeciesRow } from '~/lib/species/groups';
-import { loadSpeciesManifest } from '~/lib/species/links';
-import { $hexTab, $openRecord, $panel, $selectedHex } from '~/stores/explorer';
+import { $hexTab, $openRecord, $selectedHex } from '~/stores/explorer';
 import { $resultsFilter } from '~/stores/filters';
 import { $hexGeometry } from '~/stores/map-messages';
-import { replaceTaxa } from '~/stores/taxon';
 import HexRecords, { type RecordSortField } from './HexRecords.vue';
 import ResultsSpeciesList from './ResultsSpeciesList.vue';
 
@@ -58,7 +55,6 @@ const geometry = useStore($hexGeometry);
 const hex = useStore($selectedHex);
 const isFindingCell = computed(() => !hasOwnArea && hex.value !== null && !geometry.value);
 const tabStore = props.tabStore ?? $hexTab;
-onMounted(() => void loadSpeciesManifest());
 
 // A link or reload with a record open opens the records on it.
 if ($openRecord.get() !== null) tabStore.set('records');
@@ -66,7 +62,6 @@ const storedTab = useStore(tabStore);
 const tab = computed<Tab>({ get: () => storedTab.value, set: (next) => tabStore.set(next) });
 watch(tab, (mode) => mode === 'species' && $openRecord.set(null));
 
-const selectedSpecies = shallowRef<SpeciesRow | null>(null);
 /** The species the records tab lists, or '' for all. */
 const recordsSpecies = ref<number | ''>('');
 const recordSort = ref<ListSort<RecordSortField>>({ field: 'date', isDescending: true });
@@ -88,7 +83,6 @@ const groupFilter = computed(() => ({
 watch(
   () => JSON.stringify(area.value),
   () => {
-    selectedSpecies.value = null;
     // HexRecords clears its own pick only while mounted; on the Species tab it isn't.
     recordsSpecies.value = '';
   },
@@ -98,18 +92,6 @@ const TABS: readonly PanelTab<Tab>[] = [
   { value: 'species', label: 'Species' },
   { value: 'records', label: 'Records' },
 ];
-
-/** Switches to the records tab, listing one species. */
-function seeRecordsOf(row: SpeciesRow) {
-  recordsSpecies.value = row.key;
-  tabStore.set('records');
-}
-
-/** Filters the map to one species and tucks the panel away, so the map it was filtered for is in view. */
-function showSpecies(row: SpeciesRow) {
-  replaceTaxa({ key: row.key, scientificName: row.scientificName, rank: 'SPECIES' });
-  $panel.set('none');
-}
 </script>
 
 <template>
@@ -175,10 +157,6 @@ function showSpecies(row: SpeciesRow) {
             :has-more="summary.hasMoreSpecies.value"
             :is-loading-more="summary.isLoadingMore.value"
             :more-error="summary.moreError.value"
-            :selected-key="selectedSpecies?.key ?? null"
-            @select="selectedSpecies = $event"
-            @show="showSpecies"
-            @records="seeRecordsOf"
             @more="summary.loadMoreSpecies"
           >
             <template #search-actions>

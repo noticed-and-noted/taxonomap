@@ -9,7 +9,6 @@
  */
 import { useStore } from '@nanostores/vue';
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue';
-import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import InlineAlert from '~/components/molecules/InlineAlert.vue';
 import ListSkeleton from '~/components/molecules/ListSkeleton.vue';
@@ -31,7 +30,7 @@ import { recordPlace } from '~/lib/map/recordPlace';
 import { aboutKey } from '~/lib/record-fields';
 import { sortedByName, type ListSort } from '~/lib/list-sort';
 import type { SpeciesRow } from '~/lib/species/groups';
-import { $speciesManifest, speciesPath } from '~/lib/species/links';
+import { aboutPath } from '~/lib/species/links';
 import { $resultsFilter } from '~/stores/filters';
 import { $recordPlace } from '~/stores/map-messages';
 import HexRecordDetails from './HexRecordDetails.vue';
@@ -44,6 +43,8 @@ import { useOpenRecord } from './useOpenRecord';
 import { useRecordNames, type ApplyNames } from './useRecordNames';
 
 const PAGE_SIZE = 20;
+/** Skeleton rows on the first load: more than the tallest panel shows; the box clips the rest. */
+const FIRST_SKELETON_ROWS = 12;
 /** Skeleton rows while a new order loads: about the list's height. */
 const RESORT_SKELETON_ROWS = 8;
 const ROW_KEYS: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
@@ -77,7 +78,6 @@ const dateOrder = computed<DateOrder>(() => (sort.value.field === 'date' && !sor
 const reverseDate = () => (sort.value = { field: 'date', isDescending: dateOrder.value === 'ASC' });
 
 const resultsFilter = useStore($resultsFilter);
-const manifest = useStore($speciesManifest);
 const { loading, error, run } = useLatestLoad();
 const names = useRecordNames(() => props.species, applyNames);
 const uniqueId = useId();
@@ -111,7 +111,7 @@ const { fadeBottom, update: updateFade } = useScrollFade(scroller);
 const detailsId = (key: number) => `${uniqueId}-rec-${key}`;
 const aboutHref = (occurrence: Occurrence) => {
   const key = aboutKey(occurrence);
-  return key ? speciesPath(key, manifest.value) : undefined;
+  return key ? aboutPath(key) : undefined;
 };
 
 /** What a load fetches: a fresh first page, the first page in the other order (the rows stay until it's back), or the next page. */
@@ -302,12 +302,13 @@ function toggle(occurrence: Occurrence) {
       }}
     </InlineAlert>
 
-    <ListSkeleton v-else-if="loading && !records.length" label="Loading records" :fill="fill">
-      <span class="flex w-[3.25rem] shrink-0 justify-center">
-        <SkeletonBlock width="2rem" height="1rem" rounded="sm" />
-      </span>
-      <span class="flex w-[5.4rem] shrink-0 justify-end"><SkeletonBlock width="4rem" height="0.75rem" /></span>
-    </ListSkeleton>
+    <!-- The list's own box: flush under the band, with its side padding and scrollbar gutter. -->
+    <ListSkeleton
+      v-else-if="loading && !records.length"
+      label="Loading records"
+      :rows="FIRST_SKELETON_ROWS"
+      class="-mx-4 -mt-2 min-h-48 flex-1 overflow-hidden px-1.5 pt-1.5 [scrollbar-gutter:stable]"
+    />
     <p v-else-if="!records.length" class="text-sm text-muted">No records to show.</p>
     <p v-else-if="total !== null && !palette" class="text-xs text-subtle" aria-live="polite">
       {{ compact(records.length) }} of {{ compact(total) }} {{ pluralise(total, 'record') }}
@@ -450,12 +451,7 @@ function toggle(occurrence: Occurrence) {
           v-if="loading"
           :label="isResorting ? 'Loading records' : 'Loading more records'"
           :rows="isResorting ? RESORT_SKELETON_ROWS : 3"
-        >
-          <span class="flex w-[3.25rem] shrink-0 justify-center">
-            <SkeletonBlock width="2rem" height="1rem" rounded="sm" />
-          </span>
-          <span class="flex w-[5.4rem] shrink-0 justify-end"><SkeletonBlock width="4rem" height="0.75rem" /></span>
-        </ListSkeleton>
+        />
         <button
           v-else-if="total !== null && hasMore"
           type="button"

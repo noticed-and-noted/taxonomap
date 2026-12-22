@@ -128,6 +128,12 @@ export function syncFromUrl(search = isBrowser() ? window.location.search : ''):
   }
 }
 
+/** Puts every store as a link on this page has it, as one back-button step. */
+export function visitLink(href: string): void {
+  syncFromUrl(new URL(href, window.location.href).search);
+  schedule('push');
+}
+
 /**
  * Applies `change` and writes every store over the current history entry, adding no back-button step. For tidying a
  * link as the page opens: what `change` drops, and any value the stores couldn't take as written (out of range,

@@ -151,6 +151,39 @@ describe('tree lazy levels', () => {
     ]);
   });
 
+  it('asks for more record counts only when GBIF fills a page', async () => {
+    const genera = Array.from({ length: 1001 }, (_unused, index) => 10_000 + index);
+    const offsets: (string | null)[] = [];
+    stubNetwork((url) => {
+      if (url.pathname === '/v1/occurrence/search') {
+        const offset = url.searchParams.get('facetOffset');
+        offsets.push(offset);
+        const page = genera.slice(Number(offset), Number(offset) + 1000);
+        return facets(
+          0,
+          'GENUS_KEY',
+          page.map((key) => [key, 20_000 - key]),
+        );
+      }
+      if (url.pathname === '/v1/species/search' && url.searchParams.get('limit') === '0')
+        return facets(0, 'HIGHER_TAXON_KEY', [[11_000, 3]]);
+      if (url.pathname === '/v1/species/search') return { count: 1, results: [kid(11_000, 'Zinnia', 'GENUS')] };
+      return snapshots({ names: [] })(url);
+    });
+    const daisies = {
+      key: 3065,
+      name: 'Asteraceae',
+      rank: 'F' as const,
+      records: 1,
+      species: 3,
+      loaded: false,
+      kingdom: 'Plantae',
+    };
+    const loaded = await loadChildren(daisies);
+    expect(loaded.map((child) => [child.name, child.records])).toEqual([['Zinnia', 9000]]);
+    expect(offsets).toEqual([null, '1000']);
+  });
+
   it('skips a rank the backbone leaves empty', async () => {
     stubNetwork((url) => {
       if (url.pathname === '/v1/species/search' && url.searchParams.get('limit') !== '0')

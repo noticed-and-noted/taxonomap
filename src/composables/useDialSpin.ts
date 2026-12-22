@@ -41,12 +41,14 @@ interface Press {
 export function useDialSpin(options: DialSpinOptions) {
   /** Where the dial sits under a dragging pointer, between steps as it moves; null while nothing drags it. */
   const dragPosition = ref<number | null>(null);
-  /** True while a released spin coasts to its stop, which the dial animates more slowly. */
-  const isSettling = ref(false);
+  /** Where a released spin began coasting, so the dial can draw every step it slides past; null at rest. */
+  const coastStart = ref<number | null>(null);
   let press: Press | null = null;
 
   const shownPosition = computed(() => dragPosition.value ?? options.position.value);
   const isDragging = computed(() => dragPosition.value !== null);
+  /** True while a released spin coasts to its stop, which the dial animates more slowly. */
+  const isSettling = computed(() => coastStart.value !== null);
 
   /** Starts watching a press; it becomes a drag once it moves past the threshold. */
   function onPointerDown(event: PointerEvent) {
@@ -69,7 +71,7 @@ export function useDialSpin(options: DialSpinOptions) {
       if (Math.abs(event.clientX - press.startX) < DRAG_THRESHOLD_PX) return;
       // Captured only once it's a drag, so a tap still lands on the step it was on.
       (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-      isSettling.value = false;
+      coastStart.value = null;
       options.onDragStart();
     }
     trackVelocity(press, event);
@@ -89,15 +91,15 @@ export function useDialSpin(options: DialSpinOptions) {
     if (released === null) return;
     const target = Math.round(options.clampPosition(released - (velocity * COAST_MS) / options.stepPx));
     // Already resting on its step, the dial has nothing to animate, so no transition would end the settling.
-    isSettling.value = target !== released;
+    coastStart.value = target !== released ? released : null;
     dragPosition.value = null;
     options.pickSlot(target);
   }
 
   /** Ends the slower animation once the dial has come to rest. */
-  const onSettled = () => (isSettling.value = false);
+  const onSettled = () => (coastStart.value = null);
 
-  return { shownPosition, isDragging, isSettling, onPointerDown, onPointerMove, onPointerUp, onSettled };
+  return { shownPosition, coastStart, isDragging, isSettling, onPointerDown, onPointerMove, onPointerUp, onSettled };
 }
 
 /** Updates a press's speed from its latest move, smoothed so one jittery sample doesn't fling the dial. */

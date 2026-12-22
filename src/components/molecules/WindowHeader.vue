@@ -4,13 +4,13 @@
  * part muted, the rest fainter), then quiet buttons at the right. The `leading` slot holds a back chevron before the title, `actions`
  * the buttons before the close button, which shows when `closeLabel` is given.
  */
-import PanelSubtitle from '~/components/atoms/PanelSubtitle.vue';
+import PanelSubtitle, { type SubtitlePart } from '~/components/atoms/PanelSubtitle.vue';
 import QuietIconButton from './QuietIconButton.vue';
 
 defineProps<{
   title: string;
   /** Small details after the title. */
-  subtitle?: readonly string[] | undefined;
+  subtitle?: readonly SubtitlePart[] | undefined;
   /** The close button's name; without one there is no close button. */
   closeLabel?: string | undefined;
   /** The subtitle sits under the title, where a narrow bar would leave the subtitle no room beside it. */

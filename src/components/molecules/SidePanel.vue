@@ -9,6 +9,7 @@
  */
 import { computed } from 'vue';
 
+import type { SubtitlePart } from '~/components/atoms/PanelSubtitle.vue';
 import WindowHeader from './WindowHeader.vue';
 
 const props = defineProps<{
@@ -20,7 +21,7 @@ const props = defineProps<{
   closeLabel?: string | undefined;
   tabLabel?: string | undefined;
   /** Small details after the title, the first muted and the rest fainter. */
-  subtitle?: readonly string[] | undefined;
+  subtitle?: readonly SubtitlePart[] | undefined;
   /** The body neither pads nor scrolls: its content fills it and scrolls its own parts. */
   flush?: boolean;
   instant?: boolean;

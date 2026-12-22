@@ -22,7 +22,11 @@ it('keep the default ramp without a window or document', async () => {
 
 it('give the tree page its URL state', async () => {
   const tree = await import('~/stores/tree');
-  expect([tree.$treeFocus.get(), tree.$treeLayout.get(), tree.$treeMetric.get()]).toEqual([null, 'auto', 'records']);
+  expect([tree.$treeFocus.get(), tree.$treeLayout.get(), tree.$treeMetric.get()]).toEqual([
+    null,
+    'sunburst',
+    'records',
+  ]);
 });
 
 it('start onboarding unseen at build time', async () => {

@@ -111,3 +111,9 @@ export function countLine(groups: readonly TreeNode[], shownCount?: number): str
   const ranksByCount = [...tally].sort(([, left], [, right]) => right - left);
   return ranksByCount.map(([rank, count]) => countOfRank(count, rank)).join(', ');
 }
+
+/** "141 smaller families", "1 smaller genus": the groups a chart is too small to draw. */
+export function smallerGroups(groups: readonly TreeNode[]): string {
+  const noun = groups.length === 1 && groups[0] ? SINGULAR[groups[0].rank as TreeRank] : listNoun(groups);
+  return `${groups.length} smaller ${noun}`;
+}
