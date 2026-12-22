@@ -1,0 +1,121 @@
+<title>Species still unrecorded</title>
+<meta name="claude:search" content="Interactive hexagon map of south-west Britain showing how many bird, plant and moth species each area probably holds and how much of that list has been recorded in GBIF. Tap a hexagon for its estimate, range and likely missing species. Below it are the accuracy results for a new richness model, NEST, against older estimators, and what is feasible live.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,600;1,8..60,400&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f5efe3,#0c120f);--sea:light-dark(#dfe6dc,#0c120f);--land:light-dark(#fdfaf3,#1c2922);--ink:light-dark(#0e1813,#f2ede2);--soft:light-dark(#3f5c4c,#a8b8ae);--line:light-dark(#b9a989,#3e5247);--panel:light-dark(#fdfaf3,#121a16);--accent:light-dark(#a45710,#e89141);--fern:light-dark(#2f7355,#6fab6f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Lexend,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:auto}
+h1,h2{font-family:"Source Serif 4",Georgia,serif;font-weight:600;letter-spacing:-.01em;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,4.6vw,52px);max-width:19ch}h2{font-size:clamp(24px,2.6vw,32px)}
+p{margin:.7em 0 0;max-width:66ch}i{font-family:"Source Serif 4",Georgia,serif;font-size:1.05em}
+.soft{color:var(--soft)}small{font-size:13px;color:var(--soft)}
+#hero{background:var(--sea);padding-bottom:0}
+.controls{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:18px}
+.controls div{display:flex;border:1px solid var(--line);border-radius:22px;overflow:hidden;background:var(--panel)}
+button{font:inherit;color:var(--ink);background:none;border:0;min-height:44px;padding:0 16px;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:28px;align-items:end;margin-top:14px}
+canvas{width:100%;display:block;touch-action:pan-y;cursor:pointer}
+aside{background:var(--panel);border-radius:14px 14px 0 0;padding:20px 20px 22px;align-self:end}
+#count{font:600 54px/1 "Source Serif 4",Georgia,serif;font-variant-numeric:tabular-nums}
+.meter{height:12px;border-radius:4px;background:var(--line);margin:12px 0 6px;overflow:hidden}.meter b{display:block;height:100%;background:var(--accent)}
+ol{list-style:none;margin:8px 0 0;padding:0;font-size:15px}li{display:flex;justify-content:space-between;gap:12px;padding:3px 0}li span{font-variant-numeric:tabular-nums;color:var(--soft)}
+.key{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-top:10px}.ramp{width:110px;height:10px;border-radius:3px}
+.key svg{width:92px;height:26px;vertical-align:middle}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px 56px}
+.bar{display:grid;grid-template-columns:190px minmax(0,1fr) 44px;gap:10px;align-items:center;padding:5px 0;font-size:15px}.bar b{height:14px;border-radius:0 4px 4px 0;background:var(--fern)}.bar.new b{background:var(--accent)}.bar.new{font-weight:600}.bar span:last-child{font-variant-numeric:tabular-nums}
+h3{font-size:16px;margin:22px 0 4px}
+dl{margin:16px 0 0}dt{font-weight:600;margin-top:16px}dd{margin:2px 0 0;max-width:62ch}
+img{display:block;width:100%;height:auto;border-radius:10px;margin-top:18px}
+@media(max-width:860px){.stage,.cols{grid-template-columns:minmax(0,1fr)}aside{border-radius:14px}#hero{padding-bottom:20px}.bar{grid-template-columns:140px minmax(0,1fr) 40px}}
+</style>
+<section class="band" id="hero"><div class="wrap">
+<h1>What GBIF has recorded, and what it has probably missed</h1>
+<p class="soft">South-west Britain. A full hex means nearly every likely species is on record. A small one means most are still missing.</p>
+<div class="controls"><div id="groups" role="group" aria-label="Group"><button data-v="birds">Birds</button><button data-v="plants">Plants</button><button data-v="moths">Moths</button></div>
+<div id="views" role="group" aria-label="Map shows"><button data-v="estimate">Likely species</button><button data-v="recorded">Recorded only</button></div></div>
+<div class="stage"><div><canvas id="map" tabindex="0" role="img" aria-label="Hexagon map of south-west Britain. Use the arrow keys to move between hexes; the panel gives each hex's numbers."></canvas>
+<div class="key"><small id="low"></small><span class="ramp" id="ramp"></span><small id="high"></small><small id="shareKey"><svg viewBox="0 0 92 26" aria-hidden="true"><g fill="none" stroke="currentColor"><path id="k1" d=""/></g></svg> share recorded: 10%, 50%, 100%</small></div></div>
+<aside aria-live="polite"><div id="count">…</div><div id="range" class="soft"></div><div class="meter"><b id="share" style="width:0"></b></div><small id="recorded"></small>
+<h3>Most likely here but unrecorded</h3><ol id="missing"></ol><small id="timing"></small></aside></div>
+</div></section>
+<section class="band"><div class="wrap cols"><div>
+<h2>Neighbours matter more than the choice of formula</h2>
+<p>Every estimator that uses only a hex's own records falls far short when records are thin. Methods that also look at nearby hexes make about a third of the error.</p>
+<div id="bars"></div>
+<small>Typical error on a log scale (RMSLE); shorter is better. “Best formula, own records” is the best of 17 that ignore the neighbours.</small>
+</div><div>
+<h2>The new model is steady, but missed the bar I set for it</h2>
+<p>NEST estimates how much effort each hex has had, borrows from its 18 neighbours and gives no answer when there is too little to go on.</p>
+<p>It came first against independent atlases and in thin regions. Where neighbours are well recorded it was 5% behind a standard occupancy model. It needed to be 10% ahead of every rival there and to win four regions of five; it won three. It also ran slightly over the speed limit. So it is a strong option, <b>not a proven best</b>.</p>
+<p>Its 90% ranges held the truth 90% of the time with good neighbours, but only 72% in thin regions. Treat those ranges as too narrow.</p>
+<h2 style="margin-top:36px">One thing to fix in the app</h2>
+<p>The app does not filter out GBIF records that say a species was looked for and <b>not</b> found, so it counts them as sightings. In a small box near Exeter that turns 264 bird species into 517.</p>
+<h2 style="margin-top:36px">Your four goals</h2><dl>
+<div><dt>Live, incidence-based map</dt><dd>Yes for one hex: GBIF answers a single request for a hex and its neighbours in 1 to 2 seconds. No for a whole map, which needs counts prepared in advance.</dd></div>
+<div><dt>Statistics for each hex and species</dt><dd>Yes. Tap the map to see both. In the held-out tests, species given a chance of about 68% were really there 75% of the time.</dd></div>
+<div><dt>As many models as possible</dt><dd>21 estimators were compared, along with Hill numbers and coverage-based comparison.</dd></div>
+<div><dt>A model made for GBIF</dt><dd>Built and tested. Plain record counts work as well as counts of visits, which makes it cheap to serve.</dd></div>
+</dl>
+</div></div></section>
+<!--WORLD-->
+<section class="band"><div class="wrap"><p><small>Data: GBIF occurrence snapshot, 1 December 2026, records from 1990 on. Held-out tests: Flanders, southern Ontario, Western Cape, Costa Rica and Kenya. The map's region was used to develop the model, so it is not evidence of accuracy. Hexes at the map's edge have fewer neighbours and are less certain. Coastline: Natural Earth.</small></p></div></section>
+<script>
+{
+/*NEST*/
+const byId=id=>document.getElementById(id),RAMP=['#105958','#237563','#45916a','#6fab6f','#9cc27b','#c6d491','#e8e2b0'],BOX=[-5.95,49.93,-1.66,52.78],STRETCH=1.6;
+const results=[['Hexes recorded thinly, neighbours well recorded',[['Occupancy model',.413],['Neighbour level (app)',.423],['NEST (new)',.435],['Frescalo',.447],['Best formula, own records',1.181]]],['Neighbours thin too',[['NEST (new)',.618],['Frescalo',.659],['Occupancy model',.700],['Neighbour level (app)',1.160],['Best formula, own records',1.181]]],['Against four independent atlases',[['NEST (new)',.131],['Frescalo',.163],['Best formula, own records',.190],['Occupancy model',.205],['Neighbour level (app)',.254]]]];
+byId('bars').innerHTML=results.map(([title,rows])=>`<h3>${title}</h3>`+rows.map(([name,error])=>`<div class="bar${name.startsWith('NEST')?' new':''}"><span>${name}</span><b style="width:${error/1.2*100}%"></b><span>${error.toFixed(2)}</span></div>`).join('')).join('');
+const cache={},canvas=byId('map'),state={group:'birds',view:'estimate',cell:null};
+let land=[],frame={};
+const getJson=async path=>{const response=await fetch(path);if(!response.ok)throw Error(path);return response.json()};
+async function load(group){if(cache[group])return cache[group];const[cells,names]=await Promise.all([getJson(group+'.json'),getJson(group+'-names.json')]);
+ for(const cell of cells){let last=0;cell.s=cell.s.map(step=>last+=step);cell.c=[0,1].map(axis=>cell.e.reduce((total,point)=>total+point[axis],0)/6)}return cache[group]={cells,names}}
+const shown=cell=>state.view==='estimate'?cell.x?.[0]:cell.s.length;
+const quantile=(values,share)=>[...values].sort((a,b)=>a-b)[Math.floor(share*(values.length-1))];
+const shade=(value,low,high)=>RAMP[Math.round(Math.min(Math.max((value-low)/(high-low),0),1)*(RAMP.length-1))];
+function draw(){const data=cache[state.group];if(!data)return;
+ const width=canvas.clientWidth,scale=width/(BOX[2]-BOX[0]),height=(BOX[3]-BOX[1])*scale*STRETCH,ratio=devicePixelRatio||1;
+ canvas.width=width*ratio;canvas.height=height*ratio;canvas.style.height=height+'px';
+ const pen=canvas.getContext('2d'),css=name=>{canvas.style.color=`var(--${name})`;return getComputedStyle(canvas).color};
+ const place=([x,y])=>[(x-BOX[0])*scale,(BOX[3]-y)*scale*STRETCH],trace=points=>{pen.beginPath();points.forEach((point,at)=>pen[at?'lineTo':'moveTo'](...place(point)));pen.closePath()};
+ frame={scale,place};pen.scale(ratio,ratio);pen.fillStyle=css('land');for(const ring of land){trace(ring);pen.fill()}
+ const values=data.cells.map(shown).filter(Boolean),low=quantile(values,.05),high=quantile(values,.97),line=css('line');
+ for(const cell of data.cells){const value=shown(cell);const size=share=>cell.e.map(point=>point.map((at,axis)=>cell.c[axis]+(at-cell.c[axis])*share));
+  trace(size(.95));pen.strokeStyle=line;pen.lineWidth=.7;pen.globalAlpha=.7;pen.stroke();pen.globalAlpha=1;if(!value)continue;
+  trace(size(.95*(state.view==='estimate'?Math.sqrt(Math.min(cell.s.length/value,1)):1)));pen.fillStyle=shade(value,low,high);pen.fill()}
+ if(state.cell){trace(state.cell.e);pen.strokeStyle=css('accent');pen.lineWidth=3;pen.stroke()}
+ byId('low').textContent=low+' species';byId('high').textContent=high+' or more';byId('shareKey').style.visibility=state.view==='estimate'?'visible':'hidden'}
+function estimate(cell){const{cells,names}=cache[state.group],around=[[cells.indexOf(cell),0],...cell.n],rows=new Map();
+ for(const[index]of around)for(const species of cells[index].s)if(!rows.has(species))rows.set(species,rows.size);
+ const width=around.length,table=new Float64Array(rows.size*width);
+ around.forEach(([index],column)=>cells[index].s.forEach((species,at)=>table[rows.get(species)*width+column]=cells[index].r[at]));
+ const started=performance.now(),result=nest(table,Float64Array.from(around,([,ring])=>ring===2?.6:1),rows.size),spent=performance.now()-started,own=new Set(cell.s);
+ const missing=result?[...rows.keys()].map((species,at)=>[names[species],result.chances[at],own.has(species)]).filter(([name,,has])=>name&&!has).sort((a,b)=>b[1]-a[1]).slice(0,5):[];
+ return{result,spent,missing}}
+function describe(){const cell=state.cell,{result,spent,missing}=estimate(cell),recorded=cell.s.length;
+ byId('count').textContent=result?Math.round(result.richness):'No estimate';
+ byId('range').textContent=result?`${state.group==='moths'?'moth and butterfly':state.group.slice(0,-1)} species likely, range ${Math.round(result.low)} to ${Math.round(result.high)}`:'Too few records here or nearby to judge';
+ byId('share').style.width=result?Math.min(recorded/result.richness,1)*100+'%':'0';byId('recorded').textContent=`${recorded} recorded`+(result?`, ${Math.round(recorded/result.richness*100)}% of the likely total`:'');
+ byId('missing').replaceChildren(...missing.map(([name,chance])=>{const item=document.createElement('li'),latin=document.createElement('i'),value=document.createElement('span');latin.textContent=name;value.textContent=Math.min(Math.round(chance*100),99)+'%';item.append(latin,value);return item}));
+ byId('timing').textContent=result?`Worked out in your browser in ${Math.max(spent,1).toFixed(0)} ms`:''}
+function choose(cell){state.cell=cell;describe();draw()}
+const nearest=(cells,point)=>cells.reduce((best,cell)=>{const away=Math.hypot(cell.c[0]-point[0],(cell.c[1]-point[1])*STRETCH);return away<best[0]?[away,cell]:best},[1/0])[1];
+async function show(){for(const[row,key]of[['groups','group'],['views','view']])for(const button of byId(row).children)button.setAttribute('aria-pressed',button.dataset.v===state[key]);
+ const{group}=state;try{const data=await load(group);if(group===state.group)choose(nearest(data.cells,state.cell?.c??[-3.95,50.62]))}catch{byId('count').textContent='–';byId('range').textContent='The map data did not load. Reload the page to try again.'}}
+byId('groups').onclick=event=>{if(event.target.dataset.v){state.group=event.target.dataset.v;show()}};byId('views').onclick=event=>{if(event.target.dataset.v){state.view=event.target.dataset.v;show()}};
+canvas.onclick=event=>{const box=canvas.getBoundingClientRect(),point=[BOX[0]+(event.clientX-box.left)/frame.scale,BOX[3]-(event.clientY-box.top)/frame.scale/STRETCH];choose(nearest(cache[state.group].cells,point))};
+canvas.onkeydown=event=>{const step={ArrowLeft:[-.18,0],ArrowRight:[.18,0],ArrowUp:[0,.14],ArrowDown:[0,-.14]}[event.key];if(!step||!state.cell)return;event.preventDefault();
+ const{cells}=cache[state.group],at=state.cell;choose(nearest(cells.filter(cell=>cell!==at),[at.c[0]+step[0],at.c[1]+step[1]]))};
+byId('ramp').style.background=`linear-gradient(90deg,${RAMP.join()})`;
+byId('k1').setAttribute('d',[.1,.5,1].map((share,at)=>'M'+[0,1,2,3,4,5].map(corner=>{const size=12*Math.sqrt(share),turn=Math.PI/3*corner;return`${(14+at*32+size*Math.cos(turn)).toFixed(1)} ${(13+size*Math.sin(turn)).toFixed(1)}`}).join('L')+'Z').join(''));
+const resized=new ResizeObserver(draw);resized.observe(canvas.parentElement);
+new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});matchMedia('(prefers-color-scheme:dark)').addEventListener('change',draw);
+show();getJson('land.json').then(rings=>{land=rings;draw()},()=>draw());
+}
+</script>

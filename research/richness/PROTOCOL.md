@@ -55,3 +55,6 @@ If any fails, the paper says so and names the best published method instead.
 - Constants frozen: clumping 1.5, doubt 3, richness doubt 1000, interval spread 0.55, at least 4 recorded neighbours and 6 species.
 - Development error (RMSLE, mean over three groups and both states of the neighbours): NEST 0.354, Frescalo 0.386, occupancy 0.491, neighbour level 0.602. The margin over Frescalo is 8%, so criterion 1 may well fail.
 - Clarification: criteria 1, 2 and 3 use neighbours as recorded; criterion 4 uses thinned neighbours. Each region and group counts equally. Every method except NEST counts as a rival, Taxonomap's current neighbour level included.
+- Set before scores were read: a region and group needs at least 5 test cells to count (Kenya's plants have 1), and Ontario's birds use records from 2020 on, because all 64 million rows do not fit in memory.
+
+**22 December, after scoring.** NEST met criteria 3, 4 and 5 and failed 1, 2 and 6. Nothing in the model was changed afterwards. The ranking test, the species test, the input test and the comparison without declined cells were added after the scores were known, or were never in this protocol, and the paper labels them so.

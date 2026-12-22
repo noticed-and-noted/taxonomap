@@ -18,6 +18,8 @@ VISIT_LEVELS = (10, 30, 100)
 CELLS_PER_GROUP = 40
 MINIMUM_NEIGHBOURS = 4
 THIN_REGION_FACTOR = 3
+# Ontario's birds alone are 64 million rows, more than fits in memory.
+ROW_FILTERS = {('s_ontario', 'birds'): 'year >= 2020'}
 
 
 def thin_neighbours(around: list[CellRecords], visits: int, generator: np.random.Generator) -> list[CellRecords]:
@@ -58,7 +60,7 @@ def main(folder: str, output: str, regions: list[str]) -> None:
     for region in regions:
         for group in GROUPS:
             generator = np.random.default_rng(zlib.crc32(f'{region}/{group}'.encode()))
-            cells = load_group(f'{folder}/{region}.parquet', group)
+            cells = load_group(f'{folder}/{region}.parquet', group, ROW_FILTERS.get((region, group), 'true'))
             chosen = choose_cells(cells, generator)
             print(region, group, len(cells), 'cells,', len(chosen), 'tested', flush=True)
             for name in chosen:
