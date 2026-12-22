@@ -157,6 +157,8 @@ Components sit in folders by atomic level. The level depends on how a component 
 
 The e2e build (`pnpm build:e2e`) bakes from `tests/e2e/fake/world.ts`, a small fixed stand-in for GBIF, iNaturalist, the basemaps and the geocoder. The browser gets its answers from the same file, so baked and live data agree. A new request the app makes needs an answer there, or the journeys will fail. `tests/unit/helpers` has fakes for the network, storage and tiles. Journeys on the drawn map share `tests/e2e/map.ts` (waiting for cells, reading a colour), and accessibility scans go through `expectNoViolations` in `tests/e2e/axe.ts`, which scans a page, or one part of it, in both themes: whole pages in `a11y.spec.ts`, what opens over them in `overlays-a11y.spec.ts`.
 
+Unit tests run in Vitest's `vmThreads` pool, which reuses its workers, so jsdom isn't loaded again for every file. Each file still has its own globals and modules, but work a test leaves running can carry on into the next file: let it finish, or cancel it, before the test ends. Tests run in Node by default; add `// @vitest-environment jsdom` only to a file that needs the DOM.
+
 ## Recipes
 
 ### Add a filter
