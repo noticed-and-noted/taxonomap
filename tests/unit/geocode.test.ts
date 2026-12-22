@@ -46,6 +46,19 @@ describe('searchPlaces', () => {
     expect(calls[0]!.searchParams.get('q')).toBe('edinburgh');
   });
 
+  it('lists a place once when Photon has it as a city and as its county, but keeps namesakes elsewhere', async () => {
+    const bristol = { name: 'Bristol', state: 'England', country: 'UK' };
+    stubNetwork(() => ({
+      features: [
+        { geometry: { coordinates: [-2.6, 51.45] }, properties: bristol },
+        { geometry: { coordinates: [-2.62, 51.47] }, properties: bristol },
+        { geometry: { coordinates: [-1.2, 53.1] }, properties: bristol },
+      ],
+    }));
+    const { searchPlaces } = await geocode();
+    expect((await searchPlaces('bristol')).map((place) => place.lng)).toEqual([-2.6, -1.2]);
+  });
+
   it('reads Photon results, reordering its extent', async () => {
     const calls = stubNetwork(() => ({
       features: [
@@ -64,12 +77,6 @@ describe('searchPlaces', () => {
     expect(calls[0]!.host).toBe('photon.komoot.io');
   });
 
-  it('throws on a failed response', async () => {
-    stubNetwork(() => json({}, 503));
-    const { searchPlaces } = await geocode('nominatim');
-    await expect(searchPlaces('x')).rejects.toThrow('geocoder 503');
-  });
-
   it('passes a signal to either provider, and falls back to the query for a nameless hit', async () => {
     const seen: (AbortSignal | undefined)[] = [];
     stubNetwork((url, requestInit) => {
@@ -84,9 +91,9 @@ describe('searchPlaces', () => {
     expect(seen).toEqual([signal, signal]);
   });
 
-  it('throws on a failed Photon response', async () => {
-    stubNetwork(() => json({}, 500));
-    const { searchPlaces } = await geocode('photon');
-    await expect(searchPlaces('x')).rejects.toThrow('geocoder 500');
+  it.each(['nominatim', 'photon'] as const)('throws when %s fails', async (provider) => {
+    stubNetwork(() => json({}, 503));
+    const { searchPlaces } = await geocode(provider);
+    await expect(searchPlaces('x')).rejects.toThrow('geocoder 503');
   });
 });

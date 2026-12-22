@@ -39,9 +39,9 @@ const isCustom = computed(() => !!props.range && !('preset' in props.range));
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  min-height: 1.625rem;
-  padding: 0 0.375rem;
-  border-radius: var(--radius-sm);
+  min-height: 2.25rem;
+  padding: 0 0.5rem;
+  border-radius: var(--radius);
   border: 1px solid transparent;
   color: var(--text-muted);
   font-size: 0.8125rem;
@@ -49,7 +49,7 @@ const isCustom = computed(() => !!props.range && !('preset' in props.range));
 }
 .item:hover {
   color: var(--text);
-  background: var(--surface-2);
+  background: var(--surface-3);
 }
 .item[aria-pressed='true'] {
   color: var(--text);
@@ -63,11 +63,12 @@ const isCustom = computed(() => !!props.range && !('preset' in props.range));
 .divider {
   /* Custom range stays in view when a short window makes the list scroll. */
   position: sticky;
-  bottom: -0.25rem;
-  margin: 0.125rem -0.25rem -0.25rem;
-  padding: 0.125rem 0.25rem 0.25rem;
+  bottom: -0.375rem;
+  margin: 0.375rem -0.375rem -0.375rem;
+  padding: 0.375rem;
   border-top: 1px solid var(--border);
-  background: var(--surface);
+  /* The panel's surface, which a sheet changes. */
+  background: var(--menu-bg, var(--surface-2));
 }
 @media (pointer: coarse) {
   .item {

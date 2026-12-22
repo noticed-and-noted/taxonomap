@@ -8,6 +8,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue';
 import Spotlight from '~/components/atoms/Spotlight.vue';
+import TourStepCard from '~/components/molecules/TourStepCard.vue';
 import { speciesForView, STARTING_SPECIES } from '~/lib/analyse/starting-species';
 import { SHEET_QUERY } from '~/lib/breakpoints';
 import type { ScreenBox } from '~/lib/tour';
@@ -19,6 +20,8 @@ import { $tourOpen, finishAnalyseTour } from '~/stores/onboarding';
 interface TourStep {
   title: string;
   body: string;
+  /** Shorter copy for when the panel is a bottom sheet; `body` when absent. */
+  sheetBody?: string;
   /** What to spotlight; the first box anchors the tip. None at all centres the card; none found skips the step. */
   targets: () => (ScreenBox | null)[];
   /** Centres the card over the page rather than beside its first target (not on phones, where it would hide the sheet). */
@@ -33,10 +36,8 @@ let chosenView: AnalyseView | null = null;
 /** Which way the last move went, so a step with nothing to show is skipped the same way. */
 let direction = 1;
 
-/** Opens the species that leads the starting list for the chosen view, unless one is open already. */
-function pickSpecies() {
-  if ($analyseTaxon.get() !== null) return;
-  const view = $analyseView.get();
+/** Opens the species that leads the starting list for a view, so Migration shows one that migrates. */
+function pickSpecies(view: AnalyseView) {
   const [first] = speciesForView(STARTING_SPECIES, view);
   if (!first) return;
   analyseSpecies(first.key, view);
@@ -60,8 +61,7 @@ function unpickSpecies() {
 function showView(view: AnalyseView): () => void {
   return () => {
     chosenView ??= $analyseView.get();
-    $analyseView.set(view);
-    pickSpecies();
+    pickSpecies(view);
   };
 }
 
@@ -80,7 +80,7 @@ const STEPS: TourStep[] = [
   },
   {
     title: 'Pick a species',
-    body: 'Search any species in GBIF, or start from these pre-selected options. Click one to see it on the map.',
+    body: 'Search any species in GBIF, or start from these pre-selected options. Pick one to see it on the map.',
     enter: unpickSpecies,
     targets: () => [panelPartBox('[data-tour="analyse-species"]')],
   },
@@ -110,6 +110,7 @@ const STEPS: TourStep[] = [
   {
     title: 'More room for the map',
     body: 'Hide the panel with this tab for a wider view of the map. The timeline gets its own controls, and the tab brings the panel back.',
+    sheetBody: 'Hide the panel for a wider view.',
     enter: () => $analysePanelOpen.set(false),
     targets: () => [boxOf('.side-panel .edge-tab'), boxOf('[data-tour="analyse-player"]')],
   },
@@ -124,7 +125,6 @@ const titleId = useId();
 const stepIndex = ref(0);
 
 const step = computed(() => STEPS[stepIndex.value]!);
-const isLast = computed(() => stepIndex.value === STEPS.length - 1);
 const currentTargets = () => step.value.targets();
 
 /** True when the panel is a bottom sheet, where a centred card would cover it, so the card sits above it instead. */
@@ -177,15 +177,17 @@ onBeforeUnmount(() => $tourOpen.set(false));
     @settled="onSettled"
     @close="end"
   >
-    <h2 :id="titleId" class="font-display text-lg">{{ step.title }}</h2>
-    <p class="mt-1 text-sm text-muted">{{ step.body }}</p>
-    <div class="mt-3 flex items-center gap-2">
-      <span class="mr-auto text-xs text-subtle tabular-nums">{{ stepIndex + 1 }} of {{ STEPS.length }}</span>
-      <button v-if="!isLast" type="button" class="tour-btn quiet" @click="end">Skip</button>
-      <button v-if="stepIndex > 0" type="button" class="tour-btn" @click="go(stepIndex - 1)">Back</button>
-      <button type="button" class="tour-btn primary" @click="go(stepIndex + 1)">
-        {{ isLast ? 'Done' : 'Next' }}
-      </button>
-    </div>
+    <TourStepCard
+      :title="step.title"
+      :title-id="titleId"
+      :index="stepIndex"
+      :total="STEPS.length"
+      :can-go-back="stepIndex > 0"
+      @back="go(stepIndex - 1)"
+      @next="go(stepIndex + 1)"
+      @skip="end"
+    >
+      {{ (isSheet() && step.sheetBody) || step.body }}
+    </TourStepCard>
   </Spotlight>
 </template>

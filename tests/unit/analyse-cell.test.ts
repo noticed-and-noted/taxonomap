@@ -2,6 +2,7 @@
 /** A pinned Analyse cell's details: its country, top sources and recorders, and its records over time. */
 import { effectScope } from 'vue';
 import type { SpreadCells } from '~/lib/analyse/spread';
+import { openAddress } from './helpers/stores';
 
 const facetCalls = vi.hoisted(() => [] as { filter: unknown; fields: string[] }[]);
 const facetAnswer = vi.hoisted(() => ({ country: 'GB' }));
@@ -41,8 +42,7 @@ vi.mock('~/lib/gbif', async (importOriginal) => ({
 const CELL = 'POLYGON((0 0,1 0,1 1,0 0))';
 
 async function loadCell(search: string) {
-  vi.resetModules();
-  history.replaceState(null, '', `/${search}`);
+  await openAddress(`/${search}`);
   return {
     ...(await import('~/composables/useAnalyseCell')),
     ...(await import('~/stores/spread')),

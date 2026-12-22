@@ -22,7 +22,6 @@ type RuntimeCaching = NonNullable<Parameters<typeof generateSW>[0]['runtimeCachi
 
 const SECONDS_PER_DAY = 24 * 3600;
 const MAX_PRECACHED_FILE_BYTES = 3 * 1024 * 1024;
-const NETWORK_TIMEOUT_SECONDS = 4;
 const OFFLINE_PAGE = 'offline/index.html';
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
@@ -75,12 +74,6 @@ function precacheOptions(outDir: string) {
 /** Baked snapshots and pages: the app's own content. */
 function ownContentRules(): RuntimeCaching {
   return [
-    {
-      // The species manifest must match the deployed pages; a stale copy links to 404s.
-      urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname === '/data/species-manifest.json',
-      handler: 'NetworkFirst',
-      options: { cacheName: 'baked-data', networkTimeoutSeconds: NETWORK_TIMEOUT_SECONDS },
-    },
     {
       // Baked snapshots: fetched on demand (not precached, to keep installs light).
       urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/data/'),

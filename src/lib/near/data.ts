@@ -1,12 +1,9 @@
 /**
- * Data for "What's near me":
- *   classes in the area      → 1 facet request
- *   species in the area      → 1 facet request per leading class, named by the facet (see species/groups.ts)
+ * Data for "What's near me": the circle as an occurrence filter, which the results panel lists, and how many
+ * species each radius holds (one facet request each).
  */
-import { circleToWkt, namedOccurrenceFacets, type OccurrenceFilter } from '~/lib/gbif';
-import { namedClasses, topSpecies, type ClassGroup, type SpeciesRow } from '~/lib/species/groups';
-
-export type { ClassGroup, SpeciesRow };
+import { areaCounts } from '~/lib/areaCounts';
+import { circleToWkt, type OccurrenceFilter } from '~/lib/gbif';
 
 export interface Area {
   lat: number;
@@ -26,24 +23,8 @@ export const nearFilter = (area: Area, extra: { taxonKey?: number; classKey?: nu
   ...extra,
 });
 
-/** Total records and the classes present, most-recorded first. */
-export async function classesNear(
-  area: Area,
-  signal?: AbortSignal,
-): Promise<{ records: number; classes: ClassGroup[] }> {
-  const result = await namedOccurrenceFacets(nearFilter(area), ['classKey'], {
-    facetLimit: 50,
-    ...(signal && { signal }),
-  });
-  return { records: result.count, classes: await namedClasses(result.facets.classKey) };
-}
-
-/** The area's top species, or one class's (photos are added separately). */
-export const NEAR_SPECIES = 200;
-/** Top species around a point, optionally within one class. */
-export function speciesNear(area: Area, classKey: number | null, signal?: AbortSignal): Promise<SpeciesRow[]> {
-  return topSpecies(nearFilter(area, classKey === null ? {} : { classKey }), {
-    limit: NEAR_SPECIES,
-    ...(signal && { signal }),
-  });
+/** How many species have records in the area (GBIF's estimate), for the radius menu. */
+export async function speciesCountNear(area: Area, signal?: AbortSignal): Promise<number> {
+  const { species } = await areaCounts(nearFilter(area), signal);
+  return species;
 }

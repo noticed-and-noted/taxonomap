@@ -10,10 +10,10 @@ import { CODE_BY_RANK, RANK_BY_CODE } from '~/lib/data/ranks';
 import type { TreeRank, TreeNodeRow } from '~/lib/data/types';
 import { capitalise } from '~/lib/format';
 import {
+  allFacetCounts,
   getAllChildren,
   getParents,
   listByRank,
-  occurrenceFacets,
   speciesCountsUnder,
   type FacetField,
   type UsageWithNames,
@@ -57,6 +57,11 @@ const FACET_FOR: Record<TreeRank, FacetField> = {
   S: 'speciesKey',
 };
 
+/** The name a group goes by on screen: its English name, else its scientific one. */
+export function displayName(node: TreeNode): string {
+  return node.common ?? node.name;
+}
+
 /** Whether the node's rank has children below it. */
 export function isExpandable(node: TreeNode): boolean {
   return !!NEXT_RANK[node.rank];
@@ -71,8 +76,8 @@ function nodeFromRow(row: TreeNodeRow): TreeNode {
     rank: row.r,
     records: row.o,
     species: row.s,
-    // Orders are the deepest baked level: their children load on demand.
-    loaded: row.r !== 'O',
+    // Until buildTree gives it children; the rest (every order, and classes with no orders) load theirs on demand.
+    loaded: false,
     kingdom: '',
   };
 }
@@ -99,6 +104,7 @@ export function buildTree(rows: readonly TreeNodeRow[]): TreeNode {
     if (!parent) continue;
     node.parent = parent;
     (parent.children ??= []).push(node);
+    parent.loaded = true;
   }
   root.children?.forEach((kingdomNode) => assignKingdom(kingdomNode, kingdomNode.name));
   root.records = sum(root.children!, 'records');
@@ -145,13 +151,13 @@ async function fetchChildData(node: TreeNode, childRank: TreeRank, wkt?: string,
   const facet = FACET_FOR[childRank];
   // The root stands for all of life, so its counts are unfiltered.
   const taxonKey = node.rank === 'ROOT' ? undefined : node.key;
-  const [childUsages, recordFacets, species, nameIndex] = await Promise.all([
+  const [childUsages, recordCounts, species, nameIndex] = await Promise.all([
     childUsagesOf(node, childRank, signal),
-    occurrenceFacets({ taxonKey, geometry: wkt }, [facet], { facetLimit: 5000, ...(signal && { signal }) }),
+    allFacetCounts({ taxonKey, geometry: wkt }, facet, signal),
     childRank === 'S' ? Promise.resolve(null) : speciesCountsUnder(taxonKey, 5000, signal),
     nameIndexWithin(800),
   ]);
-  const records = new Map((recordFacets.facets[facet] ?? []).map((entry) => [Number(entry.name), entry.count]));
+  const records = new Map(recordCounts.map((entry) => [Number(entry.name), entry.count]));
   return { childUsages, records, species, nameIndex };
 }
 

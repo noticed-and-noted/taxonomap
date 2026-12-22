@@ -35,6 +35,26 @@ describe('usePlaceSearch', () => {
     stop();
   });
 
+  it('counts a search as slow after five seconds of loading, and not once it answers', async () => {
+    let release: () => void = () => undefined;
+    stubNetwork(async (url) => {
+      await new Promise<void>((resolve) => (release = resolve));
+      return photon(url.searchParams.get('q')!);
+    });
+    const { slow, search, flush, stop } = setup();
+    search('london');
+    await vi.advanceTimersByTimeAsync(4900);
+    expect(slow.value).toBe(false);
+    search('londo');
+    flush();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(slow.value).toBe(true);
+    release();
+    await vi.runAllTimersAsync();
+    expect(slow.value).toBe(false);
+    stop();
+  });
+
   it('drops an answer that arrives after newer typing', async () => {
     let release: () => void = () => undefined;
     stubNetwork(async (url) => {

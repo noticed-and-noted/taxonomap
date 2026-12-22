@@ -1,12 +1,13 @@
 <script setup lang="ts">
 /**
- * The timeline shown while Analyse's panel is closed: back, play and on, the month or year showing with its value.
- * From the rail breakpoint it floats over the map, adding the view's bars (which pick a step as they do in the panel)
- * once there's room for them; below it, `docked`, it sits inside the legend dock, above the legend.
+ * The timeline shown while Analyse's panel is closed, from the rail breakpoint (phones have AnalyseDialTray): back,
+ * play and on, the value for the month or year showing, floating over the map, adding the view's bars (which pick a
+ * step as they do in the panel) once there's room for them.
  */
 import { computed } from 'vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import type { AnalysePlayback } from '~/composables/useAnalysePlayback';
+import { useAnalyseReadout } from '~/composables/useAnalyseReadout';
 import { useMigrationMeasure } from '~/composables/useMigrationMeasure';
 import { useSpreadMeasure } from '~/composables/useSpreadMeasure';
 import AnalyseMigrationBars from './AnalyseMigrationBars.vue';
@@ -15,25 +16,24 @@ import AnalyseSpreadBars from './AnalyseSpreadBars.vue';
 /** The bars' height here: a strip, not the panel's chart. */
 const BAR_MAX_PX = 32;
 
-const props = defineProps<{ playback: AnalysePlayback; docked: boolean }>();
+const props = defineProps<{ playback: AnalysePlayback }>();
 
 const migration = useMigrationMeasure();
 const spread = useSpreadMeasure();
 const isMigration = computed(() => props.playback.unit.value === 'month');
-const valueText = computed(() => (isMigration.value ? migration.currentText.value : spread.currentText.value));
+const readout = useAnalyseReadout(isMigration);
 const hasBars = computed(() => (isMigration.value ? !!migration.months.value : !!spread.spreadBars.value));
 </script>
 
 <template>
-  <div class="player-region" :class="docked ? 'docked' : 'floating pointer-events-none absolute z-[1] flex'">
+  <div class="player-region floating pointer-events-none absolute z-[1] flex">
     <div
       role="group"
       aria-label="Timeline"
       data-tour="analyse-player"
-      class="pointer-events-auto flex min-w-0 max-w-full items-center"
-      :class="docked ? 'gap-2' : 'gap-3 rounded-lg border border-border bg-surface p-1.5 pr-4 shadow-panel'"
+      class="pointer-events-auto flex min-w-0 max-w-full items-center gap-3 rounded-lg border border-border bg-surface p-1.5 pr-4 shadow-panel"
     >
-      <div class="flex items-center" :class="{ 'gap-0.5': !docked }">
+      <div class="flex items-center gap-0.5">
         <button
           type="button"
           class="step-button grid size-10 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-text"
@@ -60,20 +60,17 @@ const hasBars = computed(() => (isMigration.value ? !!migration.months.value : !
         </button>
       </div>
 
-      <!-- In the dock, room is short: tighter spacing, and a long value ends in an ellipsis. -->
-      <div
-        class="flex flex-col border-l border-border leading-tight"
-        :class="docked ? 'min-w-0 pl-3' : 'min-w-[7.5rem] pl-3'"
-        aria-live="polite"
-      >
-        <span class="font-display text-lg font-semibold tabular-nums">{{ playback.stepLabel.value }}</span>
-        <span class="min-h-4 truncate text-xs text-muted tabular-nums">{{ valueText }}</span>
-      </div>
-
       <template v-if="hasBars">
         <AnalyseMigrationBars v-if="isMigration" :bar-max-px="BAR_MAX_PX" class="bar-strip w-60 min-w-0 shrink" />
         <AnalyseSpreadBars v-else :bar-max-px="BAR_MAX_PX" class="bar-strip w-60 min-w-0 shrink" />
       </template>
+
+      <div class="ml-1 flex flex-col items-end leading-tight" aria-live="polite">
+        <template v-if="readout">
+          <span class="font-display text-lg font-semibold tabular-nums">{{ readout.amount }}</span>
+          <span class="text-xs text-muted">{{ readout.unit }}</span>
+        </template>
+      </div>
     </div>
   </div>
 </template>

@@ -17,7 +17,7 @@ import { SHARE_FORMATS } from '~/lib/share/format';
 import { shareRecord, type ShareRecord } from '~/lib/share/record';
 import { loadPhoto, type SharePhoto } from '~/lib/share/topSpecies';
 import { photosForTaxon } from '~/lib/species/groups';
-import { capitalise, countryName, full, MONTH_NAMES } from '~/lib/format';
+import { capitalise, compact, countryName, MONTH_NAMES } from '~/lib/format';
 import { BASEMAPS, type BasemapId, type Theme } from '~/lib/basemaps';
 import {
   clampCustomSide,
@@ -36,7 +36,6 @@ import { STARTING_SPECIES } from '~/lib/analyse/starting-species';
 import { PLAYBACK_SPEEDS, type PlaybackSpeed } from '~/lib/analyse/timeline';
 import type { PhotoTaxon } from '~/lib/photos/taxon-photos';
 import { slugify } from '~/lib/species/names';
-import { nearFilter } from '~/lib/near/data';
 import type { MapFrame } from '~/lib/map/frameLayers';
 import { EMPTY } from '~/lib/map/style';
 import {
@@ -50,11 +49,13 @@ import {
   yearsIncluded,
 } from './analyse';
 import { $basemap, $openRecord } from './explorer';
-import { $filterPills, $occurrenceFilter } from './filters';
+import { $filterPills } from './filters';
 import { $mode } from './mode';
 import { $nearAt, $nearRadius, $nearThisMonth, $nearTotal } from './near';
+import { $nearFilter } from './near-filter';
 import { $spreadBars, $spreadMap, $spreadRange, spreadMapAt } from './spread';
 import { $mapBaseline, $mapFilter } from './map-filter';
+import { $densityPeak } from './map-messages';
 import { $migrationMinRecords, $migrationMonths, $migrationRecordScale, migrationRecordScaleAt } from './migration';
 import { rememberedChoice } from './remembered-choice';
 import { $shareBars } from './share-bars';
@@ -149,10 +150,17 @@ export function openShare(recordKey: number | null = null): void {
   $shareOpen.set(true);
 }
 
-/** Opens the share card from the map's own button: on the record open in Explore's or Near me's list, else the view. */
+/** Opens the share card from a Share this view button: on the record open in Explore's or Near me's list, else the view. */
 export function openMapShare(): void {
   // Analyse lists no records, so a record left in the address from another mode isn't the one on show.
   openShare($mode.get() === 'analyse' ? null : $openRecord.get());
+}
+
+/** A Share this view button's press: opens the share card, or closes it, unless there is nothing to share yet. */
+export function toggleMapShare(): void {
+  if ($shareBlockedReason.get() !== null) return;
+  if ($shareOpen.get()) closeShare();
+  else openMapShare();
 }
 
 /** Closes the share card; the next one opens on the map's view unless a record asks again. */
@@ -217,7 +225,7 @@ async function nearCountry(): Promise<string | null> {
 async function nearWords(): Promise<CaptionWords> {
   const total = $nearTotal.get();
   const details = [
-    total === null ? '' : `${full(total)} records`,
+    total === null ? '' : `${compact(total)} records`,
     `${$nearRadius.get()} km radius`,
     $nearThisMonth.get() ? 'This month, any year' : '',
   ];
@@ -333,10 +341,8 @@ export function filtersOneSpecies(): boolean {
  * @param area The area's WKT; undefined for the whole world.
  */
 export function topSpeciesFilter(area: string | undefined): OccurrenceFilter {
-  const at = $mode.get() === 'near' ? $nearAt.get() : null;
-  if (!at) return { ...$mapFilter.get(), geometry: area };
-  const month = $nearThisMonth.get() ? new Date().getMonth() + 1 : undefined;
-  return nearFilter({ ...at, radiusKm: $nearRadius.get(), month, filter: $occurrenceFilter.get() });
+  const near = $mode.get() === 'near' ? $nearFilter.get() : null;
+  return near ?? { ...$mapFilter.get(), geometry: area };
 }
 
 /**
@@ -414,6 +420,7 @@ function migrationFrame(month: number): MapFrame {
     kind: 'hexes',
     tiles: { filter: { ...$mapFilter.get(), months: [month] }, baseline: baseline && { ...baseline, months: [month] } },
     recordScale: migrationRecordScaleAt(month),
+    peak: null,
     minRecords: $migrationMinRecords.get(),
   };
 }
@@ -430,6 +437,7 @@ export function currentShareFrame(): MapFrame {
     kind: 'hexes',
     tiles: { filter: $mapFilter.get(), baseline: $mapBaseline.get() },
     recordScale: $migrationRecordScale.get(),
+    peak: $densityPeak.get(),
     minRecords: $migrationMinRecords.get(),
   };
 }

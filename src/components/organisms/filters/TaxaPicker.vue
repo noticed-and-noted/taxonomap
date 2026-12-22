@@ -11,14 +11,14 @@ import { computed, nextTick, ref, useId } from 'vue';
 import NameSkeleton from '~/components/molecules/NameSkeleton.vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import SearchInput from '~/components/molecules/SearchInput.vue';
-import SelectedList, { SCROLL_AFTER } from '~/components/molecules/SelectedList.vue';
+import DotTag from '~/components/atoms/DotTag.vue';
+import SelectedList from '~/components/molecules/SelectedList.vue';
 import { useNameSearch } from '~/composables/useNameSearch';
 import { loadNameIndex } from '~/lib/data/name-index';
 import { compact, RANK_LABELS } from '~/lib/format';
 import type { NameHit } from '~/lib/gbif';
-import { $speciesManifest, speciesPath } from '~/lib/species/links';
+import { aboutPath } from '~/lib/species/links';
 import { MAX_TAXA, $taxonKeys } from '~/stores/explorer';
-import { markDone } from '~/stores/onboarding';
 import { $taxa, addTaxon, removeTaxon, taxonFromHit, type TaxonInfo } from '~/stores/taxon';
 
 const MAX_OPTIONS = 20;
@@ -27,7 +27,6 @@ const listId = `${uniqueId}-taxa-list`;
 
 const keys = useStore($taxonKeys);
 const taxa = useStore($taxa);
-const manifest = useStore($speciesManifest);
 const nameOf = (taxon: TaxonInfo) => taxon.commonName ?? taxon.scientificName;
 
 const query = ref('');
@@ -48,12 +47,10 @@ function onInput() {
 }
 
 function pick(hit: NameHit) {
-  if (addTaxon(taxonFromHit(hit)) !== 'full') markDone('group');
+  addTaxon(taxonFromHit(hit));
   query.value = '';
   onInput();
 }
-
-const clearAll = () => $taxonKeys.set([]);
 
 function move(delta: number) {
   const count = options.value.length;
@@ -92,17 +89,12 @@ function onKey(event: KeyboardEvent) {
 
 <template>
   <div class="taxa-picker">
-    <div class="mb-1.5 flex items-baseline justify-between">
-      <label :for="`${uniqueId}-input`" class="group-label">
-        Species<span v-if="taxa.length > SCROLL_AFTER" class="tabular-nums"> ({{ taxa.length }})</span>
-      </label>
-      <button v-if="taxa.length" type="button" class="link-btn" @click="clearAll">Clear</button>
-    </div>
-
+    <label :for="`${uniqueId}-input`" class="sr-only">Add a species or group</label>
     <div class="relative">
       <SearchInput
         :id="`${uniqueId}-input`"
         v-model="query"
+        strip
         role="combobox"
         autocomplete="off"
         :placeholder="full ? `Up to ${MAX_TAXA} at once` : 'Add a species or group'"
@@ -115,45 +107,53 @@ function onKey(event: KeyboardEvent) {
         @focus="loadNameIndex"
         @input="onInput"
         @keydown="onKey"
-      />
+      >
+        <template v-if="taxa.length" #trailing>
+          <span class="pr-2 text-xs text-subtle tabular-nums">{{ taxa.length }} of {{ MAX_TAXA }}</span>
+        </template>
+      </SearchInput>
 
-      <ul v-show="showOptions" :id="listId" role="listbox" class="options" aria-label="Species and group suggestions">
-        <li
-          v-for="(hit, index) in options"
-          :id="`${uniqueId}-opt-${index}`"
-          :key="hit.key"
-          role="option"
-          class="option"
-          :class="{ active: index === active }"
-          :aria-selected="index === active"
-          @mousedown.prevent
-          @click="pick(hit)"
-          @mousemove="active = index"
+      <Transition name="unroll">
+        <ul
+          v-show="showOptions"
+          :id="listId"
+          role="listbox"
+          class="picker-options"
+          aria-label="Species and group suggestions"
         >
-          <span class="min-w-0 truncate">
+          <li
+            v-for="(hit, index) in options"
+            :id="`${uniqueId}-opt-${index}`"
+            :key="hit.key"
+            role="option"
+            class="picker-option"
+            :class="{ active: index === active }"
+            :aria-selected="index === active"
+            @mousedown.prevent
+            @click="pick(hit)"
+            @mousemove="active = index"
+          >
             <NameSkeleton v-if="hit.isNamePending" />
-            <template v-else>
-              <span v-if="hit.commonName" class="font-medium">{{ hit.commonName }}</span>
+            <span v-else class="min-w-0 truncate">
+              <span v-if="hit.commonName">{{ hit.commonName }}</span>
               <span v-if="hit.matchedName" class="ml-1 text-muted">({{ hit.matchedName }})</span>
-            </template>
-            <span class="sci-name text-muted" :class="{ 'ml-1 text-xs': hit.commonName }">{{
-              hit.scientificName
-            }}</span>
-          </span>
-          <span class="shrink-0 text-right text-[0.6875rem] leading-tight text-subtle">
-            <span class="block">{{ rankLabel(hit.rank) }}</span>
-            <span v-if="hit.count" class="block tabular-nums">{{ compact(hit.count) }}</span>
-          </span>
-        </li>
-        <li v-if="!options.length" class="option-note" role="presentation">Nothing found</li>
-      </ul>
+              <span class="sci-name" :class="hit.commonName ? 'ml-1.5 text-xs text-subtle' : ''">{{
+                hit.scientificName
+              }}</span>
+            </span>
+            <span class="shrink-0 text-xs text-muted">
+              {{ rankLabel(hit.rank) }}
+              <span v-if="hit.count" class="ml-1.5 tabular-nums">{{ compact(hit.count) }}</span>
+            </span>
+          </li>
+          <li v-if="!options.length" class="picker-option-note" role="presentation">Nothing found</li>
+        </ul>
+      </Transition>
     </div>
 
     <SelectedList
-      class="mt-2"
       :items="taxa"
       label="Selected taxa"
-      empty-text="Picked species and groups show here"
       :remove-label="(taxon) => `Remove ${nameOf(taxon)}`"
       @remove="removeTaxon"
     >
@@ -162,7 +162,7 @@ function onKey(event: KeyboardEvent) {
           <SkeletonBlock v-if="taxon.loading" width="8rem" height="0.75rem" rounded="full" label="Loading taxon name" />
           <span v-else class="min-w-0 truncate">
             <a
-              :href="speciesPath(taxon.key, manifest)"
+              :href="aboutPath(taxon.key)"
               class="taxon-link"
               :class="taxon.commonName ? 'font-medium' : 'sci-name'"
               :title="`About ${nameOf(taxon)}`"
@@ -171,64 +171,15 @@ function onKey(event: KeyboardEvent) {
             <span v-if="taxon.commonName" class="sci-name ml-1 text-xs text-muted">{{ taxon.scientificName }}</span>
           </span>
         </Transition>
-        <span class="ml-auto shrink-0 text-[0.6875rem] text-subtle">{{ rankLabel(taxon.rank) }}</span>
+        <DotTag class="ml-auto shrink-0">{{ rankLabel(taxon.rank) }}</DotTag>
       </template>
     </SelectedList>
   </div>
 </template>
 
 <style scoped>
-.group-label {
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: var(--text);
-}
-
-.link-btn {
-  font-size: 0.75rem;
-  color: var(--text-muted);
-}
-.link-btn:hover {
-  color: var(--text);
-  text-decoration: underline;
-}
-
 .taxon-link:hover {
   text-decoration: underline;
   text-underline-offset: 2px;
-}
-
-.options {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  right: 0;
-  z-index: 10;
-  max-height: 16rem;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  margin-top: 0.25rem;
-  padding: 0.25rem;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--surface);
-}
-
-.option {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.375rem 0.5rem;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-.option.active {
-  background: var(--surface-2);
-}
-
-.option-note {
-  padding: 0.375rem 0.5rem;
-  color: var(--text-subtle);
 }
 </style>

@@ -4,6 +4,7 @@ import type { TaxonInfo } from '~/stores/taxon';
 import { EMPTY } from '~/lib/map/style';
 import { DEFAULT_CUSTOM_SIZE } from '~/lib/share/compose';
 import { memoryStorage } from './helpers/storage';
+import { openAddress } from './helpers/stores';
 
 const lookup = vi.hoisted(() => ({ taxon: null as TaxonInfo | null }));
 
@@ -44,12 +45,12 @@ const NO_COMMON_NAME: TaxonInfo = { key: 6, scientificName: 'Hirundo neoxena', r
 
 /** Fresh stores for a URL, as a page load would give. */
 async function loadAt(search: string) {
-  // The last stores may still have a URL write pending, which would land on this address as the fresh stores load.
-  (await import('~/stores/url-sync')).__resetUrlSync();
-  vi.resetModules();
-  history.replaceState(null, '', `/${search}`);
+  await openAddress(`/${search}`);
+  const { $taxa } = await import('~/stores/taxon');
+  // Kept in use: a second after its last use the store lets go, and the next read would clear the taxa a test set.
+  $taxa.listen(() => {});
   // The mocked module outlives the reset, so its taxa carry over unless cleared.
-  (await import('~/stores/taxon')).$taxa.set([]);
+  $taxa.set([]);
   return {
     ...(await import('~/stores/share')),
     ...(await import('~/stores/taxon')),
@@ -90,17 +91,6 @@ describe('the shape', () => {
 
     localStorage.setItem(stores.SHARE_SHAPE_KEY, 'round');
     expect((await loadAt('')).$shareShape.get()).toBe('landscape');
-  });
-
-  it('keeps the shape for the visit when storage is blocked', async () => {
-    const blocked = () => {
-      throw new DOMException('blocked', 'SecurityError');
-    };
-    vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked });
-    const stores = await loadAt('');
-    expect(stores.$shareShape.get()).toBe('landscape');
-    stores.setShareShape('square');
-    expect(stores.$shareShape.get()).toBe('square');
   });
 });
 
@@ -191,6 +181,17 @@ describe('shareWords in Explore', () => {
     expect(stores.$shareRecord.get()).toBeNull();
   });
 
+  it('toggles the share card from its button, but not while there is nothing to share', async () => {
+    let stores = await loadAt('');
+    stores.toggleMapShare();
+    expect(stores.$shareOpen.get()).toBe(true);
+    stores.toggleMapShare();
+    expect(stores.$shareOpen.get()).toBe(false);
+    stores = await loadAt('?near=1');
+    stores.toggleMapShare();
+    expect(stores.$shareOpen.get()).toBe(false);
+  });
+
   it('adds "in this hex" to the title for a hex picked, upright', async () => {
     const stores = await loadAt('');
     stores.$taxa.set([NO_COMMON_NAME]);
@@ -221,7 +222,7 @@ describe('shareWords in Near me', () => {
     });
     stores.$nearTotal.set(1234);
     stores.$nearThisMonth.set(false);
-    expect((await stores.shareWords()).subtitle).toBe('1,234 records · 5 km radius');
+    expect((await stores.shareWords()).subtitle).toBe('1.2K records · 5 km radius');
   });
 
   it('says nearby before an area is chosen', async () => {
@@ -334,6 +335,7 @@ describe('currentShareFrame', () => {
       kind: 'hexes',
       tiles: { filter: { hasImage: true }, baseline: null },
       recordScale: null,
+      peak: null,
       minRecords: null,
     });
 

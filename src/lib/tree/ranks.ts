@@ -74,6 +74,11 @@ export function countOfRank(count: number, rank: TreeRank): string {
   return `${count} ${count === 1 ? SINGULAR[rank] : PLURAL[rank]}`;
 }
 
+/** "family". */
+export function singularOf(rank: TreeRank): string {
+  return SINGULAR[rank];
+}
+
 /** "families". */
 export function pluralOf(rank: TreeRank): string {
   return PLURAL[rank];
@@ -105,4 +110,10 @@ export function countLine(groups: readonly TreeNode[], shownCount?: number): str
   }
   const ranksByCount = [...tally].sort(([, left], [, right]) => right - left);
   return ranksByCount.map(([rank, count]) => countOfRank(count, rank)).join(', ');
+}
+
+/** "141 smaller families", "1 smaller genus": the groups a chart is too small to draw. */
+export function smallerGroups(groups: readonly TreeNode[]): string {
+  const noun = groups.length === 1 && groups[0] ? SINGULAR[groups[0].rank as TreeRank] : listNoun(groups);
+  return `${groups.length} smaller ${noun}`;
 }

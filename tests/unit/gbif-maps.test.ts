@@ -1,5 +1,5 @@
 /** Map tile URLs, the smaller GBIF endpoints, the request meter and the build-time entry point. */
-import { facets, stubNetwork } from './helpers/network';
+import { stubNetwork } from './helpers/network';
 
 async function gbif() {
   vi.resetModules();
@@ -20,11 +20,7 @@ describe('map tiles', () => {
 
   it('switches to adhoc tiles for refinements or several taxa', async () => {
     const api = await gbif();
-    expect(api.needsAdhoc({ hasImage: true })).toBe(true);
-    expect(api.needsAdhoc({ taxonKeys: [1] })).toBe(false);
-    expect(api.needsAdhoc({ taxonKeys: [1, 2] })).toBe(true);
     // Density tiles ignore eventDate (checked against the live API).
-    expect(api.needsAdhoc({ eventDate: '2025-01-01,2025-01-07' })).toBe(true);
     const url = new URL(
       api.occurrenceTileTemplate({ taxonKeys: [1, 2], months: [5] }, { hexPerTile: 28 }, 'mvt').replace(/[{}]/g, ''),
     );
@@ -40,7 +36,6 @@ describe('map tiles', () => {
 
   it('matches exact taxa with acceptedTaxonKey on adhoc tiles', async () => {
     const api = await gbif();
-    expect(api.needsAdhoc({ exactTaxon: true })).toBe(false);
     const url = new URL(api.occurrenceTileTemplate({ taxonKey: 5219173, exactTaxon: true }).replace(/[{}]/g, ''));
     expect(url.pathname).toBe('/v2/map/occurrence/adhoc/z/x/y@1x.png');
     expect(url.searchParams.get('acceptedTaxonKey')).toBe('5219173');
@@ -51,23 +46,6 @@ describe('map tiles', () => {
   it('takes a style', async () => {
     const api = await gbif();
     expect(api.tileParams({}, { style: 'classic.point', srs: 'EPSG:3857' })).toMatchObject({ style: 'classic.point' });
-  });
-
-  it('leaves the query off when there is none', async () => {
-    vi.resetModules();
-    vi.doMock('~/lib/gbif/params', async (original) => ({
-      ...(await original<typeof import('~/lib/gbif/params')>()),
-      toQueryString: () => '',
-    }));
-    const api = await import('~/lib/gbif');
-    expect(api.occurrenceTileTemplate({})).toBe('https://api.gbif.org/v2/map/occurrence/density/{z}/{x}/{y}@1x.png');
-    vi.doUnmock('~/lib/gbif/params');
-  });
-
-  it('points GBIF basemap tiles at the theme', async () => {
-    const api = await gbif();
-    expect(api.gbifBasemapTile(1, 2, 3)).toBe('https://tile.gbif.org/3857/omt/1/2/3@1x.png?style=gbif-dark');
-    expect(api.gbifBasemapTile(1, 2, 3, 'light')).toMatch(/style=gbif-light$/);
   });
 });
 
@@ -217,7 +195,6 @@ describe('build-time entry point', () => {
     const { http } = await import('~/lib/gbif/http');
     expect(http().options).toMatchObject({ cacheSize: 5000, defaultTtlMs: 24 * 60 * 60 * 1000 });
     expect(server.occurrenceFacets).toBeTypeOf('function');
-    expect(facets(0, 'x', [])).toBeTruthy();
   });
 });
 

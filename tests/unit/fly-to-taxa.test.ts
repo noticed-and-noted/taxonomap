@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** Moving the map to a taxon's records, after a search pick or when a link names taxa but no view. */
 import { memoryStorage } from './helpers/storage';
+import { openAddress } from './helpers/stores';
 
 const recordsView = vi.fn();
 
@@ -12,8 +13,7 @@ vi.mock('~/lib/map/taxonView', async (importOriginal) => ({
 const SOME_RECORDS = { extent: [-10, 40, 10, 60], centre: [2, 48] };
 
 async function stores(search = '') {
-  vi.resetModules();
-  history.replaceState(null, '', `/${search}`);
+  await openAddress(`/${search}`);
   const [flyToTaxa, explorer, filters, mapMessages, fitSearch, near] = await Promise.all([
     import('~/stores/fly-to-taxa'),
     import('~/stores/explorer'),

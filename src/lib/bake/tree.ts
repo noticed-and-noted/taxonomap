@@ -1,20 +1,25 @@
 import { CODE_BY_RANK } from '~/lib/data/ranks';
 import type { TreeNodeRow, TreeSnapshot } from '~/lib/data/types';
+import { FACET_PAGE_SIZE } from '~/lib/gbif/server';
 import { englishName } from '~/lib/species/names';
 import { countedFacets, countedSpeciesCounts, listAllByRank, once, snapshotMeta, type NamedUsage } from './cache';
 import { bakedCommonNames } from './names';
 
 const TREE_RANKS = ['KINGDOM', 'PHYLUM', 'CLASS', 'ORDER'] as const;
 const TREE_FIELDS = ['kingdomKey', 'phylumKey', 'classKey', 'orderKey'] as const;
-const TREE_FACET_LIMITS = { kingdomKey: 20, phylumKey: 400, classKey: 2000, orderKey: 5000 };
 const SPECIES_COUNT_FACET_LIMIT = 20_000;
 
-/** Record counts by taxon key for every tree rank, from one occurrence facet request. */
+/**
+ * Record counts by taxon key for every tree rank. The first request covers all four ranks; only a
+ * rank that filled its page is asked for again (just orders, twice, as of December 2026).
+ */
 async function recordCounts(): Promise<Map<number, number>> {
-  const occurrences = await countedFacets({}, TREE_FIELDS, { limits: TREE_FACET_LIMITS });
   const records = new Map<number, number>();
-  for (const field of TREE_FIELDS) {
-    for (const facet of occurrences.facets[field] ?? []) records.set(Number(facet.name), facet.count);
+  let fields: readonly (typeof TREE_FIELDS)[number][] = TREE_FIELDS;
+  for (let facetOffset = 0; fields.length > 0; facetOffset += FACET_PAGE_SIZE) {
+    const { facets } = await countedFacets({}, fields, { facetLimit: FACET_PAGE_SIZE, facetOffset });
+    for (const facet of fields.flatMap((field) => facets[field] ?? [])) records.set(Number(facet.name), facet.count);
+    fields = fields.filter((field) => facets[field]?.length === FACET_PAGE_SIZE);
   }
   return records;
 }
@@ -67,8 +72,8 @@ function toTreeRow(usage: NamedUsage, { records, species, commonName }: TreeCoun
 }
 
 /**
- * Upper four ranks with record and species counts. Requests: one occurrence
- * facet request, ~6 paged name listings (shared with the name index), and one
+ * Upper four ranks with record and species counts. Requests: three occurrence
+ * facet requests, ~6 paged name listings (shared with the name index), and one
  * species-count facet per kingdom. Names come from the name index (iNaturalist's,
  * for the taxa above its species), else from GBIF's listing. Orders with very few species may fall
  * outside the species facet limit; they get a floor of 1.

@@ -21,12 +21,15 @@ $mode.listen(() => {
 /**
  * Desktop (≥768px): 400px right SidePanel. Mobile: BottomSheet.
  * `collapsible`: on desktop, closing slides the panel aside to a strip
- * instead of removing it; `open` asks for it back.
+ * instead of removing it; `open` asks for it back. Its tab emits `collapse`, its close button `close`.
  * `tabLabel` (with collapsible): a word written up the tucked panel's tab.
+ * `subtitle`: small details after the title. `flush`: the body neither pads nor scrolls, so the content can
+ * keep parts in place and scroll the rest itself. `mapGlance`: each change drops a phone's tall sheet to half height.
  */
 import { onBeforeUnmount, onMounted } from 'vue';
-import BottomSheet from '~/components/atoms/BottomSheet.vue';
-import SidePanel from '~/components/atoms/SidePanel.vue';
+import type { SubtitlePart } from '~/components/atoms/PanelSubtitle.vue';
+import BottomSheet from './BottomSheet.vue';
+import SidePanel from './SidePanel.vue';
 import { SIDE_PANEL_QUERY } from '~/lib/breakpoints';
 
 defineProps<{
@@ -34,8 +37,11 @@ defineProps<{
   open: boolean;
   collapsible?: boolean;
   tabLabel?: string;
+  subtitle?: readonly SubtitlePart[] | undefined;
+  flush?: boolean;
+  mapGlance?: number | undefined;
 }>();
-const emit = defineEmits<{ close: []; open: [] }>();
+const emit = defineEmits<{ close: []; collapse: []; open: [] }>();
 
 const desktop = ref(true);
 let mediaQuery: MediaQueryList | undefined;
@@ -71,21 +77,42 @@ onBeforeUnmount(() => {
     :collapsed="!open"
     closable
     :tab-label="tabLabel"
+    :subtitle="subtitle"
+    :flush="flush"
     @close="emit('close')"
-    @collapse="emit('close')"
+    @collapse="emit('collapse')"
     @expand="emit('open')"
   >
     <template v-if="$slots.top" #top><slot name="top" /></template>
+    <template v-if="$slots.leading" #leading><slot name="leading" /></template>
     <template v-if="$slots.actions" #actions><slot name="actions" /></template>
     <slot />
   </SidePanel>
-  <SidePanel v-else-if="desktop" :instant="isSwappingOpenPanel" :title="title" :open="open" @close="emit('close')">
+  <SidePanel
+    v-else-if="desktop"
+    :instant="isSwappingOpenPanel"
+    :title="title"
+    :subtitle="subtitle"
+    :flush="flush"
+    :open="open"
+    @close="emit('close')"
+  >
     <template v-if="$slots.top" #top><slot name="top" /></template>
+    <template v-if="$slots.leading" #leading><slot name="leading" /></template>
     <template v-if="$slots.actions" #actions><slot name="actions" /></template>
     <slot />
   </SidePanel>
-  <BottomSheet v-else :title="title" :open="open" @close="emit('close')">
+  <BottomSheet
+    v-else
+    :title="title"
+    :subtitle="subtitle"
+    :flush="flush"
+    :open="open"
+    :map-glance="mapGlance"
+    @close="emit('close')"
+  >
     <template v-if="$slots.top" #top><slot name="top" /></template>
+    <template v-if="$slots.leading" #leading><slot name="leading" /></template>
     <template v-if="$slots.actions" #actions><slot name="actions" /></template>
     <slot />
   </BottomSheet>

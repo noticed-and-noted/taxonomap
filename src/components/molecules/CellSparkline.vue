@@ -4,14 +4,22 @@
  * first and last steps and the peak written under it.
  */
 import { computed, ref, watch } from 'vue';
-import { full } from '~/lib/format';
+import { compact } from '~/lib/format';
 
-const { values, labels, selected, unit } = defineProps<{
+const {
+  values,
+  labels,
+  selected,
+  unit,
+  isPickable = false,
+} = defineProps<{
   values: number[];
   labels: string[];
   /** The index of the step on the map. */
   selected: number;
   unit: 'month' | 'year';
+  /** Whether clicking a bar picks its step; off where there is no step on the map to move. */
+  isPickable?: boolean;
 }>();
 
 const emit = defineEmits<{ pick: [index: number] }>();
@@ -62,7 +70,7 @@ function barAt(event: MouseEvent): number {
 
 const summary = computed(
   () =>
-    `Records by ${unit}, ${labels[selectedIndex.value]} picked out, most in ${labels[peakIndex.value]}: ${full(peak.value)}`,
+    `Records by ${unit}, ${labels[selectedIndex.value]} picked out, most in ${labels[peakIndex.value]}: ${compact(peak.value)}`,
 );
 </script>
 
@@ -71,12 +79,13 @@ const summary = computed(
     <svg
       :viewBox="`0 0 ${values.length * SLOT - GAP} ${HEIGHT}`"
       preserveAspectRatio="none"
-      class="block h-10 w-full cursor-pointer"
+      class="block h-10 w-full"
+      :class="{ 'cursor-pointer': isPickable }"
       role="img"
       :aria-label="summary"
       @pointermove="hoveredIndex = barAt($event)"
       @pointerleave="hoveredIndex = null"
-      @click="pickBar"
+      @click="isPickable && pickBar($event)"
     >
       <rect
         v-for="(bar, index) in bars"
@@ -91,8 +100,8 @@ const summary = computed(
     </svg>
     <p class="mt-1 flex justify-between gap-2 text-subtle tabular-nums" aria-hidden="true">
       <span>{{ labels[0] }}</span>
-      <span v-if="hoveredIndex !== null">{{ labels[hoveredIndex] }} · {{ full(values[hoveredIndex] ?? 0) }}</span>
-      <span v-else-if="peak">Peak {{ labels[peakIndex] }} · {{ full(peak) }}</span>
+      <span v-if="hoveredIndex !== null">{{ labels[hoveredIndex] }} · {{ compact(values[hoveredIndex] ?? 0) }}</span>
+      <span v-else-if="peak">Peak {{ labels[peakIndex] }} · {{ compact(peak) }}</span>
       <span>{{ labels[labels.length - 1] }}</span>
     </p>
   </div>

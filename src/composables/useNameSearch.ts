@@ -14,7 +14,7 @@ import { debounce, SEARCH_DEBOUNCE_MS } from '~/lib/util/debounce';
 const MIN_QUERY = 2;
 export const MIN_LIVE_QUERY = 3;
 
-type Order = (hits: readonly NameHit[]) => NameHit[];
+type Order = (hits: readonly NameHit[], text: string) => NameHit[];
 
 /** Options for `useNameSearch`. */
 export interface NameSearchOptions {
@@ -23,7 +23,7 @@ export interface NameSearchOptions {
   /** Keys to leave out (e.g. taxa already picked). */
   exclude?: () => Iterable<number>;
   /**
-   * Orders each wave of hits (the index's, then each live provider's) on its own, so
+   * Orders each wave of hits (the index's, then each live provider's) for the text typed, on its own, so
    * late hits only ever land below the ones already on screen.
    */
   order?: Order;
@@ -35,16 +35,17 @@ const MAX_LIVE_HITS_WITH_INDEX = 3;
 const THIN_INDEX_HITS = 5;
 const INDEX_WAIT_MS = 1500;
 
-/** Index hits in `order`, then live hits as they came, without repeats or excluded keys, up to `max`. */
+/** Index hits in `order` for `text`, then live hits as they came, without repeats or excluded keys, up to `max`. */
 function mergeHits(
   indexHits: readonly NameHit[],
   liveHits: readonly NameHit[],
+  text: string,
   { exclude, max, order = (hits) => [...hits] }: NameSearchOptions,
 ): NameHit[] {
   const seen = new Set(exclude?.() ?? []);
   const merged: NameHit[] = [];
   const live = indexHits.length ? liveHits.slice(0, MAX_LIVE_HITS_WITH_INDEX) : liveHits;
-  for (const hit of [...order(indexHits), ...live]) {
+  for (const hit of [...order(indexHits, text), ...live]) {
     if (seen.has(hit.key)) continue;
     seen.add(hit.key);
     merged.push(hit);
@@ -148,7 +149,7 @@ function addHits(found: Map<number, NameHit>, hits: readonly NameHit[], text: st
   const ranked = rankByMatch(hits.map(withIndexedName), text);
   for (const hit of ranked) if (found.has(hit.key) && !found.get(hit.key)?.commonName) found.set(hit.key, hit);
   const fresh = ranked.filter((hit) => !found.has(hit.key)).slice(0, Math.max(0, room - found.size));
-  for (const hit of order(fresh)) found.set(hit.key, hit);
+  for (const hit of order(fresh, text)) found.set(hit.key, hit);
 }
 
 /**
@@ -280,7 +281,7 @@ export function useNameSearch(options: NameSearchOptions) {
     return indexHits.value.filter((hit) => !excluded.has(hit.key)).length;
   });
 
-  const hits = computed(() => mergeHits(indexHits.value, live.hits.value, options));
+  const hits = computed(() => mergeHits(indexHits.value, live.hits.value, answered.value, options));
 
   function reset() {
     current = '';

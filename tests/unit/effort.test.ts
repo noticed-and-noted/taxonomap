@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** Adjusting Analyse for recording effort: the species' group, shares and rates, and what the map compares with. */
 import type { Hex } from '~/lib/map/occGrid';
+import { openAddress } from './helpers/stores';
 
 /** A cell with a total. */
 function hex(id: string, total: number): Hex {
@@ -69,9 +70,8 @@ describe('shareFillColor', () => {
 
 describe('the map baseline', () => {
   async function loadStores(search: string) {
-    vi.resetModules();
+    await openAddress(`/${search}`);
     window.matchMedia = vi.fn().mockReturnValue({ matches: false }) as unknown as typeof window.matchMedia;
-    history.replaceState(null, '', `/${search}`);
     return { ...(await import('~/stores/map-filter')), ...(await import('~/stores/analyse')) };
   }
 
@@ -100,5 +100,25 @@ describe('the map baseline', () => {
     stores.resetAnalyse();
     expect(stores.$analyseMeasure.get()).toBe('none');
     expect(stores.$analyseGroup.get()).toBeNull();
+  });
+});
+
+describe('readouts', () => {
+  it('splits a month value into a compact figure and its unit, by measure', async () => {
+    const { migrationReadout } = await import('~/lib/analyse/effort');
+    expect(migrationReadout('none', 'bird', 242_249)).toEqual({ amount: '242.2K', unit: 'records' });
+    expect(migrationReadout('none', 'bird', 1)).toEqual({ amount: '1', unit: 'record' });
+    expect(migrationReadout('group', 'bird', 0.12)).toEqual({ amount: '12%', unit: 'of bird records' });
+    expect(migrationReadout('world', 'bird', 3.14)).toEqual({ amount: '3.1', unit: 'per million records' });
+    expect(migrationReadout('species', 'bird', 0.0000038)).toEqual({ amount: '0.00038%', unit: 'of its records' });
+  });
+
+  it('reads out a Spread year by its new cells, or its value under the other measures', async () => {
+    const { spreadReadout } = await import('~/lib/analyse/effort');
+    expect(spreadReadout('cells', 'bird', 900, 340)).toEqual({ amount: '~340', unit: 'new cells' });
+    expect(spreadReadout('records', 'bird', 1500, 0)).toEqual({ amount: '1.5K', unit: 'records' });
+    expect(spreadReadout('share', 'bird', 0.5, 0)).toEqual({ amount: '50%', unit: 'of bird records' });
+    expect(spreadReadout('rate', 'bird', 3.14, 0)).toEqual({ amount: '3.1', unit: 'per million records' });
+    expect(spreadReadout('cells', 'bird', 900, 1)).toEqual({ amount: '~1', unit: 'new cell' });
   });
 });

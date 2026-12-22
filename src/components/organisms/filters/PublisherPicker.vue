@@ -39,6 +39,7 @@ function searchPublishers(text: string, signal: AbortSignal) {
     :search="searchPublishers"
     @pick="addPublisher"
     @remove="removePublisher"
-    @clear="$publisherKeys.set([])"
-  />
+  >
+    <template v-if="$slots.scope" #scope><slot name="scope" /></template>
+  </SuggestPicker>
 </template>

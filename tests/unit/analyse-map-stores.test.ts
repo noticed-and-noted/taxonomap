@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 /** What the map draws in Analyse: the filters it loads, the cells it counts and the scale its colours take. */
 import { MIN_YEAR } from '~/lib/dates';
+import { openAddress } from './helpers/stores';
 
 const CELL = 'POLYGON((0 0,1 0,1 1,0 0))';
 const BIRDS = { key: 212, name: 'bird' };
 
 async function loadStores(search = '') {
-  vi.resetModules();
-  history.replaceState(null, '', `/${search}`);
+  await openAddress(`/${search}`);
   return {
     ...(await import('~/stores/analyse')),
     ...(await import('~/stores/analyse-explore')),
@@ -54,6 +54,14 @@ describe('the Analyse map’s filters', () => {
   });
 });
 
+describe('the map’s colours', () => {
+  it('fit the records shown while filters are on, but never in an analysis', async () => {
+    expect((await loadStores()).$fitsColours.get()).toBe(false);
+    expect((await loadStores('?photo=1')).$fitsColours.get()).toBe(true);
+    expect((await loadStores('?analyse=1&ak=5&photo=1')).$fitsColours.get()).toBe(false);
+  });
+});
+
 describe('an Analyse cell’s records', () => {
   it('are Migration’s month in the cell, or all its months for the sparkline', async () => {
     const stores = await loadStores('?analyse=1&ak=5&am=4');
@@ -91,12 +99,6 @@ describe('opening an Analyse cell in Explore', () => {
     expect(stores.$dateRange.get()).toMatchObject({ from: '2012-01-01', to: '2012-12-31' });
   });
 
-  it('brings every record, as Analyse counts every source', async () => {
-    const stores = await loadStores('?analyse=1&ak=5');
-    stores.exploreAnalyseCell(geometry, [0.5, 0.5, 3]);
-    expect(stores.$citizenScience.get()).toBe(false);
-  });
-
   it('stays in Analyse with no species picked', async () => {
     const stores = await loadStores('?analyse=1');
     stores.exploreAnalyseCell(geometry, [0.5, 0.5, 3]);
@@ -119,6 +121,9 @@ describe('Migration’s map colours', () => {
   it('keep plain record bins for plain records and the group share', async () => {
     const stores = await loadStores('?analyse=1&ak=5');
     stores.$migrationMonths.set({ species, baseline: null, measure: 'none' });
+    expect(stores.$migrationRecordScale.get()).toBeNull();
+    // Per million, but with nothing yet to compare with.
+    stores.$migrationMonths.set({ species, baseline: null, measure: 'world' });
     expect(stores.$migrationRecordScale.get()).toBeNull();
     stores.$migrationMonths.set({ species, baseline: everything, measure: 'group' });
     expect(stores.$migrationRecordScale.get()).toBeNull();

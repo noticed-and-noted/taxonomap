@@ -1,5 +1,6 @@
 import {
   buildUrl,
+  circleRing,
   circleToWkt,
   polygonToWkt,
   round,
@@ -41,6 +42,13 @@ describe('params', () => {
     const points = first.slice('POLYGON(('.length, -2).split(',');
     expect(points).toHaveLength(25);
     expect(points[0]).toBe(points[24]);
+  });
+
+  it('builds a closed circle ring around the rounded centre', () => {
+    const ring = circleRing(51.5073509, -0.1277583, 2);
+    expect(ring[0]).toEqual(ring[ring.length - 1]);
+    const lats = ring.map((point) => point[1]);
+    expect(Math.max(...lats) - 51.507).toBeCloseTo(2 / 110.574, 3);
   });
 
   it('formats year ranges', () => {
@@ -97,16 +105,5 @@ describe('polygonToWkt', () => {
       [361, 1],
     ];
     expect(polygonToWkt(square)).toBe('POLYGON((1 0,2 0,2 1,1 1,1 0))');
-  });
-});
-
-describe('ramp', () => {
-  it('scales thresholds by zoom and keeps them increasing', async () => {
-    const { thresholdsAt, nice, binLabels } = await import('~/lib/ramp');
-    expect(thresholdsAt(6)).toEqual([10, 100, 1_000, 10_000, 100_000, 1_000_000]);
-    expect(thresholdsAt(5)).toEqual([50, 500, 5_000, 50_000, 500_000, 5_000_000]);
-    expect(thresholdsAt(12)).toEqual([1, 10, 100, 1_000, 10_000, 100_000]);
-    expect(nice(37)).toBe(50);
-    expect(binLabels(6)).toEqual(['1', '10', '100', '1K', '10K', '100K', '1M']);
   });
 });

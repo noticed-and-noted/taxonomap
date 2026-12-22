@@ -2,6 +2,7 @@
 /** Map setting: how see-through the hexagons are, so the basemap shows through them more or less. */
 import { useStore } from '@nanostores/vue';
 import { computed, useId } from 'vue';
+import FieldRow from '~/components/atoms/FieldRow.vue';
 import { $hexOpacity, MAX_HEX_OPACITY, MIN_HEX_OPACITY, setHexOpacity } from '~/stores/hex-opacity';
 
 const OPACITY_STEP = 0.02;
@@ -13,11 +14,7 @@ const inputId = `hex-opacity-${useId()}`;
 </script>
 
 <template>
-  <div>
-    <div class="flex items-baseline justify-between gap-2">
-      <label :for="inputId" class="filter-label">Hexagon opacity</label>
-      <span class="text-xs text-muted tabular-nums" aria-hidden="true">{{ percent }}</span>
-    </div>
+  <FieldRow label="Hexagon opacity" hint="See more of the map under the records" :label-for="inputId">
     <input
       :id="inputId"
       type="range"
@@ -27,17 +24,15 @@ const inputId = `hex-opacity-${useId()}`;
       :step="OPACITY_STEP"
       :value="opacity"
       :aria-valuetext="percent"
-      :aria-describedby="`${inputId}-hint`"
       @input="setHexOpacity(Number(($event.target as HTMLInputElement).value))"
     />
-    <p :id="`${inputId}-hint`" class="filter-hint">Lower it to see more of the map under the records.</p>
-  </div>
+    <span class="w-9 text-right text-xs text-muted tabular-nums" aria-hidden="true">{{ percent }}</span>
+  </FieldRow>
 </template>
 
 <style scoped>
 .opacity-slider {
-  display: block;
-  width: 100%;
+  width: 7rem;
   min-height: 2.75rem;
   accent-color: var(--accent);
   cursor: pointer;

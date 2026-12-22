@@ -12,6 +12,10 @@ test(
     await expect(handle).toHaveAccessibleName('Resize panel (currently half height)');
     await handle.click();
     await expect(handle).toHaveAccessibleName('Resize panel (currently full height)');
+    // Fully open it covers the header, as far from the top as the search bar's 12px.
+    const sheet = page.locator('.bottom-sheet');
+    await expect.poll(async () => (await sheet.boundingBox())?.y).toBeCloseTo(12, 0);
+    await handle.click({ trial: true });
     await handle.press('ArrowDown');
     await handle.press('ArrowDown');
     await expect(handle).toHaveAccessibleName('Resize panel (currently collapsed)');
@@ -39,26 +43,3 @@ test('Escape on the sheet’s handle closes it', { tag: '@mobile' }, async ({ pa
   await handle.press('Escape');
   await expect(handle).toBeHidden();
 });
-
-test(
-  'on a species page, a tap shows a chart’s tip and a second tap on a bar follows its link',
-  { tag: '@mobile' },
-  async ({ page }) => {
-    await page.goto('/species/2490719/turdus-merula');
-    const years = page.locator('.plot-box').first();
-    await years.scrollIntoViewIfNeeded();
-    await expect(years.locator('svg').first()).toBeVisible();
-    const yearsBox = (await years.boundingBox())!;
-    await page.touchscreen.tap(yearsBox.x + yearsBox.width * 0.8, yearsBox.y + yearsBox.height / 2);
-    await expect(page.locator('[popover="manual"]').first()).toBeVisible();
-    await page.touchscreen.tap(yearsBox.x + yearsBox.width * 0.8, yearsBox.y + yearsBox.height / 2);
-    // A tap elsewhere puts the tip away.
-    await page.touchscreen.tap(5, yearsBox.y - 40);
-
-    const months = page.getByRole('img', { name: /Records by month/ }).first();
-    await months.scrollIntoViewIfNeeded();
-    const monthsBox = (await months.boundingBox())!;
-    await page.touchscreen.tap(monthsBox.x + monthsBox.width / 2, monthsBox.y + monthsBox.height * 0.2);
-    await expect(page.locator('[popover="manual"]').first()).toBeVisible();
-  },
-);

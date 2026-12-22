@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts">
 /** Small stroke icons used in place of Unicode arrows, which render differently per OS (some as emoji). */
 const PATHS = {
   'sort-asc': 'm7 14 5-5 5 5',
@@ -18,14 +18,28 @@ const PATHS = {
   'chevron-down': 'm6 9 6 6 6-6',
   calendar: 'M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM16 3v4M8 3v4M4 11h16',
   close: 'M6 6l12 12M18 6 6 18',
+  check: 'm5 12 5 5 9-10',
+  search: 'M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14m9 16-3.5-3.5',
+  // A crosshair round a dot, for finding where you are.
+  locate: 'M12 3v3M12 18v3M3 12h3M18 12h3M8 12a4 4 0 1 0 8 0 4 4 0 0 0-8 0',
   'map-pin': 'M9 11a3 3 0 1 0 6 0 3 3 0 0 0-6 0M17.66 16.66l-4.25 4.24a2 2 0 0 1-2.82 0l-4.25-4.24a8 8 0 1 1 11.32 0z',
   reset: 'M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4',
   filter: 'M4 7h16M7 12h10M10 17h4',
+  // Lucide's earth (ISC).
+  globe:
+    'M21.54 15H17a2 2 0 0 0-2 2v4.54M7 3.34V5a3 3 0 0 0 3 3 2 2 0 0 1 2 2c0 1.1.9 2 2 2a2 2 0 0 0 2-2c0-1.1.9-2 2-2h3.17M11 21.95V18a2 2 0 0 0-2-2 2 2 0 0 1-2-2v-1a2 2 0 0 0-2-2H2.05M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0',
+  // Three dots (small circles, as the stroke alone draws pinpricks), for a menu of more actions.
+  more: 'M10.8 5a1.2 1.2 0 1 0 2.4 0 1.2 1.2 0 1 0-2.4 0M10.8 12a1.2 1.2 0 1 0 2.4 0 1.2 1.2 0 1 0-2.4 0M10.8 19a1.2 1.2 0 1 0 2.4 0 1.2 1.2 0 1 0-2.4 0',
+  // Three ruled lines with bullets, for a list of records.
+  list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
   // Two slider tracks with their knobs, for a settings summary.
   sliders: 'M4 8h9m4 0h3M15 6v4M4 16h3m4 0h9M9 14v4',
   // The header's Tree of Life sprout.
   tree: 'M12 21V11M12 11c0-4 3-6 7-6 0 4-3 6-7 6zM12 14c0-3-2.5-5-6-5 0 3 2.5 5 6 5z',
   info: 'M12 3a9 9 0 1 1 0 18 9 9 0 1 1 0-18zM12 11v5M12 8h.01',
+  // A camera, for a photo's credit.
+  camera:
+    'M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3zM9 13a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
   // A picture frame: mountain and sun.
   photo: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM4 16l5-5 6 6m-1-3 2-2 4 4M15 8h.01',
   // An arrow up out of a tray, for sharing.
@@ -50,7 +64,12 @@ const FILLS: Partial<Record<keyof typeof PATHS, string>> = {
   mouse: 'M12 3h-2a4 4 0 0 0-4 4v4h6z',
 };
 
-const { name, size = '1em' } = defineProps<{ name: keyof typeof PATHS; size?: string | number }>();
+/** Every icon's name. */
+export type IconName = keyof typeof PATHS;
+</script>
+
+<script setup lang="ts">
+const { name, size = '1em' } = defineProps<{ name: IconName; size?: string | number }>();
 </script>
 
 <template>

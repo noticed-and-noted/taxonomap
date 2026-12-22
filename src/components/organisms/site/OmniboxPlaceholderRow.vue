@@ -13,7 +13,7 @@ const detailWidth = computed(() => `${DETAIL_WIDTHS[props.row % DETAIL_WIDTHS.le
 </script>
 
 <template>
-  <li role="none" class="flex items-center gap-3 px-3 py-2" aria-hidden="true">
+  <li role="none" class="flex items-center gap-3 py-1.5 pl-5 pr-4" aria-hidden="true">
     <!-- Line boxes match a result's text-sm and text-xs lines, so rows keep their height. -->
     <span class="min-w-0 flex-1">
       <span class="flex h-5 items-center">

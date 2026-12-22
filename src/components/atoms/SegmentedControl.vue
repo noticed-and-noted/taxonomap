@@ -1,14 +1,16 @@
 <script setup lang="ts" generic="Value extends string">
 /**
  * A row of mutually exclusive options drawn as one pill (visually hidden radios in labels). One highlight sits
- * behind the selected option's text and slides across to the next one picked.
+ * behind the selected option's text and slides across to the next one picked. The chosen option lifts to
+ * `--surface-3` rather than filling with accent, which is kept for selection in lists, focus and the primary action.
  */
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 defineProps<{
   /** The group's name for screen readers. */
   legend: string;
-  options: readonly { value: Value; label: string }[];
+  /** `spokenLabel` names an option whose text is a symbol ("A+" for Large). */
+  options: readonly { value: Value; label: string; spokenLabel?: string }[];
 }>();
 const selected = defineModel<Value>({ required: true });
 
@@ -55,9 +57,13 @@ watch(selected, () => nextTick(placeHighlight));
       aria-hidden="true"
     ></span>
     <label v-for="option in options" :key="option.value" :class="{ on: selected === option.value }"
-      ><input type="radio" class="sr-only" :checked="selected === option.value" @change="selected = option.value" />{{
-        option.label
-      }}</label
+      ><input
+        type="radio"
+        class="sr-only"
+        :aria-label="option.spokenLabel"
+        :checked="selected === option.value"
+        @change="selected = option.value"
+      />{{ option.label }}</label
     >
   </fieldset>
 </template>
@@ -69,32 +75,37 @@ watch(selected, () => nextTick(placeHighlight));
   display: inline-flex;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 2px;
-  background: var(--surface);
+  background: var(--surface-2);
+  overflow: hidden;
 }
 :where(.segmented label) {
   position: relative;
   cursor: pointer;
-  padding: 0.25rem 0.625rem;
-  border-radius: calc(var(--radius) - 3px);
+  padding: calc(0.25rem + 2px) calc(0.625rem + 2px);
   color: var(--text-muted);
   transition: color var(--dur) var(--ease);
+}
+@media (pointer: coarse) {
+  :where(.segmented label) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+  }
 }
 .segmented label:hover {
   color: var(--text);
 }
 .segmented label.on {
-  color: var(--accent-contrast);
+  color: var(--text);
 }
-/* Behind the labels, inside the control, so it moves with it and never covers the text. Its corners are concentric
-   with the control's: the radius less the 1px border and 2px padding. */
+/* Behind the labels, filling the picked option's whole slot; the control's rounded, clipped edge shapes the ends. */
 .highlight {
   position: absolute;
-  top: 2px;
-  bottom: 2px;
+  top: 0;
+  bottom: 0;
   left: 0;
-  border-radius: calc(var(--radius) - 3px);
-  background: var(--accent);
+  background: var(--surface-3);
 }
 .highlight.sliding {
   transition:
@@ -103,5 +114,6 @@ watch(selected, () => nextTick(placeHighlight));
 }
 .segmented label:has(:focus-visible) {
   outline: 2px solid var(--focus);
+  outline-offset: -2px;
 }
 </style>

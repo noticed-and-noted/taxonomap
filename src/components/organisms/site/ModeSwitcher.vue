@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * The mode switch at the header's right: a header dropdown naming the current mode, opening a menu of the three modes,
- * each with a line on what it shows. Below the rail's width it shows the mode's icon without its name.
+ * each with a line on what it shows and an arrow at its end. Below the rail's width the trigger shows the mode's icon without its name, and on phones the menu spans the screen.
  */
 import { useStore } from '@nanostores/vue';
 import { computed } from 'vue';
@@ -20,7 +20,8 @@ const current = computed(() => MODE_OPTIONS.find((option) => option.value === mo
     :options="MODE_OPTIONS"
     menu-id="mode-menu-list"
     align="end"
-    is-accent
+    has-arrows
+    is-full-width-on-phones
     :label="`Mode: ${current.label}. Change mode`"
     data-tour="modes"
   >

@@ -47,23 +47,40 @@ const { map = 'full', search } = Astro.props;
 </div>
 
 <style>
-  /* The map page never scrolls, so a downward drag that nothing inside takes (a short record list, the sheet's
-     header) would reach the page and pull to refresh, reloading the map and losing what was open. Other pages,
-     the tree included, keep pull to refresh. */
-  :global(html:has(.app-shell[data-map='full'])),
-  :global(html:has(.app-shell[data-map='full']) body) {
+  /* Neither the map nor the tree ever scrolls, so a drag that nothing inside takes (a short list, a sheet's header,
+     the tree's blocks) would reach the page and bounce it or pull to refresh, losing what was open. */
+  :global(html:has(.app-shell)),
+  :global(html:has(.app-shell) body) {
     overscroll-behavior: none;
   }
 
-  /* The tree's column (max-w-7xl, px-3 sm:px-5), which the header lines up with. */
+  /* The tree takes the window's full width, and the header lines up with it. */
   .app-shell[data-map='hidden'] {
-    --column-width: 80rem;
+    --column-width: 100%;
     --column-pad: 0.75rem;
   }
 
   @media (min-width: 640px) {
     .app-shell[data-map='hidden'] {
       --column-pad: 1.25rem;
+    }
+  }
+
+  /* The tree on a phone turned on its side (LANDSCAPE_PHONE_QUERY): the header keeps to the chart's side of the
+     details panel, both clear of the camera's cut-out. */
+  @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+    .app-shell[data-map='hidden'] {
+      --phone-panel-width: calc(min(22rem, 44vw) + env(safe-area-inset-right));
+    }
+
+    .app-shell[data-map='hidden'] :global(.app-header) {
+      width: auto;
+      margin-right: calc(var(--phone-panel-width) + var(--header-gap));
+      margin-left: max(var(--header-gap), env(safe-area-inset-left));
+    }
+
+    .app-shell[data-map='hidden'] :global(.theme-pill) {
+      display: none;
     }
   }
 
@@ -117,7 +134,8 @@ const { map = 'full', search } = Astro.props;
     position: relative;
     min-height: 0;
     display: grid;
-    grid-template-columns: 1fr;
+    /* Not 1fr, which grows to fit a long line (the tree's opened-out path) and pushes the page off the screen. */
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .map-region {
@@ -145,6 +163,6 @@ const { map = 'full', search } = Astro.props;
 
   .app-shell[data-map='hidden'] .app-main {
     pointer-events: auto;
-    overflow: auto;
+    overflow: clip;
   }
 </style>

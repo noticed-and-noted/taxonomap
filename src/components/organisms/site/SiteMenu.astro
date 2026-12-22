@@ -9,6 +9,7 @@ import LegalLinks from '~/components/atoms/LegalLinks.vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import Wordmark from '~/components/atoms/Wordmark.astro';
 import { HOME_URL } from '~/lib/home';
+import { isMapPath, MAP_PATH } from '~/lib/map-page';
 import { APP_PAGES, HOME_SITE_PAGES, RELEASES_URL, type SitePage } from '~/lib/site-pages';
 
 interface Props {
@@ -18,7 +19,8 @@ interface Props {
 
 const { path } = Astro.props;
 
-const isCurrent = (page: SitePage) => path === (page.href.replace(/\/$/, '') || '/');
+const currentPath = isMapPath(path) ? MAP_PATH : path;
+const isCurrent = (page: SitePage) => currentPath === (page.href.replace(/\/$/, '') || MAP_PATH);
 const groups = [
   { id: 'site-menu-app', label: 'Application', pages: APP_PAGES },
   { id: 'site-menu-home', label: 'Website', pages: HOME_SITE_PAGES, isExternal: true },
@@ -169,9 +171,9 @@ const groups = [
     padding: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-strong);
     border-radius: var(--radius-lg);
-    background: var(--surface);
+    background: var(--surface-2);
     color: var(--text);
     box-shadow: var(--shadow);
     container-type: inline-size;
@@ -204,7 +206,7 @@ const groups = [
     margin-bottom: 0.375rem;
     padding: 0.875rem 1rem;
     border-bottom: 1px solid var(--border);
-    background: var(--surface-2);
+    background: var(--surface);
     font-size: 0.8125rem;
   }
 
@@ -300,7 +302,7 @@ const groups = [
   }
 
   .menu-link:hover {
-    background: var(--surface-2);
+    background: var(--surface-3);
     color: var(--text);
   }
 
@@ -321,6 +323,7 @@ const groups = [
   import { navigate } from 'astro:transitions/client';
 
   import { PHONE_QUERY } from '~/lib/breakpoints';
+  import { isMapPath, MAP_PATH } from '~/lib/map-page';
   import { isReleaseUnseen, markReleaseSeen } from '~/stores/release-dot';
 
   /** Gap between the search bar and the menu, in px. */
@@ -399,7 +402,7 @@ const groups = [
 
     event.preventDefault();
     // Already there: navigating again would only reload what is on screen.
-    if (location.pathname !== '/') void navigate('/');
+    if (!isMapPath(location.pathname)) void navigate(MAP_PATH);
   };
 
   /** On `<html>` while this version's release is unseen; the menu's styles draw the dots. */

@@ -20,6 +20,8 @@ function fakeMap(options: { zoom?: number; center?: [number, number]; loaded?: b
   let zoom = options.zoom ?? 4;
   let center = options.center ?? [0, 0];
   const handlers = new Map<string, Set<() => void>>();
+  /** Handlers added with `once`, which `off` takes away too, as MapLibre's does. */
+  const firesOnce = new Set<() => void>();
   const size = () => 512 * 2 ** zoom;
   const world = ([lng, lat]: [number, number]) => {
     const phi = (Math.max(-LAT_LIMIT, Math.min(LAT_LIMIT, lat)) * Math.PI) / 180;
@@ -52,8 +54,8 @@ function fakeMap(options: { zoom?: number; center?: [number, number]; loaded?: b
       void (handlers.get(eventName) ?? handlers.set(eventName, new Set()).get(eventName)!).add(handler),
     off: (eventName: string, handler: () => void) => void handlers.get(eventName)?.delete(handler),
     once(eventName: string, handler: () => void) {
-      const onceHandler = () => (map.off(eventName, onceHandler), handler());
-      map.on(eventName, onceHandler);
+      map.on(eventName, handler);
+      firesOnce.add(handler);
     },
     loaded: () => options.loaded ?? true,
     easeTo,
@@ -67,7 +69,12 @@ function fakeMap(options: { zoom?: number; center?: [number, number]; loaded?: b
       center = target;
       zoom = nextZoom;
     },
-    fire: (eventName: string) => [...(handlers.get(eventName) ?? [])].forEach((handler) => handler()),
+    fire(eventName: string) {
+      for (const handler of [...(handlers.get(eventName) ?? [])]) {
+        if (firesOnce.has(handler)) map.off(eventName, handler);
+        handler();
+      }
+    },
     listening: (eventName: string) => handlers.get(eventName)?.size ?? 0,
   };
 }
@@ -179,8 +186,10 @@ beforeEach(() => {
   vi.stubGlobal('requestAnimationFrame', (callback: () => void) => setImmediate(callback));
   $gbifStale.set(false);
 });
-afterEach(() => {
+afterEach(async () => {
   layers.splice(0).forEach((layer) => layer.destroy());
+  // Cancelled loads still finish in the background, so let them end while the network and frames are faked.
+  await settle();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -757,6 +766,29 @@ describe('occurrence layer', () => {
     expect(second.every((tile) => tile.z === 3 && !tile.adhoc)).toBe(true);
     layer.destroy();
     expect(second.every((tile) => tile.signal.aborted)).toBe(true);
+  });
+
+  it('starts no queued tile once destroyed', async () => {
+    const held = gate();
+    const asked = network((request) => held.hold(request));
+    const layer = createOccLayer(fakeMap({ zoom: 3 }).map, callbacks().o);
+    await settle();
+    const before = asked.length;
+    expect(before).toBeGreaterThan(0);
+
+    layer.destroy();
+    held.release();
+    await settle();
+    expect(asked).toHaveLength(before);
+  });
+
+  it('loads nothing when destroyed before the map has loaded', async () => {
+    const asked = network(() => new ArrayBuffer(0));
+    const map = fakeMap({ loaded: false });
+    createOccLayer(map.map, callbacks().o).destroy();
+    map.fire('load');
+    await settle();
+    expect(asked).toHaveLength(0);
   });
 
   it('keeps a flight’s look-ahead loading when the move ends at its level', async () => {

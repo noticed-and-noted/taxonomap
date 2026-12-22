@@ -84,7 +84,6 @@ describe('service worker', () => {
   it('picks a strategy for each kind of request', async () => {
     const { config } = await build();
     const handler = (url: string, request?: Partial<Request>) => ruleFor(config, url, request)?.handler;
-    expect(handler('https://app.test/data/species-manifest.json')).toBe('NetworkFirst');
     expect(handler('https://app.test/data/names.json')).toBe('StaleWhileRevalidate');
     expect(handler('https://app.test/species/robin', { mode: 'navigate' })).toBe('NetworkOnly');
     expect(handler('https://api.gbif.org/v2/map/occurrence/density/0/0/0@1x.png')).toBe('CacheFirst');

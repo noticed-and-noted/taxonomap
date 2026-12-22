@@ -1,35 +1,63 @@
 <script setup lang="ts">
 /**
- * The map's settings, laid out as the filter groups are: basemap (phones only), theme, map, reading and search
- * settings, then the version. Shown in the rail's Settings flyout and the phone sheet's Map tab.
+ * The map's settings in sections, as macOS settings are: Appearance (basemap on phones, theme, text size, map colours,
+ * opacity and render scale), Reading, Search and Getting started. Shown in the rail's Settings flyout, whose foot
+ * carries the version, and the phone sheet's Map tab, which lists it last.
  */
+import { useId } from 'vue';
 import BuildInfo from '~/components/atoms/BuildInfo.vue';
+import FieldRow from '~/components/atoms/FieldRow.vue';
+import ListSection from '~/components/atoms/ListSection.vue';
 import BasemapSwitcher from '~/components/organisms/settings/BasemapSwitcher.vue';
 import HexOpacitySetting from '~/components/organisms/settings/HexOpacitySetting.vue';
 import MapSettings from '~/components/organisms/settings/MapSettings.vue';
 import OnboardingSettings from '~/components/organisms/settings/OnboardingSettings.vue';
-import ReadingSettings from '~/components/organisms/settings/ReadingSettings.vue';
+import ReadingToggles from '~/components/organisms/settings/ReadingToggles.vue';
+import RenderScaleSetting from '~/components/organisms/settings/RenderScaleSetting.vue';
 import SearchFitSetting from '~/components/organisms/settings/SearchFitSetting.vue';
+import TextSizeSetting from '~/components/organisms/settings/TextSizeSetting.vue';
 import ThemePicker from '~/components/organisms/settings/ThemePicker.vue';
+
+defineProps<{ isVersionInFoot?: boolean }>();
+
+// Unique per instance: the rail flyout and the phone sheet can both render the sections.
+const uniqueId = useId();
 </script>
 
 <template>
-  <div class="space-y-[1.375rem] text-sm">
-    <!-- From sm up the basemap pill sits on the map instead. -->
-    <div class="sm:hidden">
-      <p class="filter-label">Basemap</p>
-      <BasemapSwitcher class="w-fit" />
-    </div>
-    <!-- Phones have no theme toggle in the header, so Settings holds it, at every width. -->
-    <div>
-      <p class="filter-label">Theme</p>
-      <ThemePicker />
-    </div>
-    <MapSettings />
-    <HexOpacitySetting />
-    <ReadingSettings in-settings />
-    <SearchFitSetting />
-    <OnboardingSettings />
-    <BuildInfo />
+  <div class="settings text-sm">
+    <section :aria-labelledby="`${uniqueId}-appearance`">
+      <ListSection :id="`${uniqueId}-appearance`" title="Appearance" heading-tag="h3" />
+      <!-- From sm up the basemap pill sits on the map instead. -->
+      <div class="sm:hidden">
+        <FieldRow label="Basemap"><BasemapSwitcher /></FieldRow>
+      </div>
+      <!-- Phones have no theme toggle in the header, so Settings holds it, at every width. -->
+      <FieldRow label="Theme"><ThemePicker /></FieldRow>
+      <TextSizeSetting />
+      <MapSettings />
+      <HexOpacitySetting />
+      <RenderScaleSetting />
+    </section>
+    <section :aria-labelledby="`${uniqueId}-reading`">
+      <ListSection :id="`${uniqueId}-reading`" title="Reading" heading-tag="h3" />
+      <div class="px-2"><ReadingToggles /></div>
+    </section>
+    <section :aria-labelledby="`${uniqueId}-search`">
+      <ListSection :id="`${uniqueId}-search`" title="Search" heading-tag="h3" />
+      <div class="px-2"><SearchFitSetting /></div>
+    </section>
+    <section :aria-labelledby="`${uniqueId}-start`">
+      <ListSection :id="`${uniqueId}-start`" title="Getting started" heading-tag="h3" />
+      <OnboardingSettings />
+    </section>
+    <BuildInfo v-if="!isVersionInFoot" class="px-2 pt-4" />
   </div>
 </template>
+
+<style scoped>
+/* Rows reach into the body's padding, as a window's list rows do. */
+.settings {
+  margin-inline: -0.5rem;
+}
+</style>

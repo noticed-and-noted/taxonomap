@@ -1,13 +1,16 @@
-/** First-visit onboarding: the guided tour, then the "Try this" checklist. */
+/** First-visit onboarding: the guided tour. */
 import { chooseMode, expect, test } from './fixtures';
+
+/** More Tab presses than a tour card has buttons. */
+const TRAP_PRESSES = 5;
 
 test.use({ showTour: true });
 
-test('the tour walks the map once, then hands over to the checklist', { tag: '@mobile' }, async ({ page }) => {
+test('the tour walks the map once', { tag: '@mobile' }, async ({ page }) => {
   await page.goto('/');
   const tour = page.getByRole('dialog', { name: 'Welcome to Taxonomap' });
-  await expect(tour).toContainText('Each hex you see on the globe contains records');
-  await page.getByRole('button', { name: 'Start tour' }).click();
+  await expect(tour).toContainText('Every hexagon on the map holds records of species');
+  await page.getByRole('button', { name: /^Take the tour/ }).click();
 
   for (const title of [
     'Every hex contains records',
@@ -27,107 +30,20 @@ test('the tour walks the map once, then hands over to the checklist', { tag: '@m
     await page.getByRole('button', { name: title === 'Beyond the map' ? 'Done' : 'Next' }).click();
   }
 
-  // The tour's own hex is cleared, and the checklist takes over.
+  // The tour's own hex is cleared.
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page).not.toHaveURL(/hex=/);
-  await expect(page.getByRole('region', { name: 'Try this' })).toContainText('0 of 7');
 
   await page.reload();
-  await expect(page.getByRole('region', { name: 'Try this' })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
-test('skipping the tour leaves the checklist, which ticks itself', async ({ page }) => {
+test('Settings restarts a skipped tour', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Skip' }).click();
-  const checklist = page.getByRole('region', { name: 'Try this' });
-  await expect(checklist).toContainText('Next: Find a species by name');
-
-  await page.getByRole('button', { name: 'Settings' }).click();
-  await page.getByText('Light', { exact: true }).click();
-  await page.getByRole('button', { name: 'Hide settings' }).click();
-  await expect(checklist).toContainText('1 of 7');
-  await checklist.getByRole('button', { name: /^Try this/ }).click();
-  await expect(checklist.getByText('Make it yours (done)')).toBeVisible();
-
-  await page.getByRole('button', { name: 'Hide Try this' }).click();
-  await expect(checklist).toHaveCount(0);
-
-  // Settings brings back the checklist, then the tour.
-  // Exact: the closing flyout's "Hide settings" can still be in the page on a slow machine.
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('button', { name: 'Show Try this' }).click();
-  await expect(checklist).toContainText('1 of 7');
-  await expect(page.getByRole('button', { name: 'Show Try this' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Restart tour' }).click();
   await expect(page.getByRole('dialog', { name: 'Welcome to Taxonomap' })).toBeVisible();
-});
-
-test('an item’s help spotlights where to click, and lets the click through', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Skip' }).click();
-  const checklist = page.getByRole('region', { name: 'Try this' });
-  await checklist.getByRole('button', { name: /^Try this/ }).click();
-
-  await page.getByRole('button', { name: 'Show me where: Filter to a decade' }).click();
-  const hint = page.getByRole('dialog', { name: 'Filter to a decade' });
-  await expect(hint).toContainText('Open the When filter');
-  await expect(page.locator('.spotlight-ring')).toHaveCount(1);
-
-  // The highlighted rail button still works: clicking it opens When and puts the hint away.
-  await page.getByRole('button', { name: 'When', exact: true }).click();
-  await expect(hint).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'When' })).toBeVisible();
-
-  // Escape closes a hint without doing anything.
-  await page.getByRole('button', { name: 'Hide When filters' }).click();
-  await page.getByRole('button', { name: 'Show me where: Find a species by name' }).click();
-  await expect(page.getByRole('dialog', { name: 'Find a species by name' })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-});
-
-test('turning on a group tile ticks “Narrow to one group”', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Skip' }).click();
-  const checklist = page.getByRole('region', { name: 'Try this' });
-  await expect(checklist).toContainText('0 of 7');
-
-  await page.getByRole('button', { name: 'What', exact: true }).click();
-  await page.getByRole('button', { name: 'Birds', exact: true }).click();
-  await expect(checklist).toContainText('1 of 7');
-  await page.getByRole('button', { name: 'Hide What filters' }).click();
-  await checklist.getByRole('button', { name: /^Try this/ }).click();
-  await expect(checklist.getByText('Narrow to one group (done)')).toBeVisible();
-});
-
-test('finishing the last item grows the fern, then the list is gone for good', async ({ page }) => {
-  await page.addInitScript(() =>
-    localStorage.setItem('try-this', JSON.stringify(['search', 'hex', 'when', 'group', 'near', 'tree'])),
-  );
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Skip' }).click();
-  const checklist = page.getByRole('region', { name: 'Try this' });
-  await expect(checklist).toContainText('6 of 7');
-
-  await page.getByRole('button', { name: 'Settings' }).click();
-  await page.getByText('Light', { exact: true }).click();
-  await expect(checklist.getByRole('status')).toContainText("You've found your way around");
-  await checklist.getByRole('button', { name: 'Close' }).click();
-  await expect(checklist).toHaveCount(0);
-
-  // Settings (still open from the theme) starts it over: the only way back to a finished list.
-  await page.getByRole('button', { name: 'Reset Try this' }).click();
-  await expect(checklist).toContainText('0 of 7');
-});
-
-test('Near me keeps the checklist and the legend, and ticks the list', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Skip' }).click();
-  await chooseMode(page, 'Near me');
-  const checklist = page.getByRole('region', { name: 'Try this' });
-  await expect(checklist).toContainText('1 of 7');
-  await expect(page.getByText('Records per cell')).toBeVisible();
 });
 
 test.describe('on a dense screen', () => {
@@ -149,7 +65,7 @@ test.describe('on a dense screen', () => {
       .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--ramp-1')))
       .not.toBe('');
     await page.getByRole('button', { name: 'Done' }).click();
-    await expect(page.getByRole('button', { name: 'Start tour' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Take the tour/ })).toBeVisible();
   });
 });
 
@@ -160,14 +76,19 @@ test('the tour keeps Tab inside its card, goes back a step, and waits for slow c
     await route.fallback();
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Start tour' }).click();
+  await page.getByRole('button', { name: /^Take the tour/ }).click();
   const step = page.getByRole('dialog', { name: 'Every hex contains records' });
   await expect(step).toBeVisible();
-  await step.getByRole('button', { name: 'Next' }).focus();
-  for (let press = 0; press < 4; press++) await page.keyboard.press('Tab');
-  for (let press = 0; press < 4; press++) await page.keyboard.press('Shift+Tab');
-  await expect(step).toBeVisible();
-  await step.getByRole('button', { name: 'Next' }).click();
+  const next = step.getByRole('button', { name: 'Next' });
+  await next.focus();
+  // More presses than the card has buttons, so focus has to go round, forwards and then back.
+  for (const key of ['Tab', 'Shift+Tab']) {
+    for (let press = 0; press < TRAP_PRESSES; press++) {
+      await page.keyboard.press(key);
+      await expect(step.locator(':focus')).toHaveCount(1);
+    }
+  }
+  await next.click();
   await page.getByRole('dialog').getByRole('button', { name: 'Back' }).click();
   await expect(step).toBeVisible();
   await expect(page.locator('.spotlight-ring')).toHaveCount(2);

@@ -31,7 +31,11 @@ describe('refinements', () => {
     expect(needsAdhoc({ taxonKeys: [212, 359] })).toBe(true);
     expect(needsAdhoc({ taxonKeys: [212] })).toBe(false);
     expect(needsAdhoc({ months: [6] })).toBe(true);
+    expect(needsAdhoc({ hasImage: true })).toBe(true);
     expect(needsAdhoc({ hasSound: true })).toBe(true);
+    expect(needsAdhoc({ eventDate: '2025-01-01,2025-01-07' })).toBe(true);
+    // Exact taxa need a taxon to be exact about.
+    expect(needsAdhoc({ exactTaxon: true })).toBe(false);
     expect(needsAdhoc({ maxUncertaintyM: 10 })).toBe(true);
     expect(needsAdhoc({ publishers: [PUBLISHER] })).toBe(true);
   });
@@ -84,6 +88,17 @@ describe('explorer filter stores', () => {
     expect(explorer.$occurrenceFilter.get()).toEqual({});
   });
 
+  it('close the open record when a filter changes, but not when a link sets both', async () => {
+    const explorer = { ...(await import('~/stores/explorer')), ...(await import('~/stores/filters')) };
+    const { syncFromUrl } = await import('~/stores/url-sync');
+    explorer.$openRecord.set(42);
+    explorer.$hasPhoto.set(true);
+    expect(explorer.$openRecord.get()).toBeNull();
+    syncFromUrl('?record=42');
+    expect(explorer.$openRecord.get()).toBe(42);
+    explorer.clearFilters();
+  });
+
   it('count set filters per rail group', async () => {
     const explorer = { ...(await import('~/stores/explorer')), ...(await import('~/stores/filters')) };
     explorer.clearFilters();
@@ -93,6 +108,10 @@ describe('explorer filter stores', () => {
     explorer.$hasPhoto.set(true);
     explorer.$hasSound.set(true);
     expect(explorer.$groupCounts.get()).toEqual({ what: 4, when: 1, where: 0, how: 2 });
+    const { $activeFilterCount, FILTER_GROUPS } = await import('~/lib/filter-groups');
+    expect($activeFilterCount.get()).toBe(7);
+    // The rail lists the same groups, in this order.
+    expect(FILTER_GROUPS.map((group) => group.id)).toEqual(['what', 'when', 'where', 'how']);
     explorer.clearFilters();
     expect(Object.values(explorer.$groupCounts.get()).every((count) => count === 0)).toBe(true);
   });
@@ -143,22 +162,6 @@ describe('explorer filter stores', () => {
     expect(explorer.$iucn.get()).toEqual([]);
     expect(explorer.$months.get()).toEqual([4]);
     expect(explorer.$groupCounts.get()).toEqual({ what: 0, when: 1, where: 0, how: 0 });
-    explorer.clearFilters();
-  });
-
-  it('label one year, continents and record types', async () => {
-    const explorer = { ...(await import('~/stores/explorer')), ...(await import('~/stores/filters')) };
-    explorer.clearFilters();
-    explorer.$dateRange.set({ unit: 'y', from: '2001-01-01', to: '2001-12-31' });
-    explorer.$continents.set(['EUROPE', 'ASIA']);
-    explorer.$basisOfRecord.set(['HUMAN_OBSERVATION', 'FOSSIL_SPECIMEN']);
-    expect(explorer.$filterPills.get().map((pill) => pill.text)).toEqual([
-      '2001',
-      'Europe',
-      'Asia',
-      'Human observation',
-      'Fossil specimen',
-    ]);
     explorer.clearFilters();
   });
 
@@ -236,5 +239,19 @@ describe('explorer filter stores', () => {
     const { codecs } = await import('~/stores/url-sync');
     const codec = codecs.intSet('taxon', { min: 0, limit: 10 });
     expect(codec.parse('2492462')).toEqual([2492462]);
+  });
+});
+
+describe('leaving out subspecies', () => {
+  it('counts only while a taxon is chosen', async () => {
+    const explorer = { ...(await import('~/stores/explorer')), ...(await import('~/stores/filters')) };
+    explorer.clearFilters();
+    explorer.$exactTaxon.set(true);
+    expect(explorer.$filterPills.get()).toEqual([]);
+    expect(explorer.$occurrenceFilter.get()).toEqual({});
+    explorer.$taxonKeys.set([5219173]);
+    expect(explorer.$filterPills.get().map((pill) => pill.text)).toEqual(['No subspecies']);
+    expect(explorer.$occurrenceFilter.get()).toEqual({ taxonKeys: [5219173], exactTaxon: true });
+    explorer.clearFilters();
   });
 });

@@ -11,7 +11,7 @@ import InfoTip from '~/components/molecules/InfoTip.vue';
 import type { AnalysePlayback } from '~/composables/useAnalysePlayback';
 import { useSpreadMeasure } from '~/composables/useSpreadMeasure';
 import type { UiErrorKind } from '~/lib/gbif';
-import { full } from '~/lib/format';
+import { full, pluralise } from '~/lib/format';
 import { $analyseMinRecords, $spreadYearOnly } from '~/stores/analyse';
 import { $spreadYear } from '~/stores/spread';
 import AnalysePlaybackControls from './AnalysePlaybackControls.vue';
@@ -31,9 +31,10 @@ const { spreadBars, measure, current, valueText } = useSpreadMeasure();
 
 <template>
   <div class="flex flex-col gap-4 text-sm">
-    <div class="flex items-baseline justify-between">
+    <!-- The year leads the stats strip above; the head says what the bars count so far. -->
+    <div class="flex items-center justify-between gap-2 text-xs text-muted">
       <span class="flex items-center gap-1">
-        <span class="font-display text-2xl font-semibold tabular-nums" aria-live="polite">{{ year }}</span>
+        By year
         <InfoTip label="About Spread">
           Where it was recorded for the first time, cell by cell, as the years go by. A cell counts once it has
           {{ minRecords }} records. Drag along the bars to move through the years.
@@ -41,13 +42,12 @@ const { spreadBars, measure, current, valueText } = useSpreadMeasure();
       </span>
       <span v-if="current && measure === 'cells'" class="text-muted tabular-nums" aria-live="polite">
         <!-- Cells come from GBIF's tiles, whose counts are estimates. -->
-        About <strong class="font-medium text-text">{{ full(current.fresh) }}</strong> new
-        {{ current.fresh === 1 ? 'cell' : 'cells' }} ·
+        About <span class="text-text">{{ full(current.fresh) }}</span> new {{ pluralise(current.fresh, 'cell') }} ·
         {{ full(current.value) }}
         {{ isYearOnly ? `recorded in ${year}` : 'in all' }}
       </span>
       <span v-else-if="current" class="text-muted tabular-nums" aria-live="polite">
-        <strong class="font-medium text-text">{{ valueText(current.value) }}</strong>
+        <span class="text-text">{{ valueText(current.value) }}</span>
         {{ isYearOnly ? '' : 'so far' }}
       </span>
     </div>

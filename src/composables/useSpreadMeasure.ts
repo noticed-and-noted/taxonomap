@@ -4,7 +4,7 @@
 import { useStore } from '@nanostores/vue';
 import { computed } from 'vue';
 import { spreadValueText } from '~/lib/analyse/effort';
-import { full } from '~/lib/format';
+import { full, pluralise } from '~/lib/format';
 import { $analyseGroup } from '~/stores/analyse';
 import { $spreadBars, $spreadRange, $spreadYear } from '~/stores/spread';
 
@@ -33,7 +33,7 @@ export function useSpreadMeasure() {
   const currentText = computed(() => {
     if (!current.value) return '';
     const { fresh } = current.value;
-    if (measure.value === 'cells') return `About ${full(fresh)} new cell${fresh === 1 ? '' : 's'}`;
+    if (measure.value === 'cells') return `About ${full(fresh)} new ${pluralise(fresh, 'cell')}`;
     return valueText(current.value.value);
   });
 

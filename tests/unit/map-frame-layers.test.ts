@@ -42,6 +42,7 @@ const APRIL: HexFrame = {
   kind: 'hexes',
   tiles: { filter: { taxonKey: 5, months: [4] }, baseline: null },
   recordScale: 2,
+  peak: null,
   minRecords: 3,
 };
 
@@ -54,27 +55,34 @@ beforeEach(() => {
 describe('paintHexLayer', () => {
   it("colours counts on the level's bins, scaled, and hides hexes below the minimum", () => {
     const { map, mlMap } = fakeMap();
-    paintHexLayer(mlMap, { level: 4, isShare: false, recordScale: 2, minRecords: 3 });
+    paintHexLayer(mlMap, { level: 4, isShare: false, recordScale: 2, peak: null, minRecords: 3 });
     expect(map.setPaintProperty).toHaveBeenCalledWith(HEX_LAYER, 'fill-color', fillColor(4, 2));
     expect(map.setFilter).toHaveBeenCalledWith(HEX_LAYER, ['>=', ['get', 'total'], 3]);
   });
 
   it('colours plain counts unscaled when no scale is given', () => {
     const { map, mlMap } = fakeMap();
-    paintHexLayer(mlMap, { level: 4, isShare: false, recordScale: null, minRecords: null });
+    paintHexLayer(mlMap, { level: 4, isShare: false, recordScale: null, peak: null, minRecords: null });
     expect(map.setPaintProperty).toHaveBeenCalledWith(HEX_LAYER, 'fill-color', fillColor(4));
+  });
+
+  it('fits the bins to a density peak', () => {
+    const { map, mlMap } = fakeMap();
+    paintHexLayer(mlMap, { level: 4, isShare: false, recordScale: null, peak: 1_000, minRecords: null });
+    expect(map.setPaintProperty).toHaveBeenCalledWith(HEX_LAYER, 'fill-color', fillColor(4, 1, 1_000));
+    expect(fillColor(4, 1, 1_000)).not.toEqual(fillColor(4));
   });
 
   it('colours shares on their own bins and draws every hex with no minimum', () => {
     const { map, mlMap } = fakeMap();
-    paintHexLayer(mlMap, { level: 4, isShare: true, recordScale: null, minRecords: null });
+    paintHexLayer(mlMap, { level: 4, isShare: true, recordScale: null, peak: null, minRecords: null });
     expect(map.setPaintProperty).toHaveBeenCalledWith(HEX_LAYER, 'fill-color', shareFillColor());
     expect(map.setFilter).toHaveBeenCalledWith(HEX_LAYER, null);
   });
 
   it('does nothing on a style without the hex layer', () => {
     const { map, mlMap } = fakeMap(false);
-    paintHexLayer(mlMap, { level: 4, isShare: false, recordScale: null, minRecords: null });
+    paintHexLayer(mlMap, { level: 4, isShare: false, recordScale: null, peak: null, minRecords: null });
     expect(map.setPaintProperty).not.toHaveBeenCalled();
   });
 });

@@ -6,7 +6,7 @@
  * an inflected form (officinale → officinalis).
  *
  * Isomorphic like ./wikipedia: build time goes through the Node transport;
- * the /species/view fallback calls it in the browser.
+ * the map's About calls it in the browser.
  */
 import { createHttp, sharedTransport, type Http } from '~/lib/gbif/http';
 import { DAY } from '~/lib/util/time';

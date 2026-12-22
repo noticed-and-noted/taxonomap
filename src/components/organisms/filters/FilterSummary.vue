@@ -1,19 +1,19 @@
 <script setup lang="ts">
 /**
- * A slim pill under the search bar, shown only while filters are set: the records the map shows, a link-like button
+ * From 768 px (phones have FilterCard), a slim pill under the search bar, shown only while filters are set: the records the map shows, a link-like button
  * that lists the filters, and a cross that clears them all. The list is a dense grid, a line per group of its name
  * and its values as tokens, each with a cross that removes just that value, then Clear all. A press elsewhere or
  * Escape closes it.
  */
 import { useStore } from '@nanostores/vue';
-import { computed, nextTick, ref, watch } from 'vue';
+import { ref, watch } from 'vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import { useDismiss } from '~/composables/useDismiss';
-import { $activeFilterCount, FILTER_GROUPS, type FilterGroupId } from '~/lib/filter-groups';
-import { full } from '~/lib/format';
-import { $filterPills, clearFilters } from '~/stores/filters';
-import { $taxa, removeTaxon } from '~/stores/taxon';
+import { $activeFilterCount } from '~/lib/filter-groups';
+import { compact, pluralise } from '~/lib/format';
+import { clearFilters } from '~/stores/filters';
+import { filtersText, removeKeepingFocus, useFilterTokens, type FilterToken } from './useFilterTokens';
 
 defineProps<{
   /** The records the mode shows, or null while they are counted. */
@@ -22,21 +22,8 @@ defineProps<{
   hasCount: boolean;
 }>();
 
-/** One removable value in the list: a taxon or a filter pill. */
-interface FilterToken {
-  id: string;
-  text: string;
-  /** A scientific name, set in italic. */
-  isScientific: boolean;
-  /** A taxon whose names are still being looked up. */
-  isLoading: boolean;
-  remove: () => void;
-}
-
 const LIST_ID = 'filter-summary-list';
 
-const taxa = useStore($taxa);
-const pills = useStore($filterPills);
 const activeCount = useStore($activeFilterCount);
 
 const isOpen = ref(false);
@@ -52,17 +39,9 @@ watch(activeCount, (count) => {
 /** Moves focus to the page, for when the button holding it goes with the whole summary. */
 const focusPage = () => document.getElementById('main')?.focus();
 
-/** Removes a value, then focuses the cross that takes its place, so the keyboard stays where it was in the list. */
-async function removeToken(token: FilterToken, event: Event) {
-  const crosses = () => [...(root.value?.querySelectorAll<HTMLButtonElement>('.token-x') ?? [])];
-  const position = crosses().indexOf(event.currentTarget as HTMLButtonElement);
-  token.remove();
-  await nextTick();
-
-  const remaining = crosses();
-  const successor = remaining[position] ?? remaining.at(-1);
-  if (successor) successor.focus();
-  else focusPage();
+/** Removes a value, keeping the keyboard where it was in the list. */
+function removeToken(token: FilterToken, event: Event) {
+  void removeKeepingFocus(root, '.token-x', token.remove, event.currentTarget as HTMLButtonElement, focusPage);
 }
 
 /** Clears every filter, which takes the summary away. */
@@ -71,35 +50,10 @@ function clearAll() {
   focusPage();
 }
 
-/** The taxa picked, as What's first tokens. */
-const taxonTokens = computed<FilterToken[]>(() =>
-  taxa.value.map((taxon) => ({
-    id: `taxon-${taxon.key}`,
-    text: taxon.commonName ?? taxon.scientificName,
-    isScientific: !taxon.commonName,
-    isLoading: Boolean(taxon.loading),
-    remove: () => removeTaxon(taxon.key),
-  })),
-);
-
-/** A group's tokens: its taxa (What only), then its filter pills. */
-function tokensIn(group: FilterGroupId): FilterToken[] {
-  const groupPills = pills.value
-    .filter((pill) => pill.group === group)
-    .map((pill) => ({ id: pill.id, text: pill.text, isScientific: false, isLoading: false, remove: pill.clear }));
-  return group === 'what' ? [...taxonTokens.value, ...groupPills] : groupPills;
-}
-
-/** A line per group with something set, in the rail's order. */
-const groupRows = computed(() =>
-  FILTER_GROUPS.map((group) => ({ group, tokens: tokensIn(group.id) })).filter((row) => row.tokens.length),
-);
+const { groupRows } = useFilterTokens();
 
 /** "1 record" or "12,480 records". */
-const recordsText = (total: number) => `${full(total)} ${total === 1 ? 'record' : 'records'}`;
-
-/** "1 filter" or "5 filters". */
-const filtersText = (count: number) => `${count} ${count === 1 ? 'filter' : 'filters'}`;
+const recordsText = (total: number) => `${compact(total)} ${pluralise(total, 'record')}`;
 </script>
 
 <template>
@@ -156,8 +110,7 @@ const filtersText = (count: number) => `${count} ${count === 1 ? 'filter' : 'fil
         </dl>
         <div class="list-foot">
           <span class="tabular-nums"
-            >{{ filtersText(activeCount) }} in {{ groupRows.length }}
-            {{ groupRows.length === 1 ? 'group' : 'groups' }}</span
+            >{{ filtersText(activeCount) }} in {{ groupRows.length }} {{ pluralise(groupRows.length, 'group') }}</span
           >
           <button type="button" class="clear-all" @click="clearAll">Clear all</button>
         </div>
@@ -228,7 +181,7 @@ const filtersText = (count: number) => `${count} ${count === 1 ? 'filter' : 'fil
   width: 20rem;
   max-height: 60vh;
   overflow-y: auto;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow);
@@ -322,15 +275,6 @@ const filtersText = (count: number) => `${count} ${count === 1 ? 'filter' : 'fil
 
 .clear-all:hover {
   color: var(--accent);
-}
-
-/* Phones: the pill is at the left, so its list opens rightwards, never wider than the screen. */
-@media (max-width: 767.98px) {
-  .list {
-    right: auto;
-    left: 0;
-    max-width: calc(100vw - 2 * var(--header-gap));
-  }
 }
 
 .list-enter-active,

@@ -4,7 +4,7 @@
  * cell by cell, and Spread can show new cells per million records of everything that year.
  */
 import type { HigherKeys } from '~/lib/gbif';
-import { full } from '~/lib/format';
+import { compact, full, pluralise } from '~/lib/format';
 
 /** The group a species' records are compared with: its class, or the nearest rank above it GBIF has. */
 export interface RecordingGroup {
@@ -102,8 +102,8 @@ export function formatRate(rate: number): string {
 /** What Spread's bars measure, as the map does: cells by first record, records, a share of a baseline or a rate. */
 export type SpreadBarMeasure = 'cells' | 'records' | 'share' | 'rate';
 
-/** A count of records in words ("1 record", "1,240 records"). */
-const recordsText = (value: number) => `${full(value)} record${value === 1 ? '' : 's'}`;
+/** A count of records in words ("1 record", "1.2K records"). */
+const recordsText = (value: number) => `${compact(value)} ${pluralise(value, 'record')}`;
 
 /**
  * A Migration month's value in the words of its measure ("12% of bird records").
@@ -125,5 +125,46 @@ export function spreadValueText(measure: SpreadBarMeasure, groupName: string, va
   if (measure === 'rate') return `${formatRate(value)} per million records`;
   if (measure === 'records') return recordsText(value);
   // Cells come from GBIF's tiles, whose counts are estimates, so their numbers say so.
-  return `about ${full(value)} cell${value === 1 ? '' : 's'}`;
+  return `about ${full(value)} ${pluralise(value, 'cell')}`;
+}
+
+/** A value split for a compact readout: the figure, then what it counts ("242K" over "records"). */
+export interface ValueReadout {
+  amount: string;
+  unit: string;
+}
+
+/** A count of records as a compact readout ("242K" over "records"). */
+const recordsReadout = (value: number): ValueReadout => ({
+  amount: compact(value),
+  unit: pluralise(value, 'record'),
+});
+
+/**
+ * A Migration month's value as a compact readout, in the words of its measure.
+ * @param groupName The species' group as it reads before "records" ("bird").
+ */
+export function migrationReadout(measure: RecordMeasure, groupName: string, value: number): ValueReadout {
+  if (measure === 'group') return { amount: formatShare(value), unit: `of ${groupName} records` };
+  if (measure === 'world') return { amount: formatRate(value), unit: 'per million records' };
+  if (measure === 'species') return { amount: formatFineShare(value), unit: 'of its records' };
+  return recordsReadout(value);
+}
+
+/**
+ * A Spread year's value as a compact readout, in the words of its measure; by first record, the year's new cells.
+ * @param groupName The species' group as it reads before "records" ("bird").
+ * @param freshCells The year's newly recorded cells, which the cells measure reads out.
+ */
+export function spreadReadout(
+  measure: SpreadBarMeasure,
+  groupName: string,
+  value: number,
+  freshCells: number,
+): ValueReadout {
+  if (measure === 'share') return { amount: formatShare(value), unit: `of ${groupName} records` };
+  if (measure === 'rate') return { amount: formatRate(value), unit: 'per million records' };
+  if (measure === 'records') return recordsReadout(value);
+  // Cells come from GBIF's tiles, whose counts are estimates, so their numbers say so.
+  return { amount: `~${compact(freshCells)}`, unit: `new ${pluralise(freshCells, 'cell')}` };
 }

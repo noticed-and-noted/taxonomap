@@ -9,7 +9,7 @@
  * (see ~/lib/photos/taxon-photos).
  *
  * Isomorphic: build time imports ~/lib/gbif/server first (Node transport);
- * the /species/view fallback calls it in the browser.
+ * the map's About calls it in the browser.
  */
 import {
   getRedListCategory,
@@ -181,7 +181,7 @@ export async function loadSpeciesData(key: number, commonName: CommonNameLookup 
     }),
     siblingsOf(usage, commonName).catch(() => []),
     redListOf(usage),
-    distributionOf(usage),
+    distributionOf(usage).catch(() => null),
   ]);
 
   const common = commonName(key) ?? englishName(vernaculars.results, key) ?? undefined;

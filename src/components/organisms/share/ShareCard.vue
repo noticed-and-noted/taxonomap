@@ -6,8 +6,9 @@
  */
 import { useStore } from '@nanostores/vue';
 import type { Map as MlMap } from 'maplibre-gl';
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import SegmentedControl from '~/components/atoms/SegmentedControl.vue';
+import WindowHeader from '~/components/molecules/WindowHeader.vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import SettingsCard from '~/components/molecules/SettingsCard.vue';
 import AnalysePlaybackControls from '~/components/organisms/analyse/AnalysePlaybackControls.vue';
@@ -113,7 +114,6 @@ const THEME_OPTIONS: { value: Theme; label: string }[] = [
   { value: 'dark', label: 'Dark' },
 ];
 
-const headingId = useId();
 const dialog = ref<HTMLDialogElement>();
 const storedShape = useStore($shareShape);
 const shape = computed<ShareShape>({ get: () => storedShape.value, set: setShareShape });
@@ -493,196 +493,186 @@ onBeforeUnmount(() => {
 <template>
   <dialog
     ref="dialog"
-    class="share-card pointer-events-auto m-auto max-h-[94dvh] w-[min(40rem,94vw)] overflow-y-auto overscroll-contain rounded-lg border border-border bg-surface p-0 text-text shadow-panel backdrop:bg-black/55"
-    :aria-labelledby="headingId"
+    class="share-card pointer-events-auto m-auto max-h-[94dvh] w-[min(40rem,94vw)] overflow-hidden rounded-lg border border-border-strong bg-surface p-0 text-text shadow-panel backdrop:bg-black/55"
+    aria-label="Share this view"
     @click="onBackdrop"
     @close="onClosed"
   >
-    <div class="flex flex-col gap-3 p-4">
-      <div class="flex items-center justify-between">
-        <h2 :id="headingId" class="text-lg">Share this view</h2>
-        <button
-          type="button"
-          class="grid size-9 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-text"
-          aria-label="Close"
-          @click="close"
-        >
-          <UiIcon name="close" class="size-5" />
-        </button>
-      </div>
+    <div class="flex max-h-[94dvh] flex-col">
+      <WindowHeader title="Share this view" :subtitle="[fileKind.label, sizeText]" close-label="Close" @close="close" />
+      <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-4">
+        <SharePreview
+          v-model:title="title"
+          v-model:hex="hex"
+          v-model:step-index="stepIndex"
+          v-model:photo-focus="photoFocus"
+          :playing="isPlaying && !isMaking"
+          :frame="frame"
+          :basemap="basemap"
+          :shows-place-names="showsPlaceNames"
+          :theme-name="themeName"
+          :ui-scale="uiScale"
+          :caption="caption"
+          :theme="theme"
+          :has-species="showsSpecies || isGif"
+          :picks-hex="picksHex"
+          :progress="madeShare"
+          @framed="onFramed"
+          @restyled="reframe"
+          @update:title="reframe"
+          @update:photo-focus="reframe"
+        />
 
-      <SharePreview
-        v-model:title="title"
-        v-model:hex="hex"
-        v-model:step-index="stepIndex"
-        v-model:photo-focus="photoFocus"
-        :playing="isPlaying && !isMaking"
-        :frame="frame"
-        :basemap="basemap"
-        :shows-place-names="showsPlaceNames"
-        :theme-name="themeName"
-        :ui-scale="uiScale"
-        :caption="caption"
-        :theme="theme"
-        :has-species="showsSpecies || isGif"
-        :picks-hex="picksHex"
-        :progress="madeShare"
-        @framed="onFramed"
-        @restyled="reframe"
-        @update:title="reframe"
-        @update:photo-focus="reframe"
-      />
-
-      <div class="flex min-h-11 items-center justify-between gap-3 text-xs">
-        <span ref="hexHint" tabindex="-1" class="text-subtle">
-          <template v-if="picksHex && hex">
-            Drag and zoom the map to frame the image. The selected hexagon stays in view.
-          </template>
-          <template v-else-if="openRecord !== null">
-            Drag and zoom the map to frame the image. The record stays in view.
-            <template v-if="panel?.record?.photo">Drag the photo to frame it.</template>
-          </template>
-          <template v-else-if="mode === 'near'">
-            Drag and zoom the map to frame the image. Your area stays in view.
-          </template>
-          <template v-else>
-            Drag and zoom the map to frame the image.
-            <template v-if="picksHex">Select a hexagon to show its species.</template>
-          </template>
-        </span>
-        <button v-if="picksHex && hex" type="button" class="link-button" @click="unselectHex">Unselect hex</button>
-        <AnalysePlaybackControls v-if="isGif" class="shrink-0" :playback="playback" :disabled="isMaking" />
-      </div>
-      <p class="sr-only" aria-live="polite">{{ statusText }}</p>
-      <div v-if="status === 'failed'" class="flex items-center justify-between gap-3 text-xs" role="alert">
-        Couldn’t make the image.
-        <button type="button" class="retry" @click="remake">Try again</button>
-      </div>
-
-      <div class="flex items-center justify-between gap-3 text-[0.8125rem]">
-        <span class="font-medium">Shape</span>
-        <SegmentedControl v-model="shape" legend="Shape" :options="SHAPE_OPTIONS" class="shape-toggle" />
-      </div>
-
-      <SettingsCard>
-        <div class="setting-row">
-          <span class="flex grow flex-wrap items-center justify-between gap-x-3">
-            <span class="setting-label">Resolution</span>
-            <span v-if="resolution === 'custom'" class="flex items-center gap-1.5 text-xs text-muted">
-              <input
-                type="number"
-                inputmode="numeric"
-                :min="CUSTOM_SIDE.min"
-                :max="CUSTOM_SIDE.max"
-                step="1"
-                :value="customSize.width"
-                aria-label="Width in pixels"
-                class="size-input"
-                @change="commitCustomSide($event, 'width')"
-                @keydown.enter="commitCustomSide($event, 'width')"
-              />
-              <span aria-hidden="true">×</span>
-              <input
-                type="number"
-                inputmode="numeric"
-                :min="CUSTOM_SIDE.min"
-                :max="CUSTOM_SIDE.max"
-                step="1"
-                :value="customSize.height"
-                aria-label="Height in pixels"
-                class="size-input"
-                @change="commitCustomSide($event, 'height')"
-                @keydown.enter="commitCustomSide($event, 'height')"
-              />
-              <button
-                type="button"
-                class="ratio-link"
-                :class="isRatioLinked ? 'text-accent' : 'text-muted'"
-                :aria-pressed="isRatioLinked"
-                aria-label="Keep width and height in ratio"
-                :title="isRatioLinked ? 'Unlink width and height' : 'Link width and height'"
-                @click="toggleRatioLink"
-              >
-                <UiIcon :name="isRatioLinked ? 'link' : 'link-off'" class="size-4" />
-              </button>
-            </span>
-            <span v-else class="whitespace-nowrap text-xs tabular-nums text-muted">{{ sizeText }}</span>
+        <div class="flex min-h-11 items-center justify-between gap-3 text-xs">
+          <span ref="hexHint" tabindex="-1" class="text-subtle">
+            <template v-if="picksHex && hex">
+              Drag and zoom the map to frame the image. The selected hexagon stays in view.
+            </template>
+            <template v-else-if="openRecord !== null">
+              Drag and zoom the map to frame the image. The record stays in view.
+              <template v-if="panel?.record?.photo">Drag the photo to frame it.</template>
+            </template>
+            <template v-else-if="mode === 'near'">
+              Drag and zoom the map to frame the image. Your area stays in view.
+            </template>
+            <template v-else>
+              Drag and zoom the map to frame the image.
+              <template v-if="picksHex">Select a hexagon to show its species.</template>
+            </template>
           </span>
-          <SegmentedControl
-            v-model="resolution"
-            legend="Resolution"
-            :options="RESOLUTION_OPTIONS"
-            class="setting-toggle shrink-0"
-          />
+          <button v-if="picksHex && hex" type="button" class="link-button" @click="unselectHex">Unselect hex</button>
+          <AnalysePlaybackControls v-if="isGif" class="shrink-0" :playback="playback" :disabled="isMaking" />
         </div>
-        <div v-if="!isGif && FORMAT_OPTIONS.length > 1" class="setting-row">
-          <span class="setting-label">Format</span>
-          <SegmentedControl v-model="format" legend="Format" :options="FORMAT_OPTIONS" class="setting-toggle" />
+        <p class="sr-only" aria-live="polite">{{ statusText }}</p>
+        <div v-if="status === 'failed'" class="flex items-center justify-between gap-3 text-xs" role="alert">
+          Couldn’t make the image.
+          <button type="button" class="retry" @click="remake">Try again</button>
         </div>
-        <div class="setting-row">
-          <span class="setting-label">Basemap</span>
-          <SegmentedControl v-model="basemap" legend="Basemap" :options="BASEMAP_OPTIONS" class="setting-toggle" />
-        </div>
-        <label class="setting-row min-h-11 cursor-pointer">
-          <span class="setting-label">Place names</span>
-          <input v-model="showsPlaceNames" type="checkbox" class="size-4 accent-accent" />
-        </label>
-        <div class="setting-row">
-          <span class="setting-label">Theme</span>
-          <SegmentedControl v-model="themeName" legend="Theme" :options="THEME_OPTIONS" class="setting-toggle" />
-        </div>
-        <div class="setting-row">
-          <span class="setting-label">UI scale</span>
-          <SegmentedControl v-model="uiScale" legend="UI scale" :options="UI_SCALE_OPTIONS" class="setting-toggle" />
-        </div>
-        <div v-if="isGif" class="setting-row">
-          <span class="setting-label">Speed</span>
-          <SegmentedControl v-model="speed" legend="Speed" :options="SPEED_OPTIONS" class="setting-toggle" />
-        </div>
-        <label v-if="!isGif" class="setting-row min-h-11 cursor-pointer">
-          <span class="setting-label">{{ openRecord === null ? 'Top 5 species' : 'Record details' }}</span>
-          <input v-model="showsSpecies" type="checkbox" class="size-4 accent-accent" />
-        </label>
-      </SettingsCard>
 
-      <p v-if="mode === 'near'" class="-mt-1 flex gap-1.5 text-xs text-subtle">
-        <UiIcon name="info" class="mt-px size-3.5 shrink-0" />
-        The image and link both show this location.
-      </p>
+        <div class="flex items-center justify-between gap-3 text-[0.8125rem]">
+          <span class="font-medium">Shape</span>
+          <SegmentedControl v-model="shape" legend="Shape" :options="SHAPE_OPTIONS" class="shape-toggle" />
+        </div>
 
-      <div class="flex gap-2">
-        <button
-          v-if="canShareFiles"
-          type="button"
-          class="action primary"
-          :disabled="!image"
-          :aria-busy="isMaking"
-          @click="shareFile"
-        >
-          <span v-if="isMaking" class="action-spinner animate-spin motion-reduce:animate-none" aria-hidden="true" />
-          <UiIcon v-else name="share" class="size-4" /> Share
+        <SettingsCard>
+          <div class="setting-row">
+            <span class="flex grow flex-wrap items-center justify-between gap-x-3">
+              <span class="setting-label">Resolution</span>
+              <span v-if="resolution === 'custom'" class="flex items-center gap-1.5 text-xs text-muted">
+                <input
+                  type="number"
+                  inputmode="numeric"
+                  :min="CUSTOM_SIDE.min"
+                  :max="CUSTOM_SIDE.max"
+                  step="1"
+                  :value="customSize.width"
+                  aria-label="Width in pixels"
+                  class="size-input"
+                  @change="commitCustomSide($event, 'width')"
+                  @keydown.enter="commitCustomSide($event, 'width')"
+                />
+                <span aria-hidden="true">×</span>
+                <input
+                  type="number"
+                  inputmode="numeric"
+                  :min="CUSTOM_SIDE.min"
+                  :max="CUSTOM_SIDE.max"
+                  step="1"
+                  :value="customSize.height"
+                  aria-label="Height in pixels"
+                  class="size-input"
+                  @change="commitCustomSide($event, 'height')"
+                  @keydown.enter="commitCustomSide($event, 'height')"
+                />
+                <button
+                  type="button"
+                  class="ratio-link"
+                  :class="isRatioLinked ? 'text-accent' : 'text-muted'"
+                  :aria-pressed="isRatioLinked"
+                  aria-label="Keep width and height in ratio"
+                  :title="isRatioLinked ? 'Unlink width and height' : 'Link width and height'"
+                  @click="toggleRatioLink"
+                >
+                  <UiIcon :name="isRatioLinked ? 'link' : 'link-off'" class="size-4" />
+                </button>
+              </span>
+              <span v-else class="whitespace-nowrap text-xs tabular-nums text-muted">{{ sizeText }}</span>
+            </span>
+            <SegmentedControl
+              v-model="resolution"
+              legend="Resolution"
+              :options="RESOLUTION_OPTIONS"
+              class="setting-toggle shrink-0"
+            />
+          </div>
+          <div v-if="!isGif && FORMAT_OPTIONS.length > 1" class="setting-row">
+            <span class="setting-label">Format</span>
+            <SegmentedControl v-model="format" legend="Format" :options="FORMAT_OPTIONS" class="setting-toggle" />
+          </div>
+          <div class="setting-row">
+            <span class="setting-label">Basemap</span>
+            <SegmentedControl v-model="basemap" legend="Basemap" :options="BASEMAP_OPTIONS" class="setting-toggle" />
+          </div>
+          <label class="setting-row min-h-11 cursor-pointer">
+            <span class="setting-label">Place names</span>
+            <input v-model="showsPlaceNames" type="checkbox" class="size-4 accent-accent" />
+          </label>
+          <div class="setting-row">
+            <span class="setting-label">Theme</span>
+            <SegmentedControl v-model="themeName" legend="Theme" :options="THEME_OPTIONS" class="setting-toggle" />
+          </div>
+          <div class="setting-row">
+            <span class="setting-label">UI scale</span>
+            <SegmentedControl v-model="uiScale" legend="UI scale" :options="UI_SCALE_OPTIONS" class="setting-toggle" />
+          </div>
+          <div v-if="isGif" class="setting-row">
+            <span class="setting-label">Speed</span>
+            <SegmentedControl v-model="speed" legend="Speed" :options="SPEED_OPTIONS" class="setting-toggle" />
+          </div>
+          <label v-if="!isGif" class="setting-row min-h-11 cursor-pointer">
+            <span class="setting-label">{{ openRecord === null ? 'Top 5 species' : 'Record details' }}</span>
+            <input v-model="showsSpecies" type="checkbox" class="size-4 accent-accent" />
+          </label>
+        </SettingsCard>
+
+        <p v-if="mode === 'near'" class="-mt-1 flex gap-1.5 text-xs text-subtle">
+          <UiIcon name="info" class="mt-px size-3.5 shrink-0" />
+          The image and link both show this location.
+        </p>
+
+        <p class="sr-only" aria-live="polite">{{ notice }}</p>
+        <p v-if="notice && !isLinkCopied" class="-mt-1 text-xs text-subtle" aria-hidden="true">{{ notice }}</p>
+      </div>
+
+      <!-- The window's foot: the link, then the file, then the main action at the right. -->
+      <div class="share-foot">
+        <button type="button" class="row-action" @click="copyLink">
+          <UiIcon name="link" /> {{ isLinkCopied ? LINK_COPIED : 'Copy link' }}
         </button>
         <button
           type="button"
-          class="action"
+          class="row-action"
           :class="{ primary: !canShareFiles }"
           :disabled="!image"
           :aria-busy="isMaking"
           @click="save"
         >
           <span v-if="isMaking" class="action-spinner animate-spin motion-reduce:animate-none" aria-hidden="true" />
-          <UiIcon v-else name="download" class="size-4" />
+          <UiIcon v-else name="download" />
           {{ isSavedToPhotos ? 'Save to Photos' : `Download ${fileKind.label}` }}
         </button>
+        <button
+          v-if="canShareFiles"
+          type="button"
+          class="row-action primary"
+          :disabled="!image"
+          :aria-busy="isMaking"
+          @click="shareFile"
+        >
+          <span v-if="isMaking" class="action-spinner animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          <UiIcon v-else name="share" /> Share
+        </button>
       </div>
-
-      <button type="button" class="copy-link text-sm text-muted" @click="copyLink">
-        <UiIcon name="link" class="size-4" /> {{ isLinkCopied ? LINK_COPIED : 'Copy link to this view' }}
-      </button>
-      <p class="sr-only" aria-live="polite">{{ notice }}</p>
-      <p v-if="notice && !isLinkCopied" class="-mt-2 text-center text-xs text-subtle" aria-hidden="true">
-        {{ notice }}
-      </p>
     </div>
   </dialog>
 </template>
@@ -718,36 +708,42 @@ onBeforeUnmount(() => {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
-.action {
-  display: inline-flex;
-  flex: 1;
+/* The foot's buttons are the rows' outlined actions; the main one fills with accent. */
+.share-foot {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
   gap: 0.375rem;
-  min-height: 2.75rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  padding: 0.5rem;
+  border-top: 1px solid var(--border);
   background: var(--surface-2);
-  font-size: 0.875rem;
 }
-.action:hover:not(:disabled) {
-  border-color: var(--border-strong);
-}
-.action.primary {
-  border-color: transparent;
+.share-foot .row-action.primary {
+  border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-contrast);
-  transition: background-color var(--dur-fast) var(--ease);
+  font-weight: 500;
 }
-.action.primary:hover:not(:disabled) {
-  border-color: transparent;
-  background: var(--accent-hover);
+/* Phones: the three share one line, or fill the lines they need. */
+@media (max-width: 639.98px) {
+  .share-foot .row-action {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding-inline: 0.625rem;
+  }
 }
-.action:disabled {
+@media (hover: hover) {
+  .share-foot .row-action.primary:hover:not(:disabled) {
+    background: var(--accent-hover);
+  }
+}
+.share-foot .row-action:disabled {
   cursor: not-allowed;
   opacity: 0.6;
 }
-.action[aria-busy='true'] {
+.share-foot .row-action[aria-busy='true'] {
   cursor: progress;
 }
 /* In the button's own text colour, as an accent spinner would vanish on the accent button. */
@@ -761,22 +757,6 @@ onBeforeUnmount(() => {
 
 .shape-toggle {
   font-size: 0.75rem;
-}
-@media (pointer: coarse) {
-  .shape-toggle :deep(label) {
-    padding-block: 0.625rem;
-  }
-}
-
-.copy-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.375rem;
-  min-height: 2.75rem;
-}
-.copy-link:hover {
-  color: var(--text);
 }
 
 .link-button {

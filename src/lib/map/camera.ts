@@ -5,14 +5,17 @@
 import type { Map as MlMap } from 'maplibre-gl';
 import { prefersReducedMotion } from '~/stores/reading';
 import type { FlyRequest } from '~/stores/map-messages';
-import { coveredEdges } from './chrome';
+import { coveredEdges, sheetCover } from './chrome';
 import { zoomDrop } from './occGrid';
 
 /** Breathing room between a fitted area and the map's edges, in px. */
 const FIT_PADDING = 60;
+/** The most of the clear band's height that padding takes on each side, so a short one over a phone's sheet keeps most of it. */
+const MAX_PADDING_SHARE = 1 / 6;
 const FIT_MAX_ZOOM = 9;
 const FIT_DURATION_MS = 1200;
 const FLIGHT_DURATION_MS = 1400;
+const EASE_DURATION_MS = 600;
 /** MapLibre's world is this many px wide at zoom 0. */
 const TILE_SIZE_PX = 512;
 /**
@@ -20,6 +23,11 @@ const TILE_SIZE_PX = 512;
  * out, the chrome can be wider than the globe, and a full offset would put the point on its rim or past it.
  */
 const MAX_OFFSET_SHARE = 0.5;
+const DEGREE = Math.PI / 180;
+/** Rounds of settling a centre's latitude against the globe's scale there: 10 bring it within 0.1 px. */
+const SETTLE_ROUNDS = 12;
+/** Web Mercator's furthest latitude, near enough: the map's centre can go no further. */
+const MAX_CENTRE_LAT = 85;
 
 type BoundsRequest = Extract<FlyRequest, { kind: 'bounds' }>;
 type PointRequest = Extract<FlyRequest, { kind: 'point' }>;
@@ -32,17 +40,60 @@ export function flyMap(map: MlMap, request: FlyRequest): void {
 
 /** Fly to a point, centred in the part of the map the chrome leaves clear. */
 function flyToPoint(map: MlMap, request: PointRequest): void {
-  const covered = coveredEdges(map);
-  const maxOffset = MAX_OFFSET_SHARE * globeRadiusPx(request.zoom);
-  const clamp = (px: number) => Math.max(-maxOffset, Math.min(maxOffset, px));
-  // An offset, not camera padding: MapLibre keeps padding after the move.
   map.flyTo({
     center: [request.lng, request.lat],
     zoom: request.zoom,
-    offset: [clamp((covered.left - covered.right) / 2), clamp((covered.top - covered.bottom) / 2)],
+    offset: clearCentreOffset(map, request.zoom),
     duration: prefersReducedMotion() ? 0 : FLIGHT_DURATION_MS,
     essential: false,
   });
+}
+
+/**
+ * Glide to a point, centred in the band of map a phone's header and sheet leave clear, wherever it was. It keeps the map's zoom, so
+ * details pinned to a cell stay open, unless the globe is too small at that zoom to reach the band: then it zooms in
+ * just enough. It works out the centre itself rather than passing an offset, which the globe applies at the scale of
+ * the latitude it starts from, overshooting far from the equator.
+ */
+export function easeToPoint(map: MlMap, lng: number, lat: number): void {
+  // The sheet's full cover, not the capped share flights allow for: the point goes in the middle of what is left.
+  const downPx = (coveredEdges(map).top - sheetCover()) / 2;
+  const zoom = Math.max(map.getZoom(), zoomReaching(downPx));
+  map.easeTo({
+    center: [lng, centreLatPlacing(lat, downPx, zoom)],
+    ...(zoom > map.getZoom() && { zoom }),
+    duration: prefersReducedMotion() ? 0 : EASE_DURATION_MS,
+    essential: false,
+  });
+}
+
+/**
+ * The centre latitude that puts a point a distance below the globe's centre on screen (above, if negative). The
+ * globe draws at its centre's scale, so its radius depends on the answer: a few rounds settle it.
+ */
+export function centreLatPlacing(lat: number, downPx: number, zoom: number): number {
+  let centreLat = lat;
+  for (let round = 0; round < SETTLE_ROUNDS; round++) {
+    const radius = globeRadiusPx(zoom) / Math.cos(centreLat * DEGREE);
+    const angle = Math.asin(Math.max(-1, Math.min(1, downPx / radius)));
+    centreLat = Math.max(-MAX_CENTRE_LAT, Math.min(MAX_CENTRE_LAT, lat + angle / DEGREE));
+  }
+  return centreLat;
+}
+
+/** The least zoom at which an offset stays within its allowed share of the globe's radius. */
+function zoomReaching(offsetPx: number): number {
+  const neededRadius = Math.abs(offsetPx) / MAX_OFFSET_SHARE;
+  return Math.log2((neededRadius * 2 * Math.PI) / TILE_SIZE_PX);
+}
+
+/** How far the clear part's middle sits from the map's, held near the globe's centre at that zoom. */
+function clearCentreOffset(map: MlMap, zoom: number): [number, number] {
+  const covered = coveredEdges(map);
+  const maxOffset = MAX_OFFSET_SHARE * globeRadiusPx(zoom);
+  const clamp = (px: number) => Math.max(-maxOffset, Math.min(maxOffset, px));
+  // An offset, not camera padding: MapLibre keeps padding after the move.
+  return [clamp((covered.left - covered.right) / 2), clamp((covered.top - covered.bottom) / 2)];
 }
 
 /** The globe's radius on screen at a zoom, in px: the world's width there wrapped round a circle. */
@@ -58,10 +109,12 @@ export function flyToBounds(map: MlMap, request: BoundsRequest): void {
     [west, south],
     [east, north],
   ];
+  const clearHeight = map.getContainer().getBoundingClientRect().height - covered.top - covered.bottom;
+  const verticalPadding = Math.min(FIT_PADDING, Math.max(0, clearHeight * MAX_PADDING_SHARE));
   const fit = {
     padding: {
-      top: covered.top + FIT_PADDING,
-      bottom: covered.bottom + FIT_PADDING,
+      top: covered.top + verticalPadding,
+      bottom: covered.bottom + verticalPadding,
       left: covered.left + FIT_PADDING,
       right: covered.right + FIT_PADDING,
     },

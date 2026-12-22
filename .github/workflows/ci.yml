@@ -125,7 +125,7 @@ jobs:
       PUBLIC_SITE_URL: ${{ vars.PUBLIC_SITE_URL || 'https://app.taxonomap.com' }}
       GBIF_CONTACT_EMAIL: ${{ vars.GBIF_CONTACT_EMAIL }}
       # Species pre-rendering is off for now to keep deploys quick (species
-      # pages render client-side at /species/view). Set these repo variables
+      # open in the map's About instead). Set these repo variables
       # to restore it, e.g. 2000 pages and a 6000-name index.
       SPECIES_PRERENDER_COUNT: ${{ vars.SPECIES_PRERENDER_COUNT || '0' }}
       NAME_INDEX_SIZE: ${{ vars.NAME_INDEX_SIZE || '300' }}
@@ -154,17 +154,18 @@ jobs:
           retention-days: 3
 
   e2e:
-    name: Playwright journeys (${{ matrix.shard }}/3)
+    name: Playwright journeys (${{ matrix.shard }}/4)
     # The journeys build their own site against a fake GBIF (tests/e2e/fake), so they
     # need neither the live build nor the network, and start straight away.
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
-    # A third of the journeys each, on machines of their own: the journeys are CPU-bound, so more machines,
-    # not more workers on one, are what make the run shorter. Each shard builds the fake site itself.
+    # A quarter of the journeys each, on machines of their own: the journeys are CPU-bound, so more machines,
+    # not more workers on one, are what make the run shorter. Each shard builds the fake site itself:
+    # that takes about 10 seconds, less than waiting for another job to set up, build and hand it over.
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
@@ -173,9 +174,11 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
+      # Only the headless shell the journeys run in. The runner image already has the libraries it needs, so --with-deps
+      # would add little but fonts, slowly; downloading the shell takes a few seconds, so a cache would save nothing.
+      - run: pnpm exec playwright install --only-shell chromium
       - run: pnpm build:e2e
-      - run: pnpm test:e2e --shard=${{ matrix.shard }}/3
+      - run: pnpm test:e2e --shard=${{ matrix.shard }}/4
         env:
           # Only main's figures reach the README. Each shard keeps its raw coverage, and the badge job merges them.
           E2E_COVERAGE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'report' || '' }}
@@ -211,7 +214,7 @@ jobs:
         with:
           pattern: e2e-coverage-*
           path: coverage/shards
-      # Each shard saw a third of the journeys; together they are the figure the floors hold.
+      # Each shard saw a quarter of the journeys; together they are the figure the floors hold.
       # Falling below a floor is a warning, as for the unit tests: the summary is written first, and the badge shows it.
       - run: pnpm test:e2e:merge-coverage coverage/shards/*
         id: merge

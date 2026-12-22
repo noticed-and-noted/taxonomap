@@ -5,17 +5,18 @@
  * Mount it once per pinned cell: it loads that cell's details as it opens.
  */
 import { computed } from 'vue';
-import UiIcon from '~/components/atoms/UiIcon.vue';
 import LegendAction from '~/components/atoms/LegendAction.vue';
+import UiIcon from '~/components/atoms/UiIcon.vue';
 import CellSparkline from '~/components/molecules/CellSparkline.vue';
+import QuietIconButton from '~/components/molecules/QuietIconButton.vue';
 import RecordChange from '~/components/molecules/RecordChange.vue';
 import SkeletonLine from '~/components/molecules/SkeletonLine.vue';
 import { cellListKind, useAnalyseCell, type CellListKind } from '~/composables/useAnalyseCell';
 import type { CellChange } from '~/lib/analyse/cellChange';
-import { full } from '~/lib/format';
+import { compact } from '~/lib/format';
 import { $analyseMonth, $analyseYear } from '~/stores/analyse';
 
-const { wkt, cellId, text, change } = defineProps<{
+const { wkt, cellId, text, change, isInSheet } = defineProps<{
   /** The cell's geometry. */
   wkt: string;
   /** Spread's id for the cell; its geometry in Migration. */
@@ -23,6 +24,8 @@ const { wkt, cellId, text, change } = defineProps<{
   /** Its records (or share), as the hover tip says them; empty while a new step's count loads. */
   text: string;
   change: CellChange | null;
+  /** Shown in Analyse's phone sheet, whose title bar and back button stand in for its own country and close. */
+  isInSheet?: boolean;
 }>();
 
 const emit = defineEmits<{ explore: []; close: [] }>();
@@ -47,77 +50,77 @@ const barWidth = (count: number) => `${total.value ? (count / total.value) * 100
 </script>
 
 <template>
-  <div class="w-60 text-xs" role="dialog" aria-label="Cell details">
-    <div class="flex items-center gap-1.5">
-      <UiIcon name="map-pin" class="shrink-0 text-subtle" aria-hidden="true" />
+  <div class="text-xs" role="dialog" aria-label="Cell details">
+    <div v-if="!isInSheet" class="flex h-11 items-center gap-2 border-b border-border pr-1.5 pl-4">
       <SkeletonLine v-if="isFirstLoad" width="6rem" class="grow" />
-      <p v-else class="grow truncate">{{ country ?? 'Unknown country' }}</p>
-      <!-- The hit area reaches past the small icon, to 44 px on phones. -->
-      <button
-        type="button"
-        class="relative -m-1 p-1 text-subtle before:absolute before:-inset-2.5 hover:text-text"
-        aria-label="Close"
-        @click="emit('close')"
-      >
-        <UiIcon name="close" aria-hidden="true" />
-      </button>
+      <p v-else class="grow truncate font-display text-base">{{ country ?? 'Unknown country' }}</p>
+      <QuietIconButton icon="close" label="Close" @click="emit('close')" />
     </div>
 
-    <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-      <span v-if="text" class="text-sm font-medium tabular-nums">{{ text }}</span>
-      <SkeletonLine v-else width="6rem" />
-      <RecordChange v-if="change" v-bind="change" />
-    </p>
+    <div class="px-4 py-3">
+      <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span v-if="text" class="text-sm font-medium tabular-nums">{{ text }}</span>
+        <SkeletonLine v-else width="6rem" />
+        <RecordChange v-if="change" v-bind="change" />
+      </p>
 
-    <p v-if="error" class="mt-2 border-t border-border pt-2 text-muted">Details are unavailable right now.</p>
-    <template v-else>
-      <div class="mt-2 border-t border-border pt-2">
-        <p class="text-subtle">Records by {{ series?.unit ?? 'month' }}</p>
-        <CellSparkline
-          v-if="series"
-          class="mt-1"
-          :values="series.values"
-          :labels="series.labels"
-          :selected="series.selected"
-          :unit="series.unit"
-          @pick="showStep"
-        />
-        <SkeletonLine v-else width="100%" class="mt-1 h-14" />
-      </div>
+      <p v-if="error" class="mt-3 text-muted">Details are unavailable right now.</p>
+      <template v-else>
+        <div class="mt-3">
+          <p class="text-subtle">Records by {{ series?.unit ?? 'month' }}</p>
+          <CellSparkline
+            v-if="series"
+            class="mt-1"
+            :values="series.values"
+            :labels="series.labels"
+            :selected="series.selected"
+            :unit="series.unit"
+            is-pickable
+            @pick="showStep"
+          />
+          <SkeletonLine v-else width="100%" class="mt-1 h-14" />
+        </div>
 
-      <div class="mt-2 border-t border-border pt-2">
-        <p class="text-subtle">
-          Top
-          <!-- A native select laid over the word: the system menu, keyboard and screen readers come with it. -->
-          <label class="list-switch relative inline-flex items-center gap-0.5 text-muted hover:text-text">
-            {{ cellListKind }}
-            <UiIcon name="chevron-down" size="0.875em" aria-hidden="true" />
-            <select
-              v-model="cellListKind"
-              class="absolute inset-0 cursor-pointer opacity-0"
-              aria-label="List the cell's top sources or recorders"
-            >
-              <option v-for="kind in LIST_KINDS" :key="kind" :value="kind">{{ kind }}</option>
-            </select>
-          </label>
-        </p>
-        <template v-if="isFirstLoad">
-          <SkeletonLine v-for="row in 3" :key="row" width="100%" class="mt-1" />
-        </template>
-        <p v-else-if="!rows.length" class="mt-1 text-muted">None named.</p>
-        <ul v-else class="mt-1 space-y-1">
-          <li v-for="row in rows" :key="row.name" class="flex items-center gap-1.5">
-            <span class="w-24 truncate" :title="row.name">{{ row.name }}</span>
-            <span class="h-1.5 grow overflow-hidden rounded-full bg-surface-2">
-              <span class="block h-full bg-[var(--ramp-4)]" :style="{ width: barWidth(row.count) }"></span>
-            </span>
-            <span class="w-10 text-right tabular-nums">{{ full(row.count) }}</span>
-          </li>
-        </ul>
-      </div>
-    </template>
+        <div class="mt-3">
+          <p class="text-subtle">
+            Top
+            <!-- A native select laid over the word: the system menu, keyboard and screen readers come with it. -->
+            <label class="list-switch relative inline-flex items-center gap-0.5 text-muted hover:text-text">
+              {{ cellListKind }}
+              <UiIcon name="chevron-down" size="0.875em" aria-hidden="true" />
+              <select
+                v-model="cellListKind"
+                class="absolute inset-0 cursor-pointer opacity-0"
+                aria-label="List the cell's top sources or recorders"
+              >
+                <option v-for="kind in LIST_KINDS" :key="kind" :value="kind">{{ kind }}</option>
+              </select>
+            </label>
+          </p>
+          <template v-if="isFirstLoad">
+            <SkeletonLine v-for="row in 3" :key="row" width="100%" class="mt-1" />
+          </template>
+          <p v-else-if="!rows.length" class="mt-1 text-muted">None named.</p>
+          <ul v-else class="mt-1 space-y-1">
+            <li v-for="row in rows" :key="row.name" class="flex items-center gap-1.5">
+              <span class="w-[45%] truncate" :title="row.name">{{ row.name }}</span>
+              <span class="h-1.5 grow overflow-hidden rounded-full bg-surface-2">
+                <span class="block h-full bg-[var(--ramp-4)]" :style="{ width: barWidth(row.count) }"></span>
+              </span>
+              <span class="w-10 text-right tabular-nums">{{ compact(row.count) }}</span>
+            </li>
+          </ul>
+        </div>
+      </template>
+    </div>
 
-    <LegendAction class="!mt-2.5" @click="emit('explore')">View in Explore</LegendAction>
+    <!-- In the sheet the button sits in the body; floating, it has a foot of its own. -->
+    <div
+      class="flex items-center"
+      :class="isInSheet ? 'px-4 pt-1 pb-4' : 'border-t border-border bg-surface-2 px-2 py-1.5'"
+    >
+      <LegendAction @click="emit('explore')">View in Explore</LegendAction>
+    </div>
   </div>
 </template>
 

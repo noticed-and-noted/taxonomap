@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * Dims the page with an outlined hole over each target and a card beside the
- * first, for the onboarding tour and the "Try this" hints. Each time `stepKey`
+ * first, for the onboarding and Analyse tours. The card is an unpadded window
+ * (`TourStepCard` fills it with a step). Each time `stepKey`
  * changes it waits for the targets to hold still (the cell panel slides in),
  * then measures and reports how many it found. It measures again as the page
  * changes or resizes. Modal by default; with `clickThrough`, clicks in a hole
@@ -36,7 +37,7 @@ const emit = defineEmits<{
 const STILL_FRAMES = 3;
 /** Longest wait for targets to stop moving, past the slowest slide (--dur-slow). */
 const SETTLE_MAX_MS = 1000;
-const TIP_MAX_WIDTH = 320;
+const TIP_MAX_WIDTH = 360;
 
 const card = ref<HTMLElement>();
 const boxes = ref<ScreenBox[]>([]);
@@ -233,7 +234,7 @@ defineExpose({ measure });
 
 .spotlight-card {
   position: absolute;
-  padding: 1rem;
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -260,47 +261,9 @@ defineExpose({ measure });
 
 .spotlight-card.centred.wide {
   width: min(30rem, calc(100vw - 2rem));
-  padding: 1.3rem;
 }
 
 .spotlight-card:focus {
   outline: none;
-}
-
-.spotlight-card :slotted(.tour-btn) {
-  height: 2.75rem;
-  padding: 0 0.875rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  color: var(--text);
-  font-size: 0.875rem;
-}
-
-.spotlight-card :slotted(.tour-btn:hover) {
-  background: var(--surface-2);
-  border-color: var(--border-strong);
-}
-
-.spotlight-card :slotted(.tour-btn.quiet) {
-  border-color: transparent;
-  color: var(--text-muted);
-}
-
-.spotlight-card :slotted(.tour-btn.primary) {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-contrast);
-  font-weight: 500;
-}
-
-.spotlight-card :slotted(.tour-btn.primary:hover) {
-  border-color: var(--accent-hover);
-  background: var(--accent-hover);
-}
-
-@media (min-width: 640px) {
-  .spotlight-card :slotted(.tour-btn) {
-    height: 2.25rem;
-  }
 }
 </style>

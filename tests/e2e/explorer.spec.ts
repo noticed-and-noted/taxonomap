@@ -1,6 +1,7 @@
 /** Map explorer journeys, against the fake world (see fixtures.ts). */
 import type { Locator, Page, Request } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { cellTip, mapWithCells } from './map';
 
 const INATURALIST_DATASET = '50c9509d-22c7-4a22-a47d-8c48425ef4a7';
 
@@ -20,7 +21,7 @@ test(
     test.skip(info.project.name === 'mobile', 'the sheet shares the same picker');
 
     await page.getByRole('button', { name: 'What, 1 active' }).click();
-    const picker = page.getByRole('combobox', { name: 'Species', exact: true });
+    const picker = page.getByRole('combobox', { name: 'Add a species or group' });
     await picker.fill('blackbird');
     await page
       .getByRole('option', { name: /Common Blackbird/i })
@@ -114,13 +115,15 @@ test('a live result in the What picker keeps its height when its name arrives', 
   const release = await holdNameLookups(page);
   await page.goto('/');
   await page.getByRole('button', { name: /^What/ }).click();
-  await page.getByRole('combobox', { name: 'Species', exact: true }).fill('robin');
-  const robin = page.getByRole('option', { name: /Erithacus rubecula/i }).first();
-  await expect(robin.locator('.skeleton')).toBeVisible();
-  const rowHeight = await heightOf(robin);
+  await page.getByRole('combobox', { name: 'Add a species or group' }).fill('robin');
+  // Until its name arrives, the row shows a placeholder in place of the names, so it is found by that.
+  const pending = page.getByRole('option', { name: /^Loading name/ }).first();
+  await expect(pending.locator('.skeleton')).toBeVisible();
+  const rowHeight = await heightOf(pending);
   release();
-  await expect(robin.locator('.skeleton')).toHaveCount(0);
-  await expect(robin).toContainText('European Robin');
+  const robin = page.getByRole('option', { name: /European Robin/i }).first();
+  await expect(robin).toBeVisible();
+  await expect(page.locator('.picker-options .skeleton')).toHaveCount(0);
   expect(await heightOf(robin)).toBe(rowHeight);
 });
 
@@ -160,7 +163,7 @@ test('filters and year range live in the URL and survive reload', { tag: '@mobil
     await page.getByRole('button', { name: /Filters/ }).click();
     await page.getByRole('tab', { name: /How/ }).click();
   } else await page.getByRole('button', { name: 'How recorded, 2 active' }).click();
-  await expect(page.getByRole('switch', { name: 'Has a photo' })).toBeChecked();
+  await expect(page.getByRole('switch', { name: 'A photo' })).toBeChecked();
   // The year slider lives in the When group.
   const openWhen = () =>
     info.project.name === 'mobile'
@@ -194,24 +197,21 @@ test('rail filters write the URL and clear in one step', async ({ page }) => {
   await expect(page).toHaveURL(/taxon=2492462/);
 });
 
-test('a hex selected in the URL opens the cell panel', async ({ page }) => {
-  await page.goto('/?taxon=2492462&view=-1.50,52.50,5.0&hex=-1.5000,52.5000&panel=hex');
-  await expect(page.getByRole('heading', { name: 'Selected cell' })).toBeVisible();
-  await expect(page.getByText(/records? in this cell/)).toBeVisible();
-  await expect(page.getByRole('img', { name: /Records by month/ })).toBeVisible();
-});
-
 test('the cell panel lists records with their type, expands one and filters them by species', async ({ page }) => {
   await page.goto('/?taxon=212&view=-1.50,52.50,5.0&hex=-1.5000,52.5000&panel=hex');
+  await expect(page.getByRole('heading', { name: /^Hex/ })).toBeVisible();
+  await expect(page.getByText('Latest record')).toBeVisible();
   await page.getByRole('tab', { name: 'Records' }).click();
   const rows = page.getByRole('table', { name: 'Records' }).locator('tbody tr');
   await expect(rows.first().getByLabel('Human observation')).toHaveText('OBS');
   await rows.first().getByRole('button').click();
-  await expect(page.getByRole('link', { name: /GBIF record/ })).toBeVisible();
+  await page.getByRole('button', { name: /^Actions for/ }).click();
+  await expect(page.getByRole('menuitem', { name: /View on GBIF/ })).toBeVisible();
   const search = page.getByRole('combobox', { name: 'Filter records by species' });
   await search.click();
   const first = page.getByRole('listbox', { name: 'Species in this cell' }).getByRole('option').first();
-  const name = (await first.locator('span').first().textContent())!;
+  // The option's first name: its common name, with the scientific name beside it in a span of its own.
+  const name = (await first.locator('span > span').first().textContent())!;
   await search.fill(name.slice(0, 4));
   await page.getByRole('option', { name: new RegExp(`^${name}`) }).click();
   await expect(search).toHaveValue(name);
@@ -238,7 +238,8 @@ test('an open record lives in the URL, and a reload opens it again, even past th
   await page.reload();
   const opened = page.locator(`tbody tr[data-record="${key}"] [aria-expanded="true"]`);
   await expect(opened).toBeVisible();
-  await expect(page.getByRole('link', { name: /GBIF record/ })).toBeVisible();
+  await page.getByRole('button', { name: /^Actions for/ }).click();
+  await expect(page.getByRole('menuitem', { name: /View on GBIF/ })).toBeVisible();
 
   await page.getByRole('tab', { name: 'Species' }).click();
   await expect(page).not.toHaveURL(/record=/);
@@ -248,13 +249,15 @@ test('an open record lives in the URL, and a reload opens it again, even past th
 async function expandFirstRecord(page: Page) {
   await page.goto('/?taxon=212&view=-1.50,52.50,5.0&hex=-1.5000,52.5000&panel=hex');
   await page.getByRole('tab', { name: 'Records' }).click();
-  const row = page.getByRole('table', { name: 'Records' }).locator('tbody tr').first().getByRole('button');
+  const row = page.getByRole('table', { name: 'Records' }).locator('tbody tr').first().getByRole('button').first();
   await row.click();
   // It opens inside a view transition: a key pressed before that lands would be undone by it.
   await expect(row).toHaveAttribute('aria-expanded', 'true');
 }
 
-test('an expanded record plays its sound to the end, with its licence and credit', async ({ page }) => {
+test('an expanded record plays its sound to the end, with its licence and credit, and from where its line is dragged', async ({
+  page,
+}) => {
   const soundRequests: string[] = [];
   page.on('request', (request) => {
     if (new URL(request.url()).hostname === 'sounds.example') soundRequests.push(request.url());
@@ -276,17 +279,13 @@ test('an expanded record plays its sound to the end, with its licence and credit
   const position = page.getByRole('slider', { name: 'Position in sound' });
   expect(await position.inputValue()).toBe(await position.getAttribute('max'));
   expect(soundRequests).not.toEqual([]);
-});
 
-test('dragging the line moves the sound to that point', async ({ page }) => {
-  await expandFirstRecord(page);
-  // The line only knows the sound's length once it has started loading.
+  // Played again and paused at its start, it moves to where the line is dragged.
   await page.getByRole('button', { name: 'Play sound' }).click();
   await page.getByRole('button', { name: 'Pause sound' }).click();
   await expect(page.getByText(/^0:00 \/ 0:03$/)).toBeVisible();
 
-  const line = page.getByRole('slider', { name: 'Position in sound' });
-  const box = (await line.boundingBox())!;
+  const box = (await position.boundingBox())!;
   const middle = box.y + box.height / 2;
   await page.mouse.move(box.x + box.width * 0.1, middle);
   await page.mouse.down();
@@ -294,7 +293,7 @@ test('dragging the line moves the sound to that point', async ({ page }) => {
   await page.mouse.up();
 
   await expect(page.getByText(/^0:01 \/ 0:03$/)).toBeVisible();
-  await expect(line).toHaveAttribute('aria-valuetext', '0:01');
+  await expect(position).toHaveAttribute('aria-valuetext', '0:01');
   const seconds = await page.locator('audio').evaluate((audio: HTMLAudioElement) => audio.currentTime);
   expect(seconds).toBeGreaterThan(1.2);
   expect(seconds).toBeLessThan(1.8);
@@ -337,22 +336,15 @@ test('a sound that fails to load says so', async ({ page }) => {
 test('the cell tooltip hides while the map is dragged', async ({ page }, info) => {
   test.skip(info.project.name === 'mobile', 'touch has no hover tooltip');
   await page.goto('/?taxon=2492462&view=-1.50,52.50,5.0');
-  const box = (await page.locator('.maplibregl-canvas').boundingBox())!;
-  const [centreX, centreY] = [box.x + box.width / 2, box.y + box.height / 2];
-  const tooltip = page.getByTestId('map').getByText(/records?$/);
-  // The cells load after the map does; keep nudging the pointer until one is under it.
-  await expect(async () => {
-    await page.mouse.move(centreX, centreY + 1);
-    await page.mouse.move(centreX, centreY);
-    await expect(tooltip).toBeVisible({ timeout: 500 });
-  }).toPass();
+  const tooltip = cellTip(page);
+  const { centre } = await mapWithCells(page);
   await page.mouse.down();
-  await page.mouse.move(centreX + 30, centreY, { steps: 5 });
+  await page.mouse.move(centre.x + 30, centre.y, { steps: 5 });
   await expect(tooltip).toBeHidden();
-  await page.mouse.move(centreX + 40, centreY, { steps: 3 });
+  await page.mouse.move(centre.x + 40, centre.y, { steps: 3 });
   await expect(tooltip).toBeHidden();
   await page.mouse.up();
-  await page.mouse.move(centreX + 41, centreY);
+  await page.mouse.move(centre.x + 41, centre.y);
   await expect(tooltip).toBeVisible();
 });
 
@@ -408,10 +400,13 @@ test('in the cell’s records, the arrows step through rows and the lightbox ste
   // The expanded record's photo opens a lightbox that steps on through the records.
   await page.getByRole('button', { name: /^Enlarge photo, 1 of/ }).click();
   const lightbox = page.getByRole('dialog');
-  await expect(lightbox).toBeVisible();
+  await expect(lightbox).toHaveAccessibleName('Common Blackbird photos');
   await page.keyboard.press('ArrowDown');
+  await expect(lightbox).toHaveAccessibleName('European Robin photos');
   await page.keyboard.press('ArrowUp');
+  await expect(lightbox).toHaveAccessibleName('Common Blackbird photos');
   await page.keyboard.press('ArrowUp');
+  await expect(lightbox).toHaveAccessibleName('Common Blackbird photos');
   await lightbox.locator('img').first().click();
   await page.keyboard.press('Escape');
   await expect(lightbox).toBeHidden();
@@ -431,55 +426,68 @@ test('the records’ species filter answers the arrow keys, Enter and Escape', a
   await page.getByRole('tab', { name: 'Records' }).click();
   const search = page.getByRole('combobox', { name: 'Filter records by species' });
   await search.click();
+  // Down twice and back up once is the first species, the cell's most recorded.
+  await search.press('ArrowDown');
   await search.press('ArrowDown');
   await search.press('ArrowUp');
-  await search.press('ArrowDown');
   await search.press('Enter');
-  await expect(search).not.toHaveValue('');
+  await expect(search).toHaveValue('Common Blackbird');
   // Enter with nothing matching picks nothing.
   await search.fill('zzzz');
   await search.press('Enter');
   await expect(search).toHaveValue('zzzz');
+  // Escape closes the list and only the list.
+  await search.fill('robin');
+  const options = page.getByRole('listbox', { name: 'Species in this cell' });
+  await expect(options).toBeVisible();
+  await search.press('Escape');
+  await expect(options).toBeHidden();
+  await expect(search).toHaveValue('robin');
+  await expect(page.getByRole('heading', { name: /^Hex/ })).toBeVisible();
 });
 
-test('the cell’s species table opens a row anywhere, sorts by records, and clears a search that matches nothing', async ({
+test('the cell’s species list says when a search matches nothing, and the arrows step through the species', async ({
   page,
 }) => {
-  // No taxon filter, so the cell holds several groups to filter by.
   await page.goto('/?view=-1.50,52.50,5.0&hex=-1.5000,52.5000&panel=hex');
-  const table = page.locator('.species-table');
-  await table.getByRole('button', { name: /^Records/ }).click();
-  await table.getByRole('button', { name: /^Records/ }).click();
-  await table.getByRole('searchbox', { name: 'Find in results' }).fill('zzzz');
-  await table.getByRole('button', { name: 'Clear search and filters' }).click();
-  await expect(table.getByRole('searchbox', { name: 'Find in results' })).toHaveValue('');
-  await table.getByRole('button', { name: 'Filter' }).click();
-  const filters = page.getByRole('dialog', { name: 'Filter species' });
-  await filters.getByRole('button', { name: /^All/ }).click();
-  await table.getByRole('button', { name: 'Filter' }).click();
-  await page.keyboard.press('Escape');
-  await expect(filters).toBeHidden();
-  await table.getByRole('button', { name: 'Filter' }).click();
-  await filters.getByRole('button', { name: 'Done' }).click();
-  await expect(filters).toBeHidden();
-  // A click on the row's count, not its link, still opens the species.
-  const firstRow = table.locator('tbody tr').first();
-  await firstRow.locator('td').last().click();
-  await expect(page).toHaveURL(/\/species\//);
+  const panel = page.locator('.hex-panel');
+  const search = panel.getByRole('searchbox', { name: 'Search species' });
+  await search.fill('zzzz');
+  await expect(panel.getByText(/No species here match/)).toBeVisible();
+  await search.fill('');
+  const rows = panel.getByRole('list', { name: 'Species' }).getByRole('link', { name: / records$/ });
+  await rows.first().focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(rows.nth(1)).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(rows.first()).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/panel=about/);
 });
 
-/** The map canvas, once its cells have loaded (a hover tooltip shows over the centre). */
-async function mapWithCells(page: Page) {
-  const canvas = page.locator('.maplibregl-canvas');
-  const box = (await canvas.boundingBox())!;
-  const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-  await expect(async () => {
-    await page.mouse.move(centre.x, centre.y + 1);
-    await page.mouse.move(centre.x, centre.y);
-    await expect(page.getByTestId('map').getByText(/records?$/)).toBeVisible({ timeout: 500 });
-  }).toPass();
-  return { canvas, box, centre };
-}
+test('a click anywhere on a cell’s species but its photo opens its About, and Back returns to the cell', async ({
+  page,
+}) => {
+  await page.goto('/?view=-1.50,52.50,5.0&hex=-1.5000,52.5000&panel=hex');
+  const species = page.locator('.hex-panel').getByRole('list', { name: 'Species' });
+  await species
+    .getByRole('button', { name: /^Enlarge photo of/ })
+    .first()
+    .click();
+  await expect(page.getByRole('dialog', { name: /photo/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/panel=hex/);
+
+  // The row's own left edge, outside its text.
+  await species
+    .getByRole('listitem')
+    .first()
+    .click({ position: { x: 4, y: 24 } });
+  await expect(page).toHaveURL(/panel=about/);
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(species).toBeVisible();
+  await expect(page).toHaveURL(/hex=/);
+});
 
 test('a click or Enter on the map selects the cell there, and Escape or a click off the cells clears it', async ({
   page,
@@ -489,7 +497,7 @@ test('a click or Enter on the map selects the cell there, and Escape or a click 
   const { canvas, box, centre } = await mapWithCells(page);
   await page.mouse.click(centre.x, centre.y);
   await expect(page).toHaveURL(/hex=/);
-  await expect(page.getByRole('heading', { name: 'Selected cell' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Hex/ })).toBeVisible();
   // Far out in the Atlantic there are no cells, so a click there clears the selection.
   await page.mouse.click(box.x + 5, box.y + box.height - 5);
   await expect(page).not.toHaveURL(/hex=/);
@@ -513,18 +521,12 @@ test('a cell found to hold no records drops its count from the tooltip', async (
   });
   // No species falls under this taxon, so every cell's exact count comes back as 0.
   await page.goto('/?taxon=999999&view=-1.50,52.50,5.0');
-  const canvas = page.locator('.maplibregl-canvas');
-  const box = (await canvas.boundingBox())!;
-  await expect(async () => {
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 1);
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await expect(page.getByTestId('map').getByText(/records?$/)).toBeVisible({ timeout: 500 });
-  }).toPass();
+  const { canvas, centre } = await mapWithCells(page);
   releaseCount();
-  await expect(page.getByTestId('map').getByText(/records?$/)).toBeHidden();
+  await expect(cellTip(page)).toBeHidden();
   // Back on the cell, perhaps before the map has redrawn without it, there is still no tip to show.
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 1);
-  await expect(page.getByTestId('map').getByText(/records?$/)).toBeHidden();
+  await page.mouse.move(centre.x, centre.y + 1);
+  await expect(cellTip(page)).toBeHidden();
   // The next draw leaves the cell known to be empty out; panning makes sure one happens.
   await canvas.focus();
   await page.keyboard.press('ArrowRight');
@@ -545,12 +547,13 @@ test('a filter with no records anywhere offers to edit the filters', { tag: '@mo
     route.fulfill({ status: 200, contentType: 'application/x-protobuf', body: Buffer.alloc(0) }),
   );
   await page.goto('/?taxon=2492462&basis=FOSSIL_SPECIMEN');
-  await page.getByRole('button', { name: 'Edit filters' }).click();
+  // The phone's filter card holds an Edit filters of its own while closed, inert; this is the legend's.
+  await page.getByRole('button', { name: 'Edit filters' }).and(page.locator(':not([inert] *)')).click();
   if (info.project.name === 'mobile') await expect(page).toHaveURL(/panel=filters/);
   else await expect(page.locator('#filter-flyout')).toBeVisible();
 });
 
-test('the header search steps with the arrows, switches to places and back, and opens a result’s page', async ({
+test('the header search steps with the arrows, switches to places and back, and opens a result’s About', async ({
   page,
 }) => {
   await page.goto('/');
@@ -571,11 +574,11 @@ test('the header search steps with the arrows, switches to places and back, and 
     .hover();
   await page.getByRole('button', { name: 'Filter on map' }).click();
   await expect(page).toHaveURL(/taxon=2492462/);
-  // Ctrl+Enter opens the highlighted result's About page instead.
+  // Ctrl+Enter opens the highlighted result's About instead.
   await box.fill('common blackbird');
   await expect(page.getByRole('option', { name: /^Common Blackbird/i }).first()).toBeVisible();
   await box.press('Control+Enter');
-  await expect(page).toHaveURL(/\/species\//);
+  await expect(page).toHaveURL(/panel=about&taxon=2490719/);
 });
 
 test('the legend and the results panel slide away and back, the panel keeping its cell', async ({ page }) => {
@@ -594,11 +597,11 @@ test('Explore lists every matching record when no cell is selected', { tag: '@mo
   await page.goto('/?taxon=2492462&view=-1.50,52.50,5.0');
   // The phone's Explore button (with its record count), or the side panel's Explore tab on wider screens.
   await page
-    .getByRole('button', { name: /^Explore( panel)?( [0-9,]+ records)?$/ })
+    .getByRole('button', { name: /^Explore( panel)?( ·)?( Counting records| [0-9.,]+[KMB]? records)?$/ })
     .filter({ visible: true })
     .click();
   await expect(page).toHaveURL(/panel=results/);
-  await expect(page.getByRole('heading', { name: 'All results' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'All records' })).toBeVisible();
 });
 
 test('open filters move between the rail and the sheet as the window crosses the phone width', async ({ page }) => {
@@ -622,7 +625,9 @@ test('open filters move between the rail and the sheet as the window crosses the
   await expect(page).not.toHaveURL(/panel=filters/);
 });
 
-test('busy GBIF tiles raise a notice that can be dismissed, and failed tiles say so', async ({ page }) => {
+test('busy GBIF tiles raise a notice that can be dismissed, and failed tiles say so until they load', async ({
+  page,
+}) => {
   await page.route(/\.mvt(\?|$)/, (route) => route.fulfill({ status: 503, body: '' }));
   await page.goto('/?taxon=2492462');
   const dismiss = page.getByRole('button', { name: 'Dismiss' });
@@ -634,7 +639,16 @@ test('busy GBIF tiles raise a notice that can be dismissed, and failed tiles say
 
   await page.route(/\.mvt(\?|$)/, (route) => route.abort('failed'));
   await page.goto('/?taxon=212');
-  await expect(page.getByText('Occurrence tiles are unavailable right now.')).toBeVisible();
+  const unavailable = page.getByText('Occurrence tiles are unavailable right now.');
+  await expect(unavailable).toBeVisible();
+  // Still down as the map moves, it stays; once a whole view loads, it goes by itself.
+  const canvas = page.locator('.maplibregl-canvas');
+  await canvas.press('ArrowRight');
+  await expect(page).toHaveURL(/view=/);
+  await expect(unavailable).toBeVisible();
+  await page.unroute(/\.mvt(\?|$)/);
+  await canvas.press('ArrowRight');
+  await expect(unavailable).toBeHidden();
 });
 
 test('the request meter, with ?debug=requests, hides and shows with Ctrl+D and remembers it', async ({ page }) => {
@@ -644,8 +658,10 @@ test('the request meter, with ?debug=requests, hides and shows with Ctrl+D and r
   await page.keyboard.press('Control+d');
   await expect(meter).toBeHidden();
   await page.keyboard.press('d');
+  await expect(meter).toBeHidden();
   await page.reload();
-  await page.waitForTimeout(500);
+  // The meter shows itself, if it is going to, once the page's islands have hydrated.
+  await expect(page.locator('astro-island[ssr]')).toHaveCount(0);
   await expect(meter).toBeHidden();
   await page.keyboard.press('Control+d');
   await expect(meter).toBeVisible();
@@ -674,14 +690,6 @@ test('a photo GBIF’s image cache misses at first is asked for again', async ({
   });
   await expandFirstRecord(page);
   await expect.poll(() => Math.max(0, ...asked.values())).toBeGreaterThan(1);
-});
-
-test('a search box’s own clear button empties it', async ({ page }) => {
-  await page.goto('/tree?focus=729');
-  const filter = page.getByRole('searchbox', { name: /^Filter / });
-  await filter.fill('thrush');
-  await page.getByRole('button', { name: 'Clear search' }).click();
-  await expect(filter).toHaveValue('');
 });
 
 test('a live search result’s preview counts its records when its photo search could not', async ({ page }) => {

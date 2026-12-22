@@ -1,144 +1,193 @@
 /**
  * Data for the selected hex (or every record the filters match, with none selected), with no N+1 calls:
- *  1. one facet request (limit=0): total count, classes, months and the top species
- *  2. picking a group: one facet request for that group's top species (cached per cell)
+ *  1. one facet request: total count, the classes (groups), how many species there are and the first
+ *     page of them
+ *  2. each "more species", or a group picked: one facet request for that page of species
  *  3. names from the baked index, then from the facet itself (GBIF's GraphQL
  *     API names each value; see species/groups.ts)
- *  4. photos, and any names still missing, are looked up by the table as rows
+ *  4. photos, and any names still missing, are looked up by the list as rows
  *     scroll into view
  * Selecting another cell aborts the previous load's remaining requests.
  */
 import { useStore } from '@nanostores/vue';
-import { ref, shallowRef, watch } from 'vue';
-import { loadSnapshot } from '~/lib/data/load';
+import { computed, ref, shallowRef, watch, type Ref } from 'vue';
 import { loadNameIndex } from '~/lib/data/name-index';
-import { MONTHS_IN_YEAR, monthCounts, namedOccurrenceFacets, type OccurrenceFilter } from '~/lib/gbif';
+import { namedOccurrenceFacets, type OccurrenceFilter } from '~/lib/gbif';
 import { rememberCount } from '~/lib/map/cellCounts';
+import { recentActivity, type RecentActivity } from '~/lib/recentActivity';
 import { namedClasses, topSpecies, type ClassGroup, type SpeciesRow } from '~/lib/species/groups';
 import { $occurrenceFilter, $resultsFilter } from '~/stores/filters';
 import { $hexGeometry } from '~/stores/map-messages';
 import { useLatestLoad } from './useLatestLoad';
 
-/** Species rows per list (the whole cell, or one group). */
-export const HEX_SPECIES = 200;
-/** Groups offered in the table's filter (a cell's long tail beyond this is a few records each). */
-const HEX_CLASSES = 50;
+/** Species rows per page of the list. */
+export const SPECIES_PAGE = 20;
+/** The most groups the filter offers; a cell rarely holds more. */
+const CLASS_LIMIT = 50;
 
-/** The species lists of one cell: the whole cell's, and one group's at a time, each loaded once. */
-function useSpeciesLists() {
-  const species = shallowRef<SpeciesRow[]>([]);
-  /** The whole cell's list, whichever group is picked (the records tab's species search). */
-  const cellSpecies = shallowRef<SpeciesRow[]>([]);
-  /** Class the species list is narrowed to, or null for the whole cell. */
-  const group = ref<number | null>(null);
-  /** This cell's lists already loaded, by group. */
-  let lists = new Map<number | null, SpeciesRow[]>();
-
-  /** Keep a group's rows, and show them if that group is picked. */
-  function show(key: number | null, rows: SpeciesRow[]) {
-    lists.set(key, rows);
-    if (group.value === key) species.value = rows;
-    if (key === null) cellSpecies.value = rows;
-  }
-
-  /** Forget everything, for a new cell. */
-  function reset() {
-    species.value = [];
-    cellSpecies.value = [];
-    group.value = null;
-    lists = new Map();
-  }
-
-  /** Switch to a group's list; true when it was already loaded, false when the caller must load it. */
-  function select(key: number | null): boolean {
-    group.value = key;
-    const cached = lists.get(key);
-    species.value = cached ?? [];
-    return !!cached;
-  }
-
-  return { species, cellSpecies, group, show, reset, select };
-}
-
-/** One facet request for a cell: total, classes, months and top species. Also warms the baked lookups it waits on. */
-function fetchCellFacets(hexFilter: OccurrenceFilter, signal: AbortSignal) {
-  void loadSnapshot('tree');
+/** One facet request for a cell: total, the classes, the species count and the first page of species. */
+function fetchCellFacets(areaFilter: OccurrenceFilter, signal: AbortSignal) {
+  // The rows are named from the index, so start fetching it alongside.
   void loadNameIndex();
-  return namedOccurrenceFacets(hexFilter, ['classKey', 'month', 'speciesKey'], {
-    facetLimit: HEX_CLASSES,
-    limits: { speciesKey: HEX_SPECIES },
+  return namedOccurrenceFacets(areaFilter, ['classKey', 'speciesKey'], {
+    limits: { classKey: CLASS_LIMIT, speciesKey: SPECIES_PAGE },
+    distinct: ['speciesKey'],
     signal,
   });
 }
 
-/** The class groups and top species of a cell, given its facet result. Names resolve from the baked index. */
-async function fetchCellLists(
-  hexFilter: OccurrenceFilter,
-  result: Awaited<ReturnType<typeof fetchCellFacets>>,
-  signal: AbortSignal,
+/** The species list of one area, a page at a time. */
+function useSpeciesPages() {
+  const species = shallowRef<SpeciesRow[]>([]);
+  /** The last page came back short, so there are no more to load. */
+  const isComplete = ref(false);
+  const pages = useLatestLoad();
+
+  /** Show a fresh first page. */
+  function start(rows: SpeciesRow[]) {
+    pages.cancel();
+    species.value = rows;
+    isComplete.value = rows.length < SPECIES_PAGE;
+  }
+
+  /** Load the page after the rows shown, or with `fromStart` the first page afresh. */
+  async function loadNext(areaFilter: OccurrenceFilter, fromStart = false) {
+    if (fromStart) species.value = [];
+    const offset = species.value.length;
+    await pages.run(async (signal) => {
+      const rows = await topSpecies(areaFilter, { limit: SPECIES_PAGE, offset, signal });
+      if (signal.aborted) return;
+      species.value = [...species.value, ...rows];
+      isComplete.value = rows.length < SPECIES_PAGE;
+    });
+  }
+
+  return { species, isComplete, isLoadingMore: pages.loading, moreError: pages.error, start, loadNext };
+}
+
+/**
+ * The area's classes, and the one the species list narrows to (null for all), which the records tab reads too.
+ * @param area The listed area.
+ * @param isAreaLoading While the area loads, a group cleared needs no load of its own: its first page is coming.
+ * @param listFromStart Lists the species of a filter afresh.
+ */
+function useClassGroups(
+  area: Readonly<Ref<OccurrenceFilter | null>>,
+  isAreaLoading: Readonly<Ref<boolean>>,
+  listFromStart: (filter: OccurrenceFilter) => void,
 ) {
-  const groups = await namedClasses(result.facets.classKey);
-  const rows = await topSpecies(hexFilter, { known: result.facets.speciesKey, signal });
-  return { groups, rows };
-}
-
-/** The top species of one group within the listed area. */
-function fetchGroupRows(areaFilter: OccurrenceFilter, classKey: number | null, signal: AbortSignal) {
-  const groupFilter = { ...areaFilter, ...(classKey !== null && { classKey }) };
-  return topSpecies(groupFilter, { limit: HEX_SPECIES, signal });
-}
-
-/** Everything about the selected hex, or about all results when none is selected; see the file comment. */
-export function useHexSummary() {
-  const area = useStore($resultsFilter);
-  const { loading, error, run, cancel } = useLatestLoad();
-  const { species, cellSpecies, group, show, reset, select } = useSpeciesLists();
-  const count = ref<number | null>(null);
-  const months = ref<number[]>(Array(MONTHS_IN_YEAR).fill(0));
   const classes = shallowRef<ClassGroup[]>([]);
+  const group = ref<number | null>(null);
+  const speciesArea = computed(() =>
+    area.value && group.value !== null ? { ...area.value, classKey: group.value } : area.value,
+  );
+
+  // Registered before the summary's own area watch, so another area clears these before it loads.
+  watch(
+    () => JSON.stringify(area.value),
+    () => {
+      group.value = null;
+      classes.value = [];
+    },
+  );
+  watch(group, () => {
+    if (speciesArea.value && !isAreaLoading.value) listFromStart(speciesArea.value);
+  });
+
+  return { classes, group, speciesArea };
+}
+
+/** The area's record and species totals, from the cell's facet request, and how recent it is, from their own. */
+function useAreaTotals() {
+  const count = ref<number | null>(null);
+  const speciesTotal = ref<number | null>(null);
+  /** The newest record and the year's trend: undefined while they load. */
+  const recent = ref<RecentActivity>();
+
+  /** Clears the old counts, so the panel shows its skeleton, not stale numbers. */
+  function clear() {
+    count.value = null;
+    speciesTotal.value = null;
+    recent.value = undefined;
+  }
+
+  /** Looks up how recent the area is without holding the counts back; a cell picked since drops the answer. */
+  function loadRecent(areaFilter: OccurrenceFilter, signal: AbortSignal) {
+    void recentActivity(areaFilter, signal).then((found) => {
+      if (!signal.aborted) recent.value = found;
+    });
+  }
+
+  /** Shows a facet request's totals, and starts on how recent it is; the map's tooltip shows this cell's exact count from then on. */
+  function show(
+    facetAnswer: Awaited<ReturnType<typeof fetchCellFacets>>,
+    areaFilter: OccurrenceFilter,
+    signal: AbortSignal,
+  ) {
+    count.value = facetAnswer.count;
+    speciesTotal.value = facetAnswer.distinct?.speciesKey ?? null;
+    loadRecent(areaFilter, signal);
+    const cell = $hexGeometry.get();
+    if (cell) rememberCount($occurrenceFilter.get(), cell.wkt, facetAnswer.count);
+  }
+
+  return { count, speciesTotal, recent, clear, show };
+}
+
+/**
+ * Everything about the selected hex, or about all results when none is selected; see the file comment.
+ * @param area Another area to summarise instead, such as Near me's circle.
+ */
+export function useHexSummary(area: Readonly<Ref<OccurrenceFilter | null>> = useStore($resultsFilter)) {
+  const { loading, error, run, cancel } = useLatestLoad();
+  const { species, isComplete, isLoadingMore, moreError, start, loadNext } = useSpeciesPages();
+  const totals = useAreaTotals();
+  const { classes, group, speciesArea } = useClassGroups(area, loading, (filter) => void loadNext(filter, true));
 
   async function load() {
     const areaFilter = area.value;
-    reset();
-    // Clear the old count so the panel shows its skeleton, not a stale number.
-    count.value = null;
-    if (!areaFilter) {
-      cancel();
-      classes.value = [];
-      return;
-    }
+    start([]);
+    totals.clear();
+    if (!areaFilter) return cancel();
     await run(async (signal) => {
-      const result = await fetchCellFacets(areaFilter, signal);
+      const facetAnswer = await fetchCellFacets(areaFilter, signal);
       if (signal.aborted) return;
-      count.value = result.count;
-      // The map's tooltip shows this cell's exact count from now on.
-      const cell = $hexGeometry.get();
-      if (cell) rememberCount($occurrenceFilter.get(), cell.wkt, result.count);
-      months.value = monthCounts(result.facets.month);
-
-      const { groups, rows } = await fetchCellLists(areaFilter, result, signal);
+      totals.show(facetAnswer, areaFilter, signal);
+      const [rows, groups] = await Promise.all([
+        topSpecies(areaFilter, { known: facetAnswer.facets.speciesKey, signal }),
+        namedClasses(facetAnswer.facets.classKey),
+      ]);
       if (signal.aborted) return;
+      start(rows);
       classes.value = groups;
-      show(null, rows);
     });
   }
 
-  /** Narrow the list to one group (null for all), loading its species the first time. */
-  async function pickGroup(key: number | null) {
-    const areaFilter = area.value;
-    if (!areaFilter || key === group.value) return;
-    if (select(key)) return;
-    await run(async (signal) => {
-      const rows = await fetchGroupRows(areaFilter, key, signal);
-      if (!signal.aborted) show(key, rows);
-    });
+  /** Load the next page of species. */
+  async function loadMoreSpecies() {
+    const areaFilter = speciesArea.value;
+    if (!areaFilter || isComplete.value || isLoadingMore.value) return;
+    await loadNext(areaFilter);
   }
-
   watch(
     () => JSON.stringify(area.value),
     () => void load(),
     { immediate: true },
   );
 
-  return { loading, error, count, months, classes, species, cellSpecies, group, pickGroup, reload: load };
+  return {
+    loading,
+    error,
+    count: totals.count,
+    speciesTotal: totals.speciesTotal,
+    recent: totals.recent,
+    classes,
+    group,
+    species,
+    hasMoreSpecies: computed(() => !isComplete.value),
+    isLoadingMore,
+    moreError,
+    loadMoreSpecies,
+    reload: load,
+  };
 }

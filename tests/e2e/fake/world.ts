@@ -46,7 +46,7 @@ const TAXA: Taxon[] = [
   { key: 2492460, rank: 'GENUS', name: 'Erithacus', common: 'Robins', parent: 9322 },
   { key: 5219142, rank: 'GENUS', name: 'Vulpes', common: 'Foxes', parent: 9701 },
   { key: 2877951, rank: 'GENUS', name: 'Quercus', common: 'Oaks', parent: 4689 },
-  // The blackbird out-records the robin, so a one-page build pre-renders it and the robin uses /species/view.
+  // The blackbird out-records the robin, so a one-page build pre-renders it and the robin has none.
   {
     key: 2490719,
     rank: 'SPECIES',
@@ -149,6 +149,7 @@ const SPLITS: Record<string, [string | number, number][]> = {
     [DATASETS[1]!.key, 0.3],
   ],
   basisOfRecord: [['HUMAN_OBSERVATION', 1]],
+  continent: [['EUROPE', 1]],
   recordedBy: [
     ['A. Birder', 0.8],
     ['A. Recordist', 0.2],
@@ -613,6 +614,8 @@ export function answer(url: URL): FakeResponse | undefined {
         return page(TAXA.filter((child) => child.parent === taxon.key).map(usage));
       case 'parents':
         return json(ancestors(taxon).map(usage));
+      case 'iucnRedListCategory':
+        return json({ code: 'LC', iucnTaxonID: `${taxon.key}_1` });
       default:
         return missing();
     }

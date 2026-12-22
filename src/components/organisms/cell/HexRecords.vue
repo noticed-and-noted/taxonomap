@@ -1,20 +1,22 @@
 <script setup lang="ts">
 /**
- * Individual records in the selected cell (or all results), a page at a time by date (newest first, or oldest), as a table with a
- * short record type code (FOS, SPE…; the full type on hover). A row expands to its photo (opening a lightbox of all
- * its photos) and details. Only the date sorts: GBIF's GraphQL search sorts, REST's doesn't. A species filter
- * narrows the list. Pass `filter` to list another area's records (near me) instead of the selected cell's.
+ * Individual records in the selected cell (or all results), a page at a time by date (newest first, or oldest), as a
+ * table with a short record type code (FOS, SPE…; the full type on hover). A row expands to its photo (opening a
+ * lightbox of all its photos) and details. `sort` lists them by date (GBIF's GraphQL search sorts, REST's doesn't)
+ * or by name. A species filter narrows the list, as does `classKey`. Pass `filter` to list another area's records
+ * (near me) instead of the selected cell's. The `search-actions` slot sits in the species box's band, for the sort
+ * and filter buttons.
  */
 import { useStore } from '@nanostores/vue';
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue';
-import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import InlineAlert from '~/components/molecules/InlineAlert.vue';
 import ListSkeleton from '~/components/molecules/ListSkeleton.vue';
 import PhotoLightbox from '~/components/organisms/photos/PhotoLightbox.vue';
+import { useDismiss } from '~/composables/useDismiss';
 import { useLatestLoad } from '~/composables/useLatestLoad';
 import { useScrollFade } from '~/composables/useScrollFade';
-import { full } from '~/lib/format';
+import { compact, pluralise } from '~/lib/format';
 import {
   MAX_DATED_RECORDS,
   searchOccurrencesByDate,
@@ -26,52 +28,90 @@ import {
 } from '~/lib/gbif';
 import { recordPlace } from '~/lib/map/recordPlace';
 import { aboutKey } from '~/lib/record-fields';
+import { sortedByName, type ListSort } from '~/lib/list-sort';
 import type { SpeciesRow } from '~/lib/species/groups';
-import { $speciesManifest, speciesPath } from '~/lib/species/links';
+import { aboutPath } from '~/lib/species/links';
 import { $resultsFilter } from '~/stores/filters';
 import { $recordPlace } from '~/stores/map-messages';
 import HexRecordDetails from './HexRecordDetails.vue';
+import HexRecordMenuSheet from './HexRecordMenuSheet.vue';
 import HexRecordRow from './HexRecordRow.vue';
 import HexRecordsSpeciesFilter from './HexRecordsSpeciesFilter.vue';
-import { revealInList, startListTransition } from './recordListScroll';
+import { revealInList, startListTransition } from './listTransition';
+import { useRowTransition } from './useRowTransition';
 import { useOpenRecord } from './useOpenRecord';
 import { useRecordNames, type ApplyNames } from './useRecordNames';
 
 const PAGE_SIZE = 20;
+/** Skeleton rows on the first load: more than the tallest panel shows; the box clips the rest. */
+const FIRST_SKELETON_ROWS = 12;
 /** Skeleton rows while a new order loads: about the list's height. */
 const RESORT_SKELETON_ROWS = 8;
 const ROW_KEYS: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
 
-const props = defineProps<{ species: readonly SpeciesRow[]; filter?: OccurrenceFilter | null; fill?: boolean }>();
+/** What the records can be sorted by. */
+export type RecordSortField = 'date' | 'name';
+
+const props = defineProps<{
+  species: readonly SpeciesRow[];
+  filter?: OccurrenceFilter | null;
+  /** One class (group) to list, or null for all. */
+  classKey?: number | null;
+  fill?: boolean;
+  /** The species box's placeholder. */
+  searchPlaceholder?: string;
+  /**
+   * The results panel's look: the species box as a band across the panel, no "20 of 3.9K records" line or
+   * column headings (the sort is the band's `search-actions`), no edge fade, and rounded rows with no rules
+   * between them (HexRecordRow's `palette`).
+   */
+  palette?: boolean;
+}>();
+/** Chosen speciesKey, or '' for all species. */
+const speciesKey = defineModel<number | ''>('speciesKey', { default: '' });
+// shortcut: GBIF's search can't sort by name, so name sorts only the pages loaded so far (by date, newest first);
+// revisit if people page far with it on.
+const sort = defineModel<ListSort<RecordSortField>>('sort', { default: () => ({ field: 'date', isDescending: true }) });
+/** The order the search pages by: the date sort's, else newest first for a name sort to work on. */
+const dateOrder = computed<DateOrder>(() => (sort.value.field === 'date' && !sort.value.isDescending ? 'ASC' : 'DESC'));
+/** Toggles the date direction, from the column heading. */
+const reverseDate = () => (sort.value = { field: 'date', isDescending: dateOrder.value === 'ASC' });
 
 const resultsFilter = useStore($resultsFilter);
-const manifest = useStore($speciesManifest);
 const { loading, error, run } = useLatestLoad();
 const names = useRecordNames(() => props.species, applyNames);
 const uniqueId = useId();
 /** The listed area: the `filter` prop, else the results panel's (the selected cell, or all results). */
 const area = computed(() => props.filter ?? resultsFilter.value);
 
-/** Chosen speciesKey, or '' for all species. */
-const speciesKey = ref<number | ''>('');
-const dateOrder = ref<DateOrder>('DESC');
 const records = shallowRef<Occurrence[]>([]);
 /** How many of the listed records came from the search: a record opened from the URL can sit first as well. */
 const searchedCount = ref(0);
 const total = ref<number | null>(null);
+/** The records in the order shown. */
+const listedRecords = computed(() =>
+  sort.value.field === 'name' ? sortedByName(records.value, names.recordName, sort.value.isDescending) : records.value,
+);
 // GraphQL pages no deeper than MAX_DATED_RECORDS, however many match.
 const hasMore = computed(() => total.value !== null && searchedCount.value < Math.min(total.value, MAX_DATED_RECORDS));
 /** True while the list reloads in the other order: the rows wait, the header and count stay. */
 const isResorting = ref(false);
 /** Expanded row's occurrence key, kept in the URL. */
 const { expanded, withOpenRecord } = useOpenRecord();
+
+/** Whether the open record's actions menu is open; a record opening or closing shuts it. */
+const isMenuOpen = ref(false);
+const rows = ref<HTMLElement>();
+watch(expanded, () => (isMenuOpen.value = false));
+useDismiss(rows, () => (isMenuOpen.value = false));
 const scroller = ref<HTMLElement>();
+const { animating, transitionStyle, animate } = useRowTransition('rec', scroller);
 const { fadeBottom, update: updateFade } = useScrollFade(scroller);
 
 const detailsId = (key: number) => `${uniqueId}-rec-${key}`;
 const aboutHref = (occurrence: Occurrence) => {
   const key = aboutKey(occurrence);
-  return key ? speciesPath(key, manifest.value) : undefined;
+  return key ? aboutPath(key) : undefined;
 };
 
 /** What a load fetches: a fresh first page, the first page in the other order (the rows stay until it's back), or the next page. */
@@ -85,7 +125,11 @@ async function load(kind: LoadKind = 'first') {
   if (kind === 'first') records.value = [];
   if (!baseFilter) return;
   await run(async (signal) => {
-    const pageFilter = { ...baseFilter, ...(speciesKey.value !== '' && { speciesKeys: [speciesKey.value] }) };
+    const pageFilter = {
+      ...baseFilter,
+      ...(typeof props.classKey === 'number' && { classKey: props.classKey }),
+      ...(speciesKey.value !== '' && { speciesKeys: [speciesKey.value] }),
+    };
     const page = { order: dateOrder.value, limit: PAGE_SIZE, offset: more ? searchedCount.value : 0 };
     const response = await searchOccurrencesByDate(pageFilter, page, signal);
     if (signal.aborted) return;
@@ -133,11 +177,12 @@ async function applyNames(...[nameless, update]: Parameters<ApplyNames>) {
   }
 }
 
-// Another cell, area or filter: the picked species may not be there any more.
+// Another cell, area, filter or group: the picked species may not be there any more (one picked before the list
+// opened is).
 watch(
-  () => JSON.stringify(area.value),
-  () => {
-    if (speciesKey.value === '') void load();
+  () => JSON.stringify([area.value, props.classKey]),
+  (_area, previousArea) => {
+    if (previousArea === undefined || speciesKey.value === '') void load();
     else speciesKey.value = ''; // the watch below reloads
   },
   { immediate: true },
@@ -172,10 +217,10 @@ const lightbox = ref<InstanceType<typeof PhotoLightbox>>();
 const lightboxRecord = shallowRef<Occurrence | null>(null);
 const lightboxPhotos = computed(() => (lightboxRecord.value ? photos(lightboxRecord.value) : []));
 const lightboxAbout = computed(() => (lightboxRecord.value ? aboutHref(lightboxRecord.value) : undefined));
-const positionOf = (key: number | undefined) => records.value.findIndex((occurrence) => occurrence.key === key);
+const positionOf = (key: number | undefined) => listedRecords.value.findIndex((occurrence) => occurrence.key === key);
 /** The next record's first photo, for the lightbox to preload. */
 const nextRecordPhoto = computed(() => {
-  const next = lightboxRecord.value && records.value[positionOf(lightboxRecord.value.key) + 1];
+  const next = lightboxRecord.value && listedRecords.value[positionOf(lightboxRecord.value.key) + 1];
   return next ? firstPhoto(next) : undefined;
 });
 
@@ -188,10 +233,10 @@ async function openPhotos(occurrence: Occurrence) {
 
 /** The record `delta` rows from `key`; stepping down past the last loaded record loads the next page first. */
 async function recordFrom(key: number | undefined, delta: number) {
-  const isPastEnd = delta > 0 && positionOf(key) + delta >= records.value.length;
+  const isPastEnd = delta > 0 && positionOf(key) + delta >= listedRecords.value.length;
   if (isPastEnd && hasMore.value && !loading.value) await load('more');
   const position = positionOf(key);
-  return position < 0 ? undefined : records.value[position + delta];
+  return position < 0 ? undefined : listedRecords.value[position + delta];
 }
 
 /** Scrolls the list (not the panel) so a record's details are in view. */
@@ -226,35 +271,28 @@ async function onListKey(event: KeyboardEvent) {
  */
 const usedPointer = ref(false);
 
-/** Row whose photo and name carry view-transition names while it opens or closes (one row, so others don't animate). */
-const animating = ref<number | null>(null);
-const transitionName = (occurrence: Occurrence, part: 'photo' | 'name') =>
-  animating.value === occurrence.key ? { viewTransitionName: `rec-${part}-${occurrence.key}` } : undefined;
-
 /** Expand or collapse a row; where supported the photo moves into the details and the name slides into its place. */
 function toggle(occurrence: Occurrence) {
   const next = expanded.value === occurrence.key ? null : occurrence.key;
-  if (!document.startViewTransition) {
+  animate(occurrence.key, async () => {
     expanded.value = next;
-    return;
-  }
-  animating.value = occurrence.key;
-  void nextTick(async () => {
-    try {
-      await startListTransition(scroller.value, async () => {
-        expanded.value = next;
-        await nextTick();
-        if (next !== null) revealDetails(next);
-      });
-    } finally {
-      if (animating.value === occurrence.key) animating.value = null;
-    }
+    await nextTick();
+    if (next !== null) revealDetails(next);
   });
 }
 </script>
 <template>
   <div :class="fill ? 'flex min-h-0 flex-1 flex-col gap-2' : 'space-y-2'" @keydown.capture="usedPointer = false">
-    <HexRecordsSpeciesFilter v-model="speciesKey" :species="species" :area="area" :names="names" />
+    <HexRecordsSpeciesFilter
+      v-model="speciesKey"
+      :species="species"
+      :area="area"
+      :names="names"
+      :placeholder="searchPlaceholder"
+      :strip="palette"
+    >
+      <template v-if="$slots['search-actions']" #actions><slot name="search-actions" /></template>
+    </HexRecordsSpeciesFilter>
 
     <InlineAlert v-if="error" :kind="error" @retry="load()">
       {{
@@ -264,41 +302,43 @@ function toggle(occurrence: Occurrence) {
       }}
     </InlineAlert>
 
-    <ListSkeleton v-else-if="loading && !records.length" label="Loading records" :fill="fill">
-      <span class="flex w-[3.25rem] shrink-0 justify-center">
-        <SkeletonBlock width="2rem" height="1rem" rounded="sm" />
-      </span>
-      <span class="flex w-[5.4rem] shrink-0 justify-end"><SkeletonBlock width="4rem" height="0.75rem" /></span>
-    </ListSkeleton>
+    <!-- The list's own box: flush under the band, with its side padding and scrollbar gutter. -->
+    <ListSkeleton
+      v-else-if="loading && !records.length"
+      label="Loading records"
+      :rows="FIRST_SKELETON_ROWS"
+      class="-mx-4 -mt-2 min-h-48 flex-1 overflow-hidden px-1.5 pt-1.5 [scrollbar-gutter:stable]"
+    />
     <p v-else-if="!records.length" class="text-sm text-muted">No records to show.</p>
-    <p v-else-if="total !== null" class="text-xs text-subtle" aria-live="polite">
-      {{ full(records.length) }} of {{ full(total) }} record{{ total === 1 ? '' : 's' }}
+    <p v-else-if="total !== null && !palette" class="text-xs text-subtle" aria-live="polite">
+      {{ compact(records.length) }} of {{ compact(total) }} {{ pluralise(total, 'record') }}
     </p>
 
     <!-- Column headers sit above the scroll box; colgroups and a stable scrollbar gutter keep the columns aligned. -->
-    <div v-if="records.length" :class="{ 'flex min-h-0 flex-1 flex-col': fill }">
-      <div class="head-row -mx-4 text-xs text-subtle">
+    <!-- In the panel the rows start flush under the band; the gap is for the notices that take their place. -->
+    <div v-if="records.length" :class="{ 'flex min-h-0 flex-1 flex-col': fill, '-mt-2': palette }">
+      <div v-if="!palette" class="head-row -mx-4 text-xs text-subtle">
         <table class="w-full table-fixed text-sm" role="presentation">
           <colgroup>
             <col class="w-14" />
             <col />
-            <col class="w-[3.25rem]" />
             <col class="w-[5.4rem]" />
+            <col class="w-[3.25rem]" />
           </colgroup>
           <tbody>
             <tr>
               <td colspan="2" class="py-1.5 pl-4" aria-hidden="true">Species</td>
-              <td class="py-1.5 text-center" aria-hidden="true">Type</td>
-              <td class="py-1.5 pr-4 text-right">
+              <td class="py-1.5 pr-2 text-right">
                 <button
                   type="button"
                   class="sort"
                   :aria-label="dateOrder === 'DESC' ? 'Date, newest first' : 'Date, oldest first'"
-                  @click="dateOrder = dateOrder === 'DESC' ? 'ASC' : 'DESC'"
+                  @click="reverseDate"
                 >
                   Date<UiIcon :name="dateOrder === 'DESC' ? 'sort-desc' : 'sort-asc'" class="ml-0.5" />
                 </button>
               </td>
+              <td class="py-1.5 pr-4 text-center" aria-hidden="true">Type</td>
             </tr>
           </tbody>
         </table>
@@ -308,27 +348,51 @@ function toggle(occurrence: Occurrence) {
         class="fade-list -mx-4 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
         :class="[
           fill ? 'min-h-48 flex-1' : 'max-h-[min(23rem,65dvh)]',
-          { 'fade-bottom': fadeBottom, 'clips-transition': animating !== null },
+          { 'list-inset px-(--list-inset) pt-(--list-inset) pb-3': palette },
+          { 'fade-bottom': fadeBottom && !palette, 'clips-transition': animating !== null },
         ]"
         @scroll.passive="updateFade"
       >
-        <table v-if="!isResorting" class="w-full table-fixed text-sm" aria-label="Records">
-          <colgroup>
+        <table
+          v-if="!isResorting"
+          class="w-full table-fixed text-sm"
+          :class="{ 'border-separate border-spacing-0': palette }"
+          aria-label="Records"
+        >
+          <colgroup v-if="palette">
+            <col class="w-13" />
+            <col />
+            <col class="w-[4.5rem]" />
+            <col class="w-12" />
+            <col v-if="expanded !== null" class="w-12" />
+          </colgroup>
+          <colgroup v-else>
             <col class="w-14" />
             <col />
-            <col class="w-[3.25rem]" />
             <col class="w-[5.4rem]" />
+            <col class="w-[3.25rem]" />
+            <col v-if="expanded !== null" class="w-12" />
           </colgroup>
           <thead class="sr-only">
             <tr>
               <th scope="col">Photo</th>
               <th scope="col">Species</th>
+              <th
+                scope="col"
+                :aria-sort="sort.field === 'name' ? undefined : dateOrder === 'DESC' ? 'descending' : 'ascending'"
+              >
+                Date
+              </th>
               <th scope="col">Type</th>
-              <th scope="col" :aria-sort="dateOrder === 'DESC' ? 'descending' : 'ascending'">Date</th>
             </tr>
           </thead>
-          <tbody :class="{ 'used-pointer': usedPointer }" @keydown="onListKey" @pointerdown="usedPointer = true">
-            <template v-for="occurrence in records" :key="occurrence.key">
+          <tbody
+            ref="rows"
+            :class="{ 'used-pointer': usedPointer }"
+            @keydown="onListKey"
+            @pointerdown="usedPointer = true"
+          >
+            <template v-for="occurrence in listedRecords" :key="occurrence.key">
               <HexRecordRow
                 :occurrence="occurrence"
                 :is-expanded="expanded === occurrence.key"
@@ -339,9 +403,13 @@ function toggle(occurrence: Occurrence) {
                 :name="names.recordName(occurrence)"
                 :is-name-pending="names.isNamePending(occurrence)"
                 :scientific-name-style="scientificNameStyle(occurrence)"
-                :photo-style="transitionName(occurrence, 'photo')"
-                :name-style="transitionName(occurrence, 'name')"
+                :photo-style="transitionStyle(occurrence.key, 'photo')"
+                :name-style="transitionStyle(occurrence.key, 'name')"
+                :palette="palette"
+                :has-menu-column="expanded !== null"
+                :is-menu-open="isMenuOpen"
                 @toggle="toggle(occurrence)"
+                @toggle-menu="isMenuOpen = !isMenuOpen"
                 @photo-loaded="markLoaded"
                 @photo-broken="markBroken"
               />
@@ -349,19 +417,29 @@ function toggle(occurrence: Occurrence) {
                 v-if="expanded === occurrence.key"
                 :id="detailsId(occurrence.key)"
                 :data-record="occurrence.key"
-                class="border-b border-border"
+                :class="{ 'border-b border-border': !palette }"
               >
-                <td colspan="4" class="bg-surface-2 px-4 py-3">
+                <td
+                  colspan="5"
+                  class="relative"
+                  :class="palette ? 'open-details px-2.5 pt-0.5 pb-2.5' : 'bg-surface-2 px-4 py-3'"
+                >
                   <HexRecordDetails
                     :occurrence="occurrence"
                     :photos="photos(occurrence)"
                     :is-photo-loaded="isPhotoLoaded(occurrence)"
                     :name="names.recordName(occurrence)"
-                    :about-href="aboutHref(occurrence)"
-                    :photo-style="transitionName(occurrence, 'photo')"
+                    :photo-style="transitionStyle(occurrence.key, 'photo')"
                     @photo-loaded="markLoaded"
                     @photo-broken="markBroken"
                     @enlarge="openPhotos(occurrence)"
+                  />
+                  <HexRecordMenuSheet
+                    :is-open="isMenuOpen"
+                    :record-key="occurrence.key"
+                    :name="names.recordName(occurrence)"
+                    :about-href="aboutHref(occurrence)"
+                    @close="isMenuOpen = false"
                   />
                 </td>
               </tr>
@@ -373,19 +451,19 @@ function toggle(occurrence: Occurrence) {
           v-if="loading"
           :label="isResorting ? 'Loading records' : 'Loading more records'"
           :rows="isResorting ? RESORT_SKELETON_ROWS : 3"
-        >
-          <span class="flex w-[3.25rem] shrink-0 justify-center">
-            <SkeletonBlock width="2rem" height="1rem" rounded="sm" />
-          </span>
-          <span class="flex w-[5.4rem] shrink-0 justify-end"><SkeletonBlock width="4rem" height="0.75rem" /></span>
-        </ListSkeleton>
+        />
         <button
           v-else-if="total !== null && hasMore"
           type="button"
-          class="mx-4 mt-2 w-[calc(100%-2rem)] rounded-md border border-border py-1 text-sm hover:bg-surface-2"
+          class="mt-2 rounded-md border border-border text-sm"
+          :class="
+            palette
+              ? 'mx-2.5 w-[calc(100%-1.25rem)] py-2 text-muted hover:border-accent hover:text-text'
+              : 'mx-4 w-[calc(100%-2rem)] py-1 hover:bg-surface-2'
+          "
           @click="load('more')"
         >
-          Show more ({{ full(records.length) }} of {{ full(total) }})
+          Show more ({{ compact(records.length) }} of {{ compact(total) }})
         </button>
       </div>
     </div>
@@ -402,21 +480,21 @@ function toggle(occurrence: Occurrence) {
 </template>
 
 <style scoped>
+/* The palette list's side padding, which an open record's background reaches over to the panel's edges. */
+.list-inset {
+  --list-inset: 0.375rem;
+}
+/* Like a row, a 2px transparent bottom border parts it from the next; the shadows rise 2px to stay out of it. */
+.open-details {
+  border-bottom: 2px solid transparent;
+  background: var(--surface-2) padding-box;
+  box-shadow:
+    calc(-1 * var(--list-inset)) -2px 0 var(--surface-2),
+    var(--list-inset) -2px 0 var(--surface-2);
+}
 /* A row clicked after arrowing through the list loses its focus ring, as any clicked row would. */
 .used-pointer :deep(button:focus-visible) {
   outline: none;
-}
-/* While a row opens or closes, only the list and that row's photo and name animate, and the overlay is clipped to the
-   list (startListTransition). The page stays out, live underneath, or the clip would hide it. Global: these hang
-   off <html>, which a scoped selector would never match. */
-.clips-transition {
-  view-transition-name: rec-list;
-}
-:global(html.records-transition) {
-  view-transition-name: none;
-}
-:global(html.records-transition::view-transition) {
-  clip-path: var(--records-clip);
 }
 .sort {
   color: inherit;

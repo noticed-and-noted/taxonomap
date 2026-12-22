@@ -4,15 +4,15 @@ import { chooseMode, expect, test } from './fixtures';
 test(
   'analyse opens with a species list that narrows as you type and opens a species in a view',
   { tag: '@mobile' },
-  async ({ page }) => {
+  async ({ page, isMobile }) => {
     await page.goto('/');
     await chooseMode(page, 'Analyse');
     await expect(page).toHaveURL(/analyse=1/);
 
     // The view is chosen first; the species picked next opens in it.
-    const spreadChoice = page.getByRole('button', { name: /^Spread/ });
+    const spreadChoice = page.getByRole('tab', { name: 'Spread' });
     await spreadChoice.click();
-    await expect(spreadChoice).toHaveAttribute('aria-pressed', 'true');
+    await expect(spreadChoice).toHaveAttribute('aria-selected', 'true');
 
     const panel = page.getByRole('list', { name: 'Species' });
     await page.getByRole('searchbox', { name: 'Search species' }).fill('beetle');
@@ -20,12 +20,16 @@ test(
     await page.getByRole('button', { name: /^Show spread for Harlequin ladybird/ }).click();
     await expect(page).toHaveURL(/ak=4989904/);
     await expect(page).toHaveURL(/av=spread/);
+    // On phones the sheet slides away to show the species on the map, until the bar brings it back.
+    if (isMobile) await page.getByRole('button', { name: 'Analyse', exact: true }).click();
     await expect(page.getByRole('tab', { name: 'Spread' })).toHaveAttribute('aria-selected', 'true');
 
     // The years sit in Settings, closed until opened; a range keeps itself in the URL.
-    await page.getByRole('button', { name: 'Settings Change' }).click();
+    await page.getByRole('button', { name: 'Analysis settings' }).click();
     await page.getByRole('slider', { name: 'First year included' }).fill('2017');
     await expect(page).toHaveURL(/ayr=\d{4}-\d{4}/);
+    // On phones the settings stay over the panel until Done or Escape.
+    await page.keyboard.press('Escape');
 
     await page.getByRole('button', { name: 'Change species' }).click();
     await expect(page).not.toHaveURL(/ak=/);
@@ -101,7 +105,7 @@ test('spread shows cells first recorded by year and steps through the years', { 
 test(
   'typing searches every species in GBIF, with migration tags and the data credit',
   { tag: '@mobile' },
-  async ({ page }) => {
+  async ({ page }, info) => {
     await page.goto('/?analyse=1');
     const filter = page.getByRole('searchbox', { name: 'Search species' });
     await filter.fill('Turdus merula');
@@ -111,6 +115,8 @@ test(
       .getByRole('listitem')
       .filter({ hasText: 'Turdus merula' });
     await expect(row).toContainText('Migrates');
+    // The panel foot's key hints, the credit's tip among them, are hidden on touch screens.
+    if (info.project.name === 'mobile') return;
     await page.getByRole('button', { name: 'Where the tags come from' }).click();
     await expect(page.getByText(/Encyclopedia of Life/)).toBeVisible();
   },
@@ -118,7 +124,7 @@ test(
 
 test('the years reach back to 1900', async ({ page }) => {
   await page.goto('/?analyse=1&ak=2490719');
-  await page.getByRole('button', { name: 'Settings Change' }).click();
+  await page.getByRole('button', { name: 'Analysis settings' }).click();
   // The slider starts in 1900; the default range starts in 2000.
   const firstYear = page.getByRole('slider', { name: 'First year included' });
   await expect(firstYear).toHaveAttribute('min', '1900');
@@ -133,7 +139,7 @@ test('the years reach back to 1900', async ({ page }) => {
 
 test('a year handle dragged past the other swaps with it', async ({ page }) => {
   await page.goto('/?analyse=1&ak=2490719');
-  await page.getByRole('button', { name: 'Settings Change' }).click();
+  await page.getByRole('button', { name: 'Analysis settings' }).click();
   await page.getByRole('slider', { name: 'Last year included' }).fill('1990');
   await expect(page).toHaveURL(/ayr=1990-2000/);
   await expect(page.getByRole('slider', { name: 'First year included' })).toHaveValue('1990');
@@ -142,16 +148,45 @@ test('a year handle dragged past the other swaps with it', async ({ page }) => {
 test('both views can adjust for recording effort', { tag: '@mobile' }, async ({ page }) => {
   await page.goto('/?analyse=1&ak=2490719');
   // Migration: the blackbird as a share of all birds' records, on the bars and the map's legend.
-  await page.getByRole('button', { name: 'Settings Change' }).click();
+  await page.getByRole('button', { name: 'Analysis settings' }).click();
   await page.getByLabel('Heat map strategy', { exact: true }).selectOption('group');
   await expect(page).toHaveURL(/ame=group/);
   await expect(page.getByRole('group', { name: 'Share of records by month' })).toBeVisible();
-  await expect(page.getByText(/% of bird records/).first()).toBeVisible();
+  // Attached, not visible: a short panel folds the stats strip to one line, which drops its "of bird records" extra.
+  await expect(page.getByText(/% of bird records/).first()).toBeAttached();
 
   // Spread: the heat map, and its bars, per million records of everything that year.
+  // The open settings sit over the tabs, so close them to reach Spread and open them again.
+  await page.keyboard.press('Escape');
   await page.getByRole('tab', { name: 'Spread' }).click();
+  await page.getByRole('button', { name: 'Analysis settings' }).click();
+  // A press on the label's text leaves the settings open.
   await page.getByText('Heat map', { exact: true }).click();
+  await expect(page.getByRole('radio', { name: 'Heat map' })).toBeChecked();
   await page.getByLabel('Heat map strategy', { exact: true }).selectOption('world');
   await expect(page).toHaveURL(/ame=world/);
   await expect(page.getByRole('group', { name: 'Per million records, by year' })).toBeVisible();
 });
+
+test(
+  'on phones a pinned cell fills the analysis sheet, and its back button brings the analysis back',
+  { tag: '@mobile' },
+  async ({ page }, info) => {
+    test.skip(info.project.name !== 'mobile', 'Desktop pins the details by the cell, over the map.');
+    await page.goto('/?analyse=1&ak=2490719&view=-1.50,52.50,5.0');
+    const migrationTab = page.getByRole('tab', { name: 'Migration' });
+    await expect(migrationTab).toBeVisible();
+
+    // Enter pins the cell under the crosshair, as a tap does; the cells load after the map, so try until one is there.
+    const details = page.getByRole('dialog', { name: 'Cell details' });
+    await expect(async () => {
+      await page.locator('.maplibregl-canvas').press('Enter');
+      await expect(details).toBeVisible({ timeout: 500 });
+    }).toPass();
+    await expect(migrationTab).toBeHidden();
+
+    await page.getByRole('button', { name: 'Back to the analysis' }).click();
+    await expect(details).toBeHidden();
+    await expect(migrationTab).toBeVisible();
+  },
+);

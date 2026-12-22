@@ -1,5 +1,5 @@
 /**
- * The floating chrome over the map (header, side panel, bottom sheet), how much of the map it covers,
+ * The floating chrome over the map (header, side panel, bottom sheet and the phone's bottom bar), how much of the map it covers,
  * and where the tour and hints may point: the busiest cell near the middle and clear of it, facing the viewer on the globe.
  */
 import type { Map as MlMap } from 'maplibre-gl';
@@ -18,6 +18,8 @@ const CENTRAL_SHARE = 0.2;
 const FACING_COS = 0.5;
 /** The bottom sheet's height when it opens (BottomSheet's half snap), as a share of the page. */
 const SHEET_OPEN_SHARE = 0.55;
+/** The most of the map's height a sheet counts as covering: a fully open one would leave nothing to fit things in. */
+const MAX_SHEET_SHARE = 0.75;
 /** The side panel's inset from the map's right edge (right-3). */
 const PANEL_INSET = 12;
 const DEFAULT_PANEL_WIDTH = '400px';
@@ -26,15 +28,22 @@ const DEFAULT_PANEL_WIDTH = '400px';
 export function coveredEdges(map: MlMap): CoveredEdges {
   const box = map.getContainer().getBoundingClientRect();
   const header = document.querySelector('.app-header')?.getBoundingClientRect();
-  // offsetHeight, not the rect: the sheet may still be sliding in.
-  const sheet = document.querySelector<HTMLElement>('.bottom-sheet')?.offsetHeight ?? 0;
   const panel = document.querySelector('.side-panel:not(.collapsed)')?.getBoundingClientRect();
   return {
     top: header ? Math.max(0, header.bottom - box.top) : 0,
-    bottom: Math.min(sheet, box.height / 2),
+    bottom: Math.min(sheetCover(), box.height * MAX_SHEET_SHARE),
     left: 0,
     right: panel ? Math.max(0, box.right - panel.left) : 0,
   };
+}
+
+/** How much of the map's foot the phone's sheet and bottom bar cover, in px, however far the sheet is open. */
+export function sheetCover(): number {
+  // offsetHeight, not the rect: the sheet may still be sliding in.
+  const sheet = document.querySelector<HTMLElement>('.bottom-sheet')?.offsetHeight ?? 0;
+  // The phone's bottom bar stays under the sheet, so the sheet's cover starts above it.
+  const bar = document.querySelector<HTMLElement>('.phone-bottom-row')?.offsetHeight ?? 0;
+  return sheet + bar;
 }
 
 /** The covered edges, plus a margin, once the cell panel is open too, since the tour opens it on the hex it picks. */

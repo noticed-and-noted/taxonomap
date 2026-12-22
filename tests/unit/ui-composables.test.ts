@@ -378,7 +378,7 @@ describe('record list scrolling', () => {
   });
 
   it('scrolls the list up to a row above it, and down to details below the panel’s edge', async () => {
-    const { revealInList } = await import('~/components/organisms/cell/recordListScroll');
+    const { revealInList } = await import('~/components/organisms/cell/listTransition');
     const { box, row, details, place } = listInPanel(new DOMRect(0, 100, 100, 400), new DOMRect(0, 0, 100, 300));
     box.scrollTop = 200;
     place(row, 50, 20);
@@ -398,7 +398,7 @@ describe('record list scrolling', () => {
   });
 
   it('keeps a lone row in view, and does nothing without a row or a list', async () => {
-    const { revealInList } = await import('~/components/organisms/cell/recordListScroll');
+    const { revealInList } = await import('~/components/organisms/cell/listTransition');
     const { box, row, place } = listInPanel(new DOMRect(0, 100, 100, 100));
     row.remove();
     const lone = box.firstElementChild as HTMLElement;
@@ -412,19 +412,119 @@ describe('record list scrolling', () => {
   });
 
   it('clips the view transition to the list while it runs', async () => {
-    const { startListTransition } = await import('~/components/organisms/cell/recordListScroll');
+    const { startListTransition } = await import('~/components/organisms/cell/listTransition');
     const { box } = listInPanel(new DOMRect(10, 100, 200, 400), new DOMRect(0, 0, 300, 300));
     const root = document.documentElement;
     let wasClipped = false;
     document.startViewTransition = ((update: () => Promise<void>) => {
-      wasClipped = root.classList.contains('records-transition');
+      wasClipped = root.classList.contains('list-transition');
       return { finished: update() };
     }) as never;
     await startListTransition(box, async () => {});
     expect(wasClipped).toBe(true);
-    expect(root.style.getPropertyValue('--records-clip')).toBe('rect(100px 210px 300px 10px)');
-    expect(root.classList.contains('records-transition')).toBe(false);
+    expect(root.style.getPropertyValue('--list-clip')).toBe('rect(100px 210px 300px 10px)');
+    expect(root.classList.contains('list-transition')).toBe(false);
     await startListTransition(undefined, async () => {});
-    expect(root.classList.contains('records-transition')).toBe(false);
+    expect(root.classList.contains('list-transition')).toBe(false);
+  });
+});
+
+describe('useRowTransition', () => {
+  const dropViewTransitions = () => Reflect.deleteProperty(document, 'startViewTransition');
+  beforeEach(dropViewTransitions);
+  afterEach(dropViewTransitions);
+
+  it('opens a row at once where the browser has no view transitions', async () => {
+    const { useRowTransition } = await import('~/components/organisms/cell/useRowTransition');
+    const rows = useRowTransition('rec', ref());
+    const update = vi.fn(async () => {});
+    rows.animate(1, update);
+    expect(update).toHaveBeenCalledOnce();
+    expect(rows.animating.value).toBeNull();
+  });
+
+  it('names only the moving row’s photo and name, until its own transition ends', async () => {
+    const { useRowTransition } = await import('~/components/organisms/cell/useRowTransition');
+    const finishes: (() => void)[] = [];
+    document.startViewTransition = ((update: () => Promise<void>) => ({
+      finished: update().then(() => new Promise<void>((resolve) => finishes.push(resolve))),
+    })) as never;
+    const rows = useRowTransition('rec', ref());
+
+    rows.animate(1, async () => {});
+    expect(rows.transitionStyle(1, 'photo')).toEqual({ viewTransitionName: 'rec-photo-1' });
+    expect(rows.transitionStyle(2, 'name')).toBeUndefined();
+    await vi.waitFor(() => expect(finishes).toHaveLength(1));
+
+    // A second row starts moving before the first finishes: the first's end leaves it named.
+    rows.animate(2, async () => {});
+    await vi.waitFor(() => expect(finishes).toHaveLength(2));
+    finishes[0]!();
+    await vi.waitFor(() => expect(rows.transitionStyle(1, 'photo')).toBeUndefined());
+    expect(rows.animating.value).toBe(2);
+    finishes[1]!();
+    await vi.waitFor(() => expect(rows.animating.value).toBeNull());
+  });
+});
+
+describe('useDialSpin', () => {
+  /** A dial of 20 steps 10 px apart, resting on step 5, whose picks move it. */
+  async function dial() {
+    const { useDialSpin } = await import('~/composables/useDialSpin');
+    const position = ref(5);
+    const pickSlot = vi.fn((slot: number) => (position.value = slot));
+    const onDragStart = vi.fn();
+    const clampPosition = (value: number) => Math.min(20, Math.max(0, value));
+    const spin = useDialSpin({ stepPx: 10, position, clampPosition, pickSlot, onDragStart });
+    const setPointerCapture = vi.fn();
+    const press = (fields: Partial<PointerEvent>) =>
+      pointer({ pointerId: 1, currentTarget: { setPointerCapture } as never, ...fields });
+    return { spin, position, pickSlot, onDragStart, setPointerCapture, press };
+  }
+
+  it('leaves a tap, another button or another pointer to the steps’ own clicks', async () => {
+    const { spin, pickSlot, press } = await dial();
+    spin.onPointerDown(press({ button: 2, clientX: 100, timeStamp: 0 }));
+    spin.onPointerMove(press({ clientX: 50, timeStamp: 10 }));
+    expect(spin.isDragging.value).toBe(false);
+
+    spin.onPointerDown(press({ clientX: 100, timeStamp: 0 }));
+    spin.onPointerMove(press({ pointerId: 2, clientX: 50, timeStamp: 10 }));
+    spin.onPointerMove(press({ clientX: 102, timeStamp: 10 }));
+    spin.onPointerUp(press({ pointerId: 2, timeStamp: 20 }));
+    expect(spin.isDragging.value).toBe(false);
+    spin.onPointerUp(press({ timeStamp: 20 }));
+    expect(pickSlot).not.toHaveBeenCalled();
+    expect(spin.shownPosition.value).toBe(5);
+  });
+
+  it('follows a drag step by step, then coasts a flick on to a step within the ends', async () => {
+    const { spin, pickSlot, onDragStart, setPointerCapture, press } = await dial();
+    spin.onPointerDown(press({ clientX: 100, timeStamp: 0 }));
+    spin.onPointerMove(press({ clientX: 80, timeStamp: 10 }));
+    expect(onDragStart).toHaveBeenCalledOnce();
+    expect(setPointerCapture).toHaveBeenCalledWith(1);
+    expect(spin.shownPosition.value).toBe(7);
+    expect(pickSlot).toHaveBeenLastCalledWith(7);
+
+    // A second sample at the same moment adds no speed, and the dial is already on its step.
+    spin.onPointerMove(press({ clientX: 80, timeStamp: 10 }));
+    expect(pickSlot).toHaveBeenCalledOnce();
+
+    spin.onPointerUp(press({ timeStamp: 20 }));
+    expect(pickSlot).toHaveBeenLastCalledWith(20);
+    expect(spin.isSettling.value).toBe(true);
+    expect(spin.isDragging.value).toBe(false);
+    spin.onSettled();
+    expect(spin.isSettling.value).toBe(false);
+  });
+
+  it('settles where it is let go once the pointer has stopped, with nothing left to animate', async () => {
+    const { spin, pickSlot, press } = await dial();
+    spin.onPointerDown(press({ clientX: 100, timeStamp: 0 }));
+    spin.onPointerMove(press({ clientX: 80, timeStamp: 10 }));
+    spin.onPointerUp(press({ timeStamp: 500 }));
+    expect(pickSlot).toHaveBeenLastCalledWith(7);
+    expect(spin.isSettling.value).toBe(false);
   });
 });

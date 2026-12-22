@@ -50,7 +50,7 @@ const path = trimSlash(Astro.url.pathname);
     align-items: center;
     gap: 0.5rem;
     height: var(--header-height);
-    margin: var(--header-gap) var(--header-gap) 0;
+    margin: var(--header-gap) var(--edge-right) 0 var(--edge-left);
     pointer-events: none;
   }
 
@@ -195,11 +195,11 @@ const path = trimSlash(Astro.url.pathname);
     aspect-ratio: 1;
   }
 
-  /* Phones: the search fills the row, with only the map's mode switch (or a page's controls marked .on-phones) beside it. */
+  /* Phones: the search fills the row, with only the map's mode switch beside it. */
   @media (max-width: 639.98px) {
     .theme-pill,
-    #header-map:not(:has(> :global(.on-phones))),
-    .header-end:not(:has(#header-mode > :global(*), #header-map > :global(.on-phones))) {
+    #header-map,
+    .header-end:not(:has(#header-mode > :global(*))) {
       display: none;
     }
   }

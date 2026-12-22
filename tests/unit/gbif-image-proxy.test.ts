@@ -39,6 +39,8 @@ describe('the GBIF image proxy', () => {
     expect((await onRequestGet({ params: { path: PHOTO_PATH } })).status).toBe(502);
     upstream.mockResolvedValueOnce(new Response('{}', { headers: { 'Content-Type': 'application/json' } }));
     expect((await onRequestGet({ params: { path: PHOTO_PATH } })).status).toBe(502);
+    upstream.mockRejectedValueOnce(new TypeError('unreachable'));
+    expect((await onRequestGet({ params: { path: PHOTO_PATH } })).status).toBe(502);
     upstream.mockResolvedValueOnce(new Response(null));
     expect((await onRequestGet({ params: { path: PHOTO_PATH } })).status).toBe(502);
   });

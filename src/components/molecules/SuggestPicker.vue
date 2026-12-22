@@ -17,20 +17,28 @@ export interface Suggestion {
 import { computed, nextTick, onScopeDispose, ref, useId, useTemplateRef } from 'vue';
 import { compact } from '~/lib/format';
 import { debounce, SEARCH_DEBOUNCE_MS } from '~/lib/util/debounce';
+import DotTag from '../atoms/DotTag.vue';
 import SearchInput from './SearchInput.vue';
 import SelectedList from './SelectedList.vue';
 
-const props = defineProps<{
-  /** The field's label, e.g. "Publisher". */
-  label: string;
-  /** What the values are, lower case, e.g. "publishers". */
-  plural: string;
-  selected: readonly { key: string; name: string }[];
-  max: number;
-  search: (text: string, signal: AbortSignal) => Promise<Suggestion[]>;
-}>();
+const props = withDefaults(
+  defineProps<{
+    /** The field's label, e.g. "Publisher". */
+    label: string;
+    /** What the values are, lower case, e.g. "publishers". */
+    plural: string;
+    selected: readonly { key: string; name: string }[];
+    max: number;
+    search: (text: string, signal: AbortSignal) => Promise<Suggestion[]>;
+    /** False hides the search band while another picker's band is in use; the picks still show. */
+    isSearchShown?: boolean;
+  }>(),
+  { isSearchShown: true },
+);
 
-const emit = defineEmits<{ pick: [suggestion: Suggestion]; remove: [key: string]; clear: [] }>();
+const emit = defineEmits<{ pick: [suggestion: Suggestion]; remove: [key: string] }>();
+
+defineSlots<{ scope?(): unknown }>();
 
 /** Shorter queries match most of GBIF, so they aren't sent. */
 const MIN_QUERY_LENGTH = 2;
@@ -133,18 +141,15 @@ function onKey(event: KeyboardEvent) {
 </script>
 
 <template>
-  <!-- min-w-0: a fieldset otherwise grows to fit its longest name instead of truncating it. -->
-  <fieldset class="min-w-0">
-    <div class="mb-1.5 flex items-baseline justify-between">
-      <label :for="`${uniqueId}-input`" class="group-label">{{ label }}</label>
-      <button v-if="selected.length" type="button" class="link-btn" @click="emit('clear')">Clear</button>
-    </div>
-
-    <div class="relative">
+  <!-- display: contents, so a wrapper can order the band above every picker's picks. -->
+  <div class="suggest-picker">
+    <div v-if="isSearchShown" class="search relative">
+      <label :for="`${uniqueId}-input`" class="sr-only">{{ label }}</label>
       <SearchInput
         :id="`${uniqueId}-input`"
         ref="searchInput"
         v-model="query"
+        strip
         role="combobox"
         autocomplete="off"
         :placeholder="placeholder"
@@ -162,94 +167,56 @@ function onKey(event: KeyboardEvent) {
         "
         @blur="isFocused = false"
         @keydown="onKey"
-      />
+      >
+        <template v-if="$slots.scope" #trailing><slot name="scope" /></template>
+      </SearchInput>
 
-      <ul v-show="isOpen" :id="listId" role="listbox" class="options" :aria-label="`${label} suggestions`">
-        <li
-          v-for="(suggestion, index) in options"
-          :id="`${uniqueId}-opt-${index}`"
-          :key="suggestion.key"
-          role="option"
-          class="option"
-          :class="{ active: index === active }"
-          :aria-selected="index === active"
-          @mousedown.prevent
-          @click="pickByClick(suggestion)"
-          @mousemove="active = index"
-        >
-          <span class="min-w-0">{{ suggestion.title }}</span>
-          <span class="shrink-0 text-[0.6875rem] tabular-nums text-subtle">
-            {{ compact(suggestion.count) }}<span class="sr-only"> records</span>
-          </span>
-        </li>
-        <li v-if="!options.length" class="option-note" role="presentation">
-          {{ failed ? `Searching ${plural} is unavailable. Try again shortly.` : 'Nothing found' }}
-        </li>
-      </ul>
+      <Transition name="unroll">
+        <ul v-show="isOpen" :id="listId" role="listbox" class="picker-options" :aria-label="`${label} suggestions`">
+          <li
+            v-for="(suggestion, index) in options"
+            :id="`${uniqueId}-opt-${index}`"
+            :key="suggestion.key"
+            role="option"
+            class="picker-option"
+            :class="{ active: index === active }"
+            :aria-selected="index === active"
+            @mousedown.prevent
+            @click="pickByClick(suggestion)"
+            @mousemove="active = index"
+          >
+            <span class="min-w-0 truncate">{{ suggestion.title }}</span>
+            <span class="shrink-0 text-xs tabular-nums text-muted">
+              {{ compact(suggestion.count) }}<span class="sr-only"> records</span>
+            </span>
+          </li>
+          <li v-if="!options.length" class="picker-option-note" role="presentation">
+            {{ failed ? `Searching ${plural} is unavailable. Try again shortly.` : 'Nothing found' }}
+          </li>
+        </ul>
+      </Transition>
     </div>
 
     <SelectedList
-      class="mt-2"
+      class="picks"
       :items="selected"
       :label="`Selected ${plural}`"
-      :empty-text="`Picked ${plural} show here`"
       :remove-label="(item) => `Remove ${item.name}`"
       @remove="(key) => emit('remove', key)"
     >
       <template #default="{ item }">
-        <span class="min-w-0 truncate font-medium" :title="item.name">{{ item.name }}</span>
+        <span class="min-w-0 truncate" :title="item.name">{{ item.name }}</span>
+        <DotTag class="ml-auto shrink-0">{{ label }}</DotTag>
       </template>
     </SelectedList>
-  </fieldset>
+  </div>
 </template>
 
 <style scoped>
-.group-label {
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: var(--text);
+.suggest-picker {
+  display: contents;
 }
-
-.link-btn {
-  font-size: 0.75rem;
-  color: var(--text-muted);
-}
-.link-btn:hover {
-  color: var(--text);
-  text-decoration: underline;
-}
-
-.options {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  right: 0;
-  z-index: 10;
-  max-height: 16rem;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  margin-top: 0.25rem;
-  padding: 0.25rem;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--surface);
-}
-
-.option {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.375rem 0.5rem;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-.option.active {
-  background: var(--surface-2);
-}
-
-.option-note {
-  padding: 0.375rem 0.5rem;
-  color: var(--text-subtle);
+.search {
+  order: -1;
 }
 </style>

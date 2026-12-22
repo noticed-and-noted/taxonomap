@@ -64,8 +64,7 @@ export function occurrenceTileTemplate(filter: TileFilter, style: TileStyle = {}
   // Density tiles leave out records with geospatial issues; adhoc ones must be told to, or their cells
   // disagree with the area queries (a cell of only flagged records shows, then counts as empty).
   const params = { ...tileParams(filter, style, format), hasGeospatialIssue: kind === 'adhoc' ? false : undefined };
-  const queryString = toQueryString(params);
-  return `${GBIF_TILE_BASE}/v2/map/occurrence/${kind}/{z}/{x}/{y}${suffix(format)}${queryString ? `?${queryString}` : ''}`;
+  return `${GBIF_TILE_BASE}/v2/map/occurrence/${kind}/{z}/{x}/{y}${suffix(format)}?${toQueryString(params)}`;
 }
 
 /** One tile as hex cells: tile `x`/`y` at zoom `level`. */
@@ -94,9 +93,4 @@ export async function isEmptyTile(response: Response): Promise<boolean> {
   if (response.status === 404) return true;
   if (response.status !== 400) return false;
   return (await response.clone().text()).includes(EMPTY_TILE_MESSAGE);
-}
-
-/** GBIF's own raster basemap (CORS-enabled), used by the static mini-map. */
-export function gbifBasemapTile(zoom: number, tileX: number, tileY: number, theme: 'dark' | 'light' = 'dark'): string {
-  return `https://tile.gbif.org/3857/omt/${zoom}/${tileX}/${tileY}@1x.png?style=gbif-${theme === 'dark' ? 'dark' : 'light'}`;
 }

@@ -19,6 +19,7 @@ export const BASIS_OF_RECORD: readonly BasisOfRecord[] = [
   'LIVING_SPECIMEN',
   'MATERIAL_CITATION',
   'OCCURRENCE',
+  'OBSERVATION',
 ];
 
 export const CONTINENTS: readonly Continent[] = [
@@ -40,8 +41,8 @@ export const MAX_TAXA = 10;
 /** Allowed "max coordinate uncertainty" steps, in metres. */
 export const UNCERTAINTY_STEPS_M = [10, 100, 1000, 10000] as const;
 
-/** `hex`: the selected cell's results; `results`: every record the filters match. */
-export const PANELS = ['none', 'hex', 'results', 'filters'] as const;
+/** `hex`: the selected cell's results; `results`: every record the filters match; `about`: the one taxon filtered to (see about.ts). */
+export const PANELS = ['none', 'hex', 'results', 'filters', 'about'] as const;
 export type Panel = (typeof PANELS)[number];
 
 export interface MapView {
@@ -152,7 +153,10 @@ const hexCodec: UrlCodec<HexPoint> = {
 export const $selectedHex = urlAtom(hexCodec);
 export const $panel = urlAtom(codecs.enumOf('panel', PANELS, 'none', { scope: 'map' }));
 /** The record open in the cell's (or near me's) record list. Replaced, not pushed: stepping through rows adds no history. */
-export const $openRecord = urlAtom(codecs.int('record', null, { history: 'replace', scope: 'map' }));
+export const $openRecord = urlAtom({
+  ...codecs.int('record', null, { history: 'replace', scope: 'map' }),
+  parse: (raw) => (/^[1-9]\d*$/.test(raw) ? Number(raw) : undefined),
+});
 
 /** The cell panel's list, kept here so it survives the sidebar closing and opening again. */
 export const $hexTab = atom<'species' | 'records'>('species');

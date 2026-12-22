@@ -7,11 +7,12 @@
  *
  * - history 'push' entries (taxon, panel, hex…) create a back-button step.
  * - history 'replace' entries (map view) are throttled and never add steps.
- * - scope 'map' params belong to the map page (/). Other pages leave them out
+ * - scope 'map' params belong to the map page (/, or a species' own address: see lib/map-page). Other pages leave them out
  *   of their URL but keep their values, and they are put back on the way to
  *   the map, so the map comes back as you left it.
  */
 import { atom, type WritableAtom } from 'nanostores';
+import { addressFor, addressParams, isMapPath, nameMapPage } from '~/lib/map-page';
 
 export interface UrlCodec<T> {
   key: string;
@@ -35,8 +36,8 @@ let pendingPush = false;
 let flushTimer: ReturnType<typeof setTimeout> | undefined;
 let microtaskQueued = false;
 let listening = false;
-/** The query string the latest link navigation asked for, before the map's own params were put back. */
-let linkSearch = '';
+/** The params the latest link navigation asked for, before the map's own were put back. */
+let latestLinkParams = new URLSearchParams();
 
 const isBrowser = () => typeof window !== 'undefined' && typeof history !== 'undefined';
 
@@ -46,11 +47,10 @@ const isBrowser = () => typeof window !== 'undefined' && typeof history !== 'und
  * location.search, to tell what the link itself named.
  */
 export function linkParams(): URLSearchParams {
-  return new URLSearchParams(linkSearch);
+  return new URLSearchParams(latestLinkParams);
 }
 
 const isMapParam = (codec: UrlCodec<unknown>) => codec.scope === 'map';
-const onMap = (path: string) => path === '/';
 
 function defaultEquals(left: unknown, right: unknown): boolean {
   return left === right || JSON.stringify(left) === JSON.stringify(right);
@@ -81,17 +81,20 @@ function flush(): void {
   microtaskQueued = false;
   // Only scheduled in a browser (see schedule).
   const url = new URL(window.location.href);
-  const before = url.search;
-  writeParams(url.searchParams, onMap(url.pathname) ? undefined : (codec) => !isMapParam(codec));
-  if (url.search === before) {
+  const before = url.href;
+  if (isMapPath(url.pathname)) Object.assign(url, addressFor(url.pathname, writeParams(addressParams(url))));
+  else writeParams(url.searchParams, (codec) => !isMapParam(codec));
+  if (url.href === before) {
     pendingPush = false;
     return;
   }
+  const isLeavingSpeciesAddress = url.pathname !== window.location.pathname;
   // Keep Astro's ClientRouter history state intact.
   const state: unknown = history.state;
   if (pendingPush) history.pushState(state, '', url);
   else history.replaceState(state, '', url);
   pendingPush = false;
+  if (isLeavingSpeciesAddress) nameMapPage();
 }
 
 function schedule(requested: 'push' | 'replace'): void {
@@ -109,10 +112,13 @@ function schedule(requested: 'push' | 'replace'): void {
   if (!flushTimer && !microtaskQueued) flushTimer = setTimeout(flush, REPLACE_THROTTLE_MS);
 }
 
+/** Whether the stores are being set from the URL (a link, back or forward) rather than by the viewer. */
+export const isApplyingUrl = (): boolean => applyingFromUrl;
+
 /** Re-read all stores from the current URL without writing back. */
-export function syncFromUrl(search = isBrowser() ? window.location.search : ''): void {
+export function syncFromUrl(search = isBrowser() ? addressParams(window.location).toString() : ''): void {
   const params = new URLSearchParams(search);
-  const mapToo = !isBrowser() || onMap(window.location.pathname);
+  const mapToo = !isBrowser() || isMapPath(window.location.pathname);
   applyingFromUrl = true;
   try {
     for (const { codec, store } of registry.values()) {
@@ -123,6 +129,12 @@ export function syncFromUrl(search = isBrowser() ? window.location.search : ''):
   } finally {
     applyingFromUrl = false;
   }
+}
+
+/** Puts every store as a link on this page has it, as one back-button step. */
+export function visitLink(href: string): void {
+  syncFromUrl(new URL(href, window.location.href).search);
+  schedule('push');
 }
 
 /**
@@ -143,21 +155,22 @@ export function settleLink(change: () => void): void {
 function listen(): void {
   if (listening || !isBrowser()) return;
   listening = true;
-  linkSearch = window.location.search;
+  latestLinkParams = addressParams(window.location);
   window.addEventListener('popstate', () => syncFromUrl());
   document.addEventListener('astro:after-swap', () => syncFromUrl());
   // Put the map's params back on internal navigations to the map.
   document.addEventListener('astro:before-preparation', (event) => {
     const navigationEvent = event as Event & { to: URL; navigationType?: string };
     // Going back or forward is not a link asking for anything.
-    linkSearch = navigationEvent.navigationType === 'traverse' ? '' : navigationEvent.to.search;
+    latestLinkParams =
+      navigationEvent.navigationType === 'traverse' ? new URLSearchParams() : addressParams(navigationEvent.to);
     if (
       navigationEvent.navigationType === 'traverse' ||
       navigationEvent.to.origin !== window.location.origin ||
-      !onMap(navigationEvent.to.pathname)
+      !isMapPath(navigationEvent.to.pathname)
     )
       return;
-    const missing = (codec: UrlCodec<unknown>) => isMapParam(codec) && !navigationEvent.to.searchParams.has(codec.key);
+    const missing = (codec: UrlCodec<unknown>) => isMapParam(codec) && !latestLinkParams.has(codec.key);
     const to = new URL(navigationEvent.to);
     writeParams(to.searchParams, missing);
     navigationEvent.to = to;
@@ -166,8 +179,8 @@ function listen(): void {
 
 /** Create an atom bound to one query-string key. */
 export function urlAtom<T>(codec: UrlCodec<T>): WritableAtom<T> {
-  const fromUrl = isBrowser() && (codec.scope !== 'map' || onMap(window.location.pathname));
-  const initial = fromUrl ? readValue(codec, new URLSearchParams(window.location.search)) : codec.default;
+  const fromUrl = isBrowser() && (codec.scope !== 'map' || isMapPath(window.location.pathname));
+  const initial = fromUrl ? readValue(codec, addressParams(window.location)) : codec.default;
   const store = atom<T>(initial);
   registry.set(codec.key, { codec: codec as UrlCodec<unknown>, store: store as WritableAtom<unknown> });
   store.listen(() => schedule(codec.history ?? 'push'));

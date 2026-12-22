@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /** The map page's mode: how it reads from the URL and how switching resets the other modes. */
+import { openAddress } from './helpers/stores';
 
 async function loadModeStores(search = '') {
-  vi.resetModules();
-  history.replaceState(null, '', `/${search}`);
+  await openAddress(`/${search}`);
   return {
     ...(await import('~/stores/explorer')),
     ...(await import('~/stores/near')),
@@ -164,6 +164,12 @@ describe('map mode', () => {
     const { $analyseFilter } = await import('~/stores/map-filter');
     expect($analyseFilter.get()).not.toHaveProperty('datasets');
     expect(location.search).not.toContain('cs=');
+  });
+
+  it('drops a cell panel with no cell, and a record that is not a key, from the link', async () => {
+    const loaded = await loadModeStores('?panel=hex&record=-5');
+    loaded.settleModeLink();
+    expect(location.search).toBe('');
   });
 
   it('rewrites a backwards year range in the link', async () => {

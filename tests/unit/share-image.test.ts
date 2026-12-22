@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 /** Making the share image: a still of the map, a GIF of Analyse's timeline, and runs that replace or outlive others. */
+import type { ImageRequest } from '~/composables/useShareImage';
 import type { FramingMap } from '~/lib/map/flatRender';
 import type { TaxonInfo } from '~/stores/taxon';
 import { memoryStorage } from './helpers/storage';
+import { openAddress } from './helpers/stores';
 
 const SWALLOW: TaxonInfo = { key: 5, scientificName: 'Hirundo rustica', commonName: 'barn swallow', rank: 'SPECIES' };
 
@@ -43,6 +45,20 @@ const FRAMING = { getCanvas: () => ({ clientWidth: 0 }), getZoom: () => 0 } as u
 /** The legend the image is drawn with, by grid level. */
 const NO_LEGEND = vi.fn((_gridLevel: number) => null);
 
+/** What the card asks for, a landscape PNG unless told otherwise. */
+const imageRequest = (changes: Partial<ImageRequest> = {}): ImageRequest => ({
+  shape: 'landscape',
+  framing: FRAMING,
+  legendAt: NO_LEGEND,
+  basemap: 'plain',
+  resolution: 'standard',
+  format: 'png',
+  heldLevel: 3,
+  themeName: 'dark',
+  uiScale: 'medium',
+  ...changes,
+});
+
 /** A 2D context that draws nothing and reads back blank pixels. */
 const blankContext = () =>
   new Proxy(
@@ -57,8 +73,7 @@ const flush = () => new Promise((resolve) => setTimeout(resolve));
 
 /** Fresh stores and the composable for a URL, with a map that captures at once. */
 async function loadAt(search: string) {
-  vi.resetModules();
-  history.replaceState(null, '', `/${search}`);
+  await openAddress(`/${search}`);
   const { effectScope } = await import('vue');
   const messages = await import('~/stores/map-messages');
   const capture = vi.fn(async (_size: { width: number; height: number }, _frame?: unknown) => RENDERED);
@@ -107,17 +122,7 @@ describe('useShareImage', () => {
   it('makes a PNG of the map outside Analyse', async () => {
     const { share, capture, remove, scope } = await loadAt('');
     expect(share.status.value).toBe('working');
-    await share.make({
-      shape: 'square',
-      framing: FRAMING,
-      legendAt: NO_LEGEND,
-      basemap: 'plain',
-      resolution: 'standard',
-      format: 'png',
-      heldLevel: 3,
-      themeName: 'dark',
-      uiScale: 'medium',
-    });
+    await share.make(imageRequest({ shape: 'square' }));
     expect(capture).toHaveBeenCalledWith({ width: 1080, height: 1080 }, expect.objectContaining({ kind: 'hexes' }));
     expect(renderer.framings).toEqual([FRAMING]);
     // The legend follows the image's own hexes, not the page's.
@@ -133,51 +138,20 @@ describe('useShareImage', () => {
 
   it("titles the image as the viewer has it, the file still named after the map's own title", async () => {
     const { share } = await loadAt('');
-    await share.make({
-      shape: 'square',
-      framing: FRAMING,
-      legendAt: NO_LEGEND,
-      basemap: 'plain',
-      resolution: 'standard',
-      format: 'png',
-      heldLevel: 3,
-      themeName: 'dark',
-      uiScale: 'medium',
-      title: 'My patch',
-    });
+    await share.make(imageRequest({ shape: 'square', title: 'My patch' }));
     expect(share.image.value).toMatchObject({ fileName: 'taxonomap-all-recorded-life.png', title: 'My patch' });
   });
 
   it('writes a still in the chosen format, which names the file', async () => {
     const { share } = await loadAt('');
-    await share.make({
-      shape: 'square',
-      framing: FRAMING,
-      legendAt: NO_LEGEND,
-      basemap: 'plain',
-      resolution: 'standard',
-      format: 'jpg',
-      heldLevel: 3,
-      themeName: 'dark',
-      uiScale: 'medium',
-    });
+    await share.make(imageRequest({ shape: 'square', format: 'jpg' }));
     expect(HTMLCanvasElement.prototype.toBlob).toHaveBeenLastCalledWith(expect.any(Function), 'image/jpeg');
     expect(share.image.value).toMatchObject({ fileName: 'taxonomap-all-recorded-life.jpg' });
   });
 
   it('loads the species panel before drawing, and fails when it cannot be loaded', async () => {
     const { share } = await loadAt('');
-    const request = {
-      shape: 'square',
-      framing: FRAMING,
-      legendAt: NO_LEGEND,
-      basemap: 'plain',
-      resolution: 'standard',
-      format: 'png',
-      heldLevel: 3,
-      themeName: 'dark',
-      uiScale: 'medium',
-    } as const;
+    const request = imageRequest({ shape: 'square' });
     const loadPanel = vi.fn(async () => ({ species: [] }));
     await share.make({ ...request, loadPanel });
     expect(loadPanel).toHaveBeenCalledTimes(1);
@@ -190,46 +164,16 @@ describe('useShareImage', () => {
     const { share, $shareSource, remove } = await loadAt('');
     const source = $shareSource.get();
     $shareSource.set(null);
-    await share.make({
-      shape: 'landscape',
-      framing: FRAMING,
-      legendAt: NO_LEGEND,
-      basemap: 'plain',
-      resolution: 'standard',
-      format: 'png',
-      heldLevel: 3,
-      themeName: 'dark',
-      uiScale: 'medium',
-    });
+    await share.make(imageRequest());
     expect(share.status.value).toBe('failed');
 
     $shareSource.set(source);
     vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValueOnce(null);
-    await share.make({
-      shape: 'landscape',
-      framing: FRAMING,
-      legendAt: NO_LEGEND,
-      basemap: 'plain',
-      resolution: 'standard',
-      format: 'png',
-      heldLevel: 3,
-      themeName: 'dark',
-      uiScale: 'medium',
-    });
+    await share.make(imageRequest());
     expect(share.status.value).toBe('failed');
 
     vi.mocked(HTMLCanvasElement.prototype.toBlob).mockImplementationOnce((done) => done(null));
-    await share.make({
-      shape: 'landscape',
-      framing: FRAMING,
-      legendAt: NO_LEGEND,
-      basemap: 'plain',
-      resolution: 'standard',
-      format: 'png',
-      heldLevel: 3,
-      themeName: 'dark',
-      uiScale: 'medium',
-    });
+    await share.make(imageRequest());
     expect(share.status.value).toBe('failed');
     expect(remove).toHaveBeenCalledTimes(2);
   });
@@ -238,18 +182,7 @@ describe('useShareImage', () => {
     const { share, capture, $analyseMonth, $shareSpeed } = await loadAt('?analyse=1&ak=5&am=4');
     $shareSpeed.set('fast');
     const loadBars = vi.fn(async () => undefined);
-    await share.make({
-      shape: 'landscape',
-      framing: FRAMING,
-      legendAt: NO_LEGEND,
-      basemap: 'plain',
-      resolution: 'standard',
-      format: 'png',
-      heldLevel: 3,
-      themeName: 'dark',
-      uiScale: 'medium',
-      loadBars,
-    });
+    await share.make(imageRequest({ loadBars }));
     // The bars are counted for the framing before the frames are drawn.
     expect(loadBars).toHaveBeenCalledTimes(1);
     expect(capture).toHaveBeenCalledTimes(12);
@@ -269,17 +202,7 @@ describe('useShareImage', () => {
     const { share, capture, $spreadSummary, $loadedSpreadCells } = await loadAt(
       '?analyse=1&ak=5&av=spread&ayr=2001-2003',
     );
-    const made = share.make({
-      shape: 'landscape',
-      framing: FRAMING,
-      legendAt: NO_LEGEND,
-      basemap: 'plain',
-      resolution: 'standard',
-      format: 'png',
-      heldLevel: 3,
-      themeName: 'dark',
-      uiScale: 'medium',
-    });
+    const made = share.make(imageRequest());
     await flush();
     expect(capture).not.toHaveBeenCalled();
     const cells = {
@@ -297,17 +220,7 @@ describe('useShareImage', () => {
 
     // Made again, the picture is already in: no waiting.
     capture.mockClear();
-    await share.make({
-      shape: 'square',
-      framing: FRAMING,
-      legendAt: NO_LEGEND,
-      basemap: 'plain',
-      resolution: 'standard',
-      format: 'png',
-      heldLevel: 3,
-      themeName: 'dark',
-      uiScale: 'medium',
-    });
+    await share.make(imageRequest({ shape: 'square' }));
     expect(capture).toHaveBeenCalledTimes(3);
   });
 
@@ -315,29 +228,9 @@ describe('useShareImage', () => {
     const { share, capture, $analyseMonth } = await loadAt('?analyse=1&ak=5&am=4');
     let finishFirst: (map: HTMLCanvasElement) => void = () => {};
     capture.mockImplementationOnce(() => new Promise((resolve) => (finishFirst = resolve)));
-    const first = share.make({
-      shape: 'landscape',
-      framing: FRAMING,
-      legendAt: NO_LEGEND,
-      basemap: 'plain',
-      resolution: 'standard',
-      format: 'png',
-      heldLevel: 3,
-      themeName: 'dark',
-      uiScale: 'medium',
-    });
+    const first = share.make(imageRequest());
     await flush();
-    const second = share.make({
-      shape: 'square',
-      framing: FRAMING,
-      legendAt: NO_LEGEND,
-      basemap: 'plain',
-      resolution: 'standard',
-      format: 'png',
-      heldLevel: 3,
-      themeName: 'dark',
-      uiScale: 'medium',
-    });
+    const second = share.make(imageRequest({ shape: 'square' }));
     finishFirst(RENDERED);
     await Promise.all([first, second]);
     expect(share.status.value).toBe('ready');
@@ -346,29 +239,9 @@ describe('useShareImage', () => {
 
     let failFirst: (error: Error) => void = () => {};
     capture.mockImplementationOnce(() => new Promise((_resolve, reject) => (failFirst = reject)));
-    const failing = share.make({
-      shape: 'landscape',
-      framing: FRAMING,
-      legendAt: NO_LEGEND,
-      basemap: 'plain',
-      resolution: 'standard',
-      format: 'png',
-      heldLevel: 3,
-      themeName: 'dark',
-      uiScale: 'medium',
-    });
+    const failing = share.make(imageRequest());
     await flush();
-    const replacing = share.make({
-      shape: 'landscape',
-      framing: FRAMING,
-      legendAt: NO_LEGEND,
-      basemap: 'plain',
-      resolution: 'standard',
-      format: 'png',
-      heldLevel: 3,
-      themeName: 'dark',
-      uiScale: 'medium',
-    });
+    const replacing = share.make(imageRequest());
     failFirst(new Error('Too slow'));
     await Promise.all([failing, replacing]);
     expect(share.status.value).toBe('ready');
@@ -378,29 +251,9 @@ describe('useShareImage', () => {
     const { share, capture } = await loadAt('');
     let finishFirst: (map: HTMLCanvasElement) => void = () => {};
     capture.mockImplementationOnce(() => new Promise((resolve) => (finishFirst = resolve)));
-    const first = share.make({
-      shape: 'landscape',
-      framing: FRAMING,
-      legendAt: NO_LEGEND,
-      basemap: 'plain',
-      resolution: 'standard',
-      format: 'png',
-      heldLevel: 3,
-      themeName: 'dark',
-      uiScale: 'medium',
-    });
+    const first = share.make(imageRequest());
     await flush();
-    const second = share.make({
-      shape: 'portrait',
-      framing: FRAMING,
-      legendAt: NO_LEGEND,
-      basemap: 'plain',
-      resolution: 'standard',
-      format: 'png',
-      heldLevel: 3,
-      themeName: 'dark',
-      uiScale: 'medium',
-    });
+    const second = share.make(imageRequest({ shape: 'portrait' }));
     await second;
     const shown = share.image.value;
     finishFirst(RENDERED);
@@ -410,17 +263,7 @@ describe('useShareImage', () => {
 
   it('drops the image at once when the framing changes, so an old one is never saved', async () => {
     const { share } = await loadAt('');
-    await share.make({
-      shape: 'landscape',
-      framing: FRAMING,
-      legendAt: NO_LEGEND,
-      basemap: 'plain',
-      resolution: 'standard',
-      format: 'png',
-      heldLevel: 3,
-      themeName: 'dark',
-      uiScale: 'medium',
-    });
+    await share.make(imageRequest());
     const { url } = share.image.value!;
     share.clear();
     expect(share.status.value).toBe('working');
@@ -430,29 +273,9 @@ describe('useShareImage', () => {
 
   it("frees the last image's object URL when replaced, and the image's when the card closes", async () => {
     const { share, scope } = await loadAt('?analyse=1&ak=5');
-    await share.make({
-      shape: 'landscape',
-      framing: FRAMING,
-      legendAt: NO_LEGEND,
-      basemap: 'plain',
-      resolution: 'standard',
-      format: 'png',
-      heldLevel: 3,
-      themeName: 'dark',
-      uiScale: 'medium',
-    });
+    await share.make(imageRequest());
     const { url } = share.image.value!;
-    await share.make({
-      shape: 'landscape',
-      framing: FRAMING,
-      legendAt: NO_LEGEND,
-      basemap: 'plain',
-      resolution: 'standard',
-      format: 'png',
-      heldLevel: 3,
-      themeName: 'dark',
-      uiScale: 'medium',
-    });
+    await share.make(imageRequest());
     expect(URL.revokeObjectURL).toHaveBeenCalledWith(url);
     const latest = share.image.value!.url;
     scope.stop();

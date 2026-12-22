@@ -33,7 +33,8 @@ const uniqueId = useId();
   gap: 1rem;
   width: 100%;
   min-height: 2.75rem;
-  padding: 0.625rem 0;
+  padding: 0.5rem 0;
+  font-size: 0.8125rem;
   text-align: left;
   cursor: pointer;
 }

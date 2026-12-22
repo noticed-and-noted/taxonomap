@@ -8,6 +8,10 @@
  */
 import { useStore } from '@nanostores/vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import BuildInfo from '~/components/atoms/BuildInfo.vue';
+import KeyHint from '~/components/atoms/KeyHint.vue';
+import PanelFoot from '~/components/atoms/PanelFoot.vue';
+import WindowHeader from '~/components/molecules/WindowHeader.vue';
 import {
   $activeFilterCount,
   $groupCounts,
@@ -15,7 +19,10 @@ import {
   SETTINGS,
   type FilterGroupId,
 } from '~/lib/filter-groups';
-import { clearFilterGroup, clearFilters } from '~/stores/filters';
+import { rangeLabel } from '~/lib/dates';
+import { monthsLabel } from '~/lib/format';
+import { $dateRange, $months } from '~/stores/explorer';
+import { $filterPills, clearFilterGroup, clearFilters } from '~/stores/filters';
 import { $railOpen } from '~/stores/map-messages';
 import { $tourOpen } from '~/stores/onboarding';
 import FilterGroup from './FilterGroup.vue';
@@ -23,7 +30,39 @@ import FilterSheetSettings from './FilterSheetSettings.vue';
 
 type PanelId = FilterGroupId | 'settings';
 
+defineProps<{
+  /** The records the mode shows with these filters, or null while they are counted. */
+  total?: number | null;
+}>();
+
 const counts = useStore($groupCounts);
+const pills = useStore($filterPills);
+
+/** The group's key in the foot, besides Escape. */
+const GROUP_KEYS: Partial<Record<FilterGroupId, { keys: string; label: string }>> = {
+  what: { keys: '↵', label: 'Add' },
+  when: { keys: '←→', label: 'Move handle' },
+  where: { keys: 'space', label: 'Toggle' },
+};
+const dateRange = useStore($dateRange);
+const months = useStore($months);
+/** Past this many continents, Where counts them instead of naming them. */
+const NAMED_PLACES = 2;
+
+/** When names its range and months: "2015 to 2025", "Apr to Jun". */
+function whenSummary(): string[] {
+  const parts = dateRange.value ? [rangeLabel(dateRange.value)] : [];
+  return months.value.length ? [...parts, monthsLabel(months.value)] : parts;
+}
+
+/** What the group has set, for the header's subtitle: places by name, other lists as a count ("3 set"). */
+function setSummary(id: FilterGroupId): string[] | undefined {
+  if (!counts.value[id]) return undefined;
+  if (id === 'when') return whenSummary();
+  const places = pills.value.filter((pill) => pill.group === 'where').map((pill) => pill.text);
+  if (id === 'where' && places.length <= NAMED_PLACES) return places;
+  return [`${counts.value[id]} set`];
+}
 const activeCount = useStore($activeFilterCount);
 // Shared, so the legend can open a group and a resize can hand it to the phone sheet.
 const open = useStore($railOpen);
@@ -133,40 +172,38 @@ function label(name: string, count: number) {
 
     <div class="flyout-slot">
       <Transition name="flyout">
-        <section v-if="current" id="filter-flyout" class="flyout" :aria-labelledby="'filter-flyout-title'">
-          <header class="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5">
-            <h2 id="filter-flyout-title" class="font-display text-lg">{{ current.title }}</h2>
-            <button
-              v-if="current.id !== 'settings' && counts[current.id]"
-              type="button"
-              class="clear-group ml-auto"
-              :aria-label="`Clear all ${current.title} filters`"
-              @click="clearFilterGroup(current.id)"
-            >
-              Clear all
-            </button>
-            <button
-              type="button"
-              class="grid size-7 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-text"
-              :aria-label="current.id === 'settings' ? 'Hide settings' : `Hide ${current.title} filters`"
-              @click="close"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                class="size-4"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                aria-hidden="true"
+        <section v-if="current" id="filter-flyout" class="flyout" :aria-label="current.title">
+          <WindowHeader
+            :title="current.title"
+            :subtitle="current.id === 'settings' ? undefined : setSummary(current.id)"
+            :close-label="current.id === 'settings' ? 'Hide settings' : `Hide ${current.title} filters`"
+            @close="close"
+          >
+            <template v-if="current.id !== 'settings' && counts[current.id]" #actions>
+              <button
+                type="button"
+                class="row-action clear-group"
+                :aria-label="`Clear all ${current.title} filters`"
+                @click="clearFilterGroup(current.id)"
               >
-                <path d="M6 6l12 12M18 6 6 18" />
-              </svg>
-            </button>
-          </header>
-          <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-4 pb-5">
-            <FilterSheetSettings v-if="current.id === 'settings'" />
+                Clear
+              </button>
+            </template>
+          </WindowHeader>
+          <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
+            <FilterSheetSettings v-if="current.id === 'settings'" is-version-in-foot />
             <FilterGroup v-else :group="current.id" />
           </div>
+          <PanelFoot>
+            <template v-if="current.id === 'settings'"><BuildInfo /><span>Saved as you go</span></template>
+            <span v-else-if="total != null" class="tabular-nums">{{ total.toLocaleString() }} records</span>
+            <template #hints>
+              <span v-if="current.id !== 'settings' && GROUP_KEYS[current.id]" class="hint">
+                <KeyHint :keys="GROUP_KEYS[current.id]!.keys" />{{ GROUP_KEYS[current.id]!.label }}
+              </span>
+              <span class="hint"><KeyHint keys="esc" />Close</span>
+            </template>
+          </PanelFoot>
         </section>
       </Transition>
     </div>
@@ -196,10 +233,17 @@ function label(name: string, count: number) {
   flex-direction: column;
   /* The region starts below the header; a margin of the header's height centres the rail on the whole window. */
   margin-bottom: var(--header-offset);
+  max-height: 100%;
   border-radius: var(--radius-lg);
   border: 1px solid var(--border);
   background: var(--surface);
   box-shadow: var(--shadow);
+}
+/* Too short to centre on the whole window (a phone on its side), it takes all the room under the header. */
+@media (max-height: 420px) {
+  .rail {
+    margin-bottom: 0;
+  }
 }
 
 .rail-btn {
@@ -208,7 +252,6 @@ function label(name: string, count: number) {
   place-items: center;
   /* Edge to edge, so a hover or open fill meets the rail's border with no gap. */
   width: 3rem;
-  height: 2.75rem;
   color: var(--text-muted);
   transition:
     color var(--dur-fast) var(--ease),
@@ -265,6 +308,12 @@ function label(name: string, count: number) {
 
 .rail-item {
   position: relative;
+  display: grid;
+}
+/* Buttons keep a full tap target until the window is too short for them all. */
+.rail > * {
+  flex: 0 1 2.75rem;
+  min-height: 0;
 }
 
 /* Over the icon's corner; clicks pass through to the button, which names the count for screen readers. */
@@ -304,16 +353,9 @@ function label(name: string, count: number) {
 
 /* The house text link, as a button: clears the open group, beside its close button. */
 .clear-group {
-  color: var(--text);
+  min-height: 1.75rem;
+  margin-right: 0.25rem;
   font-size: 0.8125rem;
-  text-decoration: underline;
-  text-decoration-color: var(--accent);
-  text-underline-offset: 0.2em;
-  transition: color var(--dur-fast) var(--ease);
-}
-
-.clear-group:hover {
-  color: var(--accent);
 }
 
 /*

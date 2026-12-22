@@ -4,6 +4,7 @@ import { $legendScale, legendScale, legendScaleAt, type LegendInputs } from '~/s
 
 const PLAIN: LegendInputs = {
   gridLevel: 2,
+  peak: null,
   spreadLevel: 4,
   isMigrationShare: false,
   isMonthScaled: false,
@@ -15,6 +16,10 @@ const PLAIN: LegendInputs = {
 describe('legendScale', () => {
   it("counts records per cell on the zoom's bins by default", () => {
     expect(legendScale(PLAIN)).toEqual({ title: 'Records per cell', labels: binLabels(2), isFixed: false });
+  });
+
+  it('fits the bins to the filtered records’ density', () => {
+    expect(legendScale({ ...PLAIN, peak: 10 }).labels).toEqual(binLabels(2, 10));
   });
 
   it("shows Migration's group share on fixed bins, naming the group", () => {

@@ -19,12 +19,14 @@ import {
   $iucn,
   $maxUncertainty,
   $months,
+  $openRecord,
   $selectedHex,
   $taxonKeys,
 } from './explorer';
 import { $hexGeometry } from './map-messages';
 import { $publisherKeys, $publisherNames, publisherName } from './publisher';
 import { $recorders } from './recorder';
+import { isApplyingUrl } from './url-sync';
 
 /** The filter rail's groups (see lib/filter-groups.ts for labels and icons). */
 export type FilterGroupId = 'what' | 'when' | 'where' | 'how';
@@ -129,7 +131,11 @@ const nullable = <T>(
  */
 export const FILTERS: readonly Filter[] = [
   list($taxonKeys, 'what', (taxonKeys) => ({ taxonKeys })),
-  flag($exactTaxon, 'what', { exactTaxon: true }, 'No subspecies'),
+  {
+    ...flag($exactTaxon, 'what', { exactTaxon: true }, 'No subspecies'),
+    // It says which records of the chosen taxa count, so with none chosen it is off.
+    isSet: (value) => value === true && $taxonKeys.get().length > 0,
+  },
   list(
     $iucn,
     'what',
@@ -189,6 +195,11 @@ function combineFilters(values: readonly unknown[], included: (filterDef: Filter
 
 /** The URL filters as one OccurrenceFilter (only the ones that are set). */
 export const $occurrenceFilter = computed(filterValues, (values) => combineFilters(values, () => true));
+
+// The open record may no longer match; a link (or back) sets its record with its filters, so keep that one.
+$occurrenceFilter.listen(() => {
+  if (!isApplyingUrl()) $openRecord.set(null);
+});
 
 /**
  * The filters Analyse offers: How less Citizen science only, and Where's location accuracy.

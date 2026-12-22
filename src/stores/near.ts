@@ -48,7 +48,7 @@ export const $nearAt = urlAtom(atCodec);
 export const $nearRadius = urlAtom(radiusCodec);
 /** Only species recorded in the current calendar month (any year). */
 export const $nearThisMonth = urlAtom(codecs.bool('month', { history: 'replace', scope: 'map' }));
-export const $nearTab = urlAtom(codecs.enumOf('tab', ['species', 'recent'] as const, 'species', { scope: 'map' }));
+export const $nearTab = urlAtom(codecs.enumOf('tab', ['species', 'records'] as const, 'species', { scope: 'map' }));
 
 /** Set the location, rounding first (privacy rule). */
 export function setNearLocation(lat: number, lng: number): void {

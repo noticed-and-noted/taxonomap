@@ -36,14 +36,7 @@ const basemap = computed({ get: () => storedBasemap.value, set: (id: BasemapId) 
     align="end"
   >
     <template #trigger>
-      <svg
-        viewBox="0 0 24 24"
-        class="size-5 text-muted"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.7"
-        aria-hidden="true"
-      >
+      <svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
         <path :d="LAYERS_ICON" stroke-linecap="round" stroke-linejoin="round" />
       </svg>
     </template>

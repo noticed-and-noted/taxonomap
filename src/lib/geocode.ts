@@ -33,6 +33,38 @@ interface PhotonFeature {
   properties: { name?: string; country?: string; state?: string; extent?: [number, number, number, number] };
 }
 
+/** A Photon feature as a place, named by the search text when it has no name of its own. */
+function placeOf({ geometry, properties }: PhotonFeature, query: string): Place {
+  const [lng, lat] = geometry.coordinates;
+  const { name, state, country, extent } = properties;
+  return {
+    name: name ?? query,
+    ...((state || country) && { detail: [state, country].filter(Boolean).join(', ') }),
+    lng,
+    lat,
+    // Photon extent is [minLon, maxLat, maxLon, minLat].
+    ...(extent && { bbox: [extent[0], extent[3], extent[2], extent[1]] as [number, number, number, number] }),
+  };
+}
+
+/** Places of one name this close, in degrees, are one place listed twice: a city and the county of its name, say. */
+const SAME_PLACE_DEGREES = 0.5;
+
+/** Whether two places would read the same in a list and are in the same spot. */
+function isSamePlace(first: Place, second: Place): boolean {
+  return (
+    first.name === second.name &&
+    first.detail === second.detail &&
+    Math.abs(first.lng - second.lng) < SAME_PLACE_DEGREES &&
+    Math.abs(first.lat - second.lat) < SAME_PLACE_DEGREES
+  );
+}
+
+/** The places without repeats, keeping the first (best match) of each. */
+function withoutRepeats(places: Place[]): Place[] {
+  return places.filter((place, index) => places.findIndex((earlier) => isSamePlace(earlier, place)) === index);
+}
+
 /**
  * Places matching a search text.
  * @param text What the user typed; blank returns no places.
@@ -45,20 +77,7 @@ export async function searchPlaces(text: string, signal?: AbortSignal): Promise<
     const response = await fetch(`${BASE}?q=${encodeURIComponent(query)}&limit=10&lang=en`, signal ? { signal } : {});
     if (!response.ok) throw new Error(`geocoder ${response.status}`);
     const data = (await response.json()) as { features: PhotonFeature[] };
-    return data.features.map((feature) => {
-      const [lng, lat] = feature.geometry.coordinates;
-      const extent = feature.properties.extent;
-      return {
-        name: feature.properties.name ?? query,
-        ...((feature.properties.state || feature.properties.country) && {
-          detail: [feature.properties.state, feature.properties.country].filter(Boolean).join(', '),
-        }),
-        lng,
-        lat,
-        // Photon extent is [minLon, maxLat, maxLon, minLat].
-        ...(extent && { bbox: [extent[0], extent[3], extent[2], extent[1]] as [number, number, number, number] }),
-      };
-    });
+    return withoutRepeats(data.features.map((feature) => placeOf(feature, query)));
   }
   const response = await fetch(`${BASE}?q=${encodeURIComponent(query)}&format=jsonv2&limit=10&accept-language=en`, {
     ...(signal && { signal }),

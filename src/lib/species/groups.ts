@@ -85,18 +85,16 @@ async function classNameFromGbif(key: number): Promise<{ name: string }> {
 /**
  * Top species for a filter (add `classKey` for one group), most-recorded first, named
  * from the baked index, then by the facet itself. One facet request, or none when the
- * caller already has the speciesKey facet (`known`).
+ * caller already has the speciesKey facet (`known`). `offset` skips that many, for paging.
  */
 export async function topSpecies(
   filter: OccurrenceFilter,
-  options: { limit?: number; signal?: AbortSignal; known?: readonly NamedFacetCount[] } = {},
+  options: { limit?: number; offset?: number; signal?: AbortSignal; known?: readonly NamedFacetCount[] } = {},
 ): Promise<SpeciesRow[]> {
-  const { limit = 200, signal, known } = options;
+  const { limit = 200, offset = 0, signal, known } = options;
   signal?.throwIfAborted();
-  const counts =
-    known ??
-    (await namedOccurrenceFacets(filter, ['speciesKey'], { facetLimit: limit, ...(signal && { signal }) })).facets
-      .speciesKey;
+  const facetOptions = { facetLimit: limit, facetOffset: offset, ...(signal && { signal }) };
+  const counts = known ?? (await namedOccurrenceFacets(filter, ['speciesKey'], facetOptions)).facets.speciesKey;
   if (!counts.length) return [];
 
   // Wait for the whole index: its names match the species pages', and it has common names.

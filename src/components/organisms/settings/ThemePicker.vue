@@ -1,16 +1,17 @@
 <script setup lang="ts">
-/** Dark/light picker for the map's Settings, the only theme control on phones, whose header has none. Styled as BasemapSwitcher. */
-import { onBeforeUnmount, onMounted, ref, useId } from 'vue';
+/** Dark/light picker for the map's Settings, the only theme control on phones, whose header has none. */
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import SegmentedControl from '~/components/atoms/SegmentedControl.vue';
 import type { Theme } from '~/lib/basemaps';
 import { currentTheme, setTheme } from '~/lib/theme';
 
-const THEMES: { id: Theme; label: string }[] = [
-  { id: 'dark', label: 'Dark' },
-  { id: 'light', label: 'Light' },
+const THEMES: { value: Theme; label: string }[] = [
+  { value: 'dark', label: 'Dark' },
+  { value: 'light', label: 'Light' },
 ];
 
 const current = ref(currentTheme());
-const group = `theme-${useId()}`;
+const theme = computed({ get: () => current.value, set: (next: Theme) => setTheme(next) });
 const sync = () => (current.value = currentTheme());
 
 onMounted(() => document.addEventListener('themechange', sync));
@@ -18,22 +19,5 @@ onBeforeUnmount(() => document.removeEventListener('themechange', sync));
 </script>
 
 <template>
-  <fieldset class="flex w-fit rounded-md border border-border bg-surface p-0.5">
-    <legend class="sr-only">Theme</legend>
-    <label
-      v-for="theme in THEMES"
-      :key="theme.id"
-      class="cursor-pointer rounded-sm px-2.5 py-2 text-xs sm:py-1 text-muted transition-colors duration-200 has-[:checked]:bg-accent has-[:checked]:text-accent-contrast has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-[var(--focus)] hover:text-text"
-    >
-      <input
-        type="radio"
-        :name="group"
-        class="sr-only"
-        :value="theme.id"
-        :checked="current === theme.id"
-        @change="setTheme(theme.id)"
-      />
-      {{ theme.label }}
-    </label>
-  </fieldset>
+  <SegmentedControl v-model="theme" legend="Theme" :options="THEMES" class="w-fit text-xs" />
 </template>

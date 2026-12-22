@@ -147,6 +147,44 @@ describe('bake', () => {
     ]);
   });
 
+  it('counts records for orders past the first facet page, re-asking only for the rank that filled it', async () => {
+    const pageSize = 1000;
+    const orderCount = pageSize + 1;
+    const lastOrder = 100_000 + orderCount - 1;
+    const orderCounts = Array.from({ length: orderCount }, (_unused, index) => ({
+      name: String(100_000 + index),
+      count: 5000 - index,
+    }));
+    const calls = gbif((url) => {
+      const params = url.searchParams;
+      if (url.pathname === '/v1/species/search' && params.get('rank') === 'ORDER')
+        return { endOfRecords: true, results: [usage(lastOrder, 'ORDER', 'Primates', { classKey: 212 })] };
+      if (url.pathname !== '/v1/occurrence/search' || !params.getAll('facet').includes('orderKey')) return undefined;
+      const offset = Number(params.get('facetOffset') ?? 0);
+      const higher = { KINGDOM_KEY: 1, PHYLUM_KEY: 44, CLASS_KEY: 212 };
+      const higherFacets = Object.entries(higher).map(([field, key]) => ({
+        field,
+        counts: [{ name: String(key), count: 9000 }],
+      }));
+      const orders = { field: 'ORDER_KEY', counts: orderCounts.slice(offset, offset + pageSize) };
+      return { count: 0, results: [], facets: offset ? [orders] : [...higherFacets, orders] };
+    });
+    const baked = await bake();
+    // The mocked server module keeps its client (and its cache) across tests.
+    const client = (await import('~/lib/gbif/server')).http();
+    client.clear();
+    const { nodes } = await baked.bakeTree();
+    client.clear();
+    expect(nodes.find((node) => node.k === lastOrder)?.o).toBe(4000);
+    const treeRequests = calls
+      .map((url) => url.searchParams)
+      .filter((params) => params.getAll('facet').includes('orderKey') && !params.getAll('facet').includes('genusKey'));
+    expect(treeRequests.map((params) => params.getAll('facet'))).toEqual([
+      ['classKey', 'kingdomKey', 'orderKey', 'phylumKey'],
+      ['orderKey'],
+    ]);
+  });
+
   it('picks species to pre-render by class share, skipping non-species', async () => {
     gbif();
     const baked = await bake({ SPECIES_PRERENDER_COUNT: '3' });

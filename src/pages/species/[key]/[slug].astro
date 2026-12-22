@@ -1,26 +1,22 @@
 ---
 /**
- * Pre-rendered species page (top SPECIES_PRERENDER_COUNT species). Static
- * HTML at build; only the gallery, sounds, similar species, mini-map, charts and name
- * meanings hydrate. Photos, sounds and name meanings are never fetched at build: those
- * islands look them up in the browser (see ~/lib/photos and LiveNameMeaning.vue).
+ * A pre-rendered species' own address (top SPECIES_PRERENDER_COUNT species): the map with that species' About open.
+ * The page's HTML has everything About says, for search engines and readers without JavaScript, and carries the data
+ * for the live panel that takes over. See ~/lib/map-page for how the address and the map's state keep in step.
  */
-import PlotChart from '~/components/molecules/PlotChart.vue';
-import RadialSeasonality from '~/components/molecules/RadialSeasonality.vue';
-import LiveNameMeaning from '~/components/organisms/species/LiveNameMeaning.vue';
-import MiniMap from '~/components/organisms/species/MiniMap.vue';
-import SimilarSpecies from '~/components/organisms/species/SimilarSpecies.vue';
-import SpeciesGallery from '~/components/organisms/species/SpeciesGallery.vue';
 import SpeciesPage from '~/components/organisms/species/SpeciesPage.vue';
-import SpeciesSounds from '~/components/organisms/species/SpeciesSounds.vue';
+import ExplorerOverlay from '~/components/views/ExplorerOverlay.vue';
+import AppShell from '~/layouts/AppShell.astro';
 import BaseLayout from '~/layouts/BaseLayout.astro';
-import PageShell from '~/layouts/PageShell.astro';
 import { prerenderedSpecies, bakeSpeciesManifest, bakedSpeciesPage } from '~/lib/bake';
-import { full } from '~/lib/format';
-import { speciesCharts } from '~/lib/species/charts';
-import { isAnimal } from '~/lib/species/data';
+import { compact, countryName } from '~/lib/format';
+import { MAP_HEADING_ID } from '~/lib/map-page';
+import { BAKED_SPECIES_ID } from '~/lib/species/baked';
 import { speciesJsonLd } from '~/lib/species/json-ld';
 import { similarItems } from '~/lib/species/links';
+
+/** JSON for a script element, which a `<` in the data can't close. */
+const scriptJson = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c');
 
 export async function getStaticPaths() {
   const list = await prerenderedSpecies();
@@ -30,15 +26,13 @@ export async function getStaticPaths() {
 const key = Number(Astro.params.key);
 const [{ data, intro }, manifest] = await Promise.all([bakedSpeciesPage(key), bakeSpeciesManifest()]);
 
-const label = data.commonName ?? data.canonicalName;
-const charts = speciesCharts(data);
 const title = data.commonName ? `${data.commonName} (${data.canonicalName})` : data.canonicalName;
 const topCountries = data.countries
   .slice(0, 3)
-  .map(([countryCode]) => countryCode)
+  .map(([countryCode]) => countryName(countryCode))
   .join(', ');
 const description =
-  `${title}: ${full(data.count)} occurrence records on GBIF` +
+  `${title}: ${compact(data.count)} occurrence records on GBIF` +
   (topCountries ? `, most from ${topCountries}` : '') +
   '. See where and when it has been recorded, photos, common names and similar species.';
 
@@ -53,41 +47,14 @@ const jsonLd = speciesJsonLd({
 ---
 
 <BaseLayout title={title} description={description} ogImage={`/og/species/${key}.png`}>
-  <script slot="head" type="application/ld+json" set:html={JSON.stringify(jsonLd).replace(/</g, '\\u003c')} />
-  <PageShell>
-    <SpeciesPage data={data} intro={intro}>
-      <LiveNameMeaning slot="meaning" client:idle canonicalName={data.canonicalName} />
-      <SpeciesGallery slot="gallery" client:load taxonKey={data.key} rank={data.rank} name={label} />
-      <SpeciesSounds
-        slot="sounds"
-        client:visible
-        taxonKey={data.key}
-        rank={data.rank}
-        isAnimal={isAnimal(data.classification)}
-      />
-      {data.siblings.length > 0 && (
-        <SimilarSpecies slot="similar" client:visible species={similarItems(data.siblings, manifest)} />
-      )}
-      {data.count > 0 && <MiniMap slot="map" client:visible taxonKey={data.key} label={label} />}
-      <PlotChart slot="years" client:visible kind="years" title="Records per year" years={data.years} />
-      <RadialSeasonality slot="months" client:visible counts={data.months} size={240} title="Records by month" />
-      <PlotChart
-        slot="countries"
-        client:visible
-        kind="bars"
-        title="Top countries"
-        bars={charts.countries}
-        total={data.count}
-      />
-      <PlotChart
-        slot="datasets"
-        client:visible
-        kind="bars"
-        title="Top datasets"
-        caption="publishers of the records"
-        bars={charts.datasets}
-        total={data.count}
-      />
-    </SpeciesPage>
-  </PageShell>
+  <script slot="head" type="application/ld+json" set:html={scriptJson(jsonLd)} />
+  <AppShell map="full" search="map">
+    <h1 id={MAP_HEADING_ID} class="sr-only">
+      {title}
+    </h1>
+    <script type="application/json" id={BAKED_SPECIES_ID} set:html={scriptJson({ data, intro })} />
+    <ExplorerOverlay client:only="vue">
+      <SpeciesPage slot="fallback" data={data} intro={intro} similar={similarItems(data.siblings, manifest)} />
+    </ExplorerOverlay>
+  </AppShell>
 </BaseLayout>

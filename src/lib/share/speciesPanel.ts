@@ -4,7 +4,7 @@
  * side; in portrait, and down a landscape image's right side, they are listed one under another. Sizes are in
  * hundredths of the image's width, as the rest of the image's.
  */
-import { compact, initials } from '~/lib/format';
+import { compact, initials, pluralise } from '~/lib/format';
 import { fitText, fittedSize, font, HAIRLINE, setFittedFont, type Drawing } from './canvas';
 import type { RecordDetail } from './record';
 import { CENTRED_FOCUS, type PhotoFocus, type ShareSpecies } from './topSpecies';
@@ -159,7 +159,7 @@ function drawFitted(context: CanvasRenderingContext2D, text: string, at: Omit<Bo
 }
 
 /** The species' record count. */
-const recordsText = ({ records }: ShareSpecies) => `${compact(records)} ${records === 1 ? 'record' : 'records'}`;
+const recordsText = ({ records }: ShareSpecies) => `${compact(records)} ${pluralise(records, 'record')}`;
 
 /** A line of text still loading: a bar where its words will be, from `left` with its baseline at `top`. */
 function drawSkeletonLine({ context, theme, unit }: Drawing, size: number, at: Omit<Box, 'height'>) {

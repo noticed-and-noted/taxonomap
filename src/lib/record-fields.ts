@@ -36,13 +36,16 @@ export function recordScientificName(occurrence: Occurrence): string | undefined
   return occurrence.species ?? occurrence.acceptedScientificName ?? occurrence.scientificName;
 }
 
-/** The record's date as YYYY-MM-DD, or just its year when that's all it has. */
-export function recordDate(occurrence: Occurrence): string | undefined {
-  return occurrence.eventDate?.slice(0, 10) ?? (occurrence.year ? String(occurrence.year) : undefined);
-}
-
 /** The parts of an event date's start: year, then month, day and a time to the minute, each when given. */
 const EVENT_DATE_START = /^(\d{4})(?:-(\d{2})(?:-(\d{2})(?:T(\d{2}:\d{2}))?)?)?/;
+
+/** The date at the start of an event date, without its time or a range's end. */
+const EVENT_DATE_DAY = /^\d{4}(?:-\d{2}(?:-\d{2})?)?/;
+
+/** The record's date as YYYY-MM-DD, or just its year and month, or year, when that's all it has; a range gives its start. */
+export function recordDate(occurrence: Occurrence): string | undefined {
+  return occurrence.eventDate?.match(EVENT_DATE_DAY)?.[0] ?? (occurrence.year ? String(occurrence.year) : undefined);
+}
 
 /** A day of the month with its English ordinal suffix: 1st, 2nd, 3rd, 4th, 11th, 22nd. */
 function ordinal(day: number): string {
@@ -66,8 +69,20 @@ export function recordDateInWords(occurrence: Occurrence): string | undefined {
   return time ? `${time}, ${date}` : date;
 }
 
-/** A date with no time, as GBIF writes one (YYYY-MM-DD). */
-const DATE_ONLY_LENGTH = 10;
+/**
+ * The record's date in as few characters as a narrow column needs: "24 Nov" this year, "Nov 2019" in
+ * another, else the year alone; a range reads as its start.
+ * @param thisYear The viewer's current year.
+ */
+export function recordShortDate(occurrence: Occurrence, thisYear: number): string | undefined {
+  const parts = occurrence.eventDate?.match(EVENT_DATE_START);
+  if (!parts) return occurrence.year ? String(occurrence.year) : undefined;
+  const [, year, month, day] = parts;
+  if (!month) return year;
+  const monthName = MONTHS[Number(month) - 1];
+  if (day && Number(year) === thisYear) return `${Number(day)} ${monthName}`;
+  return `${monthName} ${year}`;
+}
 
 /**
  * The record's full event date and time for the date's tooltip ("2024-05-06 10:00:00 UTC", or a range
@@ -75,7 +90,7 @@ const DATE_ONLY_LENGTH = 10;
  */
 export function recordDateTime(occurrence: Occurrence): string | undefined {
   const eventDate = occurrence.eventDate;
-  if (!eventDate || eventDate.length <= DATE_ONLY_LENGTH) return undefined;
+  if (!eventDate || eventDate === recordDate(occurrence)) return undefined;
   return eventDate.replaceAll('T', ' ').replaceAll('Z', ' UTC').replace('/', ' – ');
 }
 

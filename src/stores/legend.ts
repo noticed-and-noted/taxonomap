@@ -15,7 +15,7 @@ import {
 import { binLabels } from '~/lib/ramp';
 import { $analyseGroup, $analyseMeasure } from './analyse';
 import { $mapBaseline } from './map-filter';
-import { $gridLevel } from './map-messages';
+import { $densityPeak, $gridLevel } from './map-messages';
 import { $migrationRecordScale } from './migration';
 import { $spreadHeatShowing, $spreadLevel } from './spread';
 
@@ -30,6 +30,8 @@ export interface LegendScale {
 /** What decides the legend's scale. */
 export interface LegendInputs {
   gridLevel: number;
+  /** The density the map's bins are fitted to; null for the fixed bins. */
+  peak: number | null;
   /** The grid level of Spread's cells, whose bins its heat map's records per cell follow. */
   spreadLevel: number;
   /** Migration's cells coloured by their share of the group's records. */
@@ -48,7 +50,7 @@ export function legendScale(inputs: LegendInputs): LegendScale {
   const groupRecords = `Share of ${inputs.groupName ?? 'group'} records`;
   const fixed = (title: string, labels: string[]) => ({ title, labels, isFixed: true });
   if (inputs.isMigrationShare) return fixed(groupRecords, SHARE_LABELS);
-  const zoomBins = binLabels(inputs.gridLevel);
+  const zoomBins = binLabels(inputs.gridLevel, inputs.peak);
   if (inputs.isMonthScaled) return { title: 'Records per cell, in an average month', labels: zoomBins, isFixed: false };
   // The map's bins follow its grid level, Spread's records per cell its cells' level.
   if (!inputs.isSpreadHeat) return { title: 'Records per cell', labels: zoomBins, isFixed: false };
@@ -66,6 +68,7 @@ export function legendScale(inputs: LegendInputs): LegendScale {
 export function legendScaleAt(gridLevel: number): LegendScale {
   return legendScale({
     gridLevel,
+    peak: $densityPeak.get(),
     // Migration has a baseline only for its group share.
     isMigrationShare: $mapBaseline.get() !== null,
     isMonthScaled: $migrationRecordScale.get() !== null,
@@ -78,6 +81,15 @@ export function legendScaleAt(gridLevel: number): LegendScale {
 
 /** The legend's scale for the map as it is now. */
 export const $legendScale = computed(
-  [$gridLevel, $mapBaseline, $analyseGroup, $migrationRecordScale, $spreadHeatShowing, $spreadLevel, $analyseMeasure],
+  [
+    $gridLevel,
+    $densityPeak,
+    $mapBaseline,
+    $analyseGroup,
+    $migrationRecordScale,
+    $spreadHeatShowing,
+    $spreadLevel,
+    $analyseMeasure,
+  ],
   (gridLevel) => legendScaleAt(gridLevel),
 );

@@ -5,7 +5,8 @@
  * typical count) grows ~4× per grid level out. Fixed bins saturate at world
  * view, so the log-scale thresholds are scaled by 4^(REF_ZOOM − level) and
  * rounded to 1-2-5 steps; the legend shows the values for the current grid
- * level (lib/map/occGrid.ts).
+ * level (lib/map/occGrid.ts). With filters on, the bins are fitted to the
+ * busiest cell instead, so a month or a rare species still shows its pattern.
  * Colours come from the --ramp-* tokens: the default ramp in tokens.css, or
  * the viewer's choice from RAMPS (applied by stores/ramp.ts).
  */
@@ -116,9 +117,49 @@ export function nice(value: number): number {
   return (mantissa < 1.5 ? 1 : mantissa < 3.5 ? 2 : mantissa < 7.5 ? 5 : 10) * magnitude;
 }
 
-/** Bin thresholds (6 values, strictly increasing) for a zoom level. */
-export function thresholdsAt(zoom: number): number[] {
-  const scale = 4 ** (REF_ZOOM - Math.round(zoom));
+/** How many times more records a cell of this grid level holds than one at REF_ZOOM, for the same density. */
+const cellScale = (zoom: number) => 4 ** (REF_ZOOM - Math.round(zoom));
+
+/** Each bin starts this many times higher than the last, unless the busiest cell leaves room for less. */
+const MAX_BIN_RATIO = 10;
+
+/**
+ * The busiest cell's records as a density, to fit the bins to at any grid level. Rounded up to a power of ten, so the
+ * colours rarely change as panning brings in busier cells.
+ * @param totals Records of each cell.
+ * @param zoom The cells' grid level.
+ * @param known The peak so far, which never drops.
+ * @returns Records in the busiest cell were it at REF_ZOOM, or null with no cells yet.
+ */
+export function densityPeak(totals: Iterable<number>, zoom: number, known: number | null = null): number | null {
+  let busiest = 0;
+  for (const total of totals) busiest = Math.max(busiest, total);
+  if (busiest === 0) return known;
+  const peak = 10 ** Math.ceil(Math.log10(busiest)) / cellScale(zoom);
+  return Math.max(peak, known ?? 0);
+}
+
+/** Thresholds up to a busiest cell, which falls in the top bin; at least 2, as the first bin starts at 1. */
+function thresholdsUpTo(busiest: number): number[] {
+  const binCount = BASE_THRESHOLDS.length + 1;
+  const ratio = Math.min(MAX_BIN_RATIO, Math.max(1, busiest) ** (1 / binCount));
+  const out: number[] = [];
+  for (let bin = 1; bin < binCount; bin++) {
+    const previous = out.at(-1) ?? 1;
+    const niceValue = nice(busiest / ratio ** (binCount - bin));
+    // The next 1-2-5 step, where rounding would repeat the last one.
+    out.push(niceValue > previous ? niceValue : nice(previous * 2));
+  }
+  return out;
+}
+
+/**
+ * Bin thresholds (6 values, strictly increasing) for a zoom level.
+ * @param peak Fits the bins to this density (`densityPeak`); null for the fixed, worldwide bins.
+ */
+export function thresholdsAt(zoom: number, peak: number | null = null): number[] {
+  const scale = cellScale(zoom);
+  if (peak !== null) return thresholdsUpTo(peak * scale);
   const out: number[] = [];
   for (const base of BASE_THRESHOLDS) {
     const niceValue = nice(base * scale);
@@ -137,7 +178,7 @@ export function formatCount(value: number): string {
   return String(value);
 }
 
-/** Lower bound of each of the 7 bins at a zoom level. */
-export function binLabels(zoom: number): string[] {
-  return ['1', ...thresholdsAt(zoom).map(formatCount)];
+/** Lower bound of each of the 7 bins at a zoom level, fitted to a density peak if given (`thresholdsAt`). */
+export function binLabels(zoom: number, peak: number | null = null): string[] {
+  return ['1', ...thresholdsAt(zoom, peak).map(formatCount)];
 }

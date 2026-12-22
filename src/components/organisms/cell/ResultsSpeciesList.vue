@@ -1,0 +1,216 @@
+<script setup lang="ts">
+/**
+ * The results panel's species tab: a name search, the species most recorded first, and a button for
+ * the next page. The search stays put while the rows scroll in their own box, which fills the space
+ * left. Photos, and names the baked index lacked, are looked up as rows come into view.
+ * Search matches the loaded rows by name, plus species further down the list that the shared name
+ * search finds in the area. A row links to its species' About; the up and down arrows move between rows. The
+ * `search-actions` slot sits in the search band, for the filter button.
+ */
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue';
+import InlineAlert from '~/components/molecules/InlineAlert.vue';
+import SearchInput from '~/components/molecules/SearchInput.vue';
+import PhotoLightbox from '~/components/organisms/photos/PhotoLightbox.vue';
+import { useCellNameSearch } from '~/composables/useCellNameSearch';
+import { useKeptScroll } from '~/composables/useKeptScroll';
+import { useRowDetails } from '~/composables/useRowDetails';
+import { normalise } from '~/lib/data/name-index';
+import type { OccurrenceFilter, UiErrorKind } from '~/lib/gbif';
+import type { SpeciesRow } from '~/lib/species/groups';
+import { aboutPath } from '~/lib/species/links';
+import { debounce } from '~/lib/util/debounce';
+import ResultsSpeciesRow from './ResultsSpeciesRow.vue';
+import ResultsSpeciesSkeleton from './ResultsSpeciesSkeleton.vue';
+
+const props = defineProps<{
+  rows: readonly SpeciesRow[];
+  /** The area listed: it names the data set and bounds the name search. */
+  area: OccurrenceFilter | null;
+  isLoading: boolean;
+  hasMore: boolean;
+  isLoadingMore: boolean;
+  moreError: UiErrorKind | null;
+}>();
+const emit = defineEmits<{ more: [] }>();
+
+/** How long scrolling must pause before rows in view are looked up. */
+const IN_VIEW_SETTLE_MS = 150;
+/** The keys that step to the previous or next row. */
+const ROW_KEYS: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
+/** Rows this far below the fold count as in view, so they're ready as they scroll in. */
+const IN_VIEW_MARGIN = '0px 0px 120px 0px';
+
+const searchId = useId();
+const query = ref('');
+const list = ref<HTMLElement>();
+const scroller = ref<HTMLElement>();
+const inView = ref(new Set<number>());
+const broken = ref(new Set<number>());
+
+const nameSearch = useCellNameSearch({ query, species: () => props.rows, area: () => props.area });
+const matchingRows = computed(() => {
+  const needle = normalise(query.value);
+  if (!needle) return props.rows;
+  const matches = props.rows.filter((row) => matchesQuery(row, needle));
+  return [...matches, ...nameSearch.outside.value];
+});
+const details = useRowDetails({
+  rows: () => matchingRows.value,
+  dataset: () => JSON.stringify(props.area),
+  inView,
+  needAllNames: () => !!query.value.trim(),
+});
+const isSearching = computed(() => !!query.value.trim() && (details.isLoadingNames.value || nameSearch.loading.value));
+const mostRecords = computed(() => Math.max(1, ...props.rows.map((row) => row.records)));
+
+/** The name to show for a row: its common name, else its scientific name. */
+function displayName(row: SpeciesRow) {
+  return details.commonName(row) ?? details.sciName(row);
+}
+
+/** Up and down arrows focus the species before or after the focused row. */
+function onListKey(event: KeyboardEvent) {
+  const delta = ROW_KEYS[event.key];
+  const item = event.target instanceof HTMLElement && event.target.closest('li');
+  if (!delta || !item) return;
+  event.preventDefault();
+  const next = delta > 0 ? item.nextElementSibling : item.previousElementSibling;
+  next?.querySelector('a')?.focus();
+}
+
+/** Whether a row's names contain the typed text, or the shared name search matched it. */
+function matchesQuery(row: SpeciesRow, needle: string) {
+  if (nameSearch.matchedKeys.value.has(row.key)) return true;
+  return normalise(`${details.commonName(row) ?? ''} ${details.sciName(row)}`).includes(needle);
+}
+
+/** The row's photo, unless it failed to load. */
+function photoOf(row: SpeciesRow) {
+  return broken.value.has(row.key) ? undefined : details.photoOf(row);
+}
+
+// Settles after scrolling pauses, so rows flicked past aren't looked up.
+const settleInView = debounce((keys: Set<number>) => (inView.value = keys), IN_VIEW_SETTLE_MS);
+let intersecting = new Set<number>();
+let observer: IntersectionObserver | undefined;
+
+/** Notes rows coming on and off screen. */
+function onIntersect(entries: IntersectionObserverEntry[]) {
+  for (const entry of entries) {
+    const key = Number((entry.target as HTMLElement).dataset['key']);
+    if (entry.isIntersecting) intersecting.add(key);
+    else intersecting.delete(key);
+  }
+  settleInView(new Set(intersecting));
+}
+
+/** Watches the rows now on the page. */
+function observeRows() {
+  observer?.disconnect();
+  observer ??= new IntersectionObserver(onIntersect, { rootMargin: IN_VIEW_MARGIN });
+  intersecting = new Set();
+  for (const row of list.value?.querySelectorAll<HTMLElement>('li[data-key]') ?? []) observer.observe(row);
+}
+
+watch([matchingRows, list], () => void nextTick(observeRows), { immediate: true });
+watch(
+  () => JSON.stringify(props.area),
+  () => {
+    query.value = '';
+    broken.value = new Set();
+    scroller.value?.scrollTo({ top: 0 });
+  },
+);
+onBeforeUnmount(() => {
+  observer?.disconnect();
+  settleInView.cancel();
+});
+
+useKeptScroll({
+  scroller,
+  listKey: () => JSON.stringify(props.area),
+  rowCount: () => props.rows.length,
+  hasMore: () => props.hasMore && !props.moreError,
+  isLoadingMore: () => props.isLoadingMore,
+  loadMore: () => emit('more'),
+});
+
+const lightbox = ref<InstanceType<typeof PhotoLightbox>>();
+const lightboxRow = shallowRef<SpeciesRow | null>(null);
+const lightboxPhotos = computed(() => {
+  const photo = lightboxRow.value && photoOf(lightboxRow.value);
+  return photo ? [photo] : [];
+});
+
+/** Opens the lightbox on a row's photo, once it has it as a prop. */
+async function enlarge(row: SpeciesRow) {
+  lightboxRow.value = row;
+  await nextTick();
+  lightbox.value?.open(0);
+}
+</script>
+
+<template>
+  <div class="flex min-h-0 flex-1 flex-col">
+    <label :for="searchId" class="sr-only">Search species</label>
+    <SearchInput
+      :id="searchId"
+      v-model="query"
+      placeholder="Search species"
+      strip
+      :disabled="isLoading"
+      :loading="isSearching"
+    >
+      <template v-if="$slots['search-actions']" #trailing><slot name="search-actions" /></template>
+    </SearchInput>
+
+    <ResultsSpeciesSkeleton v-if="isLoading && !rows.length" />
+    <p v-else-if="query.trim() && !matchingRows.length && !isSearching" class="pt-3 text-sm text-muted">
+      No species here match “{{ query.trim() }}”.
+    </p>
+
+    <div v-else ref="scroller" class="-mx-4 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 pb-3 pt-1.5">
+      <ul ref="list" aria-label="Species" @keydown="onListKey">
+        <ResultsSpeciesRow
+          v-for="row in matchingRows"
+          :key="row.key"
+          :data-key="row.key"
+          :name="displayName(row)"
+          :scientific-name="
+            details.commonName(row) || details.pendingCommonName(row) ? details.sciName(row) : undefined
+          "
+          :records="row.records"
+          :most-records="mostRecords"
+          :photo="photoOf(row)"
+          :is-photo-pending="details.pendingPhoto(row)"
+          :is-name-pending="details.pendingName(row)"
+          :is-common-name-pending="details.pendingCommonName(row)"
+          :href="aboutPath(row.key)"
+          @enlarge="enlarge(row)"
+          @photo-broken="broken = new Set(broken).add(row.key)"
+        />
+      </ul>
+
+      <InlineAlert v-if="moreError" class="mx-2.5 mt-2" :kind="moreError" @retry="emit('more')"
+        >More species could not be loaded.</InlineAlert
+      >
+      <button
+        v-else-if="hasMore && !query.trim() && rows.length"
+        type="button"
+        class="mx-2.5 mt-2 w-[calc(100%-1.25rem)] rounded-md border border-border py-2 text-sm text-muted hover:border-accent hover:text-text"
+        :aria-busy="isLoadingMore"
+        @click="emit('more')"
+      >
+        {{ isLoadingMore ? 'Loading species…' : 'More species' }}
+      </button>
+    </div>
+
+    <PhotoLightbox
+      ref="lightbox"
+      :images="lightboxPhotos"
+      :taxon="lightboxRow ? { key: lightboxRow.key, rank: 'SPECIES' } : undefined"
+      :name="lightboxRow ? displayName(lightboxRow) : ''"
+      :href="lightboxRow ? aboutPath(lightboxRow.key) : undefined"
+    />
+  </div>
+</template>

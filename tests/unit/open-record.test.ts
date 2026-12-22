@@ -3,12 +3,12 @@
 import { effectScope, nextTick } from 'vue';
 import type { Occurrence } from '~/lib/gbif';
 import { stubNetwork } from './helpers/network';
+import { openAddress } from './helpers/stores';
 
 const page = (...keys: number[]) => keys.map((key) => ({ key }) as Occurrence);
 
 async function openRecord(urlRecord?: number) {
-  vi.resetModules();
-  history.replaceState(null, '', urlRecord === undefined ? '/' : `/?record=${urlRecord}`);
+  await openAddress(urlRecord === undefined ? '/' : `/?record=${urlRecord}`);
   const { $openRecord } = await import('~/stores/explorer');
   const { useOpenRecord } = await import('~/components/organisms/cell/useOpenRecord');
   const scope = effectScope();

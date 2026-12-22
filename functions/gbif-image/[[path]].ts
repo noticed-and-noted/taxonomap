@@ -27,7 +27,9 @@ export async function onRequestGet({ params }: Context): Promise<Response> {
   const path = [params.path ?? []].flat().join('/');
   if (!CACHED_PHOTO_PATH.test(path)) return new Response('Not found', { status: NOT_FOUND });
 
-  const upstream = await fetch(GBIF_IMAGE_CACHE + path);
+  // Unreachable: null, answered as any other failure of GBIF's.
+  const upstream = await fetch(GBIF_IMAGE_CACHE + path).catch(() => null);
+  if (!upstream) return new Response('Photo not available', { status: BAD_GATEWAY });
   const contentType = upstream.headers.get('Content-Type') ?? '';
   if (!upstream.ok || !contentType.startsWith('image/')) {
     const status = upstream.status === NOT_FOUND ? NOT_FOUND : BAD_GATEWAY;

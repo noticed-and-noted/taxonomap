@@ -1,12 +1,19 @@
 <script setup lang="ts">
 /** The IUCN Red List filter as one scale of coloured codes, from extinct to data deficient. */
 import { useStore } from '@nanostores/vue';
+import { computed } from 'vue';
+import ListSection from '~/components/atoms/ListSection.vue';
 import { IUCN_LABELS } from '~/lib/format';
 import { $iucn, IUCN_CATEGORIES } from '~/stores/explorer';
 
 type Category = (typeof IUCN_CATEGORIES)[number];
 
 const picked = useStore($iucn);
+/** The head names one picked category ("Endangered"), or counts several. */
+const pickedSummary = computed(() => {
+  if (picked.value.length > 1) return `${picked.value.length} set`;
+  return picked.value[0] ? IUCN_LABELS[picked.value[0]] : undefined;
+});
 
 /** Each category's fill, on its bar and on the whole cell once picked, with the text colour over it. */
 const TONES: Record<Category, readonly [string, string]> = {
@@ -34,7 +41,7 @@ function toggle(category: Category) {
 
 <template>
   <fieldset class="min-w-0">
-    <legend class="filter-label">Red List</legend>
+    <legend class="w-full"><ListSection title="Red List" heading-tag="span" :detail="pickedSummary" /></legend>
     <div class="grid grid-cols-8 gap-0.5">
       <button
         v-for="category in IUCN_CATEGORIES"
@@ -43,7 +50,7 @@ function toggle(category: Category) {
         class="cell"
         :style="toneStyle(category)"
         :aria-pressed="picked.includes(category)"
-        :aria-label="IUCN_LABELS[category]"
+        :aria-label="`${category}, ${IUCN_LABELS[category]}`"
         :data-tip="IUCN_LABELS[category]"
         @click="toggle(category)"
       >

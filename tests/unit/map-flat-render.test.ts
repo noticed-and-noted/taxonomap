@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-/** The share image's hidden map and preview options, and the share button. */
+/** The share image's hidden map and preview options, and the locate button. */
 import type { Map as MlMap, MapOptions, StyleSpecification } from 'maplibre-gl';
 import { createFlatRenderer, RENDER_TIMEOUT_MS, RenderTimeoutError, type MapConstructor } from '~/lib/map/flatRender';
-import { createShareControl } from '~/lib/map/shareControl';
+import { createLocateControl } from '~/lib/map/locateControl';
 import { centreKeeping, previewMapOptions, recordCentre, withOverlayOf, withPlaceNames } from '~/lib/map/sharePreview';
 import { spreadFillColor } from '~/lib/map/style';
 import { EMPTY, HOVER_LAYER } from '~/lib/map/style';
@@ -214,44 +214,48 @@ describe('withOverlayOf in another theme', () => {
   });
 });
 
-describe('createShareControl', () => {
-  it('is a labelled button in a control box, which calls back when pressed and goes when removed', () => {
-    const onClick = vi.fn();
-    const control = createShareControl(onClick, vi.fn());
-    const container = control.onAdd({} as MlMap);
-    document.body.append(container);
+describe('createLocateControl', () => {
+  it('reads the location once per press and hands it on, saying why when it cannot', () => {
+    const geolocation = { getCurrentPosition: vi.fn() };
+    Object.defineProperty(navigator, 'geolocation', { value: geolocation, configurable: true });
+    const onFound = vi.fn();
+    const onSettled = vi.fn();
+    const control = createLocateControl(onFound, onSettled);
+    const container = control.onAdd({} as MlMap) as HTMLElement;
     const button = container.querySelector('button')!;
-    expect(button.getAttribute('aria-label')).toBe('Share this view');
-    expect(button.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(button.getAttribute('aria-label')).toBe('Go to my location');
     button.click();
-    expect(onClick).toHaveBeenCalledTimes(1);
-    control.setBlockedReason('Choose a species');
     button.click();
-    expect(onClick).toHaveBeenCalledTimes(1);
-    expect(button.getAttribute('aria-disabled')).toBe('true');
-    expect(document.getElementById(button.getAttribute('aria-describedby')!)!.textContent).toBe('Choose a species');
-    control.setBlockedReason(null);
-    expect(button.getAttribute('aria-disabled')).toBe('false');
-    expect(container.querySelector('[role="tooltip"]')).toBeNull();
+    expect(geolocation.getCurrentPosition).toHaveBeenCalledTimes(1);
+    const [found, failed] = geolocation.getCurrentPosition.mock.calls[0]!;
+    found({ coords: { longitude: -0.128, latitude: 51.507 } });
+    expect(onFound).toHaveBeenCalledWith(-0.128, 51.507);
+    expect(button.hasAttribute('aria-busy')).toBe(false);
+    failed({ code: 1, PERMISSION_DENIED: 1 });
+    expect(button.title).toBe('Location is turned off for this site. Allow it in your browser’s settings.');
+    expect(onSettled.mock.calls).toEqual([
+      [null],
+      ['Location is turned off for this site. Allow it in your browser’s settings.'],
+    ]);
     control.onRemove({} as MlMap);
     expect(container.isConnected).toBe(false);
   });
+});
 
-  it('shows a hint with a close button, but never over the reason it is off', () => {
-    const onCloseHint = vi.fn();
-    const control = createShareControl(vi.fn(), onCloseHint);
-    const container = control.onAdd({} as MlMap);
-    control.setHint({ text: 'Generate a GIF', preview: { src: '/sample.gif', alt: 'A sample GIF' } });
-    const tip = container.querySelector('.share-tip.is-hint')!;
-    expect(tip.textContent).toBe('Generate a GIF');
-    expect(tip.querySelector('img')!.alt).toBe('A sample GIF');
-    tip.querySelector<HTMLButtonElement>('[aria-label="Close tip"]')!.click();
-    expect(onCloseHint).toHaveBeenCalledTimes(1);
-    control.setHint(null);
-    expect(container.querySelector('.share-tip')).toBeNull();
-    control.setBlockedReason('Choose a species');
-    control.setHint({ text: 'Generate a GIF' });
-    expect(container.querySelector('.share-tip')!.textContent).toBe('Choose a species');
+describe('createLocateControl without a location to read', () => {
+  it('says so when the browser has no geolocation, and when a read fails for another reason', () => {
+    const control = createLocateControl(vi.fn());
+    const button = (control.onAdd({} as MlMap) as HTMLElement).querySelector('button')!;
+    Object.defineProperty(navigator, 'geolocation', { value: undefined, configurable: true });
+    delete (navigator as { geolocation?: unknown }).geolocation;
+    button.click();
+    expect(button.title).toBe('Your location isn’t available right now.');
+
+    const geolocation = { getCurrentPosition: vi.fn() };
+    Object.defineProperty(navigator, 'geolocation', { value: geolocation, configurable: true });
+    button.click();
+    geolocation.getCurrentPosition.mock.calls[0]![1]({ code: 2, PERMISSION_DENIED: 1 });
+    expect(button.title).toBe('Your location isn’t available right now.');
   });
 });
 

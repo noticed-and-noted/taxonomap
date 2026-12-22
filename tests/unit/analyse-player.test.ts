@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** Analyse's shared player and Migration's months: loading them, the measure's words, and the map's month scale. */
 import type { RecordingGroup } from '~/lib/analyse/effort';
+import { openAddress } from './helpers/stores';
 
 const BIRDS: RecordingGroup = { key: 212, name: 'bird' };
 const gbif = vi.hoisted(() => ({
@@ -19,9 +20,8 @@ const flush = () => new Promise((resolve) => setTimeout(resolve));
 
 /** Fresh stores for a URL, as a page load would give. */
 async function loadAt(search: string) {
-  vi.resetModules();
+  await openAddress(`/${search}`);
   window.matchMedia = vi.fn().mockReturnValue({ matches: false }) as unknown as typeof window.matchMedia;
-  history.replaceState(null, '', `/${search}`);
   const { effectScope } = await import('vue');
   return {
     scope: effectScope(),
@@ -87,23 +87,6 @@ describe('useMigrationMonths', () => {
       baseline: [100, 300, ...Array(10).fill(0)],
     });
     stores.scope.stop();
-  });
-});
-
-describe("Migration's map scale", () => {
-  it('evens out each month for per million and its own share, and leaves the rest alone', async () => {
-    const stores = await loadAt('?analyse=1&ak=5&am=2');
-    const species = [10, 30, ...Array(10).fill(0)];
-    const baseline = [100, 300, ...Array(10).fill(0)];
-    expect(stores.$migrationRecordScale.get()).toBeNull();
-    stores.$migrationMonths.set({ species, baseline, measure: 'species' });
-    expect(stores.$migrationRecordScale.get()).toBeCloseTo(40 / 12 / 30);
-    stores.$migrationMonths.set({ species, baseline, measure: 'world' });
-    expect(stores.$migrationRecordScale.get()).toBeCloseTo(400 / 12 / 300);
-    stores.$migrationMonths.set({ species, baseline: null, measure: 'world' });
-    expect(stores.$migrationRecordScale.get()).toBeNull();
-    stores.$migrationMonths.set({ species, baseline, measure: 'group' });
-    expect(stores.$migrationRecordScale.get()).toBeNull();
   });
 });
 
