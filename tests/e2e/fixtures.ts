@@ -11,8 +11,9 @@ import { answer } from './fake/world';
 
 export const test = base.extend<{ external: string[]; showTour: boolean; seenTour: void; coverage: void }>({
   coverage: [
-    async ({ page }, use, testInfo) => {
-      if (!isCoverageOn) return use();
+    async ({ page, javaScriptEnabled }, use, testInfo) => {
+      // Chrome refuses to start coverage on a page that may not run scripts, and it would have none to count.
+      if (!isCoverageOn || !javaScriptEnabled) return use();
       const collector = await startCoverage(page);
       // Before each page load a journey asks for, while the old document still exists.
       for (const method of ['goto', 'reload', 'goBack', 'goForward'] as const) {
