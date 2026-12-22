@@ -22,6 +22,7 @@
   - *Use the neighbours.* Methods that also use surrounding cells had about a third of the error of the best method that uses only the cell's own records (0.41 to 0.45, against 1.18).
   - *NEST is steady but did not pass.* It came first against atlases (20% less error than the next best) and first where neighbours are thinly recorded (6% less). Where neighbours are well recorded it was 5% behind an occupancy model. It failed three of the six criteria set in advance.
   - *Species-level chances are usable.* Of unrecorded species given a chance of about 68%, 75% were on the cell's full list.
+  - *Clean the coordinates first.* Dropping records placed only to one decimal place cuts a false estimate of 1,760 bird species in Lagos to 262. It removes about 1% of records and leaves average accuracy as it was. Dropping everything near capital cities, as some studies do, does more harm than good.
   - *Live is possible for one cell, not for a whole map.* GBIF returns a cell and its 18 neighbours in 1 to 2 seconds. A map needs counts prepared in advance.
   - *Our own copy would make the map live.* The whole dataset should fit in about 25 GB of ClickHouse, which answered a typical map view in 16 ms. Finished estimates alone are about 20 MB and need no server (@hosting).
 ]
@@ -44,17 +45,19 @@ Four questions follow. Can incidence data be had live from GBIF? Can it give use
 
 *Borrowing from neighbours.* Frescalo judges a place's recording effort by how many of its neighbourhood's common species have been found there @hill2012. Occupancy models separate presence from detection @mackenzie2002, and community versions add up species to give richness @dorazio2005 @kery2008. Pescott recently showed that Frescalo and occupancy models rest on the same detection mathematics @pescott2026.
 
+*Mapping effort itself.* El-Gabbas maps GBIF recording effort worldwide, as the number of records and of recorded species, for nine groups and their orders or classes, at four sizes from about 1 to 20 km and for each year from 1980 to 2025 @elgabbas2026. It is the closest existing dataset to the counts used here. It does not estimate the species that nobody has recorded. Its cleaning is stricter than ours was, so we tested its rules afterwards (@cleaning).
+
 Our searches found no published method that combines the parts of NEST, but its parts all have precedents, and the search was not a systematic review.
 
 #block(inset: (left: 10pt), stroke: (left: 2pt + rgb("#d8ccb5")))[
-  *What was read.* Read only as abstracts: @soukainen2022. Read in part: @chao1987, @chao2009, @dibiase2025, @pescott2026. Known only through other papers or software documentation: @chao1989, @chaolee1992, @rivest2007, @mackenzie2002, @dorazio2005, @kery2008. The formula sometimes credited to @chao1989 was not checked against the paper.
+  *What was read.* Read only as abstracts: @soukainen2022. Read in part: @chao1987, @chao2009, @dibiase2025, @elgabbas2026, @pescott2026. Known only through other papers or software documentation: @chao1989, @chaolee1992, @rivest2007, @mackenzie2002, @dorazio2005, @kery2008, @zizka2019. The formula sometimes credited to @chao1989 was not checked against the paper.
 ]
 
 = Methods
 
 == Data
 
-We used the GBIF snapshot of 1 December 2026. South-west Britain served for development. Flanders, southern Ontario, the Western Cape, Costa Rica and Kenya were held out and scored once, after the model was frozen. We kept records from 1990 on, with a full date and a stated uncertainty of 10 km or less, and dropped absences and fossil and living specimens. Cells are H3 resolution 5 hexagons, about 250 km² each. The groups are birds, vascular plants, and moths and butterflies (Lepidoptera).
+We used the GBIF snapshot of 1 December 2026. South-west Britain served for development. Flanders, southern Ontario, the Western Cape, Costa Rica and Kenya were held out and scored once, after the model was frozen. We kept records from 1990 on, with a full date and a stated uncertainty of 10 km or less, and dropped absences and fossil and living specimens. The stricter cleaning in @cleaning was tested later and is not applied to the study's tests. Cells are H3 resolution 5 hexagons, about 250 km² each. The groups are birds, vascular plants, and moths and butterflies (Lepidoptera).
 
 A _visit_ is one recorder on one day in one cell. Repeated records of a species within a visit count once.
 
@@ -152,11 +155,36 @@ NEST barely depends on the unit. Its error was 0.33 with visits, 0.34 with month
 
 *One region, in the browser.* The counts for south-west Britain compress to 104 kB for birds, 356 kB for plants and 221 kB for moths. A JavaScript version of NEST matches the Python one to three decimals. It estimated all 390 bird cells in 1.7 seconds, but took 9 seconds for moths and 23 for plants. Birds can be estimated on the fly; the other groups should be estimated beforehand.
 
-*The whole world, prepared in advance.* We counted all 3.0 billion usable records in the snapshot by species and cell. This took about 20 minutes on a four-core machine and needed no copy of the 275 GB snapshot. The counts since 1990 come to 45 MB for birds, 71 MB for plants and 20 MB for moths: small enough to host as static files. NEST then took 4 minutes to estimate 256,287 of the 560,939 cells with bird records; the rest held too little to judge (@world).
+*The whole world, prepared in advance.* We counted all 3.0 billion usable records in the snapshot by species and cell. This took about 20 minutes on a four-core machine and needed no copy of the 275 GB snapshot. The counts since 1990 come to 45 MB for birds, 71 MB for plants and 20 MB for moths: small enough to host as static files. After the cleaning described below, NEST took 4 minutes to estimate 255,089 of the 554,237 cells with bird records; the rest held too little to judge (@world).
 
-At this scale, bad locations show up. The highest bird estimate on Earth, 1,759 species, is a cell in Lagos where one national dataset places 842 species. The true figure must be far lower. No estimator corrects for this, so a public map needs a filter for datasets that pile many species on one point.
+*Cleaning the coordinates.* At this scale, bad locations show up. The highest bird estimate on Earth was a cell in Lagos, where one national dataset places 842 species at seven points. No estimator corrects for this. We therefore recounted the whole snapshot for the three groups, tagging each record with the rules of El-Gabbas @elgabbas2026 that it breaks, and compared three levels:
 
-#figure(image("figures/world.pdf", width: 100%), caption: [NEST's estimate for birds in every cell with enough records, and the share already recorded. These estimates have not been checked outside the test regions.]) <world>
+- *None*: the counts used in the study and for hosting.
+- *Coordinate rules*: drop records with either coordinate given to one decimal place or fewer, with equal latitude and longitude, or with an uncertainty that is a known default (301, 999, 3,036 or 9,999 m).
+- *All rules*: also drop records within 10 km of a capital, 1 km of the centre of a country or province, 100 m of a museum, garden or similar institution, or 1 km of GBIF's office. That paper does not give its distances, so these are the defaults, or close to them, of the CoordinateCleaner package it used @zizka2019.
+
+#figure(
+  table(
+    columns: (1fr, auto, auto, auto),
+    align: (left, right, right, right),
+    rule,
+    table.header([*Cell*], [*None*], [*Coordinate rules*], [*All rules*]),
+    rule,
+    [Lagos], [917, 1,760], [131, 262], [131, 262],
+    [0° north, 0° east, in open sea], [2,487, no estimate], [23, no estimate], [16, no estimate],
+    [Central London], [317, 370], [298, 355], [145, 178],
+    rule,
+  ),
+  caption: [What cleaning does to three cells. Each pair is the bird species recorded, then NEST's estimate. Records with missing coordinates often end up at 0°, 0°.],
+) <cleaning>
+
+The coordinate rules drop 0.6% of bird records, 1.3% of plants and 0.5% of moths and butterflies. That empties 1% to 3% of cells. The highest bird estimate becomes 1,000 species in the Manu area of Peru, where 943 are on record. Most of the map stays as it was: 87% of bird estimates move by less than 1%, and 0.8% move by more than 10%.
+
+Average accuracy does not improve. We repeated the thinning test of @sizes on the same cells at each level. For all three groups at three hex sizes, error changed by less than 2% either way. Those cells are well visited, so a few bad records matter little there. Cleaning removes false hotspots; it does not make the typical estimate better.
+
+The other rules cost more than they gain. The one for capitals drops 1.9% of bird records and more than half of central London's bird list. Beyond the coordinate rules, the full set changes none of the eight highest bird estimates. The coordinate rules have a cost too: a sound record is lost if it is only roughly placed, or if its true coordinate happens to end in a zero.
+
+#figure(image("figures/world.pdf", width: 100%), caption: [NEST's estimate for birds in every cell with enough records, and the share already recorded, after the coordinate rules. These estimates have not been checked outside the test regions.]) <world>
 
 = What hosting our own data would make possible <hosting>
 
@@ -281,6 +309,8 @@ The snapshot mixes three licences, and some records allow non-commercial use onl
 + *Show the range, and widen it where neighbours are thin.*
 + *Show nothing where NEST declines.*
 + *Prepare record counts per species and cell in advance*, and use GBIF's live service for a single selected cell.
++ *Apply the coordinate rules before counting*, but not the rule for capitals.
++ *Show recorded effort beside the estimates.* Records and recorded species per hex need no model, so they can be mapped for any group and year, including the groups where NEST's ranges are too narrow.
 + *Start with results as files.* It gives a zoomable survey layer for birds with no server and no new service to trust.
 + *Add ClickHouse when filters are needed.* It is the only option tested that can follow the year, recorder and dataset filters worldwide. Begin with the counts, about 2 GB, and add the full records if they prove useful.
 + *Choose Postgres only for a region, or if the app needs a database for something else.* For species lists alone, files split by area would do the same job without a server.
@@ -289,6 +319,8 @@ The snapshot mixes three licences, and some records allow non-commercial use onl
 
 = Limits
 
+- The study's tests and the sizes and times for hosting use counts made before the stricter cleaning. We expect little change, since it drops about 1% of records, but the main tests were not repeated.
+- Only birds, plants, and moths and butterflies were studied, and all years since 1990 were taken together. Estimates by year were not tested.
 - The full list of a well-recorded cell is itself incomplete, so the first test measures recovery of what heavy recording finds.
 - Tested cells are well recorded, and so are many of their neighbours. The thinned test covers this only in part. Accuracy in remote regions is unknown.
 - Costa Rica's plants and moths had 6 test cells each, and Kenya's plants (1) and moths (0) could not be scored.
@@ -301,4 +333,5 @@ The snapshot mixes three licences, and some records allow non-commercial use onl
 
 The code, protocol and figures are in `research/richness` in the Taxonomap repository. The README gives the order in which to run them.
 
+#set text(size: 9pt)
 #bibliography("references.bib", style: "apa", title: "References")

@@ -15,7 +15,8 @@ Needs Python 3.11 or later with the packages in `requirements.txt`, DuckDB's `h3
 7. `live_test.py`: times NEST on live GBIF counts.
 8. `global_counts.py`, then `global_map.py`: every cell on Earth.
 9. `hosting/`, for the section on hosting: `count_snapshot.py`, then `clickhouse.sql`, `export_postgres.py` and `postgres.sql`, then the `time_*.py` scripts and `check_sizes.py`. Needs a local ClickHouse and Postgres, and `psycopg2-binary`.
-10. `make_figures.py`, then `typst compile paper/paper.typ`.
+10. `cleaning/`, for the stricter coordinate cleaning: `reference_points.py`, `count_flagged.py`, `compare_sizes.py` and `map_level.py`. Needs `rdata`. The paper's world map uses the `coordinates` level.
+11. `make_figures.py`, then `typst compile paper/paper.typ`.
 
 Each script's first lines give its arguments.
 
