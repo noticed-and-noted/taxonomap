@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** Adjusting Analyse for recording effort: the species' group, shares and rates, and what the map compares with. */
 import type { Hex } from '~/lib/map/occGrid';
+import { openAddress } from './helpers/stores';
 
 /** A cell with a total. */
 function hex(id: string, total: number): Hex {
@@ -69,9 +70,8 @@ describe('shareFillColor', () => {
 
 describe('the map baseline', () => {
   async function loadStores(search: string) {
-    vi.resetModules();
+    await openAddress(`/${search}`);
     window.matchMedia = vi.fn().mockReturnValue({ matches: false }) as unknown as typeof window.matchMedia;
-    history.replaceState(null, '', `/${search}`);
     return { ...(await import('~/stores/map-filter')), ...(await import('~/stores/analyse')) };
   }
 

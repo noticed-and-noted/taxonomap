@@ -6,15 +6,15 @@ test('the What, Where and How groups write each filter to the URL', async ({ pag
   test.slow();
   await page.goto('/');
   await page.getByRole('button', { name: 'What', exact: true }).click();
-  await page.getByRole('switch', { name: 'Include subspecies' }).click();
+  const subspecies = page.getByRole('switch', { name: 'Include subspecies' });
+  await subspecies.click();
   await expect(page).toHaveURL(/exact=1/);
+  await subspecies.click();
+  await expect(page).not.toHaveURL(/exact=/);
+  await page.getByRole('button', { name: 'Endangered', exact: true }).click();
+  await expect(page).toHaveURL(/iucn=EN/);
   // The flyout's Clear all clears its group.
   await page.getByRole('button', { name: 'Clear all What filters' }).click();
-  await expect(page).not.toHaveURL(/exact=/);
-  const endangered = page.getByRole('button', { name: 'Endangered', exact: true });
-  await endangered.click();
-  await expect(page).toHaveURL(/iucn=EN/);
-  await endangered.click();
   await expect(page).not.toHaveURL(/iucn=/);
 
   await page.getByRole('button', { name: 'Where', exact: true }).click();

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** The share image's timeline bars, counted in the area it shows. */
 import type { Hex } from '~/lib/map/occGrid';
+import { openAddress } from './helpers/stores';
 
 const monthCounts = vi.hoisted(() => ({ calls: [] as unknown[] }));
 vi.mock('~/lib/analyse/months', async (importOriginal) => ({
@@ -13,8 +14,7 @@ vi.mock('~/lib/analyse/months', async (importOriginal) => ({
 
 /** Fresh stores for a URL, as a page load would give. */
 async function loadAt(search: string) {
-  vi.resetModules();
-  history.replaceState(null, '', `/${search}`);
+  await openAddress(`/${search}`);
   monthCounts.calls = [];
   return {
     ...(await import('~/stores/share-bars')),

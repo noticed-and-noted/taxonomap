@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /** The map page's mode: how it reads from the URL and how switching resets the other modes. */
+import { openAddress } from './helpers/stores';
 
 async function loadModeStores(search = '') {
-  vi.resetModules();
-  history.replaceState(null, '', `/${search}`);
+  await openAddress(`/${search}`);
   return {
     ...(await import('~/stores/explorer')),
     ...(await import('~/stores/near')),

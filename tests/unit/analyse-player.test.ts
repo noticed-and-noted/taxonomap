@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** Analyse's shared player and Migration's months: loading them, the measure's words, and the map's month scale. */
 import type { RecordingGroup } from '~/lib/analyse/effort';
+import { openAddress } from './helpers/stores';
 
 const BIRDS: RecordingGroup = { key: 212, name: 'bird' };
 const gbif = vi.hoisted(() => ({
@@ -19,11 +20,8 @@ const flush = () => new Promise((resolve) => setTimeout(resolve));
 
 /** Fresh stores for a URL, as a page load would give. */
 async function loadAt(search: string) {
-  // The last stores may still have a URL write pending, which would land on this address as the fresh stores load.
-  (await import('~/stores/url-sync')).__resetUrlSync();
-  vi.resetModules();
+  await openAddress(`/${search}`);
   window.matchMedia = vi.fn().mockReturnValue({ matches: false }) as unknown as typeof window.matchMedia;
-  history.replaceState(null, '', `/${search}`);
   const { effectScope } = await import('vue');
   return {
     scope: effectScope(),

@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /** The explorer and Near me stores: their URL formats and the actions that reset them. */
+import { openAddress } from './helpers/stores';
 
 async function stores(search = '') {
-  vi.resetModules();
-  history.replaceState(null, '', `/${search}`);
+  await openAddress(`/${search}`);
   return {
     ...(await import('~/stores/explorer')),
     ...(await import('~/stores/map-messages')),

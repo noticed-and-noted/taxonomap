@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** A Spread cell counted live for its tip: the tile's estimates swapped for counts over the cell. */
 import type { SpreadCells } from '~/lib/analyse/spread';
+import { openAddress } from './helpers/stores';
 
 const facetCalls = vi.hoisted(() => [] as Record<string, unknown>[]);
 /** Makes the next count fail, or wait for a promise. */
@@ -55,12 +56,9 @@ const CELLS: SpreadCells = {
 };
 
 async function storesAt(search: string) {
-  // The last stores may still have a URL write pending, which would land on this address as the fresh stores load.
-  (await import('~/stores/url-sync')).__resetUrlSync();
-  vi.resetModules();
+  await openAddress(`/${search}`);
   facetCalls.length = 0;
   window.matchMedia = vi.fn().mockReturnValue({ matches: false }) as unknown as typeof window.matchMedia;
-  history.replaceState(null, '', `/${search}`);
   const stores = { ...(await import('~/stores/spread')), ...(await import('~/stores/analyse')) };
   stores.$loadedSpreadCells.set(CELLS);
   return { ...stores, ...(await import('~/stores/spread-cell')) };

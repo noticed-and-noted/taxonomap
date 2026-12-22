@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** Analyse mode: its URL state, the starting list's filter and the photo lookups for its rows. */
 import { effectScope, nextTick, ref } from 'vue';
+import { openAddress } from './helpers/stores';
 
 const lookups = vi.hoisted(() => ({ asked: [] as number[][], shouldFail: false }));
 const flights = vi.hoisted(() => [] as unknown[]);
@@ -24,10 +25,7 @@ vi.mock('~/lib/photos/taxon-photos', () => ({
 const speciesTaxon = (key: number) => ({ key, rank: 'SPECIES' as const });
 
 async function loadAnalyseStores(search = '') {
-  // The last stores may still have a URL write pending, which would land on this address as the fresh stores load.
-  (await import('~/stores/url-sync')).__resetUrlSync();
-  vi.resetModules();
-  history.replaceState(null, '', `/${search}`);
+  await openAddress(`/${search}`);
   return {
     ...(await import('~/stores/analyse')),
     ...(await import('~/stores/mode')),

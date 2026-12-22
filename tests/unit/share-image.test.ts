@@ -3,6 +3,7 @@
 import type { FramingMap } from '~/lib/map/flatRender';
 import type { TaxonInfo } from '~/stores/taxon';
 import { memoryStorage } from './helpers/storage';
+import { openAddress } from './helpers/stores';
 
 const SWALLOW: TaxonInfo = { key: 5, scientificName: 'Hirundo rustica', commonName: 'barn swallow', rank: 'SPECIES' };
 
@@ -57,8 +58,7 @@ const flush = () => new Promise((resolve) => setTimeout(resolve));
 
 /** Fresh stores and the composable for a URL, with a map that captures at once. */
 async function loadAt(search: string) {
-  vi.resetModules();
-  history.replaceState(null, '', `/${search}`);
+  await openAddress(`/${search}`);
   const { effectScope } = await import('vue');
   const messages = await import('~/stores/map-messages');
   const capture = vi.fn(async (_size: { width: number; height: number }, _frame?: unknown) => RENDERED);

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** A species' own address: the map with its About open, for as long as it is. */
 import { addressFor, addressParams, isMapPath, MAP_HEADING, MAP_HEADING_ID, MAP_TITLE } from '~/lib/map-page';
+import { openAddress } from './helpers/stores';
 
 const BLACKBIRD = 2490719;
 const BLACKBIRD_ADDRESS = `/species/${BLACKBIRD}/turdus-merula/`;
@@ -8,8 +9,7 @@ const ROBIN = 2492462;
 
 /** The stores as a page at `address` opens with them. */
 async function openAt(address: string) {
-  vi.resetModules();
-  history.replaceState(null, '', address);
+  await openAddress(address);
   document.title = 'Common Blackbird (Turdus merula) · Taxonomap';
   document.body.innerHTML = `<h1 id="${MAP_HEADING_ID}">Common Blackbird</h1>`;
   return { ...(await import('~/stores/explorer')), ...(await import('~/stores/url-sync')) };

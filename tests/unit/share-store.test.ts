@@ -4,6 +4,7 @@ import type { TaxonInfo } from '~/stores/taxon';
 import { EMPTY } from '~/lib/map/style';
 import { DEFAULT_CUSTOM_SIZE } from '~/lib/share/compose';
 import { memoryStorage } from './helpers/storage';
+import { openAddress } from './helpers/stores';
 
 const lookup = vi.hoisted(() => ({ taxon: null as TaxonInfo | null }));
 
@@ -44,12 +45,12 @@ const NO_COMMON_NAME: TaxonInfo = { key: 6, scientificName: 'Hirundo neoxena', r
 
 /** Fresh stores for a URL, as a page load would give. */
 async function loadAt(search: string) {
-  // The last stores may still have a URL write pending, which would land on this address as the fresh stores load.
-  (await import('~/stores/url-sync')).__resetUrlSync();
-  vi.resetModules();
-  history.replaceState(null, '', `/${search}`);
+  await openAddress(`/${search}`);
+  const { $taxa } = await import('~/stores/taxon');
+  // Kept in use: a second after its last use the store lets go, and the next read would clear the taxa a test set.
+  $taxa.listen(() => {});
   // The mocked module outlives the reset, so its taxa carry over unless cleared.
-  (await import('~/stores/taxon')).$taxa.set([]);
+  $taxa.set([]);
   return {
     ...(await import('~/stores/share')),
     ...(await import('~/stores/taxon')),

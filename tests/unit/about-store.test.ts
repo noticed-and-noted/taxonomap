@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** About on the map: what opens and closes it, and where Back goes. */
 import { memoryStorage } from './helpers/storage';
+import { openAddress } from './helpers/stores';
 
 /** Where the records are is asked for once per flight. */
 const recordsView = vi.fn();
@@ -13,8 +14,7 @@ const ROBIN = 2492462;
 const BLACKBIRD = 2490719;
 
 async function stores(search = '') {
-  vi.resetModules();
-  history.replaceState(null, '', `/${search}`);
+  await openAddress(`/${search}`);
   return {
     ...(await import('~/stores/explorer')),
     ...(await import('~/stores/filters')),

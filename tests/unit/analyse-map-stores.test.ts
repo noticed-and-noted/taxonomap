@@ -1,15 +1,13 @@
 // @vitest-environment jsdom
 /** What the map draws in Analyse: the filters it loads, the cells it counts and the scale its colours take. */
 import { MIN_YEAR } from '~/lib/dates';
+import { openAddress } from './helpers/stores';
 
 const CELL = 'POLYGON((0 0,1 0,1 1,0 0))';
 const BIRDS = { key: 212, name: 'bird' };
 
 async function loadStores(search = '') {
-  // The last stores may still have a URL write pending, which would land on this address as the fresh stores load.
-  (await import('~/stores/url-sync')).__resetUrlSync();
-  vi.resetModules();
-  history.replaceState(null, '', `/${search}`);
+  await openAddress(`/${search}`);
   return {
     ...(await import('~/stores/analyse')),
     ...(await import('~/stores/analyse-explore')),
