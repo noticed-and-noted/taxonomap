@@ -18,9 +18,12 @@ export default defineConfig({
   // Map pages render WebGL in software on CI runners; give a busy machine room. Passing checks don't wait for it.
   expect: { timeout: 10_000 },
   retries: process.env['CI'] ? 1 : 0,
-  reporter: process.env['CI'] ? 'github' : 'list',
+  // The list shows how long each journey took; github marks failures on the pull request.
+  reporter: process.env['CI'] ? [['list'], ['github']] : 'list',
   use: {
     baseURL: `http://localhost:${PORT}`,
+    // A click on something that never appears fails here, not at the end of the journey's whole time limit.
+    actionTimeout: 15_000,
     // Recording a trace costs every test; record one only when a failure is retried.
     trace: 'on-first-retry',
     // A service worker would carry its caches from page to page; only the offline journey needs one.
@@ -29,7 +32,8 @@ export default defineConfig({
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'], ...browser } },
     // Phones run only the journeys whose layout differs there (tagged @mobile).
-    { name: 'mobile', grep: /@mobile/, use: { ...devices['Pixel 7'], ...browser } },
+    // At one pixel per CSS pixel: the layout is the same, and the software-rendered map has a quarter of the pixels to draw.
+    { name: 'mobile', grep: /@mobile/, use: { ...devices['Pixel 7'], deviceScaleFactor: 1, ...browser } },
   ],
   webServer: {
     // --ignore-lock keeps the server in the foreground; Astro backgrounds it when it detects a coding agent.
