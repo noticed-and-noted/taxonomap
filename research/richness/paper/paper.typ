@@ -23,6 +23,7 @@
   - *NEST is steady but did not pass.* It came first against atlases (20% less error than the next best) and first where neighbours are thinly recorded (6% less). Where neighbours are well recorded it was 5% behind an occupancy model. It failed three of the six criteria set in advance.
   - *Species-level chances are usable.* Of unrecorded species given a chance of about 68%, 75% were on the cell's full list.
   - *Live is possible for one cell, not for a whole map.* GBIF returns a cell and its 18 neighbours in 1 to 2 seconds. A map needs counts prepared in advance.
+  - *Our own copy would make the map live.* The whole dataset should fit in about 25 GB of ClickHouse, which answered a typical map view in 16 ms. Finished estimates alone are about 20 MB and need no server (@hosting).
 ]
 
 = The problem
@@ -157,6 +158,122 @@ At this scale, bad locations show up. The highest bird estimate on Earth, 1,759 
 
 #figure(image("figures/world.pdf", width: 100%), caption: [NEST's estimate for birds in every cell with enough records, and the share already recorded. These estimates have not been checked outside the test regions.]) <world>
 
+= What hosting our own data would make possible <hosting>
+
+Everything here is meant for the existing Taxonomap map: the same globe, zoom, filters and hex panel, with a survey layer that takes the place of the normal hexes while it is on. The layer has to be ready at every zoom, and richness makes that harder than counts do. A species found in seven small hexes is one species in the large hex around them, so estimates cannot be added up. Each hex size needs its own.
+
+An earlier trial had the browser read prepared Parquet files with DuckDB. It proved too slow to use. Each view needed a chain of requests, one waiting for the last. In all the options below a view is one request.
+
+#figure(
+  table(
+    columns: (auto, 1fr, 1fr, 1fr),
+    align: left,
+    rule,
+    table.header([], [*Results as files*], [*Postgres, a section*], [*ClickHouse, everything*]),
+    rule,
+    [What is hosted], [Finished estimates for each hex], [Each hex's species list, or one region in full], [Counts at every hex size, counts by year, and all 3.3 billion records],
+    [Size], [About 20 MB], [0.6 GB, or 1.3 GB for Britain and Ireland], [About 25 GB],
+    [Map at any zoom], [Instant], [Instant, from stored estimates], [Instant],
+    [Tap a hex for its species], [From GBIF, 1 to 2 s], [1 to 4 ms], [4 ms for plants],
+    [Filter by year], [No], [Only for a region], [Counts at once, estimates in seconds],
+    [Filter by recorder or dataset], [No], [No], [Yes, 1 to 2 s expected for Britain],
+    [Running cost], [None beyond today's hosting], [Free tier, or \$25 a month], [€73 a month, or about \$160 managed],
+    [Upkeep], [Monthly rebuild], [Monthly rebuild, one service], [Monthly reload, a server, backups, monitoring],
+    rule,
+  ),
+  caption: [Three ways to host. Sizes were measured or scaled up from samples; times exclude the network. Prices were read from the providers' pages on 22 December 2026, before tax: #link("https://clickhouse.com/pricing")[ClickHouse], #link("https://www.hetzner.com/cloud/general-purpose/")[Hetzner], #link("https://neon.com/pricing")[Neon] and #link("https://supabase.com/pricing")[Supabase].],
+) <options>
+
+== Partial hosting: results as files
+
+The estimates are small. All birds at hex size 4 (about 1,770 km² each) take 0.67 MB, with the estimate, its range and the share recorded for 143,365 hexes. Four hex sizes for three groups come to about 20 MB, scaled up from that file. They can sit beside the app on Cloudflare Pages. The largest size should be split by area so that a view loads only its part.
+
+Preparing them took one pass over the snapshot (25 minutes) and would take about an hour and a half of estimating, both on four cores. This makes the map zoomable with no server. It cannot follow the app's filters, because each filter would need its own set of estimates.
+
+== Postgres, for a smaller section
+
+Two sections fit. The first is the *whole world as species lists*: one row per hex, holding its species and their record counts. At hex size 5 (about 250 km²), birds, plants and moths make 996,178 rows and 582 MB. A hex and its 18 neighbours come back in 1 ms for birds and 4 ms for plants, which is all NEST needs. The second is *one region in full*: Britain and Ireland, every species and hex, is 13.7 million rows and 1.3 GB.
+
+Postgres is good at fetching rows and slow at adding them up. Working out species per hex across Britain took 0.3 seconds for birds and 1.8 for plants, against 0.03 and 0.04 in ClickHouse from tables already at the right hex size. A Postgres map should therefore read stored estimates. At 93 bytes a row, the world's counts by year would need about 35 GB, so year filters are realistic for a region only.
+
+The species lists fit in Neon's free database (1 GB of storage and 5 GB of traffic a month) with little to spare, or in Supabase's \$25 plan (8 GB) with room for a region as well.
+
+== ClickHouse, for the whole dataset
+
+ClickHouse stores each column separately and sorted, which suits this data. With hexes first in the sort order, a view reads only its own rows. We loaded the world's counts and timed them on four cores with 15 GB of memory.
+
+#figure(
+  table(
+    columns: (1fr, auto, auto),
+    align: (left, right, right),
+    rule,
+    table.header([*Request*], [*Time*], [*Sent*]),
+    rule,
+    [World, birds, hex size 3], [14 ms], [768 kB],
+    [Europe, plants, hex size 4], [106 ms], [118 kB],
+    [Britain, birds, hex size 5], [30 ms], [94 kB],
+    [One hex and its 18 neighbours, plants], [4 ms], [377 kB],
+    [A typical view, one person], [16 ms], [],
+    [A typical view, 32 requests at a time], [128 ms], [],
+    [Europe, birds, added up from the smallest hexes instead], [297 ms], [139 kB],
+    rule,
+  ),
+  caption: [Median times on ClickHouse, without network time. "Sent" is before compression. With 32 requests at a time the server answered 219 views a second. A typical view is 6 by 4 degrees near one of ten cities.],
+) <clickhouse>
+
+*Size.* The counts at four hex sizes take 1.25 GB. Split by year, they grow 3.7 times in rows at hex size 5, and we expect about 0.8 GB for that table (from one area in 16). A row for every record, with its place, species, date, recorder and dataset, took 6.9 bytes, so all 3.3 billion would take about 23 GB (from 1% of the files). We did not load the full table.
+
+*Filters.* Counts by year can answer the date filter for any view. Recorders and datasets need the record table. ClickHouse went through 22 million bird records in 0.42 seconds, so Britain's 72 million should take about 1.4 seconds and the whole world far longer. Wide views should therefore use counts prepared in advance. The app's other filters (photos, sounds, type of record, location accuracy, conservation status) each need another column.
+
+*Estimates on request.* With a filter on, NEST must run again for every hex in view. For all of Britain, on four cores, that took 5 seconds for birds (3,614 hexes), 6 for moths and 10 for plants, after fetching the counts in under a second. Frescalo took about 2 seconds for each. A normal screen holds fewer hexes. The honest design is to colour the map by recorded species at once and let the estimates fill in.
+
+*What it would take.*
+
++ A server like the one tested: 4 dedicated cores, 16 GB of memory and 160 GB of disk (Hetzner's CCX23, €73.49 a month). ClickHouse's own cloud costs \$0.218 an hour for 8 GB of memory, about \$160 a month if never idle, plus under \$1 for storage. It can stop when idle, and the first visitor would then wait for it to start.
++ A monthly job that reads GBIF's public snapshot (275 GB, no copy needed), builds the new tables beside the old ones, checks their totals and swaps them.
++ A small service in front. It accepts only a species group, a hex size, an area and known filters, and never raw queries. The database itself stays off the public internet, for example behind a Cloudflare Tunnel.
++ Caching by snapshot date. Answers change once a month, so most unfiltered views would never reach the server.
++ Limits on query time, memory and requests per visitor, with backups, monitoring and a fallback to GBIF when the server is down.
+
+== Zooming, and how far to trust it
+
+The study tested hexes of size 5 only. We repeated the thinning test on well-visited hexes around the world at sizes 4 to 6, keeping 10, 30 or 100 visits. This check was added afterwards and is not part of the protocol.
+
+#figure(
+  table(
+    columns: (1fr, auto, auto, auto, auto),
+    align: (left, right, right, right, right),
+    rule,
+    table.header([*Group*], [*Size 4*], [*Size 5*], [*Size 6*], [*Truth in 90% range*]),
+    rule,
+    [Birds], [0.27], [0.22], [0.20], [93 to 96%],
+    [Plants], [0.68], [0.71], [0.59], [65 to 77%],
+    [Moths and butterflies], [0.78], [0.71], [0.60], [63 to 72%],
+    rule,
+  ),
+  caption: [NEST's error (RMSLE) by hex size; lower is better. Each figure rests on 120 hexes, or 98 for moths at size 4.],
+) <sizes>
+
+Changing the hex size does not break the method, so a zoomable map is sound for birds. For plants and moths NEST gave 36% to 84% more species than the hex's full list. Some of that is species nobody has recorded yet, but the ranges held the full list too rarely, so those layers need a clear warning. The share recorded was closer: typically within 5 to 8 percentage points of the true figure in every group.
+
+Size 6 hexes (about 36 km²) are the smallest we would show. Closer in, the map should go back to its normal hexes.
+
+== On the existing map
+
+The map already swaps its hexes for another layer when Spread is on, and the survey layer can follow that path whichever option supplies the data:
+
+- a third view beside Migration and Spread, with a choice of species group instead of a species, kept in the link like the others;
+- a source and fill layer for the survey hexes, a legend, a hex tip and a share picture;
+- H3 hexes, since GBIF's own map hexes do not line up with the counts;
+- a "too little data" style, which 35% to 55% of recorded hexes will need;
+- updates to the service worker, the architecture guide and, if a database is used, the privacy and terms pages, because a request would then carry the area being viewed and the filters.
+
+== Freshness and rights
+
+"Real time" here means worked out when asked for. The data would still be GBIF's monthly snapshot, so new sightings can take a month to appear.
+
+The snapshot mixes three licences, and some records allow non-commercial use only. Any public use should cite the snapshot's DOI, and a commercial product would have to leave those records out. Recorders' names are personal data; the tables tested hold only a number in place of each name.
+
 = Recommendations for Taxonomap
 
 + *Stop using own-record estimators as the headline figure.* Keep Chao2 or ICE only for cells with hundreds of visits.
@@ -164,6 +281,9 @@ At this scale, bad locations show up. The highest bird estimate on Earth, 1,759 
 + *Show the range, and widen it where neighbours are thin.*
 + *Show nothing where NEST declines.*
 + *Prepare record counts per species and cell in advance*, and use GBIF's live service for a single selected cell.
++ *Start with results as files.* It gives a zoomable survey layer for birds with no server and no new service to trust.
++ *Add ClickHouse when filters are needed.* It is the only option tested that can follow the year, recorder and dataset filters worldwide. Begin with the counts, about 2 GB, and add the full records if they prove useful.
++ *Choose Postgres only for a region, or if the app needs a database for something else.* For species lists alone, files split by area would do the same job without a server.
 + *Exclude absence records everywhere.* The app does not do so now, so its species counts can be too high.
 + *Say what coverage means*: a share of records or a share of species.
 
@@ -174,6 +294,7 @@ At this scale, bad locations show up. The highest bird estimate on Earth, 1,759 
 - Costa Rica's plants and moths had 6 test cells each, and Kenya's plants (1) and moths (0) could not be scored.
 - Ontario's birds use records from 2020 on, because the full set did not fit in memory. This was decided before scoring.
 - Some atlas records may have reached GBIF through other datasets.
+- Database times come from one four-core machine with nothing else running, and leave out the network. The full record table and the managed services were not tried.
 - Lists include escaped and planted species where GBIF does not mark them.
 
 = Reproducing this
