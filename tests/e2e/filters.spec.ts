@@ -11,7 +11,7 @@ test('the What, Where and How groups write each filter to the URL', async ({ pag
   await expect(page).toHaveURL(/exact=1/);
   await subspecies.click();
   await expect(page).not.toHaveURL(/exact=/);
-  await page.getByRole('button', { name: 'Endangered', exact: true }).click();
+  await page.getByRole('button', { name: 'EN, Endangered', exact: true }).click();
   await expect(page).toHaveURL(/iucn=EN/);
   // The flyout's Clear all clears its group.
   await page.getByRole('button', { name: 'Clear all What filters' }).click();
@@ -90,6 +90,16 @@ test('a publisher search that fails says so', async ({ page }) => {
   await page.getByRole('button', { name: /^How recorded/ }).click();
   await page.getByRole('combobox', { name: 'Publisher' }).fill('garden');
   await expect(page.getByText('Searching publishers is unavailable. Try again shortly.')).toBeVisible();
+});
+
+test('a recorder search that fails says so', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /^How recorded/ }).click();
+  await page.getByRole('button', { name: 'Search for' }).click();
+  await page.getByRole('menuitemradio', { name: 'Recorder' }).click();
+  await page.route(/recordedBy/, (route) => route.fulfill({ status: 500, body: '' }));
+  await page.getByRole('combobox', { name: 'Recorder' }).fill('birder');
+  await expect(page.getByText('Searching recorders is unavailable. Try again shortly.')).toBeVisible();
 });
 
 test('the recorder search picks a name as GBIF holds it, and a link keeps it', async ({ page }) => {

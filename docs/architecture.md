@@ -155,7 +155,7 @@ Components sit in folders by atomic level. The level depends on how a component 
 | End to end (Playwright) | `pnpm test:e2e`      | Journeys through the built site, against the fake world                              |
 | Contract                | `pnpm test:contract` | Live GBIF answers still match the client's expectations                              |
 
-The e2e build (`pnpm build:e2e`) bakes from `tests/e2e/fake/world.ts`, a small fixed stand-in for GBIF, iNaturalist, the basemaps and the geocoder. The browser gets its answers from the same file, so baked and live data agree. A new request the app makes needs an answer there, or the journeys will fail. `tests/unit/helpers` has fakes for the network, storage and tiles.
+The e2e build (`pnpm build:e2e`) bakes from `tests/e2e/fake/world.ts`, a small fixed stand-in for GBIF, iNaturalist, the basemaps and the geocoder. The browser gets its answers from the same file, so baked and live data agree. A new request the app makes needs an answer there, or the journeys will fail. `tests/unit/helpers` has fakes for the network, storage and tiles. Journeys on the drawn map share `tests/e2e/map.ts` (waiting for cells, reading a colour), and accessibility scans go through `expectNoViolations` in `tests/e2e/axe.ts`, which scans a page, or one part of it, in both themes: whole pages in `a11y.spec.ts`, what opens over them in `overlays-a11y.spec.ts`.
 
 ## Recipes
 

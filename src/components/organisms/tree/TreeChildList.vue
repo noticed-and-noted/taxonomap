@@ -127,7 +127,7 @@ watch(
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col px-4">
-    <h3 class="sr-only">{{ capitalise(noun) }} in {{ displayName(focus) }}</h3>
+    <h2 class="sr-only">{{ capitalise(noun) }} in {{ displayName(focus) }}</h2>
     <UnfoldTransition class="-mx-4" :is-shown="hasTrack">
       <TreeRankTrack :steps="steps" @go="emit('go', $event)" />
     </UnfoldTransition>

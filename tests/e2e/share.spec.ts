@@ -1,7 +1,8 @@
 /** The share card: a still of the map (PNG or another format), framed by dragging its preview, and a GIF of Analyse's months (see fixtures.ts). */
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import { expect, test } from './fixtures';
+import { BRITAIN_VIEW } from './map';
 
 /** Drawing waits for every tile, so it can take a while on a slow machine. */
 const MAKING_MS = 30_000;
@@ -78,6 +79,56 @@ test(
   },
 );
 
+test('Custom takes a width and height, kept in ratio until unlinked', async ({ page }) => {
+  const { dialog, ready } = await openReadyShare(page);
+  await dialog.getByText('Square', { exact: true }).click();
+  await dialog.getByRole('button', { name: 'Settings' }).click();
+  await dialog.getByText('Custom', { exact: true }).click();
+  const width = dialog.getByRole('spinbutton', { name: 'Width in pixels' });
+  const height = dialog.getByRole('spinbutton', { name: 'Height in pixels' });
+  await width.fill('900');
+  await width.press('Enter');
+  await expect(height).toHaveValue('900');
+  await dialog.getByRole('button', { name: 'Keep width and height in ratio' }).click();
+  await height.fill('600');
+  await height.press('Enter');
+  await expect(width).toHaveValue('900');
+  await expect(dialog.getByText('900 × 600').first()).toBeVisible();
+  await expect(ready).toBeVisible({ timeout: MAKING_MS });
+});
+
+test('a hexagon picked on the preview shows its species, until it is unselected', async ({ page }) => {
+  await page.goto(`/?taxon=212&${BRITAIN_VIEW}`);
+  await openMapShare(page);
+  const dialog = page.getByRole('dialog', { name: 'Share this view' });
+  await expect(dialog.getByText('Ready', { exact: true })).toBeVisible({ timeout: MAKING_MS });
+  const map = dialog.getByRole('region', { name: /^Image preview map/ });
+  const { width, height } = (await map.boundingBox())!;
+  await map.click({ position: { x: width * 0.3, y: height * 0.6 } });
+  await expect(dialog.getByText('The selected hexagon stays in view.')).toBeVisible();
+  await expect(dialog.getByText('Ready', { exact: true })).toBeVisible({ timeout: MAKING_MS });
+  await dialog.getByRole('button', { name: 'Unselect hex' }).click();
+  await expect(dialog.getByText('Select a hexagon to show its species.')).toBeVisible();
+  // The page has no cell selected throughout.
+  await expect(page).not.toHaveURL(/hex=/);
+});
+
+test('Copy link copies the page’s address, and says when it can’t', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const { dialog } = await openReadyShare(page);
+  const copy = dialog.getByRole('button', { name: 'Copy link' });
+  await copy.click();
+  await expect(dialog.getByRole('button', { name: 'Copied' })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
+
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new DOMException('', 'NotAllowedError'));
+  });
+  await expect(copy).toBeVisible();
+  await copy.click();
+  await expect(dialog.getByText('Couldn’t copy the link').first()).toBeVisible();
+});
+
 test('the share button appears once Near me has an area and Analyse a species', async ({ page }) => {
   const shareButton = page.getByRole('button', { name: 'Share this view' });
   for (const [empty, picked] of [
@@ -103,12 +154,7 @@ test("Near me's preview moves, keeping the area in view", async ({ page }) => {
 
   // A drag far past the area moves the map only as far as keeps it in view, and makes the image again.
   const download = dialog.getByRole('button', { name: 'Download PNG' });
-  // The fake tiles make the image again too quickly to catch the button disabled, so note when it is.
-  await download.evaluate((button) => {
-    new MutationObserver(() => {
-      if (button.hasAttribute('disabled')) button.dataset['wasDisabled'] = 'yes';
-    }).observe(button, { attributes: true, attributeFilter: ['disabled'] });
-  });
+  await noteDisabled(download);
   const preview = (await dialog.getByRole('region', { name: /^Image preview map/ }).boundingBox())!;
   await page.mouse.move(preview.x + preview.width * 0.4, preview.y + preview.height / 2);
   await page.mouse.down();
@@ -144,6 +190,16 @@ test("Analyse makes a GIF of the species' months without moving the page's month
   await expect(dialog).toBeHidden();
 });
 
+test('Spread makes a GIF of its years', async ({ page }) => {
+  await page.goto('/?analyse=1&ak=2490719&av=spread&ayr=2018-2020');
+  await page.getByRole('button', { name: 'Share this view' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Share this view' });
+  await expect(dialog.getByText('GIF · 3 frames, ready')).toBeVisible({ timeout: MAKING_MS });
+  const download = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Download GIF' }).click();
+  expect((await download).suggestedFilename()).toMatch(/^taxonomap-.+-spread\.gif$/);
+});
+
 /** Opens the share dialog from the map's Share, which sits in the Explore panel (a sheet on phones) and so needs it out first. */
 async function openMapShare(page: Page) {
   const explore = page.getByRole('button', { name: /^Explore\b/ }).filter({ visible: true });
@@ -157,6 +213,47 @@ async function openMapShare(page: Page) {
   if (!isOut) await explore.click();
   await shareButton.click();
 }
+
+/** Notes on a button each time it is disabled, as the fake tiles make an image too quickly to catch it. */
+async function noteDisabled(button: Locator) {
+  await button.evaluate((element) => {
+    delete element.dataset['wasDisabled'];
+    new MutationObserver(() => {
+      if (element.hasAttribute('disabled')) element.dataset['wasDisabled'] = 'yes';
+    }).observe(element, { attributes: true, attributeFilter: ['disabled'] });
+  });
+}
+
+test('a record’s photo moves in its frame by the arrow keys or a drag', async ({ page }) => {
+  // The site's own image route, which the preview server lacks: a photo wider than its frame, so it has room to move.
+  await page.route('**/gbif-image/**', (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"/>',
+    }),
+  );
+  await page.goto('/?taxon=212&view=-1.50,52.50,5.0&hex=-1.5000,52.5000&panel=hex');
+  await shareFirstRecord(page);
+  const dialog = page.getByRole('dialog', { name: 'Share this view' });
+  const ready = dialog.getByText('Ready', { exact: true });
+  await expect(ready).toBeVisible({ timeout: MAKING_MS });
+  const download = dialog.getByRole('button', { name: 'Download PNG' });
+  const photo = dialog.getByRole('button', { name: /^Frame the photo/ });
+
+  await noteDisabled(download);
+  await photo.press('ArrowLeft');
+  await expect(download).toHaveAttribute('data-was-disabled', 'yes');
+  await expect(ready).toBeVisible({ timeout: MAKING_MS });
+
+  await noteDisabled(download);
+  const box = (await photo.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 4, box.y + box.height / 4, { steps: 5 });
+  await page.mouse.up();
+  await expect(download).toHaveAttribute('data-was-disabled', 'yes');
+  await expect(ready).toBeVisible({ timeout: MAKING_MS });
+});
 
 /** Opens the first record in the list on the page, and its own Share from the row's Actions menu. */
 async function shareFirstRecord(page: Page) {
@@ -213,5 +310,20 @@ test.describe('on an iPhone', () => {
     await expect
       .poll(() => page.evaluate(() => (window as unknown as { shared: string[] }).shared))
       .toEqual(['taxonomap-all-recorded-life.png']);
+  });
+
+  test('a share sheet that refuses says so, or saves a download instead', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.assign(navigator, {
+        canShare: () => true,
+        share: () => Promise.reject(new DOMException('', 'NotAllowedError')),
+      });
+    });
+    const { dialog } = await openReadyShare(page);
+    await dialog.getByRole('button', { name: 'Share', exact: true }).click();
+    await expect(dialog.getByText('Sharing didn’t work. Download it instead.').first()).toBeVisible();
+    const download = page.waitForEvent('download');
+    await dialog.getByRole('button', { name: 'Save to Photos' }).click();
+    expect((await download).suggestedFilename()).toBe('taxonomap-all-recorded-life.png');
   });
 });

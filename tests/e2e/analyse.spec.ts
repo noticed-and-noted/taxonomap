@@ -160,10 +160,9 @@ test('both views can adjust for recording effort', { tag: '@mobile' }, async ({ 
   await page.keyboard.press('Escape');
   await page.getByRole('tab', { name: 'Spread' }).click();
   await page.getByRole('button', { name: 'Analysis settings' }).click();
-  // By keyboard: a press on the label's text takes focus out of the popover, which closes it on wide screens.
-  const heatMap = page.getByRole('radio', { name: 'Heat map' });
-  await heatMap.focus();
-  await heatMap.press('Space');
+  // A press on the label's text leaves the settings open.
+  await page.getByText('Heat map', { exact: true }).click();
+  await expect(page.getByRole('radio', { name: 'Heat map' })).toBeChecked();
   await page.getByLabel('Heat map strategy', { exact: true }).selectOption('world');
   await expect(page).toHaveURL(/ame=world/);
   await expect(page.getByRole('group', { name: 'Per million records, by year' })).toBeVisible();

@@ -3,6 +3,7 @@
  * An icon button that opens a popover under it, Raycast-style: the content in the default slot, then a footer of
  * key hints (`hints` slot). On opening, focus moves to the content's `[data-autofocus]` element. Escape, a press
  * outside or focus leaving closes it; the slot's `close` closes it from inside, focus back on the button.
+ * The popover itself takes focus (`tabindex`), so a press on a chart or label in it doesn't count as focus leaving.
  * Turning `disabled` on closes it: the list it acts on is reloading, for another cell.
  * A dot on the button marks a setting other than the default (`isActive`); the fill marks only an open popover. With `text` the button names the setting
  * with a chevron instead of an icon (Near me's "5 km"). It emits `open` as it opens, so content can load then.
@@ -101,6 +102,7 @@ function onFocusOut(event: FocusEvent) {
     <div
       v-if="isOpen"
       ref="panel"
+      tabindex="-1"
       class="absolute right-0 top-full z-30 mt-1.5 flex flex-col overflow-hidden rounded-lg border border-border-strong bg-surface-2 shadow-panel max-md:fixed max-md:inset-0 max-md:mt-0 max-md:w-auto max-md:rounded-none max-md:border-0 max-md:bg-surface max-md:shadow-none"
       :class="isWide ? 'w-80' : 'w-64'"
       :aria-label="label"

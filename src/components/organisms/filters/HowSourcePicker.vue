@@ -23,12 +23,22 @@ const sourceLabel = (value: Source) => SOURCES.find((choice) => choice.value ===
   <div class="flex flex-col">
     <PublisherPicker :is-search-shown="source === 'publisher'">
       <template #scope>
-        <ChoiceMenu v-model="source" label="Search for" :text="sourceLabel(source)" :choices="SOURCES" />
+        <ChoiceMenu
+          v-model="source"
+          :label="`Search for: ${sourceLabel(source)}`"
+          :text="sourceLabel(source)"
+          :choices="SOURCES"
+        />
       </template>
     </PublisherPicker>
     <RecorderPicker :is-search-shown="source === 'recorder'">
       <template #scope>
-        <ChoiceMenu v-model="source" label="Search for" :text="sourceLabel(source)" :choices="SOURCES" />
+        <ChoiceMenu
+          v-model="source"
+          :label="`Search for: ${sourceLabel(source)}`"
+          :text="sourceLabel(source)"
+          :choices="SOURCES"
+        />
       </template>
     </RecorderPicker>
   </div>

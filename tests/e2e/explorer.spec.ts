@@ -1,6 +1,7 @@
 /** Map explorer journeys, against the fake world (see fixtures.ts). */
 import type { Locator, Page, Request } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { cellTip, mapWithCells } from './map';
 
 const INATURALIST_DATASET = '50c9509d-22c7-4a22-a47d-8c48425ef4a7';
 
@@ -335,22 +336,15 @@ test('a sound that fails to load says so', async ({ page }) => {
 test('the cell tooltip hides while the map is dragged', async ({ page }, info) => {
   test.skip(info.project.name === 'mobile', 'touch has no hover tooltip');
   await page.goto('/?taxon=2492462&view=-1.50,52.50,5.0');
-  const box = (await page.locator('.maplibregl-canvas').boundingBox())!;
-  const [centreX, centreY] = [box.x + box.width / 2, box.y + box.height / 2];
-  const tooltip = page.getByTestId('map').getByText(/records?$/);
-  // The cells load after the map does; keep nudging the pointer until one is under it.
-  await expect(async () => {
-    await page.mouse.move(centreX, centreY + 1);
-    await page.mouse.move(centreX, centreY);
-    await expect(tooltip).toBeVisible({ timeout: 500 });
-  }).toPass();
+  const tooltip = cellTip(page);
+  const { centre } = await mapWithCells(page);
   await page.mouse.down();
-  await page.mouse.move(centreX + 30, centreY, { steps: 5 });
+  await page.mouse.move(centre.x + 30, centre.y, { steps: 5 });
   await expect(tooltip).toBeHidden();
-  await page.mouse.move(centreX + 40, centreY, { steps: 3 });
+  await page.mouse.move(centre.x + 40, centre.y, { steps: 3 });
   await expect(tooltip).toBeHidden();
   await page.mouse.up();
-  await page.mouse.move(centreX + 41, centreY);
+  await page.mouse.move(centre.x + 41, centre.y);
   await expect(tooltip).toBeVisible();
 });
 
@@ -495,19 +489,6 @@ test('a click anywhere on a cell’s species but its photo opens its About, and 
   await expect(page).toHaveURL(/hex=/);
 });
 
-/** The map canvas, once its cells have loaded (a hover tooltip shows over the centre). */
-async function mapWithCells(page: Page) {
-  const canvas = page.locator('.maplibregl-canvas');
-  const box = (await canvas.boundingBox())!;
-  const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-  await expect(async () => {
-    await page.mouse.move(centre.x, centre.y + 1);
-    await page.mouse.move(centre.x, centre.y);
-    await expect(page.getByTestId('map').getByText(/records?$/)).toBeVisible({ timeout: 500 });
-  }).toPass();
-  return { canvas, box, centre };
-}
-
 test('a click or Enter on the map selects the cell there, and Escape or a click off the cells clears it', async ({
   page,
 }, info) => {
@@ -540,18 +521,12 @@ test('a cell found to hold no records drops its count from the tooltip', async (
   });
   // No species falls under this taxon, so every cell's exact count comes back as 0.
   await page.goto('/?taxon=999999&view=-1.50,52.50,5.0');
-  const canvas = page.locator('.maplibregl-canvas');
-  const box = (await canvas.boundingBox())!;
-  await expect(async () => {
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 1);
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await expect(page.getByTestId('map').getByText(/records?$/)).toBeVisible({ timeout: 500 });
-  }).toPass();
+  const { canvas, centre } = await mapWithCells(page);
   releaseCount();
-  await expect(page.getByTestId('map').getByText(/records?$/)).toBeHidden();
+  await expect(cellTip(page)).toBeHidden();
   // Back on the cell, perhaps before the map has redrawn without it, there is still no tip to show.
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 1);
-  await expect(page.getByTestId('map').getByText(/records?$/)).toBeHidden();
+  await page.mouse.move(centre.x, centre.y + 1);
+  await expect(cellTip(page)).toBeHidden();
   // The next draw leaves the cell known to be empty out; panning makes sure one happens.
   await canvas.focus();
   await page.keyboard.press('ArrowRight');

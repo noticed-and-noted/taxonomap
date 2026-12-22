@@ -54,7 +54,7 @@ onBeforeUnmount(() => controller?.abort());
 <template>
   <ChoiceMenu
     v-model="radius"
-    label="Radius"
+    :label="`Radius: ${radius} km`"
     :text="`${radius} km`"
     heading="Within"
     count-label="Species"

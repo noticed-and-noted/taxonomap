@@ -118,6 +118,14 @@ test('About scrolls as one under its tabs, and a newly picked tab starts at its 
   expect(contentBox!.y).toBeGreaterThanOrEqual(tabsBox!.y + tabsBox!.height - 1);
 });
 
+test('the year chart names the year under the pointer, with its records', async ({ page }) => {
+  await page.goto(`${ABOUT_BLACKBIRD}&about=stats`);
+  const chart = page.getByRole('tabpanel').locator('.plot-box svg').first();
+  await chart.hover();
+  const tip = page.getByText(/^(19|20)\d{2}$/).filter({ visible: true });
+  await expect(tip.first()).toBeVisible();
+});
+
 test('About tucks aside and comes back, its photos open, and closing it hands the panel to Explore', async ({
   page,
 }) => {

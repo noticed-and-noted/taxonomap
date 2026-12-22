@@ -1,5 +1,6 @@
 /** "What's near me" journeys, against the fake world (see fixtures.ts). */
 import { chooseMode, expect, test } from './fixtures';
+import { BRITAIN_VIEW } from './map';
 
 const LONDON = '/?near=1&at=51.507,-0.128&r=2';
 
@@ -114,9 +115,55 @@ test('the place search picks by keyboard or pointer, and closes on Escape or a c
   await expect(page).toHaveURL(/at=51\.507/);
 });
 
-test('a refused location request says so', async ({ page }) => {
+test('a location request that is refused, or finds nothing, says so', async ({ page }) => {
   // No permission granted, so the browser refuses.
   await page.goto('/?near=1');
   await page.getByRole('button', { name: 'Use my location' }).click();
   await expect(page.getByText(/denied|blocked|permission/i).first()).toBeVisible();
+
+  // Playwright can only grant or refuse, so this stands in for a device that runs out of time.
+  await page.addInitScript(() => {
+    navigator.geolocation.getCurrentPosition = (_onFound, onFailed) =>
+      onFailed?.({ code: 3, message: '', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 });
+  });
+  await page.reload();
+  await page.getByRole('button', { name: 'Use my location' }).click();
+  await expect(page.getByRole('button', { name: /^Your location isn’t available right now/ })).toBeEnabled();
+  await expect(page).not.toHaveURL(/at=/);
+});
+
+test('a click on the map drops the pin there and lists the species around it', async ({ page }) => {
+  await page.goto(`/?near=1&${BRITAIN_VIEW}`);
+  await page.getByRole('button', { name: /^Drop a pin/ }).click();
+  const box = (await page.locator('.maplibregl-canvas').boundingBox())!;
+  await expect(async () => {
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page).toHaveURL(/at=52\.5\d*(%2C|,)-1\.5/, { timeout: 1000 });
+  }).toPass();
+  await expect(page.getByRole('list', { name: 'Species' }).getByText('Common Blackbird').first()).toBeVisible();
+});
+
+test('the group menu narrows as you type and picks by keyboard, giving focus back to its button', async ({ page }) => {
+  await page.goto(LONDON);
+  const species = page.getByRole('list', { name: 'Species' });
+  await expect(species.getByText('Common Blackbird').first()).toBeVisible();
+  const button = page.getByRole('button', { name: 'Filter by group' }).first();
+  await button.press('Enter');
+  const box = page.getByRole('combobox', { name: 'Filter by group' });
+  await expect(box).toBeFocused();
+  await box.fill('zzzz');
+  await expect(page.getByRole('listbox', { name: 'Filter by group' }).getByRole('option')).toHaveCount(0);
+  await box.fill('');
+  await box.press('ArrowDown');
+  await box.press('ArrowUp');
+  await box.fill('mamm');
+  await box.press('Enter');
+  await expect(box).toBeHidden();
+  await expect(button).toBeFocused();
+  await expect(species.getByText('Red Fox').first()).toBeVisible();
+  await expect(species.getByText('Common Blackbird')).toHaveCount(0);
+
+  await button.press('Enter');
+  await box.press('Escape');
+  await expect(box).toBeHidden();
 });
