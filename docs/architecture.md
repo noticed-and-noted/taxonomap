@@ -80,6 +80,8 @@ Every filter is one entry in `FILTERS` in `src/stores/filters.ts`. From that lis
 - `$groupCounts`: the badge on each rail group
 - `clearFilters()`: "clear all"
 
+The numbers beside a group's options (`useFacetCounts`) are counted in `$countedFilter` (`src/stores/map-filter.ts`), the records the mode lists: Near me's area (`$nearFilter` in `src/stores/near-filter.ts`), Analyse's species in its years, or the filters alone.
+
 The helpers `list`, `flag` and `nullable` cover the common shapes (a set of values, an on/off switch, an optional single value).
 
 An `OccurrenceFilter` becomes GBIF query parameters in one place, `filterToParams` in `src/lib/gbif/occurrence.ts`. The GraphQL queries are built from those same parameters (`toPredicate` in `graphql.ts`), and the map tiles use `tileParams` in `maps.ts`, so the three can't drift apart.

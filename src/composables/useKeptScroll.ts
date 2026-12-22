@@ -14,8 +14,9 @@ export interface KeptScrollOptions {
   /** Names the list's data, so a place is only gone back to in the list it was kept from. */
   listKey: () => string;
   rowCount: () => number;
-  /** Whether another page can be asked for right now. */
-  canLoadMore: () => boolean;
+  /** Whether there is another page to ask for (not once one has failed). */
+  hasMore: () => boolean;
+  isLoadingMore: () => boolean;
   loadMore: () => void;
 }
 
@@ -25,18 +26,22 @@ let kept: KeptPlace | null = null;
  * Puts a paged list back where it was scrolled to when it is shown again (coming back from a species' About, say),
  * loading the pages it had first.
  */
-export function useKeptScroll({ scroller, listKey, rowCount, canLoadMore, loadMore }: KeptScrollOptions): void {
+export function useKeptScroll(options: KeptScrollOptions): void {
+  const { scroller, listKey, rowCount, hasMore, isLoadingMore, loadMore } = options;
   let place = kept;
 
   /** Loads the next missing page, or scrolls to the place once the rows reach it. */
   function goBack() {
     if (!place || !scroller.value || rowCount() === 0 || listKey() !== place.listKey) return;
-    if (rowCount() < place.rowCount && canLoadMore()) return loadMore();
+    if (rowCount() < place.rowCount) {
+      if (isLoadingMore()) return;
+      if (hasMore()) return loadMore();
+    }
     scroller.value.scrollTop = place.top;
     place = null;
   }
 
-  watch([scroller, rowCount, canLoadMore, listKey], goBack, { immediate: true, flush: 'post' });
+  watch([scroller, rowCount, hasMore, isLoadingMore, listKey], goBack, { immediate: true, flush: 'post' });
   onBeforeUnmount(() => {
     if (scroller.value) kept = { listKey: listKey(), top: scroller.value.scrollTop, rowCount: rowCount() };
   });

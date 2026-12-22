@@ -43,8 +43,16 @@ describe('record fields', () => {
 
   it('shows the event date, else the year', () => {
     expect(recordDate(record({ eventDate: '2024-05-06T10:00:00' }))).toBe('2024-05-06');
+    expect(recordDate(record({ eventDate: '2024-05' }))).toBe('2024-05');
     expect(recordDate(record({ year: 1999 }))).toBe('1999');
     expect(recordDate(record({}))).toBeUndefined();
+  });
+
+  it('gives the start of a range, as a date that can be read back', () => {
+    expect(recordDate(record({ eventDate: '2023/2024' }))).toBe('2023');
+    expect(recordDate(record({ eventDate: '2024-05/2024-06' }))).toBe('2024-05');
+    expect(recordDate(record({ eventDate: '2024-05-01/2024-05-03' }))).toBe('2024-05-01');
+    expect(recordDateTime(record({ eventDate: '2023/2024' }))).toBe('2023 – 2024');
   });
 
   it('shortens the date: day and month this year, month and year before, else the year', () => {

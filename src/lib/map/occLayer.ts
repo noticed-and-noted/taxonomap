@@ -302,7 +302,7 @@ class OccLayerController {
     // A filter can switch between density and adhoc tiles, which can change the level.
     this.#stopListeningToFilter = options.listenFilter(this.#onMoveEnd);
     if (isLoaded) this.#planView();
-    else map.once('load', () => this.#planView());
+    else map.once('load', this.#onLoad);
   }
 
   #size() {
@@ -672,6 +672,8 @@ class OccLayerController {
     if (!isSameView) this.#plan(view);
   };
 
+  readonly #onLoad = () => this.#planView();
+
   readonly #onMoveEnd = () => {
     this.#ahead = [];
     this.#later = [];
@@ -748,10 +750,14 @@ class OccLayerController {
   }
 
   destroy() {
+    // Emptied first, or each cancelled fetch would start the next one queued.
+    this.#high = [];
+    this.#low = [];
     this.#cancel(() => true);
     this.#worldLoads.abort();
     this.#map.easeTo = this.#easeTo;
     this.#map.flyTo = this.#flyTo;
+    this.#map.off('load', this.#onLoad);
     this.#map.off('move', this.#onMove);
     this.#map.off('moveend', this.#onMoveEnd);
     this.#stopListeningToFilter();

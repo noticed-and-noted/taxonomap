@@ -36,7 +36,6 @@ import { STARTING_SPECIES } from '~/lib/analyse/starting-species';
 import { PLAYBACK_SPEEDS, type PlaybackSpeed } from '~/lib/analyse/timeline';
 import type { PhotoTaxon } from '~/lib/photos/taxon-photos';
 import { slugify } from '~/lib/species/names';
-import { nearFilter } from '~/lib/near/data';
 import type { MapFrame } from '~/lib/map/frameLayers';
 import { EMPTY } from '~/lib/map/style';
 import {
@@ -50,9 +49,10 @@ import {
   yearsIncluded,
 } from './analyse';
 import { $basemap, $openRecord } from './explorer';
-import { $filterPills, $occurrenceFilter } from './filters';
+import { $filterPills } from './filters';
 import { $mode } from './mode';
 import { $nearAt, $nearRadius, $nearThisMonth, $nearTotal } from './near';
+import { $nearFilter } from './near-filter';
 import { $spreadBars, $spreadMap, $spreadRange, spreadMapAt } from './spread';
 import { $mapBaseline, $mapFilter } from './map-filter';
 import { $densityPeak } from './map-messages';
@@ -341,10 +341,8 @@ export function filtersOneSpecies(): boolean {
  * @param area The area's WKT; undefined for the whole world.
  */
 export function topSpeciesFilter(area: string | undefined): OccurrenceFilter {
-  const at = $mode.get() === 'near' ? $nearAt.get() : null;
-  if (!at) return { ...$mapFilter.get(), geometry: area };
-  const month = $nearThisMonth.get() ? new Date().getMonth() + 1 : undefined;
-  return nearFilter({ ...at, radiusKm: $nearRadius.get(), month, filter: $occurrenceFilter.get() });
+  const near = $mode.get() === 'near' ? $nearFilter.get() : null;
+  return near ?? { ...$mapFilter.get(), geometry: area };
 }
 
 /**
