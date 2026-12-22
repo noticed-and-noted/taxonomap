@@ -9,7 +9,7 @@
  * (see ~/lib/photos/taxon-photos).
  *
  * Isomorphic: build time imports ~/lib/gbif/server first (Node transport);
- * the /species/view fallback calls it in the browser.
+ * the map's About calls it in the browser.
  */
 import {
   getRedListCategory,

@@ -2,7 +2,9 @@
 import { effectScope } from 'vue';
 import { useAboutSpecies } from '~/composables/useAboutSpecies';
 import { loadNameIndex } from '~/lib/data/name-index';
+import type { UsableSound } from '~/lib/gbif/licence';
 import { taxonPhotos } from '~/lib/photos/taxon-photos';
+import { taxonSounds } from '~/lib/photos/taxon-sounds';
 import { loadSpeciesData, type SpeciesData } from '~/lib/species/data';
 import { nameMeaning } from '~/lib/species/etymology';
 import { withInatName } from '~/lib/species/inat-name';
@@ -10,12 +12,22 @@ import { wikipediaIntro } from '~/lib/species/wikipedia';
 
 vi.mock('~/lib/data/name-index', () => ({ loadNameIndex: vi.fn() }));
 vi.mock('~/lib/photos/taxon-photos', () => ({ taxonPhotos: vi.fn() }));
-vi.mock('~/lib/species/data', () => ({ loadSpeciesData: vi.fn() }));
+vi.mock('~/lib/photos/taxon-sounds', () => ({ taxonSounds: vi.fn() }));
+vi.mock('~/lib/species/data', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/lib/species/data')>()),
+  loadSpeciesData: vi.fn(),
+}));
 vi.mock('~/lib/species/etymology', () => ({ nameMeaning: vi.fn() }));
 vi.mock('~/lib/species/inat-name', () => ({ withInatName: vi.fn() }));
 vi.mock('~/lib/species/wikipedia', () => ({ wikipediaIntro: vi.fn() }));
 
-const ROBIN = { key: 1, rank: 'SPECIES', canonicalName: 'Erithacus rubecula' } as SpeciesData;
+const ROBIN = {
+  key: 1,
+  rank: 'SPECIES',
+  canonicalName: 'Erithacus rubecula',
+  classification: [{ key: 1, name: 'Animalia', rank: 'KINGDOM' }],
+} as unknown as SpeciesData;
+const SONG: UsableSound = { url: 'https://sounds.example/1.wav', licence: 'CC-BY' };
 const INTRO = { title: 'Robin', url: 'https://en.wikipedia.org/wiki/Robin', paragraphs: ['A bird.'] };
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 
@@ -33,6 +45,7 @@ beforeEach(() => {
     .mockImplementation(async (data) => ({ ...data, commonName: 'European Robin' }));
   vi.mocked(wikipediaIntro).mockReset().mockResolvedValue(INTRO);
   vi.mocked(taxonPhotos).mockReset().mockResolvedValue([]);
+  vi.mocked(taxonSounds).mockReset().mockResolvedValue([SONG]);
   vi.mocked(nameMeaning).mockReset().mockResolvedValue([]);
 });
 
@@ -45,7 +58,16 @@ it('loads the data with iNaturalist’s name, then the extras', async () => {
   expect(about.intro.value).toEqual(INTRO);
   expect(about.isIntroLoading.value).toBe(false);
   expect(about.photos.value).toEqual([]);
+  expect(about.sounds.value).toEqual([SONG]);
   expect(about.nameParts.value).toEqual([]);
+});
+
+it('looks up no sounds for a plant', async () => {
+  vi.mocked(loadSpeciesData).mockResolvedValue({ ...ROBIN, classification: [] });
+  const about = openRobin();
+  await settle();
+  expect(about.sounds.value).toEqual([]);
+  expect(taxonSounds).not.toHaveBeenCalled();
 });
 
 it('takes the name index’s name without asking iNaturalist', async () => {
@@ -61,13 +83,14 @@ it('takes the name index’s name without asking iNaturalist', async () => {
 });
 
 it('leaves out extras that fail', async () => {
-  for (const lookup of [wikipediaIntro, taxonPhotos, nameMeaning])
+  for (const lookup of [wikipediaIntro, taxonPhotos, taxonSounds, nameMeaning])
     vi.mocked(lookup).mockRejectedValue(new Error('offline'));
   const about = openRobin();
   await settle();
   expect(about.error.value).toBeNull();
   expect(about.intro.value).toBeNull();
   expect(about.photos.value).toEqual([]);
+  expect(about.sounds.value).toEqual([]);
   expect(about.nameParts.value).toBeNull();
 });
 

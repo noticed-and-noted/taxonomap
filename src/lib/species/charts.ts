@@ -1,4 +1,4 @@
-/** Chart inputs for a species page, shared by the static page and the fallback. */
+/** Chart inputs for a species page, shared by the static page and the map's About. */
 import { countryName } from '~/lib/format';
 import type { SpeciesData } from './data';
 

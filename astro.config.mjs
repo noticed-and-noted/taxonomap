@@ -20,16 +20,6 @@ process.env.PUBLIC_APP_VERSION ??= packageJson.version;
 // Only assign when set: process.env turns undefined into the string "undefined".
 if (process.env.GITHUB_SHA) process.env.PUBLIC_BUILD_ID ??= process.env.GITHUB_SHA.slice(0, BUILD_ID_LENGTH);
 
-// public/_redirects rewrites /species/view/{key} to the view page on Pages; do the same in dev
-// (`astro preview` drops Vite plugins, so it 404s there).
-const rewriteSpeciesView = (/** @type {{ middlewares: import('vite').Connect.Server }} */ server) => {
-  server.middlewares.use((req, _res, next) => {
-    req.url = req.url?.replace(/^\/species\/view\/\d+\/?(?=\?|$)/, '/species/view/');
-    next();
-  });
-};
-const speciesViewRewrite = { name: 'species-view-rewrite', configureServer: rewriteSpeciesView };
-
 const site = process.env.PUBLIC_SITE_URL || 'https://app.taxonomap.com';
 
 export default defineConfig({
@@ -42,14 +32,13 @@ export default defineConfig({
   integrations: [
     vue(),
     sitemap({
-      // The /species/view fallback is noindex; keep it out of the sitemap.
-      filter: (page) => !/\/(species\/view|offline|near|404)/.test(page),
+      filter: (page) => !/\/(offline|near|404)/.test(page),
     }),
     serviceWorker(),
   ],
   prefetch: { prefetchAll: false, defaultStrategy: 'hover' },
   vite: {
-    plugins: [tailwindcss(), speciesViewRewrite],
+    plugins: [tailwindcss()],
     // functions/gbif-image serves GBIF's cached photos from our own domain on Pages; dev passes them on the same way.
     server: {
       proxy: {

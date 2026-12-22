@@ -22,7 +22,7 @@ test('layout and metric live in the URL', async ({ page }) => {
   await page.getByText('Blocks', { exact: true }).click();
   await expect(page).toHaveURL(/layout=blocks/);
   await page.getByRole('button', { name: /^Size by:/ }).click();
-  await page.getByRole('button', { name: 'Species', exact: true }).click();
+  await page.getByRole('menuitemradio', { name: 'Species', exact: true }).click();
   await expect(page).toHaveURL(/metric=species/);
   await page.reload();
   await expect(page.getByRole('group', { name: /^Blocks of/ })).toHaveAttribute('aria-label', /sized by species/);
@@ -34,8 +34,9 @@ test('a phone always has Blocks, whatever layout a link asks for', { tag: '@mobi
   const chart = page.getByRole('group', { name: /^Blocks of/ });
   await expect(chart).toBeVisible();
   await expect(page.getByRole('button', { name: /^Layout:/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Details' }).click();
   await page.getByRole('button', { name: /^Size by:/ }).click();
-  await page.getByRole('button', { name: 'Species', exact: true }).click();
+  await page.getByRole('menuitemradio', { name: 'Species', exact: true }).click();
   await expect(chart).toHaveAttribute('aria-label', /sized by species/);
 });
 
@@ -67,7 +68,7 @@ test('on a phone, the bar opens the sheet, which Back leaves as it was', { tag: 
   const resize = details.getByRole('button', { name: /^Resize panel/ });
   await resize.press('ArrowUp');
   await expect(resize).toHaveAccessibleName(/full height/);
-  await expect(details.getByText('Records', { exact: true })).toBeVisible();
+  await expect(details.getByRole('term').filter({ hasText: 'Records' })).toBeVisible();
 
   // Opening a group, then going back, both keep the sheet's height.
   await details.locator('li button').first().click();
@@ -76,6 +77,45 @@ test('on a phone, the bar opens the sheet, which Back leaves as it was', { tag: 
   await page.goBack();
   await expect(bar).toContainText('Animals');
   await expect(resize).toHaveAccessibleName(/full height/);
+});
+
+test('on a phone, tapping a species opens its details', { tag: '@mobile' }, async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile', 'the sheet is for phones');
+  await page.goto('/tree?focus=2482468');
+  const toggle = page.locator('.tree-bar').getByRole('button', { name: 'Details' });
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await page
+    .getByRole('group', { name: /^Blocks of/ })
+    .getByRole('button', { name: /^Northern Raven, / })
+    .click();
+  await expect(page.locator('.tree-bar')).toContainText('Northern Raven');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('region', { name: 'Details' })).toBeVisible();
+});
+
+/** Playwright can't emulate an installed app, so this applies the page's own styles for one. */
+function applyInstalledStyles() {
+  const rules = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]);
+  for (const rule of rules) {
+    if (rule instanceof CSSMediaRule && rule.conditionText.includes('display-mode')) rule.media.mediaText = 'all';
+  }
+}
+
+test('installed on a phone, one tap leaves the tree', { tag: '@mobile' }, async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile', 'the way out is on phones');
+  await page.goto('/?panel=about&taxon=2490719');
+  await page.getByRole('navigation', { name: 'Classification' }).getByRole('link').first().click();
+  await expect(page.locator('.tree-bar')).toBeVisible();
+  const wayOut = page.getByRole('link', { name: 'Leave the Tree of Life' });
+  await expect(wayOut).toHaveCount(0);
+
+  await page.evaluate(applyInstalledStyles);
+  await expect(wayOut).toBeVisible();
+  // Moving within the tree adds steps to the history, which the way out skips.
+  await page.getByRole('navigation', { name: 'Tree position' }).getByRole('button', { name: 'Life' }).click();
+  await expect(page.locator('.tree-bar')).toContainText('Life');
+  await wayOut.click();
+  await expect(page).toHaveURL(/panel=about&taxon=2490719/);
 });
 
 test(

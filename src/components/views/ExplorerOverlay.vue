@@ -573,12 +573,33 @@ onBeforeUnmount(() => {
     transition: none;
   }
 }
-/* The sheets open from the bar's top edge, not over it, and stop short of the header's bottom as before. */
+/* The sheets open from the bar's top edge, not over it. */
 .explorer-overlay:has(.phone-bottom-row) :deep(.bottom-sheet) {
   --sheet-floor: calc(3rem + env(safe-area-inset-bottom));
   --sheet-inset: 0px;
-  bottom: var(--sheet-floor);
-  max-height: calc(92dvh - var(--sheet-floor));
+}
+/* A sheet being dragged or fully open rises over the header (its pills go up to 30); it drops back only once it has
+   slid clear. At rest lower down it stays under the header, whose menus open over it. */
+.explorer-overlay {
+  transition: z-index 0s var(--dur-slow);
+}
+.explorer-overlay:has(.bottom-sheet:is(.dragging, [data-sheet-full]):not(.sheet-leave-active)) {
+  z-index: 40;
+  transition-delay: 0s;
+}
+/* Dims the map and header behind a fully open sheet: under the sheets (Near me's sits in a layer at 10). */
+.explorer-overlay::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  background: rgb(0 0 0 / 0.55); /* as the share card's backdrop */
+  opacity: 0;
+  transition: opacity var(--dur-slow) var(--ease);
+}
+.explorer-overlay:has(.bottom-sheet[data-sheet-full]:not(.sheet-leave-active))::before {
+  opacity: 1;
+  pointer-events: auto;
 }
 .list-btn {
   display: flex;

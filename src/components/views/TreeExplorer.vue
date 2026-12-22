@@ -11,8 +11,8 @@ import { useStore } from '@nanostores/vue';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import GbifStatusLink from '~/components/atoms/GbifStatusLink.vue';
 import TreeDesktopLayout from '~/components/organisms/tree/TreeDesktopLayout.vue';
+import TreeLayoutMenu from '~/components/organisms/tree/TreeLayoutMenu.vue';
 import TreePhoneLayout from '~/components/organisms/tree/TreePhoneLayout.vue';
-import TreeViewMenus from '~/components/organisms/tree/TreeViewMenus.vue';
 import { LANDSCAPE_PHONE_QUERY, SHEET_QUERY } from '~/lib/breakpoints';
 import { RANK_BY_CODE } from '~/lib/data/ranks';
 import { classifyError, getSpecies, type UiErrorKind, type UsableImage } from '~/lib/gbif';
@@ -27,15 +27,15 @@ import {
   ROOT_KEY,
   type TreeNode,
 } from '~/lib/tree/model';
-import type { TreeLayout, TreeMetric } from '~/lib/tree/groups';
+import type { TreeLayout } from '~/lib/tree/groups';
 import { shownWithinNotice } from '~/lib/tree/notice';
 import { treeStats } from '~/lib/tree/stats';
 import { $taxonKey } from '~/stores/explorer';
-import { $treeFocus, $treeLayout, $treeMetric } from '~/stores/tree';
+import { $treeFocus, $treeLayout, $treeMetric, $treeSheetSnap, TREE_SHEET } from '~/stores/tree';
 
 const focusKey = useStore($treeFocus);
 const storedLayout = useStore($treeLayout);
-const storedMetric = useStore($treeMetric);
+const metric = useStore($treeMetric);
 const taxonKey = useStore($taxonKey);
 
 const root = shallowRef<TreeNode | null>(null);
@@ -65,10 +65,6 @@ let landscapeQuery: MediaQueryList | undefined;
 const layout = computed({
   get: () => storedLayout.value,
   set: (nextLayout: TreeLayout) => $treeLayout.set(nextLayout),
-});
-const metric = computed({
-  get: () => storedMetric.value,
-  set: (nextMetric: TreeMetric) => $treeMetric.set(nextMetric),
 });
 const detail = computed(() => selected.value ?? focus.value);
 const statCells = computed(() => {
@@ -150,11 +146,22 @@ async function openOn(node: TreeNode) {
   selected.value = node;
 }
 
-/** Selects a node, and moves the tree into it when it has sub-groups (loading them first). */
+/** Raises an upright phone's sheet to half height, unless it is open already. */
+function openSheet() {
+  if (isNarrow.value && $treeSheetSnap.get() === TREE_SHEET.closed) $treeSheetSnap.set(TREE_SHEET.half);
+}
+
+/**
+ * Selects a node, and moves the tree into it when it has sub-groups (loading them first). One with none, such as a
+ * species, has only its details to show, so a phone opens them.
+ */
 async function pick(node: TreeNode) {
   notice.value = null;
   selected.value = node;
-  if (!isExpandable(node)) return;
+  if (!isExpandable(node)) {
+    openSheet();
+    return;
+  }
   if (!node.loaded) {
     loadingKey.value = node.key;
     try {
@@ -172,6 +179,8 @@ async function pick(node: TreeNode) {
   if (node.children?.length) {
     focus.value = node;
     $treeFocus.set(node.key);
+  } else {
+    openSheet();
   }
 }
 
@@ -236,11 +245,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <!-- Header pills at the search's right; on phones only Size by, which .on-phones keeps there. -->
-  <Teleport defer to="#header-map">
-    <div class="on-phones flex h-full gap-2">
-      <TreeViewMenus v-model:metric="metric" v-model:layout="layout" :is-phone="isPhone" />
-    </div>
+  <!-- A header pill at the search's right. -->
+  <Teleport v-if="!isPhone" defer to="#header-map">
+    <TreeLayoutMenu v-model="layout" />
   </Teleport>
 
   <section class="tree-explorer relative h-full" aria-labelledby="tree-h">

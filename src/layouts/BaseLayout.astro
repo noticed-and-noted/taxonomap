@@ -112,9 +112,12 @@ const ogImageUrl = ogImage && Astro.site ? new URL(ogImage, Astro.site).href : u
     <script>
       import { MINUTE } from '~/lib/util/time';
       import { $applyUpdate } from '~/stores/app-update';
+      import { watchTreeEntry } from '~/stores/tree-return';
 
       const UPDATE_CHECK_INTERVAL_MS = 5 * MINUTE;
       const MIN_UPDATE_CHECK_GAP_MS = MINUTE;
+
+      watchTreeEntry();
 
       // ClientRouter waits for the next page's HTML before swapping; on a slow link that looks like a dead click.
       // Show the loading bar straight away instead.

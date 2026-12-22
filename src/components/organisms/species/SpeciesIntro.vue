@@ -5,7 +5,12 @@ import UiIcon from '~/components/atoms/UiIcon.vue';
 import { LICENCE_URLS } from '~/lib/gbif/licence';
 import { nameRuns, type WikipediaIntro } from '~/lib/species/wikipedia';
 
-const props = defineProps<{ intro: WikipediaIntro; canonicalName: string }>();
+const props = defineProps<{
+  intro: WikipediaIntro;
+  canonicalName: string;
+  /** Leaves out the credit line; whatever shows the intro then has to credit Wikipedia itself. */
+  isCreditedElsewhere?: boolean;
+}>();
 
 const paragraphs = computed(() => props.intro.paragraphs.map((paragraph) => nameRuns(paragraph, props.canonicalName)));
 </script>
@@ -26,7 +31,7 @@ const paragraphs = computed(() => props.intro.paragraphs.map((paragraph) => name
         <span class="when-open">Show less</span>
       </summary>
     </details>
-    <p class="text-xs text-subtle">
+    <p v-if="!isCreditedElsewhere" class="text-xs text-subtle">
       From <a :href="intro.url" rel="noopener">“{{ intro.title }}” on Wikipedia</a>, under
       <a :href="LICENCE_URLS['CC-BY-SA']" rel="license noopener">CC BY-SA 4.0</a>.
     </p>

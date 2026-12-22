@@ -6,6 +6,8 @@ export interface StatCell {
   labelMore?: string;
   value: string | null;
   loadingLabel: string;
+  /** The skeleton's width, near the loaded figure's so the line doesn't shift or wrap; 4rem when left out. */
+  loadingWidth?: string;
   /** A line under the figure, when no `extra-` slot fills it. */
   detail?: string | undefined;
 }
@@ -56,14 +58,14 @@ function transitionStyle(part: string) {
         {{ cell.label }}<span v-if="cell.labelMore" class="stat-long">{{ cell.labelMore }}</span>
       </dt>
       <dd
-        class="stat-value stat-text mt-0.5 truncate text-lg leading-tight font-medium tabular-nums"
+        class="stat-value stat-text mt-0.5 truncate has-[a]:overflow-visible text-lg leading-tight font-medium tabular-nums"
         :style="transitionStyle(`value-${index}`)"
       >
         <SkeletonBlock
           v-if="cell.value === null"
           class="stat-skeleton"
           height="1em"
-          width="4rem"
+          :width="cell.loadingWidth ?? '4rem'"
           :label="cell.loadingLabel"
         />
         <slot v-else :name="`value-${index}`">{{ cell.value }}</slot>

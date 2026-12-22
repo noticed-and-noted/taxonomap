@@ -95,8 +95,3 @@ export async function isEmptyTile(response: Response): Promise<boolean> {
   if (response.status !== 400) return false;
   return (await response.clone().text()).includes(EMPTY_TILE_MESSAGE);
 }
-
-/** GBIF's own raster basemap (CORS-enabled), used by the static mini-map. */
-export function gbifBasemapTile(zoom: number, tileX: number, tileY: number, theme: 'dark' | 'light' = 'dark'): string {
-  return `https://tile.gbif.org/3857/omt/${zoom}/${tileX}/${tileY}@1x.png?style=gbif-${theme === 'dark' ? 'dark' : 'light'}`;
-}

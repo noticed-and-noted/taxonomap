@@ -13,6 +13,7 @@ import SearchInput from '~/components/molecules/SearchInput.vue';
 import SortMenu from '~/components/molecules/SortMenu.vue';
 import SpeciesThumb from '~/components/molecules/SpeciesThumb.vue';
 import EnlargeablePhoto from '~/components/organisms/photos/EnlargeablePhoto.vue';
+import TreeMetricMenu from '~/components/organisms/tree/TreeMetricMenu.vue';
 import TreeRankTrack from '~/components/organisms/tree/TreeRankTrack.vue';
 import TreeRowsSkeleton from '~/components/organisms/tree/TreeRowsSkeleton.vue';
 import { useLeadPhotos } from '~/composables/useLeadPhotos';
@@ -137,6 +138,7 @@ watch(
       :aria-label="`Search ${noun}`"
     >
       <template #trailing>
+        <TreeMetricMenu />
         <SortMenu v-model="sort" :label="`Sort ${noun}`" :fields="sortFields" />
       </template>
     </SearchInput>

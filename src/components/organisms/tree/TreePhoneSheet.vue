@@ -13,6 +13,7 @@ import { useStore } from '@nanostores/vue';
 import { computed, useTemplateRef, watch } from 'vue';
 
 import UiIcon from '~/components/atoms/UiIcon.vue';
+import TreeBackLink from '~/components/organisms/tree/TreeBackLink.vue';
 import { useSheetSnap } from '~/composables/useSheetSnap';
 import { $treeSheetSnap, TREE_SHEET } from '~/stores/tree';
 
@@ -78,6 +79,8 @@ function toggle() {
     <div class="flex min-h-0 flex-1 flex-col [contain:layout]"><slot /></div>
   </section>
 
+  <TreeBackLink :is-docked="isShown" />
+
   <!-- The button covers the whole bar, under only the photo's own (TreePhoneBar). The drag is the wrapper's, which takes
        the pointer from the buttons, so letting go of one is never a tap. -->
   <div class="tree-bar" :class="{ docked: isShown }" v-on="dragEvents">
@@ -131,7 +134,7 @@ function toggle() {
   position: absolute;
   right: var(--header-gap);
   bottom: max(0.75rem, env(safe-area-inset-bottom));
-  left: var(--header-gap);
+  left: calc(var(--header-gap) + var(--back-room));
   z-index: 21;
   display: flex;
   align-items: center;
@@ -154,7 +157,7 @@ function toggle() {
   bottom: 0;
   left: 0;
   height: var(--tree-bar);
-  padding: 0 0.75rem env(safe-area-inset-bottom) 1rem;
+  padding: 0 0.75rem env(safe-area-inset-bottom) max(1rem, var(--back-room));
   border-width: 1px 0 0;
   border-radius: 0;
   background: var(--surface-2);

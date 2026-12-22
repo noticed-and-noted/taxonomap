@@ -6,7 +6,7 @@
  * than its genus's. Three small requests, one after another.
  *
  * Isomorphic like ./data: build time goes through the Node transport
- * (User-Agent, disk cache); the /species/view fallback calls it in the browser.
+ * (User-Agent, disk cache); the map's About calls it in the browser.
  */
 import { createHttp, sharedTransport, type Http } from '~/lib/gbif/http';
 import { DAY } from '~/lib/util/time';

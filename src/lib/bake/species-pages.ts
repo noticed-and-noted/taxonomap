@@ -47,7 +47,7 @@ export async function bakedSpeciesPage(key: number): Promise<BakedSpeciesPage> {
   return page;
 }
 
-/** key → slug for every pre-rendered species (links elsewhere use /species/view). */
+/** key → slug for every pre-rendered species (others open in About). */
 export async function bakeSpeciesManifest(): Promise<Record<string, string>> {
   const species = await prerenderedSpecies();
   return Object.fromEntries(species.map((prerendered) => [String(prerendered.key), prerendered.slug]));

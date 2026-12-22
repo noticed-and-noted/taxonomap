@@ -23,15 +23,12 @@ const EMPTY: SpeciesData = {
 
 describe('filledTabs', () => {
   it('leaves out tabs with nothing in them', () => {
-    expect(filledTabs(EMPTY)).toEqual(['overview']);
-    expect(filledTabs({ ...EMPTY, synonyms: ['C d'], distribution: { introduced: ['GB'], invasive: [] } })).toEqual([
-      'overview',
-      'range',
-      'names',
-    ]);
+    expect(filledTabs(EMPTY, false)).toEqual(['overview']);
+    const introduced = { ...EMPTY, synonyms: ['C d'], distribution: { introduced: ['GB'], invasive: [] } };
+    expect(filledTabs(introduced, false)).toEqual(['overview', 'range', 'names']);
   });
 
-  it('shows all five, in order, for a well-recorded species', () => {
+  it('shows all six, in order, for a well-recorded species', () => {
     const full: SpeciesData = {
       ...EMPTY,
       count: 5,
@@ -39,7 +36,7 @@ describe('filledTabs', () => {
       vernacular: [{ code: 'eng', language: 'English', names: ['Bee'] }],
       siblings: [{ key: 2, scientificName: 'A c', count: 1 }],
     };
-    expect(filledTabs(full)).toEqual(['overview', 'range', 'stats', 'names', 'relatives']);
+    expect(filledTabs(full, true)).toEqual(['overview', 'range', 'stats', 'names', 'relatives', 'sounds']);
   });
 });
 

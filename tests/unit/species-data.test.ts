@@ -1,4 +1,5 @@
 /** Everything a species page shows, and links to species pages. */
+import { similarItems, speciesPath } from '~/lib/species/links';
 import { isGraphql, json, namedFacets, predicateOf, stubNetwork } from './helpers/network';
 
 const ROBIN = {
@@ -188,29 +189,10 @@ describe('loadSpeciesData with sparse answers', () => {
 });
 
 describe('species links', () => {
-  it('use the pre-rendered page when the manifest has one', async () => {
-    const { speciesPath, similarItems } = await load();
+  it('use the pre-rendered page when the manifest has one, else About on the map', () => {
     expect(speciesPath(1, { 1: 'animalia' })).toBe('/species/1/animalia/');
-    expect(speciesPath(2, null)).toBe('/species/view/2');
+    expect(speciesPath(2, { 1: 'animalia' })).toBe('/?panel=about&taxon=2');
     expect(similarItems([{ key: 1, scientificName: 'A', count: 1 }], { 1: 'a' })[0]?.href).toBe('/species/1/a/');
-  });
-
-  it('load the manifest once and publish it', async () => {
-    const calls = stubNetwork((url) => (url.pathname === '/data/species-manifest.json' ? { 5: 'x' } : undefined));
-    const { loadSpeciesManifest, $speciesManifest } = await load();
-    await Promise.all([loadSpeciesManifest(), loadSpeciesManifest()]);
-    expect($speciesManifest.get()).toEqual({ 5: 'x' });
-    expect(calls).toHaveLength(1);
-  });
-
-  it('publish null when the manifest is missing or unreachable', async () => {
-    stubNetwork(() => undefined);
-    const first = await load();
-    await expect(first.loadSpeciesManifest()).resolves.toBeNull();
-    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('offline')));
-    const second = await load();
-    await expect(second.loadSpeciesManifest()).resolves.toBeNull();
-    expect(second.$speciesManifest.get()).toBeNull();
   });
 });
 

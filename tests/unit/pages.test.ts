@@ -3,7 +3,6 @@ import type { APIContext } from 'astro';
 
 const bake = {
   bakeNames: vi.fn(async () => ({ v: 1, generated: 'g', names: [] })),
-  bakeSpeciesManifest: vi.fn(async () => ({ 10: 'species-10' })),
   bakeTree: vi.fn(async () => ({ v: 1, generated: 'g', nodes: [] })),
   bakeYears: vi.fn(async () => ({ v: 1, generated: 'g', total: 3, years: [[2000, 3]] })),
   isBaked: vi.fn((_key: string) => true),
@@ -50,12 +49,6 @@ describe('/data snapshots', () => {
     bake.isBaked.mockImplementation((key: string) => key !== 'tree');
     const { getStaticPaths } = await import('~/pages/data/[snapshot].json');
     expect(getStaticPaths()).toEqual([{ params: { snapshot: 'years' } }, { params: { snapshot: 'names' } }]);
-  });
-
-  it('/data/species-manifest.json serves bakeSpeciesManifest', async () => {
-    const { GET } = await import('~/pages/data/species-manifest.json');
-    const response: Response = await GET(context({}));
-    expect(await response.json()).toEqual(await bake.bakeSpeciesManifest());
   });
 });
 

@@ -1,5 +1,4 @@
 import { classificationOf, isAnimal } from '~/lib/species/data';
-import { speciesPath } from '~/lib/species/links';
 import { englishName, groupByLanguage, languageName, otherEnglishNames, slugify } from '~/lib/species/names';
 
 /** A key with no IOC override, so names are picked by frequency. */
@@ -13,13 +12,6 @@ describe('species helpers', () => {
     expect(slugify('Erithacus rubecula')).toBe('erithacus-rubecula');
     expect(slugify('Æchmea × «hybrida» L.')).toBe('chmea-hybrida-l');
     expect(slugify('')).toBe('species');
-  });
-
-  it('links pre-rendered species to static pages and others to the fallback', () => {
-    const manifest = { '2492462': 'erithacus-rubecula' };
-    expect(speciesPath(2492462, manifest)).toBe('/species/2492462/erithacus-rubecula/');
-    expect(speciesPath(1, manifest)).toBe('/species/view/1');
-    expect(speciesPath(1, null)).toBe('/species/view/1');
   });
 
   it('picks the most common English name, preferring flagged names', () => {

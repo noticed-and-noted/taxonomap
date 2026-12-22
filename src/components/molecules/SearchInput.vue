@@ -40,7 +40,8 @@ function spinnerPlace() {
 
 /** The input's look: boxed, bare inside a pill, or a band across the panel. */
 function inputLook() {
-  if (strip) return 'strip h-13 bg-transparent pl-11 text-[0.9375rem] placeholder:text-subtle disabled:opacity-60';
+  if (strip)
+    return 'strip h-13 bg-transparent pl-11 text-[0.9375rem] text-ellipsis placeholder:text-subtle disabled:opacity-60';
   if (bare) return 'bg-transparent text-sm';
   return 'rounded-md border border-border-strong bg-surface-2 py-1.5 text-sm placeholder:text-subtle disabled:opacity-60';
 }

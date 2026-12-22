@@ -4,6 +4,7 @@ import { useStore } from '@nanostores/vue';
 import { computed } from 'vue';
 
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
+import TreeBackLink from '~/components/organisms/tree/TreeBackLink.vue';
 import TreeRowsSkeleton from '~/components/organisms/tree/TreeRowsSkeleton.vue';
 import TreeSkeleton from '~/components/organisms/tree/TreeSkeleton.vue';
 import { $treeSheetSnap, TREE_SHEET } from '~/stores/tree';
@@ -15,7 +16,7 @@ const sheetSnap = useStore($treeSheetSnap);
 const detailsPlace = computed(() => {
   if (props.isLandscape) return 'inset-y-0 right-0 w-(--phone-panel-width) border-l fixed z-20';
   if (sheetSnap.value !== TREE_SHEET.closed) return 'inset-x-0 bottom-0 top-[45%] rounded-t-lg border-t absolute';
-  return 'inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] h-14 rounded-full border absolute';
+  return 'right-3 left-[calc(var(--header-gap)+var(--back-room))] bottom-[max(0.75rem,env(safe-area-inset-bottom))] h-14 rounded-full border absolute';
 });
 const hasRows = computed(() => props.isLandscape || sheetSnap.value !== TREE_SHEET.closed);
 </script>
@@ -26,8 +27,12 @@ const hasRows = computed(() => props.isLandscape || sheetSnap.value !== TREE_SHE
     <div class="relative min-h-0 flex-1">
       <TreeSkeleton layout="blocks" />
     </div>
-    <div class="overflow-hidden border-border bg-surface" :class="detailsPlace" aria-hidden="true">
-      <TreeRowsSkeleton v-if="hasRows" class="mx-4" />
+    <div class="overflow-hidden border-border bg-surface" :class="detailsPlace">
+      <template v-if="hasRows">
+        <TreeRowsSkeleton class="mx-4" aria-hidden="true" />
+        <TreeBackLink is-docked />
+      </template>
     </div>
+    <TreeBackLink v-if="!hasRows" :is-docked="false" />
   </div>
 </template>

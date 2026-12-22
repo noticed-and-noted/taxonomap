@@ -5,7 +5,7 @@
  * It keeps its place while typing: the browser scrolls the page to keep the focused field above the keyboard.
  * It has no close button: sliding it down, Escape on the handle or the bottom bar's button that opened it closes it.
  */
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 import type { SubtitlePart } from '~/components/atoms/PanelSubtitle.vue';
 import { useSheetSnap } from '~/composables/useSheetSnap';
@@ -26,14 +26,23 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; closed: [] }>();
 
 // Peek leaves room for a results panel's header, one-line stats, tabs, search and its first row.
-const SNAPS = [0.3, 0.55, 0.92] as const;
+const PARTIAL_SNAPS = [0.3, 0.55] as const;
 const HALF = 1;
-const FULL = SNAPS.length - 1;
+const FULL = PARTIAL_SNAPS.length;
+
+const sheet = ref<HTMLElement>();
+
+/** A snap's height in px; full is the sheet's max-height, which CSS works out. */
+function heightAt(index: number) {
+  const share = PARTIAL_SNAPS[index];
+  if (share !== undefined) return share * window.innerHeight;
+  return sheet.value ? parseFloat(getComputedStyle(sheet.value).maxHeight) : window.innerHeight;
+}
 
 const { snap, dragOffset, isDragging, dragEvents, onHandleClick, onKeydown } = useSheetSnap({
-  snapCount: SNAPS.length,
+  snapCount: FULL + 1,
   initial: HALF,
-  heightAt: (index) => (SNAPS[index] ?? SNAPS[HALF]) * window.innerHeight,
+  heightAt,
   onDismiss: () => emit('close'),
 });
 
@@ -49,7 +58,12 @@ watch(
   () => (snap.value = Math.min(snap.value, HALF)),
 );
 
-const height = computed(() => `calc(${(SNAPS[snap.value] ?? SNAPS[HALF]) * 100}dvh - ${dragOffset.value}px)`);
+const height = computed(() => {
+  const share = PARTIAL_SNAPS[snap.value];
+  // Whole pixels: iOS rounds stuck tabs and the rows under them differently, leaving a line of rows showing above the tabs.
+  const snapHeight = share === undefined ? 'var(--full-height)' : `round(${share * 100}dvh, 1px)`;
+  return `calc(${snapHeight} - ${dragOffset.value}px)`;
+});
 const snapLabel = computed(() => ['collapsed', 'half height', 'full height'][snap.value]);
 
 /** Escape closes the sheet; the arrows move it between snaps. */
@@ -64,6 +78,7 @@ function onKey(event: KeyboardEvent) {
   <Transition name="sheet" appear @after-leave="emit('closed')">
     <section
       v-if="open"
+      ref="sheet"
       class="bottom-sheet absolute inset-x-0 z-20 flex flex-col rounded-t-lg border-t border-border bg-surface shadow-panel"
       :class="{ dragging: isDragging }"
       :data-sheet-full="snap === FULL || undefined"
@@ -110,7 +125,12 @@ function onKey(event: KeyboardEvent) {
   touch-action: none;
   /* Room for the home indicator; zero where the sheet sits on a bar that already clears it. */
   --sheet-inset: env(safe-area-inset-bottom);
-  bottom: 0;
+  /* What the sheet stands on, set by the page. */
+  --sheet-floor: 0px;
+  /* Fully open it covers the header, stopping as far from the top as the search bar does. */
+  --full-height: calc(100dvh - var(--header-gap) - var(--sheet-floor));
+  bottom: var(--sheet-floor);
+  max-height: var(--full-height);
   transition: height var(--dur) var(--ease);
 }
 .bottom-sheet.dragging {

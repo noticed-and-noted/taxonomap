@@ -1,18 +1,11 @@
 /**
- * Links to species pages. Pre-rendered species live at /species/{key}/{slug};
- * every other species uses the client-rendered /species/view/{key} fallback.
- * The build writes /data/species-manifest.json (key → slug) to decide.
+ * Links to a species' About on the map. A pre-rendered species also has an address of its own,
+ * /species/{key}/{slug}, which opens the same About (see lib/map-page).
  */
-import { atom } from 'nanostores';
 import type { SiblingSpecies } from './data';
 
+/** key → slug of every pre-rendered species. */
 export type SpeciesManifest = Record<string, string>;
-
-/** Path of a species' page: its pre-rendered one if the manifest lists it, else the client-side fallback. */
-export function speciesPath(key: number, manifest: SpeciesManifest | null | undefined): string {
-  const slug = manifest?.[String(key)];
-  return slug ? `/species/${key}/${slug}/` : `/species/view/${key}`;
-}
 
 /** How every link to About on the map starts; the taxon's key follows. */
 export const ABOUT_LINK_START = '/?panel=about&taxon=';
@@ -20,23 +13,18 @@ export const ABOUT_LINK_START = '/?panel=about&taxon=';
 /** Link to a taxon's About in the map's side panel. */
 export const aboutPath = (key: number): string => `${ABOUT_LINK_START}${key}`;
 
-/** Similar species with their page links, for the SimilarSpecies island (which gets no manifest). */
-export function similarItems(siblings: readonly SiblingSpecies[], manifest: SpeciesManifest | null | undefined) {
-  return siblings.map((sibling) => ({ ...sibling, href: speciesPath(sibling.key, manifest) }));
+/** Path of a species' page: its pre-rendered one if the manifest lists it, else its About. */
+export function speciesPath(key: number, manifest: SpeciesManifest): string {
+  const slug = manifest[String(key)];
+  return slug ? `/species/${key}/${slug}/` : aboutPath(key);
 }
 
-/** Client-side manifest, loaded once on first use. */
-export const $speciesManifest = atom<SpeciesManifest | null>(null);
-let loading: Promise<SpeciesManifest | null> | undefined;
+/** A similar species, and where its name links to. */
+export interface SimilarItem extends SiblingSpecies {
+  href: string;
+}
 
-/** The key → slug manifest of pre-rendered species (fetched once); null if unavailable. */
-export function loadSpeciesManifest(): Promise<SpeciesManifest | null> {
-  loading ??= fetch('/data/species-manifest.json')
-    .then((response) => (response.ok ? (response.json() as Promise<SpeciesManifest>) : null))
-    .catch(() => null)
-    .then((manifest) => {
-      $speciesManifest.set(manifest);
-      return manifest;
-    });
-  return loading;
+/** Similar species with their page links. */
+export function similarItems(siblings: readonly SiblingSpecies[], manifest: SpeciesManifest): SimilarItem[] {
+  return siblings.map((sibling) => ({ ...sibling, href: speciesPath(sibling.key, manifest) }));
 }

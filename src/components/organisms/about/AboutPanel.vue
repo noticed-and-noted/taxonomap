@@ -26,11 +26,12 @@ import AboutOverview from './AboutOverview.vue';
 import AboutPhotos from './AboutPhotos.vue';
 import AboutRange from './AboutRange.vue';
 import AboutRelatives from './AboutRelatives.vue';
+import AboutSounds from './AboutSounds.vue';
 import AboutStats from './AboutStats.vue';
 
 const props = defineProps<{ taxonKey: number }>();
 
-const { data, intro, isIntroLoading, nameParts, photos, error, reload } = useAboutSpecies(props.taxonKey);
+const { data, intro, isIntroLoading, nameParts, photos, sounds, error, reload } = useAboutSpecies(props.taxonKey);
 
 /** In a phone's sheet; read once, as a swap between sheet and side panel mounts this anew (ResponsivePanel). */
 const isInSheet = window.matchMedia(SHEET_QUERY).matches;
@@ -41,11 +42,17 @@ const TAB_LABELS: Record<AboutTab, string> = {
   stats: 'Stats',
   names: 'Names',
   relatives: 'Relatives',
+  sounds: 'Sounds',
 };
-const tabs = computed<PanelTab<AboutTab>[]>(() =>
-  (data.value ? filledTabs(data.value) : ABOUT_TABS).map((value) => ({ value, label: TAB_LABELS[value] })),
-);
 const storedTab = useStore($aboutTab);
+/** Until the recordings are looked up, only a link that opens the Sounds tab shows it. */
+const hasSoundsTab = computed(() => (sounds.value ? sounds.value.length > 0 : storedTab.value === 'sounds'));
+const tabs = computed<PanelTab<AboutTab>[]>(() => {
+  const shown = data.value
+    ? filledTabs(data.value, hasSoundsTab.value)
+    : ABOUT_TABS.filter((value) => value !== 'sounds' || hasSoundsTab.value);
+  return shown.map((value) => ({ value, label: TAB_LABELS[value] }));
+});
 /** The open tab; Overview when a link names one this taxon has nothing for. */
 const tab = computed<AboutTab>({
   get: () => (tabs.value.some(({ value }) => value === storedTab.value) ? storedTab.value : 'overview'),
@@ -77,10 +84,22 @@ const figures = computed<StatCell[]>(() => {
   // leave out records dated 1 January if that matters.
   const firstYear = loaded?.years[0]?.[0];
   return [
-    { label: 'Records', value: loaded && compact(loaded.count), loadingLabel: 'Counting records' },
+    {
+      label: 'Records',
+      value: loaded && compact(loaded.count),
+      loadingLabel: 'Counting records',
+      loadingWidth: '2.5rem',
+    },
     ...(loaded && !redList.value
       ? []
-      : [{ label: 'Red List', value: redList.value?.label ?? null, loadingLabel: 'Loading Red List status' }]),
+      : [
+          {
+            label: 'Red List',
+            value: redList.value?.label ?? null,
+            loadingLabel: 'Loading Red List status',
+            loadingWidth: '1.75rem',
+          },
+        ]),
     ...(loaded && !firstYear
       ? []
       : [
@@ -88,6 +107,7 @@ const figures = computed<StatCell[]>(() => {
             label: 'First record',
             value: firstYear ? String(firstYear) : null,
             loadingLabel: 'Finding the first record',
+            loadingWidth: '2rem',
           },
         ]),
   ];
@@ -135,10 +155,18 @@ const figures = computed<StatCell[]>(() => {
 
       <StatsStrip class="figures" :cells="figures" is-thin>
         <template v-if="redList" #value-1>
-          <span :title="redList.label">
+          <component
+            :is="redList.href ? 'a' : 'span'"
+            :href="redList.href || undefined"
+            :target="redList.href ? '_blank' : undefined"
+            :rel="redList.href ? 'noopener' : undefined"
+            :title="redList.label"
+            class="relative rounded-full no-underline before:absolute before:-inset-x-2 before:-inset-y-3 before:content-['']"
+            :class="{ 'underline-offset-2 hover:underline': redList.href }"
+          >
             <RedListPill class="text-xs" :category="redList" />
-            <span class="sr-only">{{ redList.label }}</span>
-          </span>
+            <span class="sr-only">IUCN Red List: {{ redList.label }}</span>
+          </component>
         </template>
       </StatsStrip>
 
@@ -169,6 +197,7 @@ const figures = computed<StatCell[]>(() => {
         <AboutRange v-else-if="tab === 'range'" :data="data" />
         <AboutStats v-else-if="tab === 'stats'" :data="data" />
         <AboutNames v-else-if="tab === 'names'" :data="data" :name-parts="nameParts" />
+        <AboutSounds v-else-if="tab === 'sounds'" :sounds="sounds" />
         <AboutRelatives v-else :data="data" />
         <p v-if="data?.count === 0" class="mx-4 mb-4 rounded-md bg-surface-2 p-3 text-sm text-muted">
           GBIF has no occurrence records for this taxon yet.
@@ -285,6 +314,11 @@ const figures = computed<StatCell[]>(() => {
 
   .tab-body {
     scroll-margin-top: 3rem;
+  }
+
+  /* Six tabs fit more phones when each is as wide as its label, sharing what is left over. */
+  .about :deep([role='tablist']) {
+    grid-auto-columns: auto;
   }
 
   /* One with the docked bottom bar under it. */

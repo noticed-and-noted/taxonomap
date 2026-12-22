@@ -63,12 +63,6 @@ describe('map tiles', () => {
     expect(api.occurrenceTileTemplate({})).toBe('https://api.gbif.org/v2/map/occurrence/density/{z}/{x}/{y}@1x.png');
     vi.doUnmock('~/lib/gbif/params');
   });
-
-  it('points GBIF basemap tiles at the theme', async () => {
-    const api = await gbif();
-    expect(api.gbifBasemapTile(1, 2, 3)).toBe('https://tile.gbif.org/3857/omt/1/2/3@1x.png?style=gbif-dark');
-    expect(api.gbifBasemapTile(1, 2, 3, 'light')).toMatch(/style=gbif-light$/);
-  });
 });
 
 describe('datasets and organisations', () => {

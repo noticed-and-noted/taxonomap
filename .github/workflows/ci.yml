@@ -125,7 +125,7 @@ jobs:
       PUBLIC_SITE_URL: ${{ vars.PUBLIC_SITE_URL || 'https://app.taxonomap.com' }}
       GBIF_CONTACT_EMAIL: ${{ vars.GBIF_CONTACT_EMAIL }}
       # Species pre-rendering is off for now to keep deploys quick (species
-      # pages render client-side at /species/view). Set these repo variables
+      # open in the map's About instead). Set these repo variables
       # to restore it, e.g. 2000 pages and a 6000-name index.
       SPECIES_PRERENDER_COUNT: ${{ vars.SPECIES_PRERENDER_COUNT || '0' }}
       NAME_INDEX_SIZE: ${{ vars.NAME_INDEX_SIZE || '300' }}

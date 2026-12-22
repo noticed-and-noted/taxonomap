@@ -1,5 +1,6 @@
 /** About: a species' own view in the map's side panel or phone sheet. */
 import AxeBuilder from '@axe-core/playwright';
+import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 
 const BLACKBIRD = 2490719;
@@ -14,6 +15,10 @@ test('a link opens About over the species’ records, and its tabs, records and 
   const panel = page.getByRole('complementary', { name: 'About' });
   await expect(panel.getByRole('heading', { name: 'Common Blackbird' })).toBeVisible();
   await expect(panel.getByText(/First record\s*\d{4}/)).toBeVisible();
+  await expect(panel.getByRole('link', { name: 'IUCN Red List: Least concern' })).toHaveAttribute(
+    'href',
+    `https://www.iucnredlist.org/species/${BLACKBIRD}`,
+  );
 
   await expect(panel.getByRole('navigation', { name: 'Classification' }).getByRole('link').first()).toHaveAttribute(
     'href',
@@ -41,6 +46,59 @@ test('a link opens About over the species’ records, and its tabs, records and 
   await panel.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(page.getByRole('complementary', { name: 'All records' })).toBeVisible();
   await expect(page).not.toHaveURL(/taxon=/);
+});
+
+/** Gives the blackbird two recordings on iNaturalist, which the fake world otherwise has none of. */
+async function addRecordings(page: Page) {
+  const inatId = 12716;
+  const recording = (id: number) => ({
+    id,
+    sounds: [
+      {
+        file_url: `https://sounds.example/${id}.wav`,
+        license_code: 'cc-by',
+        attribution: `(c) Recordist ${id}, some rights reserved (CC BY)`,
+      },
+    ],
+  });
+  await page.addInitScript(
+    (matches) => localStorage.setItem('inat-ids-v4', JSON.stringify(matches)),
+    [[BLACKBIRD, inatId, 'Common Blackbird']],
+  );
+  await page.route(/\/v2\/taxa/, (route) =>
+    route.fulfill({ json: { results: [{ id: inatId, name: 'Turdus merula', rank_level: 10 }] } }),
+  );
+  await page.route(/\/v2\/observations.*sounds=true/, (route) =>
+    route.fulfill({ json: { results: [recording(1), recording(2)] } }),
+  );
+}
+
+test('Sounds lists each recording with its credit, one playing at a time', { tag: '@mobile' }, async ({ page }) => {
+  await addRecordings(page);
+  await page.goto(ABOUT_BLACKBIRD);
+  const soundsTab = page.getByRole('tab', { name: 'Sounds' });
+  await expect(soundsTab).toBeInViewport({ ratio: STUCK_RATIO });
+  await soundsTab.click();
+  await expect(page).toHaveURL(/about=sounds/);
+
+  const recordings = page.getByRole('tabpanel').getByRole('listitem');
+  await expect(recordings).toHaveCount(2);
+  const [first, second] = [recordings.nth(0), recordings.nth(1)];
+  await expect(first).toContainText('© Recordist 1');
+  await expect(second).toContainText('© Recordist 2');
+
+  await first.getByRole('button', { name: 'Play sound' }).click();
+  await expect(first.getByRole('button', { name: 'Pause sound' })).toBeVisible();
+  await second.getByRole('button', { name: 'Play sound' }).click();
+  await expect(second.getByRole('button', { name: 'Pause sound' })).toBeVisible();
+  await expect(first.getByRole('button', { name: 'Play sound' })).toBeVisible();
+});
+
+test('a link to Sounds falls back to Overview when the species has no recordings', async ({ page }) => {
+  await page.goto(`${ABOUT_BLACKBIRD}&about=sounds`);
+  await expect(page.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Sounds' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Sources' })).toContainText('GBIF');
 });
 
 test('About scrolls as one under its tabs, and a newly picked tab starts at its top', async ({ page }) => {

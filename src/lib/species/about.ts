@@ -3,17 +3,22 @@ import { IUCN_LABELS } from '~/lib/format';
 import type { RedListStatus, SpeciesData, TaxonRef } from './data';
 import { languageName, type NamesByLanguage } from './names';
 
-export const ABOUT_TABS = ['overview', 'range', 'stats', 'names', 'relatives'] as const;
+/** Sounds comes last, as it joins once its recordings are found and must not move a tab about to be tapped. */
+export const ABOUT_TABS = ['overview', 'range', 'stats', 'names', 'relatives', 'sounds'] as const;
 export type AboutTab = (typeof ABOUT_TABS)[number];
 
-/** The tabs with something in them, in order; Overview always shows. */
-export function filledTabs(data: SpeciesData): AboutTab[] {
+/**
+ * The tabs with something in them, in order; Overview always shows.
+ * @param hasSounds Whether the species has recordings, which are looked up apart from its data.
+ */
+export function filledTabs(data: SpeciesData, hasSounds: boolean): AboutTab[] {
   const isFilled: Record<AboutTab, boolean> = {
     overview: true,
     range: data.countries.length > 0 || data.distribution !== undefined,
     stats: data.count > 0,
     names: data.vernacular.length > 0 || data.synonyms.length > 0,
     relatives: data.siblings.length > 0,
+    sounds: hasSounds,
   };
   return ABOUT_TABS.filter((tab) => isFilled[tab]);
 }

@@ -9,6 +9,7 @@ import { computed, useTemplateRef } from 'vue';
 
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import type { StatCell } from '~/components/molecules/StatsStrip.vue';
+import TreeBackLink from '~/components/organisms/tree/TreeBackLink.vue';
 import TreeBlocks from '~/components/organisms/tree/TreeBlocks.vue';
 import TreeDetails from '~/components/organisms/tree/TreeDetails.vue';
 import TreePathBar from '~/components/organisms/tree/TreePathBar.vue';
@@ -90,6 +91,7 @@ function showInList(groups: readonly TreeNode[]) {
       <section v-if="isLandscape" class="side-panel" aria-label="Details">
         <TreeDetails v-bind="detailsProps" @pick="emit('pick', $event)" @go="emit('go', $event)" />
         <div class="side-bar">
+          <TreeBackLink is-docked />
           <TreePhoneBar :node="detail" :photo="photo" :is-photo-pending="isPhotoPending" is-docked />
           <button
             v-if="focus.parent"
@@ -98,7 +100,7 @@ function showInList(groups: readonly TreeNode[]) {
             :aria-label="`Up to ${displayName(focus.parent)}`"
             @click="emit('up')"
           >
-            <UiIcon name="arrow-left" size="1.125rem" />
+            <UiIcon name="chevron-left" size="1.125rem" />
           </button>
         </div>
       </section>
@@ -121,6 +123,8 @@ function showInList(groups: readonly TreeNode[]) {
 <style scoped>
 .tree-phone {
   --tree-bar: calc(3.75rem + env(safe-area-inset-bottom));
+  /* What stands beside TreeBackLink moves over by this. */
+  --back-room: 0px;
 
   position: relative;
   display: flex;
@@ -134,6 +138,13 @@ function showInList(groups: readonly TreeNode[]) {
 
 .tree-phone.raised {
   padding-bottom: calc(v-bind(SHEET_HALF_SHARE) * (100dvh - var(--header-offset)) + 0.75rem);
+}
+
+/* The installed app, where TreeBackLink shows: its width and a gap. */
+@media (display-mode: standalone) {
+  .tree-phone {
+    --back-room: 4rem;
+  }
 }
 
 /* Clear of the camera's cut-out at the left; the panel clears it at the right. */
@@ -162,7 +173,7 @@ function showInList(groups: readonly TreeNode[]) {
   align-items: center;
   gap: 0.75rem;
   height: var(--tree-bar);
-  padding: 0 0.25rem env(safe-area-inset-bottom) 1rem;
+  padding: 0 0.25rem env(safe-area-inset-bottom) max(1rem, var(--back-room));
   border-top: 1px solid var(--border);
   background: var(--surface-2);
 }
