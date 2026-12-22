@@ -6,9 +6,12 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe('useDelayedSpinner', () => {
+  const scope = effectScope();
+  afterAll(() => scope.stop());
+
   it('never shows for a load that ends inside the delay', async () => {
     const isLoading = ref(true);
-    const isSpinning = useDelayedSpinner(isLoading);
+    const isSpinning = scope.run(() => useDelayedSpinner(isLoading))!;
 
     vi.advanceTimersByTime(SPINNER_DELAY_MS - 1);
     isLoading.value = false;
@@ -20,7 +23,7 @@ describe('useDelayedSpinner', () => {
 
   it('shows after the delay and hides when the load ends', async () => {
     const isLoading = ref(true);
-    const isSpinning = useDelayedSpinner(isLoading);
+    const isSpinning = scope.run(() => useDelayedSpinner(isLoading))!;
 
     vi.advanceTimersByTime(SPINNER_DELAY_MS);
     expect(isSpinning.value).toBe(true);
@@ -31,10 +34,10 @@ describe('useDelayedSpinner', () => {
   });
 
   it('drops its timer when its component goes away', () => {
-    const scope = effectScope();
-    const isSpinning = scope.run(() => useDelayedSpinner(ref(true)));
+    const closing = effectScope();
+    const isSpinning = closing.run(() => useDelayedSpinner(ref(true)));
 
-    scope.stop();
+    closing.stop();
     vi.advanceTimersByTime(SPINNER_DELAY_MS);
 
     expect(isSpinning?.value).toBe(false);

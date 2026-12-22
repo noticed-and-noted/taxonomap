@@ -64,8 +64,7 @@ export function occurrenceTileTemplate(filter: TileFilter, style: TileStyle = {}
   // Density tiles leave out records with geospatial issues; adhoc ones must be told to, or their cells
   // disagree with the area queries (a cell of only flagged records shows, then counts as empty).
   const params = { ...tileParams(filter, style, format), hasGeospatialIssue: kind === 'adhoc' ? false : undefined };
-  const queryString = toQueryString(params);
-  return `${GBIF_TILE_BASE}/v2/map/occurrence/${kind}/{z}/{x}/{y}${suffix(format)}${queryString ? `?${queryString}` : ''}`;
+  return `${GBIF_TILE_BASE}/v2/map/occurrence/${kind}/{z}/{x}/{y}${suffix(format)}?${toQueryString(params)}`;
 }
 
 /** One tile as hex cells: tile `x`/`y` at zoom `level`. */
