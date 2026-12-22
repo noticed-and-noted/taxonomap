@@ -77,12 +77,6 @@ describe('searchPlaces', () => {
     expect(calls[0]!.host).toBe('photon.komoot.io');
   });
 
-  it('throws on a failed response', async () => {
-    stubNetwork(() => json({}, 503));
-    const { searchPlaces } = await geocode('nominatim');
-    await expect(searchPlaces('x')).rejects.toThrow('geocoder 503');
-  });
-
   it('passes a signal to either provider, and falls back to the query for a nameless hit', async () => {
     const seen: (AbortSignal | undefined)[] = [];
     stubNetwork((url, requestInit) => {
@@ -97,9 +91,9 @@ describe('searchPlaces', () => {
     expect(seen).toEqual([signal, signal]);
   });
 
-  it('throws on a failed Photon response', async () => {
-    stubNetwork(() => json({}, 500));
-    const { searchPlaces } = await geocode('photon');
-    await expect(searchPlaces('x')).rejects.toThrow('geocoder 500');
+  it.each(['nominatim', 'photon'] as const)('throws when %s fails', async (provider) => {
+    stubNetwork(() => json({}, 503));
+    const { searchPlaces } = await geocode(provider);
+    await expect(searchPlaces('x')).rejects.toThrow('geocoder 503');
   });
 });

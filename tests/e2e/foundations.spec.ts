@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test, openSiteMenu } from './fixtures';
 
-test('theme toggle persists across navigation', async ({ page }) => {
+test('the header’s theme toggle persists across navigation, and Settings changes the theme too', async ({ page }) => {
   // Starting on the tree, so the choice has to survive the move to the map.
   await page.goto('/tree/');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
@@ -11,6 +11,10 @@ test('theme toggle persists across navigation', async ({ page }) => {
   await page.getByRole('navigation', { name: 'Taxonomap' }).getByRole('link', { name: 'Map', exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  // The map's Settings hold the theme too.
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByText('Dark', { exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
 
 test('a mouse click on the logo goes back to the map', async ({ page }) => {

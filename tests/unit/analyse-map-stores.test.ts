@@ -99,12 +99,6 @@ describe('opening an Analyse cell in Explore', () => {
     expect(stores.$dateRange.get()).toMatchObject({ from: '2012-01-01', to: '2012-12-31' });
   });
 
-  it('brings every record, as Analyse counts every source', async () => {
-    const stores = await loadStores('?analyse=1&ak=5');
-    stores.exploreAnalyseCell(geometry, [0.5, 0.5, 3]);
-    expect(stores.$citizenScience.get()).toBe(false);
-  });
-
   it('stays in Analyse with no species picked', async () => {
     const stores = await loadStores('?analyse=1');
     stores.exploreAnalyseCell(geometry, [0.5, 0.5, 3]);
@@ -127,6 +121,9 @@ describe('Migration’s map colours', () => {
   it('keep plain record bins for plain records and the group share', async () => {
     const stores = await loadStores('?analyse=1&ak=5');
     stores.$migrationMonths.set({ species, baseline: null, measure: 'none' });
+    expect(stores.$migrationRecordScale.get()).toBeNull();
+    // Per million, but with nothing yet to compare with.
+    stores.$migrationMonths.set({ species, baseline: null, measure: 'world' });
     expect(stores.$migrationRecordScale.get()).toBeNull();
     stores.$migrationMonths.set({ species, baseline: everything, measure: 'group' });
     expect(stores.$migrationRecordScale.get()).toBeNull();

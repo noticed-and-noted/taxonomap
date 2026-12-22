@@ -129,6 +129,8 @@ function onKey(event: KeyboardEvent) {
     pickActive(event);
   } else if (event.key === 'Escape' && isOpen.value) {
     event.stopPropagation();
+    // Or the browser empties the search box, and that input opens the list again.
+    event.preventDefault();
     isOpen.value = false;
   }
 }

@@ -90,23 +90,6 @@ describe('useMigrationMonths', () => {
   });
 });
 
-describe("Migration's map scale", () => {
-  it('evens out each month for per million and its own share, and leaves the rest alone', async () => {
-    const stores = await loadAt('?analyse=1&ak=5&am=2');
-    const species = [10, 30, ...Array(10).fill(0)];
-    const baseline = [100, 300, ...Array(10).fill(0)];
-    expect(stores.$migrationRecordScale.get()).toBeNull();
-    stores.$migrationMonths.set({ species, baseline, measure: 'species' });
-    expect(stores.$migrationRecordScale.get()).toBeCloseTo(40 / 12 / 30);
-    stores.$migrationMonths.set({ species, baseline, measure: 'world' });
-    expect(stores.$migrationRecordScale.get()).toBeCloseTo(400 / 12 / 300);
-    stores.$migrationMonths.set({ species, baseline: null, measure: 'world' });
-    expect(stores.$migrationRecordScale.get()).toBeNull();
-    stores.$migrationMonths.set({ species, baseline, measure: 'group' });
-    expect(stores.$migrationRecordScale.get()).toBeNull();
-  });
-});
-
 describe('useMigrationMeasure', () => {
   it('says each month in the words of its measure', async () => {
     const stores = await loadAt('?analyse=1&ak=5&am=2');

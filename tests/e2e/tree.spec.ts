@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test';
 import { expect, test, openSiteMenu } from './fixtures';
 
 test('tree loads the baked levels and zooms via the keyboard-accessible list', async ({ page }) => {
@@ -14,6 +15,7 @@ test('deep links lazy-load levels below order', async ({ page }) => {
   await page.goto('/tree?focus=729');
   await expect(page.getByRole('heading', { level: 2, name: 'Perching Birds', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /Corvidae/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'About this order' })).toHaveAttribute('href', '/?panel=about&taxon=729');
 });
 
 test('layout and metric live in the URL', async ({ page }) => {
@@ -26,6 +28,10 @@ test('layout and metric live in the URL', async ({ page }) => {
   await expect(page).toHaveURL(/metric=species/);
   await page.reload();
   await expect(page.getByRole('group', { name: /^Blocks of/ })).toHaveAttribute('aria-label', /sized by species/);
+
+  // A layout the tree no longer has opens on the default.
+  await page.goto('/tree?focus=729&layout=icicle');
+  await expect(page.getByRole('img', { name: /^Sunburst of Perching Birds/ })).toBeVisible();
 });
 
 test('a phone always has Blocks, whatever layout a link asks for', { tag: '@mobile' }, async ({ page }, info) => {
@@ -164,6 +170,9 @@ test('the groups list searches by common or scientific name', async ({ page }) =
   await expect(details.getByRole('button', { name: /Corvidae/ })).toHaveCount(0);
   await search.fill('corvid');
   await expect(details.getByRole('button', { name: /Corvidae/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Clear search' }).click();
+  await expect(search).toHaveValue('');
+  await expect(details.getByRole('button', { name: /Turdidae/ })).toBeVisible();
   await search.fill('zzzz');
   await details.getByRole('button', { name: 'Clear filter' }).click();
   await expect(details.getByRole('button', { name: /Turdidae/ })).toBeVisible();
@@ -219,6 +228,18 @@ test('Esc while a group is still loading stays on the level it was opened from',
   await expect(page).toHaveURL(/focus=729/);
 });
 
+/** Waits for a shape to keep one outline over several looks. */
+async function stopsMoving(shape: Locator) {
+  const LOOKS = 3;
+  const outlines: (string | null)[] = [];
+  await expect
+    .poll(async () => {
+      outlines.push(await shape.getAttribute('d'));
+      return outlines.length >= LOOKS && new Set(outlines.slice(-LOOKS)).size === 1;
+    })
+    .toBe(true);
+}
+
 test('the desktop opens on the sunburst, which names a hovered slice, lights its row and zooms both ways', async ({
   page,
 }) => {
@@ -228,8 +249,8 @@ test('the desktop opens on the sunburst, which names a hovered slice, lights its
   await expect(chart).toBeVisible();
   const row = page.getByRole('complementary', { name: 'Details' }).getByRole('button', { name: /Corvidae/ });
   // The slices tween to the open group over most of a second: a click on one still moving can pick its neighbour.
-  await page.waitForTimeout(1000);
   const slice = chart.locator('path.tree-shape').first();
+  await stopsMoving(slice);
   const middle = await slice.evaluate((path: SVGPathElement) => {
     // A point on the slice, as the middle of its box may be off it.
     const box = path.getBoundingClientRect();
@@ -258,16 +279,6 @@ test('the desktop opens on the sunburst, which names a hovered slice, lights its
   await expect(chartOf('Crows')).toBeVisible();
 });
 
-test('About opens in the map’s panel', async ({ page }) => {
-  await page.goto('/tree?focus=729');
-  await expect(page.getByRole('link', { name: 'About this order' })).toHaveAttribute('href', '/?panel=about&taxon=729');
-});
-
-test('an old link to the icicle opens on the default layout', async ({ page }) => {
-  await page.goto('/tree?focus=729&layout=icicle');
-  await expect(page.getByRole('img', { name: /^Sunburst of Perching Birds/ })).toBeVisible();
-});
-
 test('levels that fail to load say so, and a tree that fails altogether offers to try again', async ({ page }) => {
   await page.goto('/tree?focus=729');
   await expect(page.getByRole('button', { name: /Corvidae/ })).toBeVisible();
@@ -282,7 +293,9 @@ test('levels that fail to load say so, and a tree that fails altogether offers t
   await page.route('**/data/tree.json', (route) => route.fulfill({ status: 404, body: '' }));
   await page.goto('/tree');
   await expect(page.getByText(/The tree data could not be loaded|GBIF is busy|Something went wrong/)).toBeVisible();
+  await page.unrouteAll();
   await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('button', { name: /^Animals Animalia/ })).toBeVisible();
 });
 
 test('a link to a group GBIF does not know opens at the top, saying a level failed', async ({ page }) => {

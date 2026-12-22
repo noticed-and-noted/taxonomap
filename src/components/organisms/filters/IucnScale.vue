@@ -50,7 +50,7 @@ function toggle(category: Category) {
         class="cell"
         :style="toneStyle(category)"
         :aria-pressed="picked.includes(category)"
-        :aria-label="IUCN_LABELS[category]"
+        :aria-label="`${category}, ${IUCN_LABELS[category]}`"
         :data-tip="IUCN_LABELS[category]"
         @click="toggle(category)"
       >

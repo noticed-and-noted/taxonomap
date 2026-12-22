@@ -49,8 +49,27 @@ export const $densityPeak = atom<number | null>(null);
 /** Hex tile loading for the current burst, published by the map (`total` 0: nothing counted yet). */
 export const $mapLoad = atom<{ loading: boolean; done: number; total: number }>({ loading: true, done: 0, total: 0 });
 
-/** GBIF's density tiles failed to load, published by MapCanvas and shown as a note by MapProgress. */
+/** GBIF's density tiles failed to load, shown as a note by MapProgress until a whole load gets through. */
 export const $tilesFailed = atom(false);
+
+/** Whether a tile of the load under way has failed. */
+let hasFailedTile = false;
+
+/** Notes that a tile could not be fetched. */
+export function noteTileFailure() {
+  hasFailedTile = true;
+  $tilesFailed.set(true);
+}
+
+/**
+ * Publishes how far the hex tiles have loaded. A load that ends with no failure (or that needed no tile) clears
+ * `$tilesFailed`; one that is only under way leaves it, so the note doesn't come and go while GBIF stays down.
+ */
+export function setTileProgress(done: number, total: number) {
+  if (done === 0) hasFailedTile = false;
+  $mapLoad.set({ loading: done < total, done, total });
+  if (done >= total && !hasFailedTile) $tilesFailed.set(false);
+}
 
 /**
  * The map's latest check, once loaded and settled, of whether any cell is in view (published by MapCanvas).

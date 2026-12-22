@@ -98,6 +98,8 @@ import {
   $recordPlace,
   $tilesFailed,
   $viewCheck,
+  noteTileFailure,
+  setTileProgress,
 } from '~/stores/map-messages';
 import { flyToLinkedTaxa } from '~/stores/fly-to-taxa';
 import { $locateFailure, flyToLocation } from '~/stores/fly-to-location';
@@ -744,8 +746,8 @@ function occLayerOptions(): OccLayerOptions {
       // The map may publish its bounds before the layer has its new level.
       publishBounds();
     },
-    onProgress: (done, total) => $mapLoad.set({ loading: done < total, done, total }),
-    onFailed: () => $tilesFailed.set(true),
+    onProgress: setTileProgress,
+    onFailed: noteTileFailure,
   };
 }
 
