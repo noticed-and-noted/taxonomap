@@ -76,7 +76,7 @@ test('a species address opens its sheet on a phone', { tag: '@mobile' }, async (
   await expect(page).toHaveURL((url) => url.pathname === BLACKBIRD_ADDRESS);
 });
 
-// `astro preview` ignores public/_redirects, so here the 404 page answers every link with no pre-rendered page.
+// The 404 page answers every species link with no pre-rendered page.
 test('old species links, and one whose page is gone, open About on the map', async ({ page }) => {
   for (const path of [`/species/${ROBIN}/erithacus-rubecula/`, `/species/${ROBIN}`, `/species/view/${ROBIN}`]) {
     await test.step(path, async () => {
