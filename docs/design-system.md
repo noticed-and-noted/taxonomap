@@ -289,12 +289,12 @@ Spread is the same frame by year, its bars matching the map's settings.
 
 Analyse's Richness tab (`organisms/richness`). Never print an estimated number of species or a percentage: say the step and what was found.
 
-- **Panel** (`RichnessPanel.vue`): titled with the group ("Birds"). Under Analyse's tabs, a band with "Colour by", an `InfoTip` on how the maps are made and a `SegmentedControl` (How well recorded, Species). Below it, the groups to pick from (`RichnessGroups.vue`: a search band and `ListRow`s, the mapped one in `--accent-soft` with an "On the map" `DotTag`), or a picked hexagon's details. The foot gives the records' dates and "Experimental."
+- **Panel** (`RichnessPanel.vue`): titled with the group ("Birds"). Under Analyse's tabs, a band with "Colour by", an `InfoTip` on how the maps are made and a `SegmentedControl` (How well recorded, Species), then "Hexagon width, km" with another (Auto, 17, 45, 120, 317). Below it, the groups to pick from (`RichnessGroups.vue`: a search band and `ListRow`s, the mapped one in `--accent-soft` with an "On the map" `DotTag`), or a picked hexagon's details. The foot gives the records' dates and "Experimental."
 - **Picked hexagon** (`RichnessHexDetails.vue`): where it is and its width in the title bar, a stats strip (species found, records), the scale as in the Stats tab (`RecordingSummary.vue`), then the other groups there, each row mapping its group. The title bar's chevron changes the group.
 - **How well recorded** colours whole hexagons by step, in four stops of the viewer's ramp (1, 3, 5 and 7).
 - **Species** shades all seven stops from fewer to more likely species, fitted to the group and the hexagon size, not to what is in view, so they hold still as the map moves. A hexagon's size shows how well recorded it is: the less, the smaller.
 - Hexagons with too few records to tell are `--text-subtle` in both.
-- **Legend** (`RichnessLegend.vue`): words at each end, never numbers.
+- **Legend** (`RichnessLegend.vue`): words at each end, never numbers. Under the group it gives the width of the hexagons drawn, and says "Zoom in for 17 km hexagons" when the ones picked are too small for the zoom.
 - **Tip**: the species found, then the step.
 
 ## Share card

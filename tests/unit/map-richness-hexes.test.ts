@@ -4,6 +4,7 @@ import { latLngToCell } from 'h3-js';
 import type { Map as MlMap } from 'maplibre-gl';
 import type { GroupListener } from '~/lib/richness/groupClient';
 import type { GroupView } from '~/lib/richness/groupHexes';
+import type { RichnessSize } from '~/lib/richness/view';
 import { GROUPS, INDEX } from './helpers/group-maps';
 
 const mocks = vi.hoisted(() => ({
@@ -52,12 +53,13 @@ function fakeMap(hasStyle = true) {
   return { map: map as unknown as MlMap, layers, addLayer: map.addLayer };
 }
 
-function setUp(hasStyle = true) {
+function setUp(hasStyle = true, size: RichnessSize = 'auto') {
   const { map, layers, addLayer } = fakeMap(hasStyle);
   const onState = vi.fn();
   const hexes = createRichnessHexes(map, {
     group: () => 'Aves.class.Animalia',
     colour: () => 'recorded',
+    size: () => size,
     opacity: () => 0.5,
     bareColour: () => '#ffffff',
     onState,
@@ -92,6 +94,13 @@ it('loads the group in view, draws it under Spread’s cells and says what is at
   const ring = richnessRing(LONDON.lng, LONDON.lat, 4);
   expect(hexes.hexAt(LONDON.lng, LONDON.lat)).toEqual({ cell: CELL, level: 4, ring, found: 120, step: 4 });
   expect(hexes.hexAt(100, 0)).toBeUndefined();
+});
+
+it('loads and reports the size picked', async () => {
+  const { hexes, onState } = setUp(true, '2');
+  await hexes.refresh();
+  expect(mocks.ask).toHaveBeenCalledWith(expect.objectContaining({ level: 2 }));
+  expect(onState).toHaveBeenLastCalledWith({ status: 'loading', level: 2 });
 });
 
 it('only recolours when the view needs nothing new', async () => {

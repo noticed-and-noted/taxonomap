@@ -1,6 +1,6 @@
 /**
- * The richness maps' hexagons on the page's map: loads the group's hexagons in view at the size that suits the zoom,
- * draws and colours them, and says which one is at a point.
+ * The richness maps' hexagons on the page's map: loads the group's hexagons in view at the size picked
+ * or the one that suits the zoom, draws and colours them, and says which one is at a point.
  */
 import { latLngToCell } from 'h3-js';
 import type { Map as MlMap } from 'maplibre-gl';
@@ -12,7 +12,7 @@ import type { HexLevel } from '~/lib/richness/groupMaps';
 import { ringNear } from '~/lib/richness/hexRing';
 import type { RecordingStep } from '~/lib/richness/steps';
 import { tilesIn } from '~/lib/richness/viewTiles';
-import { coloursFor, hexLevelAt, speciesBins, type RichnessColour } from '~/lib/richness/view';
+import { coloursFor, hexLevelAt, speciesBins, type RichnessColour, type RichnessSize } from '~/lib/richness/view';
 import { createHexValueLayer, parseHexColour, type HexValueLayer } from './hexValueLayer';
 import { occOpacity, SPREAD_LAYER } from './style';
 
@@ -30,6 +30,7 @@ export interface RichnessHexesOptions {
   /** The group, as a link names it (`groupRef`); null for all life. */
   group: () => string | null;
   colour: () => RichnessColour;
+  size: () => RichnessSize;
   /** The viewer's opacity for the map's hexagons, 0 to 1. */
   opacity: () => number;
   /** The colour of a hexagon with too few records, as `#rrggbb`. */
@@ -73,12 +74,12 @@ export function richnessRing(lng: number, lat: number, level: HexLevel): [number
   return ringNear(latLngToCell(lat, lng, level), lng);
 }
 
-function levelOf(map: MlMap): HexLevel {
-  return hexLevelAt(map.getCenter().lat, map.getZoom());
+function levelOf(map: MlMap, size: RichnessSize): HexLevel {
+  return hexLevelAt(map.getCenter().lat, map.getZoom(), size);
 }
 
-function viewOf(map: MlMap, group: number): GroupView {
-  const level = levelOf(map);
+function viewOf(map: MlMap, group: number, size: RichnessSize): GroupView {
+  const level = levelOf(map, size);
   const bounds = map.getBounds();
   const box = { west: bounds.getWest(), south: bounds.getSouth(), east: bounds.getEast(), north: bounds.getNorth() };
   return { group, level, tiles: tilesIn(box, level) };
@@ -137,7 +138,8 @@ export function createRichnessHexes(map: MlMap, options: RichnessHexesOptions): 
   let client: GroupClient | undefined;
   let isStopped = false;
 
-  const report = (status: RichnessMapState['status']) => options.onState({ status, level: levelOf(map) });
+  const report = (status: RichnessMapState['status']) =>
+    options.onState({ status, level: levelOf(map, options.size()) });
 
   function open({ index, table }: GroupCatalogue): GroupClient {
     const worker = new Worker(new URL('../richness/groupHexes.worker.ts', import.meta.url), { type: 'module' });
@@ -161,7 +163,7 @@ export function createRichnessHexes(map: MlMap, options: RichnessHexesOptions): 
     }
     if (isStopped) return;
     client ??= open(catalogue);
-    if (client.ask(viewOf(map, groupOf(catalogue.table, options.group())))) report('loading');
+    if (client.ask(viewOf(map, groupOf(catalogue.table, options.group()), options.size()))) report('loading');
     else recolour();
   }
 
