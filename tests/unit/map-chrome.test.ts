@@ -180,6 +180,19 @@ describe('screen', () => {
         pixelX === 0 && pixelY === 0 ? { lng: 90, lat: 0 } : flatMap().unproject([pixelX, pixelY]),
     }) as MlMap;
 
+    it('asks for every cell in view only when a few points find none', () => {
+      const queryAt = (isAnswering: (geometry: unknown) => boolean) =>
+        vi.fn((geometry: unknown) => (isAnswering(geometry) ? [{}] : []));
+      const mapWith = (queryRenderedFeatures: unknown) =>
+        Object.assign({}, withCells([], []), { queryRenderedFeatures }) as MlMap;
+      const full = queryAt(Array.isArray);
+      expect(hasCellInView(mapWith(full), 'occ-fill')).toBe(true);
+      expect(full).toHaveBeenCalledExactlyOnceWith([WIDTH / 2, HEIGHT / 2], { layers: ['occ-fill'] });
+      const sparse = queryAt((geometry) => !Array.isArray(geometry));
+      expect(hasCellInView(mapWith(sparse), 'occ-fill')).toBe(true);
+      expect(sparse).toHaveBeenLastCalledWith({ layers: ['occ-fill'] });
+    });
+
     it('trusts a rendered cell', () => {
       expect(hasCellInView(withCells([{}], []), 'occ-fill')).toBe(true);
     });
