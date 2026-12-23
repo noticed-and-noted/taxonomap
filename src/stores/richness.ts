@@ -8,12 +8,13 @@ import type { HexLevel } from '~/lib/richness/groupMaps';
 import { RICHNESS_COLOURS, RICHNESS_SIZES } from '~/lib/richness/view';
 import { codecs, urlAtom, type UrlCodec } from './url-sync';
 
-/** A picked hexagon: a point in it, and its H3 resolution. */
+/** A picked hexagon: a point in it, and its grid level. */
 export type RichnessPoint = readonly [lng: number, lat: number, level: HexLevel];
 
-const POINT_PATTERN = /^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),([2-5])$/;
+const POINT_PATTERN = /^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),([2-6])$/;
 const POINT_DECIMALS = 4;
-const MOST_LATITUDE = 90;
+/** Explore's grid ends here. */
+const MOST_LATITUDE = 85;
 
 const pointCodec: UrlCodec<RichnessPoint | null> = {
   key: 'rh',
@@ -46,7 +47,7 @@ export const $richnessPicking = atom(false);
 export const $richnessTakesFocus = atom(false);
 
 /** How the map is getting on, published by it. */
-export const $richnessMap = atom<RichnessMapState>({ status: 'loading', level: 2 });
+export const $richnessMap = atom<RichnessMapState>({ status: 'loading', level: 2, widthKm: 0 });
 
 /** Raised to try again after a failed load. */
 export const $richnessAttempt = atom(0);

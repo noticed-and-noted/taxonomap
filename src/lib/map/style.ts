@@ -720,10 +720,6 @@ function buildGeometry(feature: HexFeature): HexGeometry | null {
         : undefined;
   if (!ring || ring.length < 4) return null;
   const points = ring.map((position) => [position[0] as number, position[1] as number] as [number, number]);
-  return {
-    ring: points,
-    wkt: polygonToWkt(points),
-    level: Number(feature.properties['level'] ?? 0),
-    tileTotal: Number(feature.properties['total'] ?? 0),
-  };
+  const { total = 0, level = 0 } = feature.properties;
+  return { ring: points, wkt: polygonToWkt(points), level: Number(level), tileTotal: Number(total) };
 }

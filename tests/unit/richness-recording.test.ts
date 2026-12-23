@@ -2,14 +2,16 @@
 import type { NameUsage } from '~/lib/gbif';
 import { ringAreaKm2 } from '~/lib/map/ringArea';
 import type { HexLevel } from '~/lib/richness/groupMaps';
-import { hexAt } from '~/lib/richness/hexGrid';
+import { hexAt, tileOf, tileSize } from '~/lib/richness/hexGrid';
 import { findGroup, recordingAround, recordingIn } from '~/lib/richness/recording';
 import { recordingStep } from '~/lib/richness/steps';
 import { GROUPS, INDEX, packFile, type PackedHex } from './helpers/group-maps';
 
 const LONDON = [-0.12, 51.5] as const;
 const LEVEL = 5;
-const { tile: TILE, place: PLACE } = hexAt(LONDON, LEVEL);
+const HEX = hexAt([...LONDON], LEVEL)!;
+const TILE = tileOf(HEX);
+const PLACE = HEX.place % tileSize(LEVEL);
 const { signal } = new AbortController();
 
 const hexOf = (found: number, richness: number, firmness: number): PackedHex => ({

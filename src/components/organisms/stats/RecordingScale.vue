@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** How well recorded the picked cell is, or the hexagon around a very small one, and a way to its map in Analyse. */
 import { computed } from 'vue';
-import { roundedArea } from '~/lib/format';
+import { roundedKm } from '~/lib/format';
 import type { UiErrorKind } from '~/lib/gbif';
 import type { Recording } from '~/lib/richness/recording';
 import RecordingSummary from './RecordingSummary.vue';
@@ -31,8 +31,8 @@ const title = computed(() =>
       <p>
         <template v-if="recording.hex.level === cellLevel">For the cell you picked.</template>
         <template v-else>
-          For the {{ roundedArea(recording.hex.areaKm2) }} hexagon dashed on the map, as the cell you picked is too
-          small to rate.
+          For the {{ roundedKm(recording.hex.widthKm) }} hexagon dashed on the map, as the cell you picked is too small
+          to rate.
         </template>
         It covers all records since 1990, whatever dates or sources you filter by. Checked against surveys of birds,
         plants and moths only.

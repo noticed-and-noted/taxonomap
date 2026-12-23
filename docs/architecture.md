@@ -159,7 +159,7 @@ CI's `richness` job bakes when the scripts change or GBIF has a newer snapshot, 
 
 The bake also writes each tile's main groups (birds, insects, plants and so on) together as `{tile}-main.bin`, and `index.json` gives their places in the group list. Those places shift from bake to bake, so find any other group with `findGroup`, by name, rank and the groups around it.
 
-`src/lib/richness/recording.ts` turns the maps into the Stats tab's and the Richness tab's "how well recorded" (its steps are in `steps.ts`): the species found as a share of the estimate, in four steps (80, 60 and 40%), held down where records are thin. The cut-offs are a first proposal, not tested. It must never return the estimate itself. Groups go by the same English names in both tabs (`nameOf` in `groupSearch.ts`). Explore's cells are on the maps' own grid, so a cell of levels 2 to 6 is rated exactly. A finer one is rated by the level 6 hexagon around it, which goes to the map through `$ratedRing`, and levels 0 and 1 have no rating.
+`src/lib/richness/recording.ts` turns the maps into the Stats tab's and the Richness tab's "how well recorded" (its steps are in `steps.ts`): the species found as a share of the estimate, in four steps (80, 60 and 40%), held down where records are thin. The cut-offs are a first proposal, not tested. It must never return the estimate itself. Groups go by the same English names in both tabs (`nameOf` in `groupSearch.ts`). The hexagon it rates goes to the map through `$ratedRing`.
 
 Analyse's Richness tab maps a group (`src/stores/richness.ts`: the group `?rg=`, its name, rank and the group around it, as `groupRef` in `catalogue.ts` writes it; the colouring `?rc=`; the hexagons' size `?rs=`, an H3 resolution, left out when it follows the zoom; the picked hexagon `?rh=lng,lat,level`). `drawRichness.ts` beside `MapCanvas.vue` opens and closes the maps with the tab, loading `src/lib/map/richnessHexes.ts` the first time. That asks `groupHexes.worker.ts` for the group's hexagons in view, whose outlines and steps it works out, and `src/lib/map/hexValueLayer.ts` draws them on the graphics card, under Spread's layer. Unlike the occurrence hexes, which stop at 85° with GBIF's Mercator tiles, these reach both poles, and so do the outlines of the hovered and picked hexagons (`hexOutlineLayer.ts`): MapLibre's own lines stop at 85° too. The shaders smooth each edge themselves, since MapLibre's canvas has no antialiasing and turning it on would slow every map. Meanwhile the occurrence hexes are hidden and `occLayer` sits idle, as it does for Spread. The map reports how it is getting on, and the size it drew, through `$richnessMap`: a picked size narrower than 8 px on screen gives way to the next one up (`hexLevelAt` in `view.ts`), as every hexagon in view is loaded and drawn at once.
 
@@ -167,7 +167,7 @@ The hexagon grid's library (`h3-js`, 200 KB) must stay out of the page's first s
 
 ## The Stats tab
 
-`StatsPanel.vue` is `HexPanel`'s third tab: how well recorded the picked cell is (`useRecording`), the place's records by year and month, and how well each main group is recorded.
+`StatsPanel.vue` is `HexPanel`'s third tab: how well recorded the picked cell's surroundings are (`useRecording`), the place's records by year and month, and how well each main group is recorded.
 
 ## A hexagon's species lists
 

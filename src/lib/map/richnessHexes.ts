@@ -2,17 +2,14 @@
  * The richness maps' hexagons on the page's map: loads the group's hexagons in view at the size picked
  * or the one that suits the zoom, draws and colours them, and says which one is at a point.
  */
-import { latLngToCell } from 'h3-js';
 import type { Map as MlMap } from 'maplibre-gl';
 import { rampColors } from '~/lib/ramp';
 import { groupOf, loadCatalogue, type GroupCatalogue } from '~/lib/richness/catalogue';
 import { openGroups, type GroupClient } from '~/lib/richness/groupClient';
 import { hexIndex, VALUES_PER_HEX, type GroupHexes, type GroupView } from '~/lib/richness/groupHexes';
 import type { HexLevel } from '~/lib/richness/groupMaps';
-import { placeOf } from '~/lib/richness/hexPlaces';
-import { outlineOf } from '~/lib/richness/hexShapes';
+import { hexAt as gridHexAt, hexWidthKm, outlineOf, tilesIn, type GridHex } from '~/lib/richness/hexGrid';
 import type { RecordingStep } from '~/lib/richness/steps';
-import { tilesIn } from '~/lib/richness/viewTiles';
 import { coloursFor, hexLevelAt, speciesBins, type RichnessColour, type RichnessSize } from '~/lib/richness/view';
 import { createHexOutlineLayer } from './hexOutlineLayer';
 import { createHexValueLayer, parseHexColour, type HexValueLayer } from './hexValueLayer';
@@ -32,6 +29,8 @@ export type RichnessOutline = keyof typeof OUTLINE_LOOKS;
 export interface RichnessMapState {
   status: 'loading' | 'ready' | 'empty' | 'failed';
   level: HexLevel;
+  /** How wide they are in the middle of the map; those nearer a pole are narrower. */
+  widthKm: number;
 }
 
 /** What to draw, read afresh each time, and where to report. */
@@ -48,9 +47,7 @@ export interface RichnessHexesOptions {
 }
 
 /** One hexagon, as its tip and a click need it. */
-export interface RichnessHex {
-  cell: string;
-  level: HexLevel;
+export interface RichnessHex extends GridHex {
   /** Species found since 1990. */
   found: number;
   step: RecordingStep;
@@ -65,7 +62,7 @@ export interface RichnessHexes {
   recolour: () => void;
   hexAt: (lng: number, lat: number) => RichnessHex | undefined;
   /** Outlines a hexagon, drawn or not, or none. */
-  outline: (kind: RichnessOutline, cell: string | null) => void;
+  outline: (kind: RichnessOutline, hex: GridHex | null) => void;
   /** Takes them off the map and stops loading. */
   stop: () => void;
 }
@@ -77,13 +74,14 @@ interface Drawn extends GroupHexes {
   peak: number;
 }
 
-/** The hexagon that holds a point. */
-export function richnessCell(lng: number, lat: number, level: HexLevel): string {
-  return latLngToCell(lat, lng, level);
+/** The hexagon that holds a point, or null past the grid's ends. */
+export function richnessHexAt(lng: number, lat: number, level: HexLevel): GridHex | null {
+  return gridHexAt([lng, lat], level) ?? null;
 }
 
 function levelOf(map: MlMap, size: RichnessSize): HexLevel {
-  return hexLevelAt(map.getCenter().lat, map.getZoom(), size);
+  const { clientWidth: width, clientHeight: height } = map.getCanvas();
+  return hexLevelAt({ lat: map.getCenter().lat, zoom: map.getZoom(), width, height }, size);
 }
 
 function viewOf(map: MlMap, group: number, size: RichnessSize): GroupView {
@@ -96,14 +94,14 @@ function viewOf(map: MlMap, group: number, size: RichnessSize): GroupView {
 /** The layer of outlines, in the colours and widths the style gives Explore's. */
 function createOutlines(map: MlMap) {
   const layer = createHexOutlineLayer(RICHNESS_OUTLINE_LAYER);
-  const cells: Partial<Record<RichnessOutline, string | null>> = {};
+  const hexes: Partial<Record<RichnessOutline, GridHex | null>> = {};
 
   function outlined(kind: RichnessOutline) {
-    const cell = cells[kind];
+    const hex = hexes[kind];
     const look = OUTLINE_LOOKS[kind];
-    if (!cell || !map.getLayer(look)) return [];
+    if (!hex || !map.getLayer(look)) return [];
     const colour = parseHexColour(map.getPaintProperty(look, 'line-color') as string);
-    return [{ corners: outlineOf(cell).corners, colour, width: map.getPaintProperty(look, 'line-width') as number }];
+    return [{ corners: outlineOf(hex).corners, colour, width: map.getPaintProperty(look, 'line-width') as number }];
   }
 
   const update = () => layer.setOutlines([...outlined('hover'), ...outlined('picked')]);
@@ -119,9 +117,10 @@ function createOutlines(map: MlMap) {
     map.addLayer(layer);
   }
 
-  function outline(kind: RichnessOutline, cell: string | null) {
-    if ((cells[kind] ?? null) === cell) return;
-    cells[kind] = cell;
+  function outline(kind: RichnessOutline, hex: GridHex | null) {
+    const shown = hexes[kind];
+    if (shown?.place === hex?.place && shown?.level === hex?.level) return;
+    hexes[kind] = hex;
     update();
   }
 
@@ -167,11 +166,11 @@ function createDrawing(map: MlMap, options: RichnessHexesOptions) {
   function hexAt(lng: number, lat: number): RichnessHex | undefined {
     if (!drawn) return undefined;
     const { level } = drawn.view;
-    const cell = latLngToCell(lat, lng, level);
-    const index = hexIndex(drawn.places, placeOf(cell, level));
-    if (index < 0) return undefined;
+    const hex = gridHexAt([lng, lat], level);
+    const index = hex ? hexIndex(drawn.places, hex.place) : -1;
+    if (!hex || index < 0) return undefined;
     const step = drawn.values[index * VALUES_PER_HEX + 1] as RecordingStep;
-    return { cell, level, found: drawn.found[index]!, step };
+    return { ...hex, found: drawn.found[index]!, step };
   }
 
   return { show, recolour, redraw, clear, hexAt, outline: outlines.outline };
@@ -184,8 +183,13 @@ export function createRichnessHexes(map: MlMap, options: RichnessHexesOptions): 
   let client: GroupClient | undefined;
   let isStopped = false;
 
-  const report = (status: RichnessMapState['status']) =>
-    options.onState({ status, level: levelOf(map, options.size()) });
+  let status: RichnessMapState['status'] = 'loading';
+
+  function report(next = status) {
+    status = next;
+    const level = levelOf(map, options.size());
+    options.onState({ status, level, widthKm: hexWidthKm(level, map.getCenter().lat) });
+  }
 
   function open({ index, table }: GroupCatalogue): GroupClient {
     const worker = new Worker(new URL('../richness/groupHexes.worker.ts', import.meta.url), { type: 'module' });
@@ -209,8 +213,13 @@ export function createRichnessHexes(map: MlMap, options: RichnessHexesOptions): 
     }
     if (isStopped) return;
     client ??= open(catalogue);
-    if (client.ask(viewOf(map, groupOf(catalogue.table, options.group()), options.size()))) report('loading');
-    else recolour();
+    if (client.ask(viewOf(map, groupOf(catalogue.table, options.group()), options.size()))) {
+      report('loading');
+      return;
+    }
+    recolour();
+    // Moving north or south changes how wide they are.
+    report();
   }
 
   function stop() {

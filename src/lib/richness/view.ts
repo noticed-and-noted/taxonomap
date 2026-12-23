@@ -1,49 +1,60 @@
 /** What the richness map shows: its hex sizes and how they are coloured. No estimate is ever put in words or numbers. */
 import type { HexLook } from '~/lib/map/hexValueLayer';
+import { gridLevel } from '~/lib/map/occGrid';
 import { nice } from '~/lib/ramp';
-import type { HexLevel } from './groupMaps';
+import { HEX_LEVELS, type HexLevel } from './groupMaps';
 
 /** What the hexes are coloured by: how well recorded each is, or how many species it is likely to hold. */
 export const RICHNESS_COLOURS = ['recorded', 'species'] as const;
 export type RichnessColour = (typeof RICHNESS_COLOURS)[number];
 
-/** How wide each resolution's hexes are, on average. */
-export const HEX_WIDTH_KM: Record<HexLevel, number> = { 2: 317, 3: 120, 4: 45, 5: 17 };
-
-/** The hex sizes a viewer can pick, as H3 resolutions: one that follows the zoom, then the finest first. */
-export const RICHNESS_SIZES = ['auto', '5', '4', '3', '2'] as const;
+/** The hexagon sizes a viewer can pick, as Explore's grid levels: one that follows the zoom, then the finest first. */
+export const RICHNESS_SIZES = ['auto', '6', '5', '4', '3', '2'] as const;
 export type RichnessSize = (typeof RICHNESS_SIZES)[number];
 
-/** Hexes that follow the zoom are drawn at least this wide. */
-const LEAST_PIXELS = 14;
-/** Hexes of a size the viewer picked can be this narrow. Any less, and there are too many to load and draw smoothly. */
-const LEAST_PICKED_PIXELS = 8;
-/** A pixel at zoom 0 on the equator. */
-const KM_PER_PIXEL = 78.27;
-const FINEST_FIRST: readonly HexLevel[] = [5, 4, 3];
+const [COARSEST_LEVEL] = HEX_LEVELS;
+const FINEST_LEVEL = HEX_LEVELS.at(-1)!;
+/** The sizes' names, for the panel's narrow control and for screen readers. */
+export const SIZE_NAMES: Readonly<Record<RichnessSize, { label: string; spokenLabel: string }>> = {
+  auto: { label: 'Auto', spokenLabel: 'Follow the zoom' },
+  6: { label: 'XS', spokenLabel: 'Extra small' },
+  5: { label: 'S', spokenLabel: 'Small' },
+  4: { label: 'M', spokenLabel: 'Medium' },
+  3: { label: 'L', spokenLabel: 'Large' },
+  2: { label: 'XL', spokenLabel: 'Extra large' },
+};
 
-/** The resolution a picked size stands for; none for the one that follows the zoom. */
+/** How many levels finer than the zoom a picked size can be. Any more, and there are too many to load and draw smoothly. */
+const FINEST_PAST_ZOOM = 1.35;
+
+/** The level a picked size stands for; none for the one that follows the zoom. */
 export function pickedLevel(size: RichnessSize): HexLevel | undefined {
   return size === 'auto' ? undefined : (Number(size) as HexLevel);
 }
 
-/**
- * The finest resolution whose hexes are wide enough on screen, and no finer than the size picked.
- * @param size The viewer's pick. Zoomed too far out for it, the hexes are the next size up that fits.
- */
-export function hexLevelAt(lat: number, zoom: number, size: RichnessSize): HexLevel {
-  const finest = pickedLevel(size);
-  const leastPixels = finest ? LEAST_PICKED_PIXELS : LEAST_PIXELS;
-  // The globe is drawn at its true size, so a zoom shows more detail away from the equator than on a flat map.
-  const kmPerPixel = (KM_PER_PIXEL * Math.cos((lat * Math.PI) / 180)) / 2 ** zoom;
-  const isDrawable = (level: HexLevel) => HEX_WIDTH_KM[level] / kmPerPixel >= leastPixels;
-  return FINEST_FIRST.find((level) => level <= (finest ?? level) && isDrawable(level)) ?? 2;
+/** What the map shows: where it is centred, how far in, and its size in pixels. */
+export interface MapView {
+  lat: number;
+  zoom: number;
+  width: number;
+  height: number;
 }
 
-/** A hex holds about this many times the species of one a resolution finer. */
-const LEVEL_STEP = 1.5;
-/** The resolution the bake fits each group's colours at. */
-const REFERENCE_LEVEL = 3;
+/**
+ * The level of the hexagons to draw: the one Explore shows for the view, as far as the maps go, or the size picked.
+ * @param size The viewer's pick. Zoomed too far out for it, the hexagons are the next size up that fits.
+ */
+export function hexLevelAt({ lat, zoom, width, height }: MapView, size: RichnessSize): HexLevel {
+  const shown = gridLevel(zoom, lat, width, height);
+  const picked = pickedLevel(size);
+  const wanted = picked ? Math.min(picked, Math.max(shown, Math.floor(zoom + FINEST_PAST_ZOOM))) : shown;
+  return Math.min(FINEST_LEVEL, Math.max(COARSEST_LEVEL, wanted)) as HexLevel;
+}
+
+/** A hex holds about this many times the species of one a level finer. */
+const LEVEL_STEP = 1.33;
+/** The level the bake fits each group's colours at. */
+const REFERENCE_LEVEL = 4;
 /** Fewer would leave colours with no species between them. */
 const LEAST_PEAK = 7;
 const RICHNESS_SHARES = [0.1, 0.25, 0.4, 0.55, 0.7, 0.85];

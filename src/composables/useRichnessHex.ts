@@ -25,7 +25,6 @@ export function useRichnessHex(group: () => GroupName | undefined) {
       if (!point || !picked) return;
       const [lng, lat, level] = point;
       void run(async (signal) => {
-        // Loaded on first use, as the Stats tab's is: it brings the hexagon grid's library with it.
         const { recordingIn } = await import('~/lib/richness/recording');
         const found = await recordingIn([lng, lat], level, picked, signal);
         if (!signal.aborted) recording.value = found;

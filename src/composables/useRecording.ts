@@ -25,13 +25,12 @@ export function useRecording(cell: () => DeepReadonly<HexGeometry> | null, taxon
       return;
     }
     await run(async (signal) => {
-      // Loaded on first use, as only this tab and Analyse need it.
       const { recordingAround } = await import('~/lib/richness/recording');
       const { ring, level } = geometry;
       const found = await recordingAround(ringCentre(ring), level, keys[0], signal);
       if (signal.aborted) return;
       recording.value = found;
-      $ratedRing.set(found && found.hex.level !== level ? found.hex.ring : null);
+      $ratedRing.set(found && found.hex.level < level ? found.hex.ring : null);
     });
   }
 

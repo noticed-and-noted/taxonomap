@@ -6,7 +6,7 @@
 import { computed, type DeepReadonly } from 'vue';
 import type { OccurrenceFilter } from '~/lib/gbif';
 import { useRecording } from '~/composables/useRecording';
-import { roundedArea } from '~/lib/format';
+import { roundedKm } from '~/lib/format';
 import { groupRef, loadCatalogue } from '~/lib/richness/catalogue';
 import { openRichness } from '~/stores/analyse-explore';
 import type { HexGeometry } from '~/stores/map-messages';
@@ -57,7 +57,7 @@ async function showInAnalyse() {
       v-if="recording?.groups.length"
       class="border-t border-border"
       title="How well each group is recorded"
-      :detail="`${roundedArea(recording.hex.areaKm2)} hexagon`"
+      :detail="`${roundedKm(recording.hex.widthKm)} hexagon`"
       :groups="recording.groups"
     />
   </div>
