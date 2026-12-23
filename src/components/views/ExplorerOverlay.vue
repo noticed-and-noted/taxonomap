@@ -21,12 +21,13 @@ import FilterSheetSettings from '~/components/organisms/filters/FilterSheetSetti
 import FilterSheetTabs from '~/components/organisms/filters/FilterSheetTabs.vue';
 import MapLegend from '~/components/organisms/map/MapLegend.vue';
 import SpreadLegend from '~/components/organisms/map/SpreadLegend.vue';
+import RichnessLegend from '~/components/organisms/richness/RichnessLegend.vue';
 import MapProgress from '~/components/organisms/map/MapProgress.vue';
 import ModeSwitcher from '~/components/organisms/site/ModeSwitcher.vue';
 import { useLatestLoad } from '~/composables/useLatestLoad';
 import { useLazyPanels } from '~/composables/useLazyPanels';
 import { LANDSCAPE_PHONE_QUERY, NO_RAIL_QUERY, SHEET_QUERY } from '~/lib/breakpoints';
-import { $activeFilterCount, type FilterGroupId } from '~/lib/filter-groups';
+import { $activeFilterCount, $visibleFilterGroups, type FilterGroupId } from '~/lib/filter-groups';
 import { roundedArea, compact, coordinates } from '~/lib/format';
 import { occurrenceCount } from '~/lib/gbif';
 import { MODE_OPTIONS } from '~/lib/map-modes';
@@ -45,9 +46,10 @@ import {
 } from '~/stores/about';
 import { clearHexSelection, $panel, $selectedHex, $taxonKey, type Panel } from '~/stores/explorer';
 import { $occurrenceFilter, clearFilters } from '~/stores/filters';
+import { $richnessDrawsMap } from '~/stores/map-filter';
 import { $spreadHeatShowing, $spreadMap } from '~/stores/spread';
 import { $hexGeometry, $mapUnsupported, $railOpen, $viewCheck } from '~/stores/map-messages';
-import { $analysePanelOpen, $mode, ANALYSE_FILTER_GROUPS, settleModeLink } from '~/stores/mode';
+import { $analysePanelOpen, $mode, settleModeLink } from '~/stores/mode';
 import { $nearAt, $nearCountFailed, $nearMode, $nearPanelOpen, $nearTotal } from '~/stores/near';
 import { $analyseTourSeen, $tourSeen } from '~/stores/onboarding';
 import { $locateFailure, flyToLocation } from '~/stores/fly-to-location';
@@ -106,6 +108,7 @@ watch(
 const mode = useStore($mode);
 const isExplore = computed(() => mode.value === 'explore');
 const isAnalyse = computed(() => mode.value === 'analyse');
+const isRichness = useStore($richnessDrawsMap);
 
 const allResultsOpen = computed(() => panel.value === 'results');
 const resultsOpen = computed(
@@ -275,10 +278,10 @@ function showFilters() {
 /** The phone Filters button: opens the sheet, or closes it back to what it opened over. */
 function openFilters() {
   if (filtersOpen.value) return closeFilters();
-  // Analyse offers only some groups; open on one it has.
-  const isTabOffered =
-    filterTab.value === 'settings' || !isAnalyse.value || ANALYSE_FILTER_GROUPS.includes(filterTab.value);
-  if (!isTabOffered) filterTab.value = 'where';
+  // Analyse offers only some groups, or none; open on one it has, or the map settings.
+  const groups = $visibleFilterGroups.get().map(({ id }) => id);
+  const isTabOffered = filterTab.value === 'settings' || groups.includes(filterTab.value);
+  if (!isTabOffered) filterTab.value = groups.includes('where') ? 'where' : 'settings';
   showFilters();
 }
 
@@ -335,7 +338,7 @@ onBeforeUnmount(() => {
     <NearExplorer v-if="near" />
     <AnalysePanel v-if="isAnalyse" />
     <OnboardingTour v-if="!tourSeen && isExplore && !mapUnsupported" />
-    <AnalyseTour v-if="!analyseTourSeen && isAnalyse && !mapUnsupported" />
+    <AnalyseTour v-if="!analyseTourSeen && isAnalyse && !isRichness && !mapUnsupported" />
     <ShareCard v-if="shareOpen && !mapUnsupported" />
     <div
       class="top-bar pointer-events-none absolute left-3 right-3 top-3 flex items-start justify-between gap-2 *:pointer-events-auto"
@@ -453,8 +456,9 @@ onBeforeUnmount(() => {
           <path :d="dockHidden ? 'm9 6 6 6-6 6' : 'm15 6-6 6 6 6'" />
         </svg>
       </button>
+      <RichnessLegend v-if="isRichness" class="w-full max-w-60" />
       <!-- Spread by first record colours cells new or existing, not by density. -->
-      <MapLegend v-if="!spreadMap || isSpreadHeat" class="w-full max-w-60" data-tour="legend" />
+      <MapLegend v-else-if="!spreadMap || isSpreadHeat" class="w-full max-w-60" data-tour="legend" />
       <SpreadLegend v-else class="w-full max-w-60" />
     </div>
 

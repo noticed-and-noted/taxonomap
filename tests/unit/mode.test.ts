@@ -217,4 +217,17 @@ describe('map mode', () => {
     expect(loaded.$citizenScience.get()).toBe(false);
     expect(loaded.$panel.get()).toBe('hex');
   });
+
+  it('offers no filters on Analyse’s Richness tab', async () => {
+    const loaded = await loadModeStores('?analyse=1&atab=richness');
+    expect(loaded.$visibleFilterGroups.get()).toEqual([]);
+  });
+
+  it('a link to one Analyse tab drops the other’s choices', async () => {
+    const loaded = await loadModeStores('?analyse=1&atab=richness&ak=5&rg=Aves.class.Animalia');
+    loaded.settleModeLink();
+    expect(loaded.$analyseTaxon.get()).toBeNull();
+    const { $richnessGroup } = await import('~/stores/richness');
+    expect($richnessGroup.get()).toBe('Aves.class.Animalia');
+  });
 });

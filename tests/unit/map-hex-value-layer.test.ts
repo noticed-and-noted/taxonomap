@@ -12,7 +12,7 @@ const LOOK: HexLook = {
   bins: [1],
   bare: [1, 1, 1],
   opacity: 0.5,
-  isCoverage: true,
+  isByStep: true,
 };
 
 /** Constants read as their own names; functions are counted, and answer like WebGL's when it works. */

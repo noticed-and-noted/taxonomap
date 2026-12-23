@@ -20,12 +20,13 @@ export interface HexLook {
   /** Hexes with too few records to judge. */
   bare: Rgb;
   opacity: number;
-  isCoverage: boolean;
+  /** Coloured by the step on the recording scale, rather than by likely species. */
+  isByStep: boolean;
 }
 
 /** The layer, and how to change it. */
 export interface HexValueLayer extends CustomLayerInterface {
-  /** Four numbers for each hex: richness, coverage, firmness (`FIRMNESS`) and records. */
+  /** Four numbers for each hex: likely species, step (`RECORDING_STEPS`), records and one unused. */
   setValues: (values: Float32Array) => void;
   setLook: (look: HexLook) => void;
 }
@@ -111,7 +112,7 @@ function setUniforms(
   gl.uniform1fv(at('bins'), look.bins);
   gl.uniform3fv(at('bare'), look.bare);
   gl.uniform1f(at('opacity'), look.opacity);
-  gl.uniform1i(at('isCoverage'), Number(look.isCoverage));
+  gl.uniform1i(at('isByStep'), Number(look.isByStep));
   gl.uniform1i(at('table'), 0);
 }
 

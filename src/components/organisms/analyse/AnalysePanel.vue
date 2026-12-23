@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
- * Analyse mode's panel: a side panel on desktop, a sheet on phones. With no species it shows the picker; with one,
- * a window titled with the species and its years, back to the picker and settings in its title bar, then the stats
- * strip, the Migration and Spread tabs, and the countries under the chart in either.
+ * Analyse mode's panel: a side panel on desktop, a sheet on phones, with two tabs. Richness (RichnessPanel) is titled
+ * with the species group it maps. Time series, with no species, shows the picker; with one, the window is titled with
+ * the species and its years, with back to the picker and settings in its title bar.
  */
 import { useStore } from '@nanostores/vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
@@ -15,36 +15,35 @@ import ResponsivePanel from '~/components/molecules/ResponsivePanel.vue';
 import { useAnalysePlayback } from '~/composables/useAnalysePlayback';
 import { useAnalyseSpecies } from '~/composables/useAnalyseSpecies';
 import { useMigrationMonths } from '~/composables/useMigrationMonths';
+import { useRichnessGroup } from '~/composables/useRichnessGroup';
 import { useSpreadBaselines } from '~/composables/useSpreadBaselines';
 import { useSpreadCells } from '~/composables/useSpreadCells';
 import { recordingGroup } from '~/lib/analyse/effort';
 import { NO_RAIL_QUERY } from '~/lib/breakpoints';
 import { coordinates } from '~/lib/format';
 import { getSpecies } from '~/lib/gbif';
+import { HEX_WIDTH_KM } from '~/lib/richness/view';
 import {
   $analyseGroup,
+  $analyseTab,
   $analyseTaxon,
-  $analyseView,
   $analyseYears,
-  ANALYSE_VIEWS,
+  ANALYSE_TABS,
+  showAnalyseTab,
   yearsIncluded,
-  type AnalyseView,
+  type AnalyseTab,
 } from '~/stores/analyse';
 import { $analyseCellPinned, $analyseCellPoint, $analysePanelOpen } from '~/stores/mode';
-import AnalyseCountries from './AnalyseCountries.vue';
+import { $richnessHex, $richnessPicking } from '~/stores/richness';
+import RichnessPanel from '~/components/organisms/richness/RichnessPanel.vue';
 import AnalyseDialTray from './AnalyseDialTray.vue';
 import AnalyseFloatingPlayer from './AnalyseFloatingPlayer.vue';
-import AnalyseMigration from './AnalyseMigration.vue';
 import AnalyseSettings from './AnalyseSettings.vue';
-import AnalyseStats from './AnalyseStats.vue';
-import AnalyseSpread from './AnalyseSpread.vue';
 import AnalyseSpeciesTable from './AnalyseSpeciesTable.vue';
+import AnalyseTimeSeries from './AnalyseTimeSeries.vue';
 
-const VIEW_LABELS = { migration: 'Migration', spread: 'Spread' } as const;
-const VIEW_TABS: readonly PanelTab<AnalyseView>[] = ANALYSE_VIEWS.map((value) => ({
-  value,
-  label: VIEW_LABELS[value],
-}));
+const TAB_LABELS = { richness: 'Richness', series: 'Time series' } as const;
+const TABS: readonly PanelTab<AnalyseTab>[] = ANALYSE_TABS.map((value) => ({ value, label: TAB_LABELS[value] }));
 
 const isOpen = useStore($analysePanelOpen);
 const taxon = useStore($analyseTaxon);
@@ -59,21 +58,35 @@ onMounted(() => {
 });
 onBeforeUnmount(() => railQuery?.removeEventListener('change', updateTray));
 
-const view = useStore($analyseView);
-const tabModel = computed({
-  get: () => view.value,
-  set: (next: AnalyseView) => $analyseView.set(next),
-});
+const tab = useStore($analyseTab);
+const tabModel = computed({ get: () => tab.value, set: showAnalyseTab });
+const isRichness = computed(() => tab.value === 'richness');
+const { catalogue, group, error: groupError } = useRichnessGroup(() => isRichness.value);
+const richnessHex = useStore($richnessHex);
+const isPickingGroup = useStore($richnessPicking);
 const { commonName, scientificName, isMissing } = useAnalyseSpecies(taxon);
 /** The name the species goes by, common where it has one: the window's title and the settings' share of its records. */
 const shownName = computed(() => commonName.value ?? scientificName.value);
 const analyseYears = useStore($analyseYears);
 const cellPoint = useStore($analyseCellPoint);
+const title = computed(() => {
+  if (isRichness.value) return group.value?.title ?? 'Richness';
+  return taxon.value === null ? 'Analyse' : shownName.value;
+});
+
+/** Where the picked hexagon is and its size ("51.75° N, 1.26° W", "45 km wide"), while the panel shows it. */
+function richnessSubtitle(): string[] {
+  if (!richnessHex.value || isPickingGroup.value) return ['Pick a species group'];
+  const [lng, lat, level] = richnessHex.value;
+  return [coordinates(lng, lat), `${HEX_WIDTH_KM[level]} km wide`];
+}
+
 /**
  * The years included, after why there is no name when GBIF has none, or before where a cell was picked on phones
  * ("52.50° N, 1.50° W"). The title alone names the species.
  */
 const subtitle = computed(() => {
+  if (isRichness.value) return richnessSubtitle();
   if (taxon.value === null) return ['Pick a species'];
   const [first, last] = yearsIncluded(analyseYears.value);
   const years = `${first}–${last}`;
@@ -131,7 +144,7 @@ watch(showsCell, (isShowing) => {
 <template>
   <div class="pointer-events-auto">
     <ResponsivePanel
-      :title="taxon === null ? 'Analyse' : shownName"
+      :title="title"
       :subtitle="subtitle"
       :open="isOpen"
       flush
@@ -141,7 +154,14 @@ watch(showsCell, (isShowing) => {
       @collapse="closePanel"
       @open="openPanel"
     >
-      <template v-if="taxon !== null" #leading>
+      <template v-if="isRichness && richnessHex" #leading>
+        <QuietIconButton
+          icon="chevron-left"
+          :label="isPickingGroup ? 'Back to the hexagon' : 'Change species group'"
+          @click="$richnessPicking.set(!isPickingGroup)"
+        />
+      </template>
+      <template v-else-if="taxon !== null" #leading>
         <QuietIconButton v-if="showsCell" icon="chevron-left" label="Back to the analysis" @click="closeCell" />
         <QuietIconButton v-else icon="chevron-left" label="Change species" @click="$analyseTaxon.set(null)" />
       </template>
@@ -157,41 +177,25 @@ watch(showsCell, (isShowing) => {
       </template>
 
       <div v-if="showsCell" class="analyse-cell-sheet min-h-0 flex-1 overflow-y-auto overscroll-contain"></div>
-      <AnalyseSpeciesTable v-if="taxon === null" />
-
-      <!-- Fills the panel, so the country table takes the height the rest leaves; a short phone sheet scrolls to it.
-           The results container folds the stats strip to one line when the panel is short, as Explore's does. -->
-      <div
-        v-else
-        v-show="!showsCell"
-        class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain [container:results/size]"
-      >
-        <AnalyseStats />
-        <PanelTabs v-model="tabModel" :tabs="VIEW_TABS" label="Analysis" id-prefix="analysis" />
-
-        <div class="flex flex-1 flex-col gap-4 p-4">
-          <div
-            :id="`analysis-panel-${view}`"
-            role="tabpanel"
-            :aria-labelledby="`analysis-tab-${view}`"
-            data-tour="analyse-timeline"
-          >
-            <AnalyseMigration
-              v-if="view === 'migration'"
-              :loading="migrationLoad.loading.value"
-              :error="migrationLoad.error.value"
-              :playback="playback"
-            />
-            <AnalyseSpread
-              v-else
-              :loading="spreadLoad.loading.value"
-              :error="spreadLoad.error.value ?? baselineLoad.error.value"
-              :playback="playback"
-            />
-          </div>
-
-          <!-- Shared by both views, so switching keeps the table as it is rather than loading it again. -->
-          <AnalyseCountries data-tour="analyse-countries" />
+      <div v-show="!showsCell" class="flex min-h-0 flex-1 flex-col">
+        <PanelTabs v-model="tabModel" :tabs="TABS" label="Analyse" id-prefix="analyse" />
+        <div
+          :id="`analyse-panel-${tab}`"
+          role="tabpanel"
+          :aria-labelledby="`analyse-tab-${tab}`"
+          class="flex min-h-0 flex-1 flex-col"
+        >
+          <RichnessPanel v-if="isRichness" :catalogue="catalogue" :group="group" :error="groupError" />
+          <AnalyseSpeciesTable v-else-if="taxon === null" />
+          <AnalyseTimeSeries
+            v-else
+            :playback="playback"
+            :migration="{ loading: migrationLoad.loading.value, error: migrationLoad.error.value }"
+            :spread="{
+              loading: spreadLoad.loading.value,
+              error: spreadLoad.error.value ?? baselineLoad.error.value,
+            }"
+          />
         </div>
       </div>
     </ResponsivePanel>

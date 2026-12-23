@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** How well recorded a place is, as four segments filled up to its step. Name the step beside it, as this is hidden from screen readers. */
-import type { RecordingStep } from '~/lib/richness/recording';
+import type { RecordingStep } from '~/lib/richness/steps';
 
 defineProps<{
   /** 0 fills none: too few records to tell. */

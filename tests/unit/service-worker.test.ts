@@ -83,7 +83,7 @@ describe('service worker', () => {
 
   it('leaves the richness map’s scripts out of installs', async () => {
     const { config } = await build();
-    expect(config.globIgnores).toContain('_astro/{RichnessExplorer,groupHexes.worker,groupMaps,recording}*');
+    expect(config.globIgnores).toContain('_astro/{richnessHexes,groupHexes.worker,hexRing,recording}*');
   });
 
   it('precaches scripts and the map’s worker, but not the large introduced-range table', async () => {

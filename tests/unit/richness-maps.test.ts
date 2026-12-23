@@ -1,7 +1,8 @@
 /** Finding and reading the baked richness maps. */
 import { cellToChildren, getRes0Cells, latLngToCell } from 'h3-js';
-import { fileOf, loadGroups, readHexes, tilesIn, tileStart } from '~/lib/richness/groupMaps';
+import { fileOf, loadGroups, readHexes, tileStart } from '~/lib/richness/groupMaps';
 import { cellAt } from '~/lib/richness/hexPlaces';
+import { tilesIn } from '~/lib/richness/viewTiles';
 import { GROUPS, INDEX, packFile } from './helpers/group-maps';
 
 const HEX = { place: 5, richness: 40, found: 30, records: 60, coverage: 181, firmness: 3 };
@@ -87,8 +88,6 @@ describe('readHexes', () => {
     expect([...hexes.richness]).toEqual([40, 0]);
     expect([...hexes.found]).toEqual([30, 30]);
     expect(hexes.records[0]).toBeCloseTo(Math.exp(60 / 13), 2);
-    expect(hexes.coverage[0]).toBeCloseTo(0.9);
-    expect(hexes.coverage[1]).toBe(-1);
     expect([...hexes.firmness]).toEqual([3, 0]);
   });
 

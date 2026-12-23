@@ -5,12 +5,30 @@
  */
 import { MIN_YEAR, yearsRange, type DateRange } from '~/lib/dates';
 import type { OccurrenceFilter } from '~/lib/gbif';
-import { $analyseMonth, $analyseTaxon, $analyseView, $analyseYears, $spreadYearOnly, yearsIncluded } from './analyse';
-import { $citizenScience, $dateRange, $months, $panel, $selectedHex, $taxonKeys, type HexPoint } from './explorer';
+import {
+  $analyseMonth,
+  $analyseTaxon,
+  $analyseView,
+  $analyseYears,
+  $spreadYearOnly,
+  showAnalyseTab,
+  yearsIncluded,
+} from './analyse';
+import {
+  $citizenScience,
+  $dateRange,
+  $mapView,
+  $months,
+  $panel,
+  $selectedHex,
+  $taxonKeys,
+  type HexPoint,
+} from './explorer';
 import { restoreFilters, saveFilters } from './filters';
 import { $analyseFilter, $mapFilter } from './map-filter';
 import { $hexGeometry, type HexGeometry } from './map-messages';
-import { setMapMode } from './mode';
+import { $analysePanelOpen, setMapMode } from './mode';
+import { pickRichnessGroup, pickRichnessHex, type RichnessPoint } from './richness';
 import { $spreadYear } from './spread';
 
 /**
@@ -65,4 +83,19 @@ export function exploreAnalyseCell(geometry: HexGeometry, point: HexPoint): void
   $hexGeometry.set(geometry);
   $selectedHex.set(point);
   $panel.set('hex');
+}
+
+/**
+ * Opens Analyse's Richness tab on a hexagon, where the map is.
+ * @param group The group to map, as `groupRef` names it; null for all life.
+ */
+export function openRichness(group: string | null, hex: RichnessPoint): void {
+  const view = $mapView.get();
+  setMapMode('analyse');
+  showAnalyseTab('richness');
+  pickRichnessGroup(group);
+  pickRichnessHex(hex);
+  // Coming back to Analyse puts back where its map was.
+  $mapView.set(view);
+  $analysePanelOpen.set(true);
 }

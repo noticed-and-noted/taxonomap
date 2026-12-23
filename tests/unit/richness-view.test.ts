@@ -1,63 +1,33 @@
-/** What the richness map shows for a zoom, a group and a hex. */
-import { binLabels, binsFor, hexLevelAt, likelyRange, readingLines } from '~/lib/richness/view';
+/** What the richness map shows for a zoom, a group and a colouring. */
+import { coloursFor, hexLevelAt, speciesBins, stepColours } from '~/lib/richness/view';
+
+const RAMP = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
 
 it('draws finer hexes closer in', () => {
   expect([1, 3, 5, 7].map((zoom) => hexLevelAt(48.8, zoom))).toEqual([2, 3, 4, 5]);
 });
 
-describe('colour bins', () => {
+describe('speciesBins', () => {
   it('scale with the hex and round to tidy numbers', () => {
-    expect(binsFor('richness', 300, 3)).toEqual([30, 75, 120, 170, 210, 260]);
-    expect(binsFor('richness', 300, 2).at(-1)).toBe(380);
+    expect(speciesBins(300, 3)).toEqual([30, 75, 120, 170, 210, 260]);
+    expect(speciesBins(300, 2).at(-1)).toBe(380);
   });
 
   it('still rise for a small group', () => {
-    expect(binsFor('richness', 2, 3)).toEqual([1, 2, 3, 4, 5, 6]);
-  });
-
-  it('are fixed for coverage', () => {
-    expect(binLabels('coverage', binsFor('coverage', 300, 3))).toEqual(['0%', '50%', '80%', '95%']);
-    expect(binLabels('richness', [1, 2, 3, 4, 5, 1200])).toEqual(['0', '2', '4', '1,200']);
+    expect(speciesBins(2, 3)).toEqual([1, 2, 3, 4, 5, 6]);
   });
 });
 
-it('widens the likely range with the species still unseen', () => {
-  expect(likelyRange(180, 180)).toEqual([180, 180]);
-  const [low, high] = likelyRange(280, 180);
-  expect(low).toBeGreaterThan(180);
-  expect(low).toBeLessThan(280);
-  expect(high).toBeGreaterThan(450);
-});
-
-describe('readingLines', () => {
-  const reading = { richness: 212, coverage: 0.934, firmness: 3, records: 6_473_714, found: 180 };
-
-  it('gives the estimate and its range', () => {
-    expect(readingLines(reading)).toEqual([
-      'About 210 species likely',
-      'Probably between 190 and 300',
-      '180 recorded, in about 6.5M records',
-      'Coverage 93%',
-    ]);
+describe('coloursFor', () => {
+  it('spreads the steps along the ramp, each in its own bin', () => {
+    const { colours, bins, isByStep } = coloursFor('recorded', RAMP, [1]);
+    expect(isByStep).toBe(true);
+    const colourOf = (step: number) => colours[bins.filter((least) => step >= least).length];
+    expect([1, 2, 3, 4].map(colourOf)).toEqual(stepColours(RAMP));
+    expect(stepColours(RAMP)).toEqual(['a', 'c', 'e', 'g']);
   });
 
-  it('says so when the estimate reads low, and leaves out a range with nothing in it', () => {
-    expect(readingLines({ ...reading, firmness: 1, richness: 180 }).slice(0, 2)).toEqual([
-      'At least 180 species likely',
-      '180 recorded, in about 6.5M records',
-    ]);
-  });
-
-  it('never rounds an estimate below the species found, or coverage up to all', () => {
-    const lines = readingLines({ ...reading, richness: 184, found: 183, coverage: 1 });
-    expect(lines[0]).toBe('About 183 species likely');
-    expect(lines.at(-1)).toBe('Coverage over 99%');
-  });
-
-  it('gives no estimate or coverage from too few records', () => {
-    expect(readingLines({ ...reading, richness: -1, coverage: -1 })).toEqual([
-      'Too few records to estimate',
-      '180 recorded, in about 6.5M records',
-    ]);
+  it('gives species the whole ramp', () => {
+    expect(coloursFor('species', RAMP, [1, 2])).toEqual({ colours: RAMP, bins: [1, 2], isByStep: false });
   });
 });

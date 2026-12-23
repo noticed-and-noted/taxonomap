@@ -677,7 +677,7 @@ export function nearGeoJson(at: { lat: number; lng: number } | null, radiusKm: n
  * its Stats tab rates.
  */
 export function selectedGeoJson(
-  geometry: HexGeometry | null,
+  geometry: Pick<HexGeometry, 'ring'> | null,
   record: RecordPlace | null = null,
   ratedRing: [number, number][] | null = null,
 ): GeoJSON.FeatureCollection {

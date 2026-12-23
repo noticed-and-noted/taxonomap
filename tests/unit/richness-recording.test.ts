@@ -2,7 +2,8 @@
 import { getBaseCellNumber, latLngToCell } from 'h3-js';
 import type { NameUsage } from '~/lib/gbif';
 import { cellAt, placeOf } from '~/lib/richness/hexPlaces';
-import { findGroup, recordingAround, recordingStep } from '~/lib/richness/recording';
+import { findGroup, recordingAround, recordingIn } from '~/lib/richness/recording';
+import { recordingStep } from '~/lib/richness/steps';
 import { GROUPS, INDEX, packFile, type PackedHex } from './helpers/group-maps';
 
 const LONDON = [-0.12, 51.5] as const;
@@ -57,8 +58,10 @@ describe('recordingAround', () => {
   it('rates all life and each main group found, in the hexagon around a cell', async () => {
     serve({ '/richness/index.json': index, [`/richness/v1/5/${TILE}-main.bin`]: MAIN });
     const recording = (await recordingAround(LONDON, CELL_KM2, undefined, signal))!;
-    expect(recording.overall).toEqual({ title: 'All life', found: 70, step: 3 });
-    expect(recording.groups).toEqual([{ title: 'Birds', found: 45, step: 4 }]);
+    expect(recording.overall).toMatchObject({ group: 0, title: 'All life', found: 70, step: 3 });
+    expect(recording.groups).toMatchObject([{ group: 3, title: 'Birds', found: 45, step: 4 }]);
+    expect(recording.overall.records).toBeCloseTo(101, 0);
+    expect(recording.hex).toMatchObject({ level: 5, point: LONDON });
     expect(recording.hex.widthKm).toBe(17);
     expect(recording.hex.areaKm2).toBeGreaterThan(150);
     expect(recording.hex.ring[0]).toEqual(recording.hex.ring.at(-1));
@@ -93,6 +96,24 @@ describe('recordingAround', () => {
   it('says when a file is missing', async () => {
     serve({ '/richness/index.json': index });
     await expect(recordingAround(LONDON, CELL_KM2, undefined, signal)).rejects.toThrow('answered 404');
+  });
+});
+
+describe('recordingIn', () => {
+  const maps = { '/richness/index.json': index, [`/richness/v1/5/${TILE}-main.bin`]: MAIN };
+
+  it('rates a main group, with all life among the others', async () => {
+    serve(maps);
+    const recording = await recordingIn(LONDON, 5, { group: 3, title: 'Birds' }, signal);
+    expect(recording.overall).toMatchObject({ group: 3, found: 45, step: 4 });
+    expect(recording.groups.map(({ title }) => title)).toEqual(['All life']);
+  });
+
+  it('rates any other group from its own file', async () => {
+    serve({ ...maps, [`/richness/v1/5/${TILE}-0.bin`]: packFile({ 5: [hexOf(3, 10, 3)] }) });
+    const recording = await recordingIn(LONDON, 5, { group: 5, title: 'Tits' }, signal);
+    expect(recording.overall).toMatchObject({ title: 'Tits', found: 3, step: 1 });
+    expect(recording.groups.map(({ title }) => title)).toEqual(['All life', 'Birds']);
   });
 });
 

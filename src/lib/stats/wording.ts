@@ -1,6 +1,7 @@
-/** The Stats tab's words for how well recorded a place is. */
+/** The app's words for how well recorded a place is. */
 import { full } from '~/lib/format';
-import type { GroupRating, RecordingStep } from '~/lib/richness/recording';
+import type { GroupRating } from '~/lib/richness/recording';
+import type { RecordingStep } from '~/lib/richness/steps';
 
 /** Each step as the headline. */
 export const RECORDING_LABELS: Record<RecordingStep, string> = {
@@ -29,8 +30,11 @@ const STILL_TO_FIND: Record<RecordingStep, string> = {
   4: ' A few more are likely.',
 };
 
+/** "6,572 species found". */
+export const speciesCountText = (found: number): string => `${full(found)} species found`;
+
 /** "6,572 species found so far. More are likely." */
-export function speciesFoundText({ found, step }: GroupRating): string {
+export function speciesFoundText({ found, step }: Pick<GroupRating, 'found' | 'step'>): string {
   if (!found) return 'No species recorded since 1990.';
-  return `${full(found)} species found so far.${STILL_TO_FIND[step]}`;
+  return `${speciesCountText(found)} so far.${STILL_TO_FIND[step]}`;
 }

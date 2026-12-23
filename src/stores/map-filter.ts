@@ -10,6 +10,7 @@ import {
   $analyseGroup,
   $analyseMonth,
   $analysePlaying,
+  $analyseTab,
   $analyseTaxon,
   $analyseView,
   $analyseYears,
@@ -32,6 +33,12 @@ export const $analyseFilter = computed(
     if (view === 'spread') return { taxonKey, year: yearsIncluded(years) };
     return { ...kept, taxonKey, year: yearsIncluded(years) };
   },
+);
+
+/** Whether the richness maps draw the map (Analyse's Richness tab), so the records' hexes are neither shown nor loaded. */
+export const $richnessDrawsMap = computed(
+  [$mode, $analyseTab],
+  (mode, tab) => mode === 'analyse' && tab === 'richness',
 );
 
 /** The records the map draws and counts. */

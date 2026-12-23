@@ -184,8 +184,6 @@ describe('buildStyle', () => {
         [1, 1],
         [0, 0],
       ],
-      wkt: '',
-      tileTotal: 1,
     });
     const style = await buildStyle('plain', 'dark', COLORS, { ...DATA, selected }, async () => null);
     // Tiles twice as wide as the grid's own, so more is drawn past the view's edges.

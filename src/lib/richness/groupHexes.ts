@@ -2,8 +2,9 @@
 import { cellAt } from './hexPlaces';
 import { shapesOf, type HexShapes } from './hexShapes';
 import { fileOf, readHexes, tileStart, type GroupIndex, type HexLevel, type TileHexes } from './groupMaps';
+import { recordingStep } from './steps';
 
-/** Richness, coverage, firmness, records: the numbers hexValueLayer.ts draws from. */
+/** Likely species, step on the recording scale, records and one unused: the numbers hexValueLayer.ts draws from. */
 export const VALUES_PER_HEX = 4;
 
 /** A group at one hex size in some tiles. */
@@ -17,7 +18,7 @@ export interface GroupView {
 export interface GroupHexes {
   cells: string[];
   shapes: HexShapes;
-  /** `VALUES_PER_HEX` for each hex; richness and coverage are -1 where they can't be told. */
+  /** `VALUES_PER_HEX` for each hex; the likely species are -1 where they can't be told. */
   values: Float32Array;
   found: Uint32Array;
 }
@@ -37,10 +38,11 @@ async function readTile(index: GroupIndex, { group, level }: GroupView, tile: nu
   return hexes && { start: tileStart(tile, level), hexes };
 }
 
-function valuesOf({ richness, coverage, firmness, records }: TileHexes): Float32Array {
+function valuesOf({ richness, found, firmness, records }: TileHexes): Float32Array {
   const values = new Float32Array(richness.length * VALUES_PER_HEX);
   richness.forEach((species, hex) => {
-    values.set([species || -1, coverage[hex]!, firmness[hex]!, records[hex]!], hex * VALUES_PER_HEX);
+    const step = recordingStep(found[hex]!, species, firmness[hex]!);
+    values.set([species || -1, step, records[hex]!, 0], hex * VALUES_PER_HEX);
   });
   return values;
 }

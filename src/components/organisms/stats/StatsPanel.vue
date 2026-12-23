@@ -9,6 +9,8 @@ import { computed, ref, type DeepReadonly } from 'vue';
 import type { OccurrenceFilter } from '~/lib/gbif';
 import { useRecording } from '~/composables/useRecording';
 import { ringAreaKm2 } from '~/lib/map/ringArea';
+import { groupRef, loadCatalogue } from '~/lib/richness/catalogue';
+import { openRichness } from '~/stores/analyse-explore';
 import type { HexGeometry } from '~/stores/map-messages';
 import NearbySpecies from './NearbySpecies.vue';
 import NewSpecies from './NewSpecies.vue';
@@ -34,6 +36,15 @@ const { recording, error, reload } = useRecording(
   () => props.cell,
   () => taxonKeys.value,
 );
+
+/** Opens the rated hexagon and group in Analyse. */
+async function showInAnalyse() {
+  const { hex, overall } = recording.value!;
+  // Should the names not load, Analyse opens on all life and says so itself.
+  const catalogue = await loadCatalogue().catch(() => undefined);
+  const [lng, lat] = hex.point;
+  openRichness(catalogue ? groupRef(catalogue.table, overall.group) : null, [lng, lat, hex.level]);
+}
 </script>
 
 <template>
@@ -47,6 +58,7 @@ const { recording, error, reload } = useRecording(
         :cell-area-km2="ringAreaKm2(cell.ring)"
         :error="error"
         @retry="reload"
+        @analyse="showInAnalyse"
       />
       <NearbySpecies :area="area" :cell="cell" />
     </template>
@@ -59,6 +71,12 @@ const { recording, error, reload } = useRecording(
       Pick a cell on the map to see how well recorded it is, and which species are rare, new or missing there.
     </p>
     <RecordsOverTime class="mt-2 border-t border-border" :area="area" />
-    <RecordingGroups v-if="recording?.groups.length" class="border-t border-border" :recording="recording" />
+    <RecordingGroups
+      v-if="recording?.groups.length"
+      class="border-t border-border"
+      title="How well each group is recorded"
+      :detail="`${recording.hex.widthKm} km hexagon`"
+      :groups="recording.groups"
+    />
   </div>
 </template>

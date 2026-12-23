@@ -20,7 +20,8 @@ const tabs = computed<PanelTab<FilterGroupId | 'settings'>[]>(() =>
 </script>
 
 <template>
-  <PanelTabs v-model="tab" class="-mx-4" :tabs="tabs" label="Filter groups" id-prefix="filters">
+  <!-- With no groups to offer, the sheet is the map settings alone. -->
+  <PanelTabs v-if="tabs.length" v-model="tab" class="-mx-4" :tabs="tabs" label="Filter groups" id-prefix="filters">
     <template #end>
       <QuietIconButton
         icon="sliders"

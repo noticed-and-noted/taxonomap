@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * The map's status column: the new-version, locate and "GBIF is busy" notes, then the tile loading ring
- * ("40 / 60 tiles") below it, also shown while Analyse's Spread loads its cells or the heat map's baseline. The ring fades in only for loads that last, and
+ * ("40 / 60 tiles") below it, also shown while Analyse's Spread loads its cells or the heat map's baseline, or Richness its hexagons. The ring fades in only for loads that last, and
  * lingers briefly after the map goes idle, so quick pans don't make it flicker.
  * The notes slide open and shut, so whatever sits below moves smoothly.
  */
@@ -14,7 +14,9 @@ import UpdateNotice from '~/components/organisms/site/UpdateNotice.vue';
 import { $gbifStale } from '~/lib/gbif';
 import { $applyUpdate } from '~/stores/app-update';
 import { $locateFailure } from '~/stores/fly-to-location';
+import { $richnessDrawsMap } from '~/stores/map-filter';
 import { $mapLoad, $tilesFailed } from '~/stores/map-messages';
+import { $richnessMap } from '~/stores/richness';
 import { $spreadDrawsMap } from '~/stores/spread';
 import { $spreadHeatLoading } from '~/stores/spread-nearest';
 
@@ -33,8 +35,13 @@ const locateFailure = useStore($locateFailure);
 const spreadDrawsMap = useStore($spreadDrawsMap);
 const isSpreadLoading = useStore($spreadHeatLoading);
 const hasTileCount = computed(() => load.value.loading && load.value.total > 0);
-// Spread draws its own cells, so the occurrence tiles sit idle while it loads.
-const isLoading = computed(() => load.value.loading || (spreadDrawsMap.value && isSpreadLoading.value));
+const richnessDrawsMap = useStore($richnessDrawsMap);
+const richnessMap = useStore($richnessMap);
+// Spread and Richness draw their own cells, so the occurrence tiles sit idle while they load.
+const isLoading = computed(() => {
+  if (richnessDrawsMap.value) return richnessMap.value.status === 'loading';
+  return load.value.loading || (spreadDrawsMap.value && isSpreadLoading.value);
+});
 const visible = ref(false);
 let timer: ReturnType<typeof setTimeout> | undefined;
 

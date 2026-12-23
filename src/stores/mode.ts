@@ -4,7 +4,7 @@
  */
 import { atom, computed } from 'nanostores';
 import { SIDE_PANEL_QUERY } from '~/lib/breakpoints';
-import { keepAnalyse, resetAnalyse, restoreAnalyse, type AnalyseChoices } from './analyse';
+import { clearOtherTabs, keepAnalyse, resetAnalyse, restoreAnalyse, type AnalyseChoices } from './analyse';
 import { $mapView, $panel, $selectedHex, clearHexSelection, type MapView } from './explorer';
 import {
   clearFilters,
@@ -122,8 +122,8 @@ function putBackFiltersBeforeAnalyse() {
 
 /**
  * Tidies the link the map opened with, in place: Near me wins over Analyse, so Analyse's keys go; Analyse drops the
- * filters it doesn't offer, which would otherwise count on the rail with no way to clear them; and every value the
- * page couldn't take as written is shown as it was read.
+ * choices of the tab that isn't open, and the filters it doesn't offer, which would otherwise count on the rail with no
+ * way to clear them; and every value the page couldn't take as written is shown as it was read.
  */
 export function settleModeLink(): void {
   settleLink(() => {
@@ -131,7 +131,10 @@ export function settleModeLink(): void {
       $analyseMode.set(false);
       resetAnalyse();
     }
-    if ($mode.get() === 'analyse') clearFiltersAnalyseLacks();
+    if ($mode.get() === 'analyse') {
+      clearFiltersAnalyseLacks();
+      clearOtherTabs();
+    }
     // The cell panel with no cell has nothing to show.
     if ($panel.get() === 'hex' && !$selectedHex.get()) $panel.set('none');
   });

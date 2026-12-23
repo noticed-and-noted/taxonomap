@@ -75,6 +75,7 @@ describe('$shareBlockedReason', () => {
     ['?near=1&at=51.507,-0.128', null],
     ['?analyse=1', 'Choose a species to share this view'],
     ['?analyse=1&ak=5', null],
+    ['?analyse=1&atab=richness', 'Richness maps can’t be shared as an image yet'],
   ])('at "%s" is %s', async (search, reason) => {
     expect((await loadAt(search)).$shareBlockedReason.get()).toBe(reason);
   });

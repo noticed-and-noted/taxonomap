@@ -25,7 +25,7 @@ describe('loadGroupHexes', () => {
     const { cells, shapes, values, found } = await loadGroupHexes(INDEX, VIEW);
     expect(cells).toEqual([12 * 2401 + 5, 13 * 2401 + 5, 13 * 2401 + 8].map((place) => cellAt(place, 4)));
     expect([...found]).toEqual([30, 30, 2]);
-    expect([...values.slice(4)]).toEqual([40, 1, 3, 1, -1, 1, 0, 1]);
+    expect([...values.slice(4)]).toEqual([40, 3, 1, 0, -1, 0, 1, 0]);
     expect(new Set(shapes.owners)).toEqual(new Set([0, 1, 2]));
   });
 

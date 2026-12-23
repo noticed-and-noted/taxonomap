@@ -67,7 +67,7 @@ function precacheOptions(outDir: string) {
     globIgnores: [
       '_astro/*-latin-ext-*',
       '_astro/griis.*.js',
-      '_astro/{RichnessExplorer,groupHexes.worker,groupMaps,recording}*',
+      '_astro/{richnessHexes,groupHexes.worker,hexRing,recording}*',
     ],
     maximumFileSizeToCacheInBytes: MAX_PRECACHED_FILE_BYTES,
     // Astro hashes everything in _astro/, so the URL is the revision and the HTTP cache copy can be reused.

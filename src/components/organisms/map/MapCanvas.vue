@@ -63,6 +63,7 @@ import {
   sameView,
   $selectedHex,
 } from '~/stores/explorer';
+import { RECORDING_LABELS, speciesCountText } from '~/lib/stats/wording';
 import { formatFineShare, formatRate, formatShare } from '~/lib/analyse/effort';
 import { densityPeak } from '~/lib/ramp';
 import {
@@ -72,7 +73,9 @@ import {
   $mapFilter,
   $mapPrevious,
   $mapUpcoming,
+  $richnessDrawsMap,
 } from '~/stores/map-filter';
+import { $richnessMap, $richnessRing, pickRichnessHex } from '~/stores/richness';
 import { $migrationMinRecords, $migrationRecordScale } from '~/stores/migration';
 import {
   $spreadCells,
@@ -92,7 +95,7 @@ import {
 } from '~/stores/analyse';
 import { createSpreadCellCounter, liveChange, liveTipProperties, loadLiveSpreadCell } from '~/stores/spread-cell';
 import { exploreAnalyseCell } from '~/stores/analyse-explore';
-import { $analyseCellPinned, $analyseCellPoint, $mode } from '~/stores/mode';
+import { $analyseCellPinned, $analyseCellPoint, $analysePanelOpen, $mode } from '~/stores/mode';
 import {
   $busiestHexBox,
   $busiestHexRequest,
@@ -123,6 +126,7 @@ import { $reading, mapPixelRatio, prefersReducedMotion } from '~/stores/reading'
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import RecordChange from '~/components/molecules/RecordChange.vue';
 import AnalyseCellTip from './AnalyseCellTip.vue';
+import { drawRichness, type RichnessDrawing } from './drawRichness';
 import WebglNotice from './WebglNotice.vue';
 
 const container = ref<HTMLDivElement>();
@@ -148,7 +152,9 @@ interface CellTip {
   x: number;
   y: number;
   text: string;
-  /** The cell's WKT; a Spread cell's id. */
+  /** A second line; Richness's step on the recording scale. */
+  detail?: string;
+  /** The cell's WKT; a Spread or Richness cell's id. */
   wkt: string;
   /** Analyse: how the cell's records changed since the step before; null where there is no step before. */
   change?: CellChange | null;
@@ -194,6 +200,7 @@ const pinnedTipClass = computed(() => {
 
 let map: MlMap | undefined;
 let occurrenceLayer: OccLayer | undefined;
+let richness: RichnessDrawing | undefined;
 const cleanups: (() => void)[] = [];
 
 // MapLibre 6 renders with WebGL2 only; without it the constructor throws.
@@ -237,11 +244,11 @@ function paintHexes() {
   map.setPaintProperty(SPREAD_LAYER, 'fill-opacity', opacity);
 }
 
-/** Spread's cells in place of the occurrence hexes while Analyse's Spread view has them; the hexes otherwise. */
+/** Spread's cells in place of the occurrence hexes while Analyse's Spread view has them; the hexes otherwise, but on Richness. */
 function drawSpread(collection = $spreadMap.get()) {
   const source = map?.getSource('spread') as GeoJSONSource | undefined;
   if (source) drawSpreadCells(source, collection ?? EMPTY);
-  if (map) setHexesVisible(map, !collection);
+  if (map) setHexesVisible(map, !collection && !$richnessDrawsMap.get());
   if (map) showOverlay(map, 'spread', Boolean(collection));
   // A new year or setting keeps a pinned Spread tip open, brought up to date.
   if (collection && tooltip.value?.pinned) refreshPinnedTip(tooltip.value);
@@ -263,8 +270,12 @@ function fitColours(totals: number[], level: number, known: number | null) {
   $densityPeak.set($fitsColours.get() ? densityPeak(totals, level, known) : null);
 }
 
-/** What the map outlines for the panel: the picked cell, its open record and the hexagon its stats rate. */
-const selectedData = () => selectedGeoJson($hexGeometry.get(), $recordPlace.get(), $ratedRing.get());
+/** What the map outlines for the panel: the picked cell, its open record and the hexagon its stats rate; or Richness's hexagon. */
+function selectedData() {
+  const ring = $richnessRing.get();
+  if (ring) return selectedGeoJson({ ring });
+  return selectedGeoJson($hexGeometry.get(), $recordPlace.get(), $ratedRing.get());
+}
 
 /**
  * Push the current overlay data into a freshly loaded style. A style is built
@@ -487,6 +498,10 @@ function onMove(event: { point: ScreenPoint }) {
   // Dragging: the tooltip stays hidden until the drag ends (dragstart clears it).
   // Pinned: the tip stays on its cell until a click elsewhere.
   if ($mapMode.get() === 'pin' || map!.dragPan.isActive() || tooltip.value?.pinned) return;
+  if ($richnessDrawsMap.get()) {
+    showRichnessTip(event.point);
+    return;
+  }
   if ($spreadMap.get()) {
     showSpreadTip(event.point);
     return;
@@ -554,6 +569,38 @@ function showSpreadTip(point: ScreenPoint) {
   spreadCellCounter.hover(id);
 }
 
+/** Richness's hexagon under a screen point, if any. */
+function richnessAt(point: ScreenPoint) {
+  if (!map || offGlobe(point)) return undefined;
+  const { lng, lat } = map.unproject([point.x, point.y]);
+  return richness?.hexAt(lng, lat);
+}
+
+/** Richness's tip: the species found in the hexagon under the pointer, and how well recorded it is. */
+function showRichnessTip(point: ScreenPoint) {
+  const hex = richnessAt(point);
+  map!.getCanvas().style.cursor = hex ? 'pointer' : '';
+  if (!hex) {
+    clearHover();
+    return;
+  }
+  outlineHover(hex.cell, { type: 'Polygon', coordinates: [hex.ring] });
+  const text = speciesCountText(hex.found);
+  tooltip.value = { x: point.x, y: point.y, wkt: hex.cell, text, detail: RECORDING_LABELS[hex.step] };
+}
+
+/** Picks Richness's hexagon at a point for the panel, or drops the picked one. */
+function pickRichness(point: ScreenPoint, { lng, lat }: LngLatPoint) {
+  const hex = richnessAt(point);
+  pickRichnessHex(hex ? [lng, lat, hex.level] : null);
+  if (!hex) return;
+  $analysePanelOpen.set(true);
+  if (!hasSheetLayout()) return;
+  // As in Explore: the tap's own tip would sit over the sheet, whose height is only known after the render.
+  clearHover();
+  void nextTick(() => centreAboveSheet(lng, lat));
+}
+
 /**
  * What a spread cell's tip says, from its properties; null for a cell without them.
  * @param approximate Put before the number while it's an estimate.
@@ -591,7 +638,11 @@ function pickAt(point: ScreenPoint, lngLat: LngLatPoint) {
     setNearLocation(lngLat.lat, lngLat.lng);
     return;
   }
-  // Analyse has no cell panel: with a species, a click (a tap on phones) pins the cell's details; without, the tip.
+  if ($richnessDrawsMap.get()) {
+    pickRichness(point, lngLat);
+    return;
+  }
+  // Time series has no cell panel: with a species, a click (a tap on phones) pins the cell's details; without, the tip.
   if ($analyseFilter.get()) {
     pinTip(point, lngLat);
     return;
@@ -701,6 +752,7 @@ function onKey(event: KeyboardEvent) {
   } else if (event.key === 'Escape') {
     clearHover();
     clearHexSelection();
+    pickRichnessHex(null);
   }
 }
 
@@ -741,10 +793,11 @@ function occLayerOptions(): OccLayerOptions {
         $mapBaseline.listen(onChange),
         $analysePlaying.listen(onChange),
         $spreadDrawsMap.listen(onChange),
+        $richnessDrawsMap.listen(onChange),
       ];
       return () => stops.forEach((stop) => stop());
     },
-    isIdle: () => $spreadDrawsMap.get(),
+    isIdle: () => $spreadDrawsMap.get() || $richnessDrawsMap.get(),
     emptyCheck: () => (hasKnownEmpty($mapFilter.get()) ? knownEmpty : null),
     onCells: (totals, level) => fitColours(totals, level, null),
     onMoreCells: (totals, level) => fitColours(totals, level, $densityPeak.get()),
@@ -767,8 +820,13 @@ function publishBounds() {
   $spreadViewTiles.set({ level, tiles: occurrenceLayer.viewTiles(level) });
 }
 
-/** Once the map has settled and every hex tile is in: whether any cell is drawn in view, Spread's in its place. */
+/** Once the map has settled and every hex tile is in: whether any cell is drawn in view, Spread's or Richness's in its place. */
 function publishEmpty() {
+  if ($richnessDrawsMap.get()) {
+    const { status } = $richnessMap.get();
+    $viewCheck.set({ isEmpty: status === 'empty' || status === 'failed' });
+    return;
+  }
   if (!map || $mapLoad.get().loading) return;
   const layer = $spreadMap.get() ? SPREAD_LAYER : shownHexSlot(map)?.layer;
   const hasLayer = Boolean(layer && map.getLayer(layer));
@@ -835,6 +893,7 @@ function listenToMap() {
   );
   map.on('click', onClick);
   map.on('style.load', syncOverlays);
+  startRichness(map);
   map.getCanvas().addEventListener('keydown', onKey);
   cleanups.push(() => map?.getCanvas().removeEventListener('keydown', onKey));
 }
@@ -856,6 +915,16 @@ const HEX_PAINT_STORES = [
   $spreadLevel,
 ];
 
+/** Draws the richness maps while Analyse's Richness tab is open, in place of the records' hexes. */
+function startRichness(page: MlMap) {
+  richness = drawRichness(page);
+  cleanups.push(
+    () => richness?.stop(),
+    $richnessDrawsMap.listen(() => drawSpread()),
+    $richnessMap.listen(publishEmpty),
+  );
+}
+
 /** Store → map: view, basemap, ramp, selection, mode, "near me" and fly requests. */
 function listenToStores() {
   // A flight planned before the first style loads is measured on the flat map and breaks when the globe switches on.
@@ -871,7 +940,9 @@ function listenToStores() {
       if (!sameView(view, { lng: center.lng, lat: center.lat, zoom: map.getZoom() }))
         map.jumpTo({ center: [view.lng, view.lat], zoom: view.zoom });
     }),
-    ...[$hexGeometry, $recordPlace, $ratedRing].map((store) => store.listen(() => setData('selected', selectedData()))),
+    ...[$hexGeometry, $recordPlace, $ratedRing, $richnessRing].map((store) =>
+      store.listen(() => setData('selected', selectedData())),
+    ),
     $selectedHex.listen((selected) => {
       if (!selected) $hexGeometry.set(null);
       else void restoreHex();
@@ -1066,6 +1137,7 @@ onBeforeUnmount(() => {
         <span class="font-medium tabular-nums">{{ tooltip.text }}</span>
         <RecordChange v-if="tooltip.change" v-bind="tooltip.change" />
       </p>
+      <p v-if="tooltip.detail" class="mt-1.5 text-subtle">{{ tooltip.detail }}</p>
       <p v-if="analyseFilter" class="mt-1.5 flex items-center gap-1 text-subtle">
         <UiIcon name="mouse" aria-hidden="true" />
         More info

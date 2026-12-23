@@ -196,9 +196,7 @@ describe('recordsOverTime', () => {
 });
 
 it('says what was found, and never how many there might be', () => {
-  expect(speciesFoundText({ title: 'All life', found: 6572, step: 3 })).toBe(
-    '6,572 species found so far. More are likely.',
-  );
-  expect(speciesFoundText({ title: 'Birds', found: 4, step: 0 })).toBe('4 species found so far.');
-  expect(speciesFoundText({ title: 'Birds', found: 0, step: 0 })).toBe('No species recorded since 1990.');
+  expect(speciesFoundText({ found: 6572, step: 3 })).toBe('6,572 species found so far. More are likely.');
+  expect(speciesFoundText({ found: 4, step: 0 })).toBe('4 species found so far.');
+  expect(speciesFoundText({ found: 0, step: 0 })).toBe('No species recorded since 1990.');
 });
