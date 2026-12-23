@@ -196,12 +196,13 @@ const currentMode = computed(() => MODE_OPTIONS.find((option) => option.value ==
 const exploreTotal = ref<number | null>(null);
 const { run: runExploreTotal, cancel: cancelExploreTotal, error: exploreError } = useLatestLoad();
 watch(
-  [filter, isExplore],
-  ([currentFilter, isExploring]) => {
+  // By content: the store hands out an equal filter afresh as the page settles, which would cancel the count and ask again.
+  [() => JSON.stringify(filter.value), isExplore],
+  ([, isExploring]) => {
     exploreTotal.value = null;
     if (!isExploring) return cancelExploreTotal();
     void runExploreTotal(async (signal) => {
-      const total = await occurrenceCount(currentFilter, signal);
+      const total = await occurrenceCount(filter.value, signal);
       if (!signal.aborted) exploreTotal.value = total;
     });
   },
