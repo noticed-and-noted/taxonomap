@@ -12,7 +12,7 @@ test('a picked cell shows how well recorded it is, and its records over time', {
   const panel = page.getByRole('tabpanel', { name: 'Stats' });
   await expect(panel.getByText('Well recorded', { exact: true }).first()).toBeVisible();
   await expect(panel.getByText('240 species found so far. A few more are likely.')).toBeVisible();
-  await expect(panel.getByText(/km hexagon dashed on the map/)).toBeVisible();
+  await expect(panel.getByText(/For the cell you picked/)).toBeVisible();
 
   await expect(panel.getByRole('heading', { name: /^Nearby|^Not recorded since|^Rare|^New here/ })).toHaveCount(0);
   await panel.getByRole('region', { name: 'Records over time' }).scrollIntoViewIfNeeded();
@@ -20,6 +20,16 @@ test('a picked cell shows how well recorded it is, and its records over time', {
   const birds = panel.getByRole('row', { name: /Birds 120 Well/ });
   await birds.scrollIntoViewIfNeeded();
   await expect(birds).toBeVisible();
+});
+
+test('a cell finer than the maps is rated by the hexagon around it, which Analyse then opens', async ({ page }) => {
+  await page.goto('/?view=-0.12,51.50,8.0&hex=-0.1200,51.5000,8&panel=hex');
+  await page.getByRole('tab', { name: 'Stats' }).click();
+  const panel = page.getByRole('tabpanel', { name: 'Stats' });
+  await expect(panel.getByText(/For the 16 km hexagon dashed on the map/)).toBeVisible();
+  await expect(panel.getByText('240 species found so far. A few more are likely.')).toBeVisible();
+  await panel.getByRole('button', { name: 'See it in Analyse' }).click();
+  await expect(page).toHaveURL(/rh=-0\.\d+%2C51\.\d+%2C6/);
 });
 
 test('one group is rated by itself, and a species has no rating', async ({ page }) => {

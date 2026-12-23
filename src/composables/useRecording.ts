@@ -1,4 +1,4 @@
-/** How well recorded the picked cell's surroundings are, and the hexagon that is for, which the map dashes when it is larger than the cell. */
+/** How well recorded the picked cell is. For a cell finer than the maps go, the map dashes the hexagon rated instead. */
 import { onScopeDispose, shallowRef, watch, type DeepReadonly } from 'vue';
 import type { Recording } from '~/lib/richness/recording';
 import { ringCentre } from '~/lib/map/occGrid';

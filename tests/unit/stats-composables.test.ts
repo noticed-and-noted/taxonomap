@@ -170,23 +170,37 @@ describe('useRecording', () => {
     [1, 1],
     [0, 0],
   ];
-  const CELL = { ring: RING, wkt: 'one', tileTotal: 1 };
-  const found = { hex: { ring: RING, areaKm2: 253, widthKm: 17 }, overall: {}, groups: [] };
+  const CELL = { ring: RING, wkt: 'one', level: 5, tileTotal: 1 };
+  const found = { hex: { ring: RING, level: 5 }, overall: {}, groups: [] };
 
-  it('rates the cell and gives the map the hexagon, until it is done with', async () => {
+  it('dashes the hexagon rated on the map for a finer cell, until it is done with', async () => {
+    mocks.recordingAround.mockResolvedValue(found);
+    const scope = effectScope();
+    const { recording } = scope.run(() =>
+      useRecording(
+        () => ({ ...CELL, level: 8 }),
+        () => [212],
+      ),
+    )!;
+    await vi.waitFor(() => expect(recording.value).toBe(found));
+    expect(mocks.recordingAround.mock.calls[0]!.slice(1, 3)).toEqual([8, 212]);
+    expect($ratedRing.get()).toBe(RING);
+    scope.stop();
+    expect($ratedRing.get()).toBeNull();
+  });
+
+  it('dashes nothing when the cell itself is rated', async () => {
     mocks.recordingAround.mockResolvedValue(found);
     const scope = effectScope();
     const { recording } = scope.run(() =>
       useRecording(
         () => CELL,
-        () => [212],
+        () => [],
       ),
     )!;
     await vi.waitFor(() => expect(recording.value).toBe(found));
-    expect(mocks.recordingAround.mock.calls[0]![2]).toBe(212);
-    expect($ratedRing.get()).toBe(RING);
-    scope.stop();
     expect($ratedRing.get()).toBeNull();
+    scope.stop();
   });
 
   it('has none without a cell, for several taxa, or where the maps give none', async () => {

@@ -4,7 +4,6 @@
  * estimate itself, which would claim more than it knows.
  */
 import { getSpecies, type NameUsage } from '~/lib/gbif';
-import { ringAreaKm2 } from '~/lib/map/ringArea';
 import { loadCatalogue } from './catalogue';
 import {
   fileOf,
@@ -53,14 +52,13 @@ export interface GroupRating {
 export interface RatedHex {
   /** Outer ring, lng/lat, closed. */
   ring: [number, number][];
-  areaKm2: number;
   widthKm: number;
   level: HexLevel;
   /** The point it was found by, lng/lat. */
   point: readonly [lng: number, lat: number];
 }
 
-/** How well recorded a cell's surroundings are. */
+/** How well recorded a hexagon is. */
 export interface Recording {
   hex: RatedHex;
   /** All life, or the one group asked for. */
@@ -177,7 +175,7 @@ function hexagonAt(
   if (!found) return undefined;
   const ring = ringNear(found, lng);
   return {
-    hex: { ring, areaKm2: ringAreaKm2(ring), widthKm: hexWidthKm(level, lat), level, point },
+    hex: { ring, widthKm: hexWidthKm(level, lat), level, point },
     hexPlace: { level, tile: tileOf(found), place: found.place % tileSize(level) },
   };
 }
