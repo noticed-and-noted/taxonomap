@@ -41,8 +41,8 @@ interface DrawnTile extends TileId {
 export interface HexSourceOptions {
   /** Builds one of a set's tiles: `zoom` is at most the set's level. */
   build: (set: HexSet, zoom: number, tile: TileId) => Promise<BuiltTile>;
-  /** Whether a set's cells are too large for the view as it is: one loaded ahead of a zoom out waits until it gets there. */
-  isTooCoarse: (set: HexSet) => boolean;
+  /** The grid level that suits the view as it is: a coarser set, loaded ahead of a zoom out, waits until it gets there. */
+  levelInView: () => number;
   /** A set has taken its place on the map, or a new style has been put in: time to draw again. */
   onSettled: () => void;
 }
@@ -171,13 +171,17 @@ export class HexSource {
   /** Whether a set is waiting for a zoom out to reach it, where showing it now would flash cells of the wrong size. */
   #isEarly(set: HexSet): boolean {
     const shown = this.#shown;
-    return shown?.filter === set.filter && set.level < shown.level && this.#options.isTooCoarse(set);
+    return shown?.filter === set.filter && set.level < shown.level && set.level < this.#options.levelInView();
   }
 
-  /** Whether the set loading gives way: it is too coarse for the view, or has no cells yet and a coarser one is wanted. */
+  /**
+   * Whether the set loading gives way: a zoom out stopped short of it, or passed it before any of its cells were in. One
+   * still ahead of the view is kept for a coarser one, as it is due sooner.
+   */
   #isOvertaken({ set, hasCells }: { set: HexSet; hasCells: boolean }, wanted: HexSet): boolean {
     if (set === wanted || set.filter !== wanted.filter) return false;
-    return this.#isEarly(set) || (!hasCells && wanted.level < set.level);
+    if (wanted.level > set.level) return this.#isEarly(set);
+    return !hasCells && set.level > this.#options.levelInView();
   }
 
   /** Shows the set loading once it is all in and the view has reached it. */

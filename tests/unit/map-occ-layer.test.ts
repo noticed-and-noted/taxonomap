@@ -684,8 +684,8 @@ describe('occurrence layer', () => {
     zoomAt(6.8, 2000);
     asked.length = 0;
 
-    // Five zooms a second: two further out by the time tiles asked for now are drawn.
-    zoomAt(6.3, 2100);
+    // Eight zooms a second: two further out by the time tiles asked for now are drawn.
+    zoomAt(6, 2100);
     expect(o.onLevel).toHaveBeenLastCalledWith(4);
     await settle();
     expect(asked.some((tile) => tile.z === 4)).toBe(true);
@@ -695,14 +695,17 @@ describe('occurrence layer', () => {
     map.fire('render');
     expect(onShown).not.toHaveBeenCalled();
 
-    // A pause between a wheel's steps keeps the coarser level; slowing for good, short of it, goes back.
-    zoomAt(6.2, 2200);
+    // A pause between a wheel's steps keeps the coarser level; stopping short of it goes back.
+    zoomAt(5.9, 2200);
     expect(o.onLevel).toHaveBeenLastCalledWith(4);
-    zoomAt(6.15, 2300);
-    zoomAt(6.12, 2400);
-    expect(o.onLevel).toHaveBeenLastCalledWith(6);
+    await vi.waitFor(() => expect(o.onLevel).toHaveBeenLastCalledWith(5));
+    // A pause at a level that suits the view changes nothing.
+    o.onLevel.mockClear();
+    zoomAt(5.9, 2300);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(o.onLevel).not.toHaveBeenCalled();
     map.fire('moveend');
-    expect(o.onLevel).toHaveBeenLastCalledWith(6);
+    expect(o.onLevel).not.toHaveBeenCalled();
   });
 
   it('passes through a level mid-flight only when its view is loaded', async () => {

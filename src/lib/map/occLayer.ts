@@ -65,12 +65,14 @@ const CONCURRENCY = 8;
  * view); the costly re-plan and draw only follow when the tiles change.
  */
 const MOVE_EVERY_MS = 50;
+/** A move with no change for this long has stopped, or paused. */
+const PAUSE_MS = 80;
 /** How far past a level's edge a zoom under way goes before the grid changes, so resting on the edge doesn't flicker. */
 const LEVEL_SWITCH_MARGIN = 0.05;
 /** Zooming out faster than this, in zooms a second, the layer loads for where the zoom is heading. */
 const FAST_ZOOM_OUT = 1.5;
-/** How far ahead a fast zoom out is looked at: about what a level's tiles take to load and draw. */
-const ZOOM_LEAD_SECONDS = 0.4;
+/** How far ahead a fast zoom out is looked at. Further, and it overshoots so often that the right level comes later. */
+const ZOOM_LEAD_SECONDS = 0.25;
 /**
  * Screen points sampled per side to find the tiles in view. A tile is at
  * least 512 px wide at the centre; at the globe's edge it narrows, so sample
@@ -280,6 +282,7 @@ class OccLayerController {
   #lastMoveZoom: number;
   /** How fast the map is zooming, in zooms a second (negative going out), evened out over the last few looks. */
   #zoomSpeed = 0;
+  #pauseTimer: ReturnType<typeof setTimeout> | undefined;
   readonly #easeTo: MlMap['easeTo'];
   readonly #flyTo: MlMap['flyTo'];
   readonly #stopListeningToFilter: () => void;
@@ -294,7 +297,7 @@ class OccLayerController {
     this.#want = { filter: '', level: this.#level, view: [], ring: [] };
     this.#source = new HexSource(map, {
       build: (set, zoom, tile) => this.#buildTile(set, zoom, tile),
-      isTooCoarse: (set) => set.level < this.#levelInView(),
+      levelInView: () => this.#levelInView(),
       onSettled: () => this.#onSettled(),
     });
     // Asked before onLevel, whose repaint makes a loaded map say it isn't; 'load' never fires again.
@@ -707,6 +710,8 @@ class OccLayerController {
 
   /** While moving: re-plan once other tiles come into view, and change level as a zoom passes into another. */
   readonly #onMove = () => {
+    clearTimeout(this.#pauseTimer);
+    this.#pauseTimer = setTimeout(this.#onPause, PAUSE_MS);
     const now = performance.now();
     if (now - this.#lastMoveAt < MOVE_EVERY_MS) return;
     const zoom = this.#map.getZoom();
@@ -724,6 +729,12 @@ class OccLayerController {
     const shown = new Set(this.#want.view.map(tileCoordinateKey));
     const isSameView = view.length === shown.size && view.every((tile) => shown.has(tileCoordinateKey(tile)));
     if (!isSameView) this.#plan(view);
+  };
+
+  /** The map has stopped, though its move ends later (a wheel waits for another step): stop loading for further out. */
+  readonly #onPause = () => {
+    this.#zoomSpeed = 0;
+    if (this.#levelInView() > this.#level) this.#passIntoLevel(this.#levelInView());
   };
 
   /** The grid level for the map's view now, or for one zoomed in by `zoomOffset` more. */
@@ -787,6 +798,7 @@ class OccLayerController {
     this.#ahead = [];
     this.#later = [];
     this.#isEasing = false;
+    clearTimeout(this.#pauseTimer);
     this.#zoomSpeed = 0;
     const next = this.#levelInView();
     if (next !== this.#level) this.#setLevel(next);
@@ -894,6 +906,7 @@ class OccLayerController {
     this.#cancel(() => true);
     this.#worldLoads.abort();
     this.#source.destroy();
+    clearTimeout(this.#pauseTimer);
     this.#map.easeTo = this.#easeTo;
     this.#map.flyTo = this.#flyTo;
     this.#stopWaiting();
