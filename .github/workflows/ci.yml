@@ -114,7 +114,7 @@ jobs:
   richness:
     name: Bake richness maps
     # The maps of /prototype/richness, from GBIF's monthly snapshot. A push or pull request bakes only when no maps were
-    # made with its scripts, which takes most of an hour; the daily run bakes when there is a newer snapshot.
+    # made with its scripts, which takes about 25 minutes; the daily run bakes when there is a newer snapshot.
     # Only the deploy waits for it, and goes ahead with older maps if it fails.
     if: github.event.schedule != '0 4 * * 1'
     runs-on: ubuntu-latest

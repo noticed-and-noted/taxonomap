@@ -93,12 +93,11 @@ function estimateLines({ richness, firmness, found }: HexReading): string[] {
   ];
 }
 
-/** Just short of all of them is not all of them. */
+/** The baked numbers round a coverage above this up to all, which it may not be. */
 const NEARLY_ALL = 0.995;
 
 function coverageLine(coverage: number): string {
-  const isNearlyAll = coverage >= NEARLY_ALL && coverage < 1;
-  return `Coverage ${isNearlyAll ? 'over 99' : Math.round(coverage * 100)}%`;
+  return `Coverage ${coverage >= NEARLY_ALL ? 'over 99' : Math.round(coverage * 100)}%`;
 }
 
 /** What a hex's tip says, a line each. */
