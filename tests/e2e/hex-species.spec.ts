@@ -30,10 +30,12 @@ async function varySpecies(page: Page) {
   });
 }
 
-/** A section's list, scrolled to by its heading, as the list loads only once the section shows. */
+/** A section's list, scrolled to by its heading and then its rows, as each loads only once it shows. */
 async function listUnder(panel: Locator, name: string | RegExp): Promise<Locator> {
   await panel.getByRole('heading', { name }).scrollIntoViewIfNeeded();
-  return panel.getByRole('list', { name });
+  const list = panel.getByRole('list', { name });
+  await list.scrollIntoViewIfNeeded();
+  return list;
 }
 
 const panelOf = (page: Page) => page.getByRole('tabpanel', { name: 'Richness' });
@@ -68,12 +70,52 @@ test('a picked hexagon lists the species worth looking at', { tag: '@mobile' }, 
   await expect(fresh.getByRole('link', { name: /European Robin.*first in 1900/ })).toBeVisible();
 });
 
+/** How many species the long list holds: more than one page of rows. */
+const LONG_LIST = 45;
+const FIRST_MADE_UP_KEY = 900_000_001;
+
+/** Adds enough species to the hexagons around the picked one for a list that scrolls. */
+async function addSpeciesNearby(page: Page) {
+  await page.route('**/v1/occurrence/search?*facet=speciesKey*', async (route) => {
+    const url = new URL(route.request().url());
+    const body = JSON.parse(String(answer(url)!.body)) as { facets: { counts: { name: string; count: number }[] }[] };
+    const isAround = url.searchParams.getAll('geometry').length > 1;
+    const madeUp = Array.from({ length: isAround ? LONG_LIST : 0 }, (_unused, index) => ({
+      name: String(FIRST_MADE_UP_KEY + index),
+      count: 1000 - index,
+    }));
+    for (const facet of body.facets) facet.counts.push(...madeUp);
+    await route.fulfill({ json: body });
+  });
+}
+
+test('a long list scrolls in its own box, adding rows without growing', { tag: '@mobile' }, async ({ page }) => {
+  await addSpeciesNearby(page);
+  await page.goto(HEXAGON);
+  const panel = panelOf(page);
+  await scrollToLists(panel);
+  const nearby = await listUnder(panel, 'Nearby, not recorded here');
+  await expect(nearby.getByRole('listitem')).toHaveCount(20);
+  const box = nearby.locator('xpath=ancestor::div[contains(@class, "overflow-y-auto")][1]');
+  const height = (await box.boundingBox())!.height;
+  expect(height).toBeLessThan(230);
+
+  await box.evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
+  await expect(nearby.getByRole('listitem')).toHaveCount(40);
+  await box.evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
+  await expect(nearby.getByRole('listitem')).toHaveCount(LONG_LIST);
+  await expect(panel.getByRole('button', { name: /^Show \d+ more/ })).toHaveCount(0);
+  expect((await box.boundingBox())!.height).toBe(height);
+});
+
 test('the lists hold only the group mapped', async ({ page }) => {
   await varySpecies(page);
   const asked = page.waitForRequest((request) => /facet=speciesKey/.test(request.url()));
   await page.goto(`${HEXAGON}&${BIRDS}`);
   const panel = panelOf(page);
   await scrollToLists(panel);
+  // The end of the panel can be past the first list, which loads only once it shows.
+  await panel.getByRole('heading', { name: 'Nearby, not recorded here' }).scrollIntoViewIfNeeded();
   expect(new URL((await asked).url()).searchParams.getAll('taxonKey')).toEqual(['212']);
   // The only species missing here is a fox.
   await expect(panel.getByText(/^Every species recorded often in the hexagons around/)).toBeVisible();
