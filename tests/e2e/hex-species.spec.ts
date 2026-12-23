@@ -38,11 +38,19 @@ async function listUnder(panel: Locator, name: string | RegExp): Promise<Locator
 
 const panelOf = (page: Page) => page.getByRole('tabpanel', { name: 'Richness' });
 
+/** Scrolls past the hexagon's ratings to where the lists go, as nothing of theirs is on the page until it shows. */
+async function scrollToLists(panel: Locator) {
+  await panel
+    .getByRole('table')
+    .evaluate((table) => table.closest('.overflow-y-auto')!.scrollTo({ top: Number.MAX_SAFE_INTEGER }));
+}
+
 test('a picked hexagon lists the species worth looking at', { tag: '@mobile' }, async ({ page }) => {
   await varySpecies(page);
   await page.goto(HEXAGON);
   const panel = panelOf(page);
 
+  await scrollToLists(panel);
   const nearby = await listUnder(panel, 'Nearby, not recorded here');
   await expect(nearby.getByRole('link')).toHaveCount(1);
   await expect(nearby.getByRole('link', { name: /Red Fox/ })).toBeVisible();
@@ -62,7 +70,7 @@ test('the lists hold only the group mapped', async ({ page }) => {
   const asked = page.waitForRequest((request) => /facet=speciesKey/.test(request.url()));
   await page.goto(`${HEXAGON}&${BIRDS}`);
   const panel = panelOf(page);
-  await panel.getByRole('heading', { name: 'Nearby, not recorded here' }).scrollIntoViewIfNeeded();
+  await scrollToLists(panel);
   expect(new URL((await asked).url()).searchParams.getAll('taxonKey')).toEqual(['212']);
   // The only species missing here is a fox.
   await expect(panel.getByText(/^Every species recorded often in the hexagons around/)).toBeVisible();
@@ -71,7 +79,7 @@ test('the lists hold only the group mapped', async ({ page }) => {
 test('says so when GBIF has no such group', async ({ page }) => {
   await page.route('**/v1/species/suggest?*', (route) => route.fulfill({ json: [] }));
   await page.goto(`${HEXAGON}&${BIRDS}`);
-  await panelOf(page).getByRole('button', { name: 'All life' }).scrollIntoViewIfNeeded();
+  await scrollToLists(panelOf(page));
   await expect(panelOf(page).getByText('GBIF’s search has no group called Birds')).toBeVisible();
 });
 
@@ -80,6 +88,7 @@ test('picking a year moves both lists that count from it', async ({ page }) => {
   await page.goto(HEXAGON);
   const panel = panelOf(page);
   const year = new Date().getFullYear() - 20;
+  await scrollToLists(panel);
   await panel.getByRole('button', { name: 'Year to count from' }).first().click();
   await page.getByRole('menuitemradio', { name: String(year) }).click();
   await expect(panel.getByRole('heading', { name: `Not recorded since ${year}` })).toBeVisible();
@@ -90,6 +99,7 @@ test('the lists have no accessibility violations', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await varySpecies(page);
   await page.goto(HEXAGON);
+  await scrollToLists(panelOf(page));
   const rare = await listUnder(panelOf(page), 'Rare species');
   await expect(rare.getByRole('link', { name: /Song Thrush.*Vulnerable/ })).toBeVisible();
   await expectNoViolations(page, '#analyse-panel-richness');
