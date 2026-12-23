@@ -34,7 +34,7 @@ export default defineConfig({
   integrations: [
     vue(),
     sitemap({
-      filter: (page) => !/\/(offline|near|404|prototype)/.test(page),
+      filter: (page) => !/\/(offline|near|404)/.test(page),
     }),
     richnessData(process.env['RICHNESS_DIR'] ?? '.cache/richness/site'),
     // Before the service worker, which records each page's final contents.

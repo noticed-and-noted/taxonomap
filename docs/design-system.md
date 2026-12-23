@@ -285,7 +285,6 @@ Spread is the same frame by year, its bars matching the map's settings.
 
 ## Richness
 
-- The richness prototype (`RichnessExplorer.vue`) is a full-screen map with two 18rem cards on the left: the species group search and the Richness or Coverage switch at the top, the legend at the bottom.
 - Hexes take the density ramp viewers picked in Settings, stops 1 to 7, as on Explore's map. Their colours are fitted to the group and the hex size, not to what is in view, so they hold still as the map moves.
 - A hex's size shows how far to trust it, never its colour: a full hex is well recorded, a smaller one reads low, a small one very low, and a dot in `--text-subtle` has too few records to estimate. The legend draws all four.
 - The tip gives the estimate and its likely range first, then what was recorded and the coverage. Estimates are rounded to two figures. It says "About" for a well-recorded hex and "At least" for the rest.

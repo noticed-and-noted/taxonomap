@@ -147,7 +147,7 @@ Every base address can be overridden in `.env` (see `.env.example`). Adding a ho
 
 ### Richness maps
 
-`/prototype/richness` draws how many species live in each hexagon, and how well each is known, for any species group. Every number is worked out beforehand by `scripts/richness`, in Python and C, from GBIF's monthly snapshot of all its records:
+The app holds, for any species group, how many species have been found in each hexagon and how well it is recorded. Every number is worked out beforehand by `scripts/richness`, in Python and C, from GBIF's monthly snapshot of all its records:
 
 1. `count.py` counts each species' records since 1990 in every H3 resolution 5 hexagon. It leaves out absence records, fossils, captive specimens, records vaguer than 10 km and those at 0°, 0°.
 2. `bake.py` adds those up for resolutions 2 to 5 (317, 120, 45 and 17 km wide) and maps every group from all life down to genus that has six species in some hexagon: about 17,900 groups. `group_map.c` works out coverage (Chao and Jost 2012) and `one_pass.c` richness, from a hexagon and the 18 around it.
