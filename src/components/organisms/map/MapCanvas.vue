@@ -249,7 +249,8 @@ function drawSpread(collection = $spreadMap.get()) {
   const source = map?.getSource('spread') as GeoJSONSource | undefined;
   if (source) drawSpreadCells(source, collection ?? EMPTY);
   if (map) setHexesVisible(map, !collection && !$richnessDrawsMap.get());
-  if (map) showOverlay(map, 'spread', Boolean(collection));
+  // On Richness it shows empty: MapLibre credits only the sources it shows, and those hexagons are GBIF's records too.
+  if (map) showOverlay(map, 'spread', Boolean(collection) || $richnessDrawsMap.get());
   // A new year or setting keeps a pinned Spread tip open, brought up to date.
   if (collection && tooltip.value?.pinned) refreshPinnedTip(tooltip.value);
   else clearHover();

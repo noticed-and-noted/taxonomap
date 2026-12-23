@@ -46,6 +46,7 @@ test('maps how well recorded any group is, and what was found in a hexagon', asy
 test('colours the map by species with no numbers', async ({ page }) => {
   await page.goto(RICHNESS);
   await expect(legendOf(page)).toContainText('Not well recorded');
+  await expect(page.locator('.maplibregl-ctrl-attrib-inner')).toContainText('GBIF.org');
   await panelOf(page).getByText('Species', { exact: true }).click();
   await expect(page).toHaveURL(/rc=species/);
   await expect(legendOf(page)).toContainText('Smaller is less well recorded');
