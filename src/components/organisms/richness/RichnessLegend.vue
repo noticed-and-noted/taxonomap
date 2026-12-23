@@ -16,6 +16,8 @@ import { $ramp } from '~/stores/ramp';
 import { $richnessColour, $richnessMap, retryRichness } from '~/stores/richness';
 
 const HEX_PATH = 'M0-10 8.7-5V5L0 10-8.7 5V-5z';
+/** A dot that just fits in that hexagon, as the map draws the less well recorded ones. */
+const DOT_RADIUS = 8.7;
 /** The bar's title, and its words at each end. */
 const WORDS = {
   recorded: { title: 'How well recorded', from: 'Not well recorded', to: 'Well recorded' },
@@ -66,17 +68,14 @@ const isBlank = computed(() => map.value.status === 'empty' || map.value.status 
     <ul v-if="!isBlank" class="mt-2 grid gap-1 text-subtle">
       <li v-if="isBySpecies" class="flex items-center gap-1.5">
         <svg viewBox="-10 -10 20 20" class="size-3.5 shrink-0" aria-hidden="true">
-          <path :fill="colours.at(-1)" :transform="`scale(${STEP_SIZES[RECORDING_STEPS.notWell]})`" :d="HEX_PATH" />
+          <circle :fill="colours.at(-1)" :r="DOT_RADIUS * STEP_SIZES[RECORDING_STEPS.notWell]" />
         </svg>
         Smaller is less well recorded
       </li>
       <li class="flex items-center gap-1.5">
         <svg viewBox="-10 -10 20 20" class="size-3.5 shrink-0" aria-hidden="true">
-          <path
-            fill="var(--text-subtle)"
-            :transform="isBySpecies ? `scale(${STEP_SIZES[RECORDING_STEPS.unknown]})` : undefined"
-            :d="HEX_PATH"
-          />
+          <circle v-if="isBySpecies" fill="var(--text-subtle)" :r="DOT_RADIUS * STEP_SIZES[RECORDING_STEPS.unknown]" />
+          <path v-else fill="var(--text-subtle)" :d="HEX_PATH" />
         </svg>
         {{ RECORDING_LABELS[RECORDING_STEPS.unknown] }}
       </li>

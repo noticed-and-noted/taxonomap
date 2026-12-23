@@ -10,8 +10,18 @@ export const TABLE_WIDTH = 1024;
 export const STEP_SIZES = [0.35, 0.5, 0.65, 0.82, 1] as const;
 
 /**
+ * The first step on the scale drawn as a hexagon when coloured by species; those below are dots. The grid turns and
+ * leans across the globe, which makes small hexagons look misshapen, while a dot looks the same any way round.
+ */
+export const FIRST_HEXAGON_STEP = 3;
+
+/** From a hexagon's centre to the middle of a side, for a corner 1 away. */
+const HALF_WIDTH = Math.cos(Math.PI / 6);
+
+/**
  * Places each corner between its hex's centre and edge, by how well recorded the hex is, then a pixel further out, to
- * leave room for the fragment shader to smooth the edge.
+ * leave room for the fragment shader to smooth the edge. Corners shrink on screen, as near a pole the way between two
+ * places in Mercator units is no straight line.
  * @param prelude MapLibre's projection code, with `projectTile`.
  * @param define MapLibre's switches for the projection in use.
  */
@@ -25,24 +35,32 @@ uniform highp sampler2D table;
 uniform bool isByStep;
 uniform vec2 screen;
 flat out vec4 value;
+// 1 to draw a dot, 0 a hexagon.
+flat out float dotted;
 // 0 at the hex's centre, 1 at its edge.
 out float reach;
+// The place in a hexagon whose corners are all 1 from the middle.
+out vec2 around;
 
 const float SIZES[${STEP_SIZES.length}] = float[](${STEP_SIZES.map((size) => size.toFixed(2)).join()});
 
 void main() {
   value = texelFetch(table, ivec2(int(hex) % ${TABLE_WIDTH}, int(hex) / ${TABLE_WIDTH}), 0);
-  float size = isByStep ? 1.0 : SIZES[int(value.y)];
+  int step = int(value.y);
+  float size = isByStep ? 1.0 : SIZES[step];
+  dotted = float(!isByStep && step < ${FIRST_HEXAGON_STEP});
   reach = 0.0;
+  around = vec2(0.0);
   if (value.z <= 0.0) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
   }
   gl_Position = projectTile(place.zw);
   if (place.xy == place.zw) return;
-  vec4 corner = projectTile(mix(place.zw, place.xy, size));
+  vec4 corner = mix(gl_Position, projectTile(place.xy), size);
   vec2 pixels = (corner.xy / corner.w - gl_Position.xy / gl_Position.w) * screen * 0.5;
   reach = 1.0 + 1.0 / max(length(pixels), 1.0);
+  around = normalize(place.xy - place.zw) * reach;
   gl_Position = mix(gl_Position, corner, reach);
 }`;
 }
@@ -51,7 +69,9 @@ void main() {
 export const FRAGMENT_SHADER = `#version 300 es
 precision highp float;
 flat in vec4 value;
+flat in float dotted;
 in float reach;
+in vec2 around;
 uniform bool isByStep;
 uniform vec3 colours[7];
 uniform float bins[6];
@@ -65,9 +85,10 @@ void main() {
   int bin = 0;
   for (int index = 0; index < 6; index++) if (shown >= bins[index]) bin = index + 1;
   float alpha = isBare ? opacity * 0.45 : opacity;
-  float reachPerPixel = length(vec2(dFdx(reach), dFdy(reach)));
+  float edge = mix(reach, length(around) / ${HALF_WIDTH.toFixed(4)}, dotted);
+  float edgePerPixel = length(vec2(dFdx(edge), dFdy(edge)));
   // On an edge two hexes share, each covers just enough for both together to look as solid as either's middle.
   float sharedCover = 1.0 / (1.0 + sqrt(1.0 - alpha));
-  alpha *= clamp((1.0 - reach) / reachPerPixel + sharedCover, 0.0, 1.0);
+  alpha *= clamp((1.0 - edge) / edgePerPixel + sharedCover, 0.0, 1.0);
   shade = vec4((isBare ? bare : colours[bin]) * alpha, alpha);
 }`;
