@@ -177,7 +177,7 @@ export function spreadFillColor(theme: Theme = 'dark', level = SPREAD_GRID_LEVEL
 }
 
 /** The sources our layers draw, whatever the basemap. */
-export const OVERLAY_SOURCES: readonly string[] = ['occ', 'spread', 'hover', 'selected', 'near'];
+export const OVERLAY_SOURCES: readonly string[] = ['occ', 'spread', 'hover', 'selected', 'near', 'areas'];
 
 /** GBIF's credit, on each source that draws its records: MapLibre credits only the sources whose layers show. */
 const GBIF_ATTRIBUTION = 'Occurrence data © <a href="https://www.gbif.org">GBIF.org</a> and data publishers';
@@ -197,6 +197,8 @@ function overlaySources(data: OverlayData): StyleSpecification['sources'] {
     hover: { type: 'geojson', data: EMPTY },
     selected: { type: 'geojson', data: data.selected },
     near: { type: 'geojson', data: data.near },
+    // Filled in once the style loads, by the areas' own drawing (see areaMap.ts).
+    areas: { type: 'geojson', data: EMPTY },
   };
 }
 
@@ -262,6 +264,50 @@ function recordLayers(accent: string, bg: string): LayerSpecification[] {
   ];
 }
 
+/** OpenFreeMap's text face, which its glyph server and every basemap style have. */
+const AREA_NAME_FONT = ['Noto Sans Regular'];
+
+/** What a feature of the `areas` source draws: an area, the area being drawn, or one of its corners so far. */
+export type AreaPart = 'area' | 'draft' | 'corner';
+
+const isAreaPart = (part: AreaPart): ExpressionSpecification => ['==', ['get', 'part'], part];
+const byAreaSelected = <Value>(selected: Value, other: Value): ExpressionSpecification =>
+  ['case', ['get', 'isSelected'], selected, other] as unknown as ExpressionSpecification;
+
+/** Areas mode's areas (the selected one in accent, with a heavier edge), named, and the one being drawn, dashed. */
+function areaLayers({ accent, bg, text }: Pick<MapColors, 'accent' | 'bg' | 'text'>): LayerSpecification[] {
+  const layer = (part: AreaPart) => ({ source: 'areas', filter: isAreaPart(part) });
+  const colour = byAreaSelected(accent, text);
+  return [
+    { ...layer('area'), id: 'areas-fill', type: 'fill', paint: { 'fill-color': colour, 'fill-opacity': 0.1 } },
+    {
+      ...layer('area'),
+      id: 'areas-edge',
+      type: 'line',
+      paint: { 'line-color': colour, 'line-width': byAreaSelected(3, 1.5) },
+    },
+    {
+      ...layer('draft'),
+      id: 'areas-draft',
+      type: 'line',
+      paint: { 'line-color': accent, 'line-width': 2, 'line-dasharray': [2, 1.5] },
+    },
+    {
+      ...layer('corner'),
+      id: 'areas-corner',
+      type: 'circle',
+      paint: { 'circle-color': bg, 'circle-radius': 5, 'circle-stroke-color': accent, 'circle-stroke-width': 2 },
+    },
+    {
+      ...layer('area'),
+      id: 'areas-name',
+      type: 'symbol',
+      layout: { 'text-field': ['get', 'name'], 'text-font': AREA_NAME_FONT, 'text-size': 13 },
+      paint: { 'text-color': text, 'text-halo-color': bg, 'text-halo-width': 1.6 },
+    },
+  ];
+}
+
 /** The outline of the hex under the pointer. */
 export const HOVER_LAYER = 'hover-line';
 
@@ -297,6 +343,7 @@ function topLayers({ accent, bg, text }: MapColors): LayerSpecification[] {
       filter: ['==', ['geometry-type'], 'Point'],
       paint: { 'circle-color': accent, 'circle-radius': 7, 'circle-stroke-color': bg, 'circle-stroke-width': 3 },
     },
+    ...areaLayers({ accent, bg, text }),
     ...recordLayers(accent, bg),
   ];
 }

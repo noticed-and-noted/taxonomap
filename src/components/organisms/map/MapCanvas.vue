@@ -15,6 +15,7 @@ import { createChangeCounter, knownChange, type CellChange } from '~/lib/analyse
 import { SHEET_QUERY } from '~/lib/breakpoints';
 import { compact, MONTHS, pluralise } from '~/lib/format';
 import type { OccurrenceFilter } from '~/lib/gbif';
+import { createAreaDrawing, type AreaDrawing } from '~/lib/map/areaMap';
 import { createHoverCounter, hasKnownEmpty, knownCount } from '~/lib/map/cellCounts';
 import { busiestInView, coveredEdges, ringBox } from '~/lib/map/chrome';
 import { keepGlobeTilesOnWrapJumps } from '~/lib/map/globeWrap';
@@ -182,6 +183,7 @@ const pinnedTipClass = computed(() => {
 
 let map: MlMap | undefined;
 let occurrenceLayer: OccLayer | undefined;
+let areaDrawing: AreaDrawing | undefined;
 const cleanups: (() => void)[] = [];
 
 // MapLibre 6 renders with WebGL2 only; without it the constructor throws.
@@ -267,6 +269,7 @@ function syncOverlays() {
   paintHexes();
   setData('selected', selectedGeoJson($hexGeometry.get(), $recordPlace.get()));
   setData('near', nearData());
+  setData('areas', areaDrawing?.data() ?? EMPTY);
   drawSpread();
   sizeRecordPlace();
 }
@@ -333,6 +336,25 @@ async function restoreHex() {
     return;
   }
   $hexGeometry.set(geometry);
+}
+
+/** The place under a screen point. */
+function placeUnder({ x, y }: ScreenPoint): [number, number] {
+  const { lng, lat } = map!.unproject([x, y]);
+  return [lng, lat];
+}
+
+/** Draws Areas mode's areas; while one is being drawn the pointer is a pen, not a cell's. */
+function drawAreas(page: MlMap) {
+  areaDrawing = createAreaDrawing(
+    page,
+    (data) => setData('areas', data),
+    (isDrawing) => {
+      clearHover();
+      page.getCanvas().style.cursor = isDrawing ? 'crosshair' : '';
+    },
+  );
+  cleanups.push(areaDrawing.destroy);
 }
 
 /** The outline of the hex the tour or a hint points at, kept so its box can follow the map. */
@@ -472,6 +494,8 @@ function onMapFilter(filter: OccurrenceFilter, previous: OccurrenceFilter | unde
 }
 
 function onMove(event: { point: ScreenPoint }) {
+  // Drawing an area: its outline follows the pointer.
+  if ($mode.get() === 'areas' && areaDrawing?.move(placeUnder(event.point))) return;
   // Pin mode: no cell hover, the cursor says a click drops the pin.
   // Dragging: the tooltip stays hidden until the drag ends (dragstart clears it).
   // Pinned: the tip stays on its cell until a click elsewhere.
@@ -573,10 +597,14 @@ function onClick(event: MapMouseEvent) {
   pickAt(event.point, event.lngLat);
 }
 
-/** A click or Enter on the map: drops Near me's pin, or acts on the cell there as the mode does. */
+/** A click or Enter on the map: drops Near me's pin, draws or picks an area, or acts on the cell there as the mode does. */
 function pickAt(point: ScreenPoint, lngLat: LngLatPoint) {
   if ($mapMode.get() === 'pin') {
     setNearLocation(lngLat.lat, lngLat.lng);
+    return;
+  }
+  if ($mode.get() === 'areas') {
+    areaDrawing?.pick(point, [lngLat.lng, lngLat.lat]);
     return;
   }
   // Analyse has no cell panel: with a species, a click (a tap on phones) pins the cell's details; without, the tip.
@@ -681,7 +709,9 @@ function onMouseOut() {
 
 function onKey(event: KeyboardEvent) {
   if (!map) return;
-  if (event.key === 'Enter' || event.key === ' ') {
+  if (areaDrawing?.key(event.key)) {
+    event.preventDefault();
+  } else if (event.key === 'Enter' || event.key === ' ') {
     event.preventDefault();
     const canvas = map.getCanvas();
     const point = { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 };
@@ -795,6 +825,7 @@ function decorateMap(maplibre: MapLibre, element: HTMLElement) {
     'bottom-right',
   );
   publishShareSource(maplibre.Map, map);
+  drawAreas(map);
   if (import.meta.env.DEV) (window as unknown as { __map?: MlMap }).__map = map;
   map.touchZoomRotate.disableRotation();
   map.getCanvas().setAttribute('aria-label', MAP_ARIA_LABEL);

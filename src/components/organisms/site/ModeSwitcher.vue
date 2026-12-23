@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The mode switch at the header's right: a header dropdown naming the current mode, opening a menu of the three modes,
+ * The mode switch at the header's right: a header dropdown naming the current mode, opening a menu of the modes,
  * each with a line on what it shows and an arrow at its end. Below the rail's width the trigger shows the mode's icon without its name, and on phones the menu spans the screen.
  */
 import { useStore } from '@nanostores/vue';

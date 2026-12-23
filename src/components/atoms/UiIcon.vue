@@ -49,6 +49,15 @@ const PATHS = {
   // The link struck through, for a link that is undone.
   'link-off':
     'M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1M4 4l16 16',
+  // Areas mode's drawing tools, and what can be done to an area.
+  polygon: 'M6 6l12-2 2 10-8 6-8-5z',
+  rectangle: 'M4 6h16v12H4z',
+  circle: 'M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0',
+  viewport: 'M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4',
+  upload: 'M12 15V4M8 8l4-4 4 4M5 20h14',
+  plus: 'M12 5v14M5 12h14',
+  pencil: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3',
+  trash: 'M5 7h14M10 4h4M7 7l1 13h8l1-13M10 11v5M14 11v5',
   play: 'M8 5v14l11-7z',
   pause: 'M8 5v14M16 5v14',
   // Split into buttons; FILLS highlights the left one, for click hints.

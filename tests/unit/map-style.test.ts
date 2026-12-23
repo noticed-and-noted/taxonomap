@@ -58,11 +58,16 @@ describe('buildStyle', () => {
       'near-area',
       'near-edge',
       'near-pin',
+      'areas-fill',
+      'areas-edge',
+      'areas-draft',
+      'areas-corner',
+      'areas-name',
       'record-area',
       'record-edge',
       'selected-record',
     ]);
-    expect(Object.keys(style.sources)).toEqual(['omt', 'occ', 'spread', 'hover', 'selected', 'near']);
+    expect(Object.keys(style.sources)).toEqual(['omt', 'occ', 'spread', 'hover', 'selected', 'near', 'areas']);
     // Cell ids let arriving tiles update the hexes in place.
     expect(style.sources['occ']).toMatchObject({ promoteId: 'id' });
     expect(style.projection).toEqual({ type: 'globe' });

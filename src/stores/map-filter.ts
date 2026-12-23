@@ -16,6 +16,7 @@ import {
   $analyseMeasure,
   yearsIncluded,
 } from './analyse';
+import { $selectedAreaFilter } from './area-filter';
 import { $analyseKeptFilter, $occurrenceFilter } from './filters';
 import { $mode } from './mode';
 import { $nearFilter } from './near-filter';
@@ -45,11 +46,14 @@ export const $mapFilter = computed(
 
 /**
  * The records the filter options are counted in, as the mode's own totals are: Near me's area, or Analyse's species in
- * its years (every month, so the counts hold still while Migration plays). Otherwise the filters alone.
+ * its years (every month, so the counts hold still while Migration plays), or the selected area. Otherwise the filters
+ * alone.
  */
 export const $countedFilter = computed(
-  [$mode, $nearFilter, $analyseFilter, $occurrenceFilter],
-  (mode, near, analyse, filter): OccurrenceFilter => analyse ?? (mode === 'near' ? near : null) ?? filter,
+  [$mode, $nearFilter, $analyseFilter, $selectedAreaFilter, $occurrenceFilter],
+  (mode, near, analyse, area, filter): OccurrenceFilter =>
+    // With no area there is none to count in: the other modes keep none.
+    analyse ?? (mode === 'near' ? near : null) ?? area ?? filter,
 );
 
 /**

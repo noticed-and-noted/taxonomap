@@ -3,8 +3,8 @@
  * Map-page controls (client:only): filter rail, basemap switcher, legend, and
  * the results, About and filters panels (side panel / bottom sheet). On small screens
  * the filters move into the sheet behind a Filters button, with a count on it.
- * The mode switch picks Explore (these controls), Near me (`?near=1`, the NearExplorer panel)
- * or Analyse (`?analyse=1`, the AnalysePanel).
+ * The mode switch picks Explore (these controls), Near me (`?near=1`, the NearExplorer panel),
+ * Analyse (`?analyse=1`, the AnalysePanel) or Areas (`?areas=1`, the AreasExplorer).
  */
 import { useStore } from '@nanostores/vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
@@ -15,6 +15,7 @@ import QuietIconButton from '~/components/molecules/QuietIconButton.vue';
 import ShareButton from '~/components/molecules/ShareButton.vue';
 import AboutPanel from '~/components/organisms/about/AboutPanel.vue';
 import AnalysePanel from '~/components/organisms/analyse/AnalysePanel.vue';
+import AreasExplorer from '~/components/organisms/areas/AreasExplorer.vue';
 import HexPanel from '~/components/organisms/cell/HexPanel.vue';
 import FilterGroup from '~/components/organisms/filters/FilterGroup.vue';
 import FilterRail from '~/components/organisms/filters/FilterRail.vue';
@@ -49,6 +50,7 @@ import {
   returnToAbout,
   settleAboutLink,
 } from '~/stores/about';
+import { $areaCountFailed, $areas, $areasPanelOpen, $areaTotal } from '~/stores/areas';
 import { clearHexSelection, $panel, $selectedHex, $taxonKey, type Panel } from '~/stores/explorer';
 import { $occurrenceFilter, clearFilters } from '~/stores/filters';
 import { $spreadHeatShowing, $spreadMap } from '~/stores/spread';
@@ -101,6 +103,7 @@ watch(
 const mode = useStore($mode);
 const isExplore = computed(() => mode.value === 'explore');
 const isAnalyse = computed(() => mode.value === 'analyse');
+const isAreas = computed(() => mode.value === 'areas');
 
 const allResultsOpen = computed(() => panel.value === 'results');
 const resultsOpen = computed(
@@ -180,6 +183,10 @@ function toggleAllResults() {
 
 const nearPanelOpen = useStore($nearPanelOpen);
 const nearTotal = useStore($nearTotal);
+const areasPanelOpen = useStore($areasPanelOpen);
+const areaTotal = useStore($areaTotal);
+const areas = useStore($areas);
+const hasAreaCountFailed = useStore($areaCountFailed);
 
 const analysePanelOpen = useStore($analysePanelOpen);
 const filter = useStore($occurrenceFilter);
@@ -203,20 +210,23 @@ watch(
   { immediate: true },
 );
 
-/** Explore and Near me show their record count on the phone's mode button and under the search; Analyse has none yet. */
+/** Every mode but Analyse shows its record count on the phone's mode button and under the search; Areas, the picked area's. */
 const modeTotal = computed(() => {
   if (isExplore.value) return exploreTotal.value;
+  if (isAreas.value) return areaTotal.value;
   return near.value ? nearTotal.value : null;
 });
 const nearAt = useStore($nearAt);
 const hasNearCountFailed = useStore($nearCountFailed);
-/** Whether the mode has a record count to show or on its way: Explore, and Near me once an area is picked. */
+/** Whether the mode has a record count to show or on its way: Explore, and Near me and Areas once there is an area. */
 const hasRecordCount = computed(() => {
   if (isExplore.value) return exploreError.value === null;
+  if (isAreas.value) return areas.value.length > 0 && !hasAreaCountFailed.value;
   return near.value && nearAt.value !== null && !hasNearCountFailed.value;
 });
 const modeListOpen = computed(() => {
   if (isExplore.value) return allResultsOpen.value || aboutOpen.value;
+  if (isAreas.value) return areasPanelOpen.value;
   return near.value ? nearPanelOpen.value : analysePanelOpen.value;
 });
 
@@ -232,10 +242,11 @@ function locate() {
   });
 }
 
-/** The phone's mode button: toggles Explore's all results, or Near me's or Analyse's panel. */
+/** The phone's mode button: toggles Explore's all results, or the other modes' own panel. */
 function toggleModeList() {
   if (isExplore.value) return toggleAllResults();
   if (near.value) return $nearPanelOpen.set(!nearPanelOpen.value);
+  if (isAreas.value) return $areasPanelOpen.set(!areasPanelOpen.value);
   $analysePanelOpen.set(!analysePanelOpen.value);
 }
 /** An open sheet slides the dock away; closing it brings the dock back as the viewer left it. */
@@ -243,7 +254,10 @@ const sheetCoversDock = ref(false);
 watch(
   () =>
     hasSheets.value &&
-    (panelOpen.value || (isAnalyse.value && analysePanelOpen.value) || (near.value && nearPanelOpen.value)),
+    (panelOpen.value ||
+      (isAnalyse.value && analysePanelOpen.value) ||
+      (near.value && nearPanelOpen.value) ||
+      (isAreas.value && areasPanelOpen.value)),
   (covers) => (sheetCoversDock.value = covers),
 );
 const dockHidden = computed(() => dockStashed.value || sheetCoversDock.value);
@@ -324,10 +338,11 @@ onBeforeUnmount(() => {
 <template>
   <div
     class="explorer-overlay pointer-events-none absolute inset-0 z-10"
-    :class="{ 'panel-open': panelOpen && isExplore, near, analyse: isAnalyse }"
+    :class="{ 'panel-open': panelOpen && isExplore, near, analyse: isAnalyse, areas: isAreas }"
   >
     <NearExplorer v-if="near" />
     <AnalysePanel v-if="isAnalyse" />
+    <AreasExplorer v-if="isAreas" />
     <OnboardingTour v-if="!tourSeen && isExplore && !mapUnsupported" />
     <AnalyseTour v-if="!analyseTourSeen && isAnalyse && !mapUnsupported" />
     <ShareCard v-if="shareOpen && !mapUnsupported" />
@@ -356,7 +371,7 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- Phones: a slim bar along the bottom, within a thumb's reach. Its left side opens the mode's own list
-         (Explore's results, Near me's list or Analyse's panel) under its record count; its right side opens Filters,
+         (Explore's results, Near me's list, or Analyse's or Areas' panel) under its record count; its right side opens Filters,
          marked by a dot while any are on. -->
     <div class="phone-bottom-row pointer-events-auto absolute flex rail:hidden">
       <button type="button" class="list-btn" :aria-expanded="modeListOpen" @click="toggleModeList">
