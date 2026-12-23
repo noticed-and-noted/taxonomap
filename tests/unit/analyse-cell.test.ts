@@ -99,7 +99,7 @@ describe('useAnalyseCell', () => {
     const cells: SpreadCells = {
       tiles: [],
       hexes: new Map([
-        ['cell', { type: 'Feature', properties: { id: 'cell', total: 2, home: true }, geometry: outline }],
+        ['cell', { type: 'Feature', properties: { id: 'cell', level: 4, total: 2, home: true }, geometry: outline }],
       ]),
       firstYears: new Map([['cell', 2019]]),
       countsBefore: new Map(),

@@ -20,6 +20,7 @@ import { SPREAD_GRID_LEVEL } from '~/lib/analyse/spread';
 import { rampColors, thresholdsAt } from '~/lib/ramp';
 import { DEFAULT_HEX_OPACITY } from '~/stores/hex-opacity';
 import type { HexGeometry } from '~/stores/map-messages';
+import { MAX_LEVEL } from './occGrid';
 import type { RecordPlace } from './recordPlace';
 
 export const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
@@ -115,8 +116,6 @@ export function drawOverlay(map: MlMap, source: string, data: GeoJSON.FeatureCol
 export interface OverlayData {
   /** Occurrence hex cells (lib/map/occLayer.ts). */
   hexes: GeoJSON.FeatureCollection;
-  /** Their grid level, which the colour bins follow. */
-  level: number;
   selected: GeoJSON.FeatureCollection;
   near: GeoJSON.FeatureCollection;
 }
@@ -134,6 +133,26 @@ export function fillColor(level: number, scale = 1, peak: number | null = null):
   return step as ExpressionSpecification;
 }
 
+/** Every grid level the occurrence hexes come at. */
+const HEX_LEVELS = [...Array(MAX_LEVEL + 1).keys()];
+
+/**
+ * The occurrence hexes' colours, each cell binned for its own grid level: as zooming changes the level, the old cells
+ * stay up until the new ones land, and binning them all for the new level would flash them another colour meanwhile.
+ * @param scale As `fillColor`.
+ * @param peak As `fillColor`.
+ */
+export function hexFillColor(scale = 1, peak: number | null = null): ExpressionSpecification {
+  const [finest, ...coarser] = [...HEX_LEVELS].reverse();
+  const branches = coarser.flatMap((level) => [level, fillColor(level, scale, peak)]);
+  return [
+    'match',
+    ['get', 'level'],
+    ...branches,
+    fillColor(finest!, scale, peak),
+  ] as unknown as ExpressionSpecification;
+}
+
 /** The occurrence hexes' fill layer. */
 export const HEX_LAYER = 'occ-fill';
 
@@ -142,8 +161,6 @@ export const SPREAD_LAYER = 'spread-fill';
 
 /** How the hexes are coloured, and which are drawn. */
 export interface HexPaint {
-  /** The grid level, whose bins the counts follow. */
-  level: number;
   /** Coloured by their share of a baseline's records rather than their own count. */
   isShare: boolean;
   /** Multiplies each cell's records first (Migration's average month); null for none. */
@@ -157,7 +174,7 @@ export interface HexPaint {
 /** Colours the hex layer and hides those below the minimum, on a map whose style has it. */
 export function paintHexLayer(map: Pick<MlMap, 'getLayer' | 'setPaintProperty' | 'setFilter'>, paint: HexPaint): void {
   if (!map.getLayer(HEX_LAYER)) return;
-  const colour = paint.isShare ? shareFillColor() : fillColor(paint.level, paint.recordScale ?? 1, paint.peak);
+  const colour = paint.isShare ? shareFillColor() : hexFillColor(paint.recordScale ?? 1, paint.peak);
   map.setPaintProperty(HEX_LAYER, 'fill-color', colour);
   map.setFilter(HEX_LAYER, paint.minRecords === null ? null : ['>=', ['get', 'total'], paint.minRecords]);
 }
@@ -247,14 +264,14 @@ function overlaySources(data: OverlayData): StyleSpecification['sources'] {
 }
 
 /** The occurrence layer, drawn below basemap labels. */
-function dataLayers(level: number): LayerSpecification[] {
+function dataLayers(): LayerSpecification[] {
   return [
     {
       id: 'occ-fill',
       type: 'fill',
       source: 'occ',
       paint: {
-        'fill-color': fillColor(level),
+        'fill-color': hexFillColor(),
         'fill-opacity': occOpacityPaint(),
         'fill-antialias': true,
       },
@@ -367,7 +384,7 @@ export function overlay(
   const hidden = hiddenLayers(data);
   const hideEmpty = (layer: LayerSpecification): LayerSpecification =>
     hidden.has(layer.id) ? ({ ...layer, layout: { visibility: 'none' } } as LayerSpecification) : layer;
-  return { sources, data: dataLayers(data.level).map(hideEmpty), top: topLayers(colors).map(hideEmpty) };
+  return { sources, data: dataLayers().map(hideEmpty), top: topLayers(colors).map(hideEmpty) };
 }
 
 const styleCache = new Map<string, Promise<StyleSpecification | null>>();

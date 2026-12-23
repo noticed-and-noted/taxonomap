@@ -7,7 +7,7 @@ import { openAddress } from './helpers/stores';
 function hex(id: string, total: number): Hex {
   return {
     type: 'Feature',
-    properties: { id, total, home: true },
+    properties: { id, level: 4, total, home: true },
     geometry: { type: 'Polygon', coordinates: [[[0, 0]]] },
   };
 }

@@ -124,9 +124,11 @@ export const $spreadRange = computed(
   [$analyseYears, $spreadSummaryCells],
   (years, cells): readonly [number, number] => {
     const [first, last] = yearsIncluded(years);
-    const cellYears = cells ? [...cells.firstYears.values()] : [];
-    if (!cellYears.length) return [first, last];
-    return [Math.min(Math.max(first, Math.min(...cellYears)), last), last];
+    if (!cells?.firstYears.size) return [first, last];
+    let earliest = Infinity;
+    // A loop, not Math.min(...years): a widespread species has more cells than browsers allow as arguments.
+    for (const year of cells.firstYears.values()) earliest = Math.min(earliest, year);
+    return [Math.min(Math.max(first, earliest), last), last];
   },
 );
 

@@ -7,11 +7,13 @@ import {
   EMPTY,
   fetchStyle,
   fillColor,
+  hexFillColor,
   geometryOf,
   nearGeoJson,
   selectedGeoJson,
   spreadFillColor,
 } from '~/lib/map/style';
+import { MAX_LEVEL } from '~/lib/map/occGrid';
 import { rampColors, thresholdsAt } from '~/lib/ramp';
 import { json, stubNetwork } from './helpers/network';
 
@@ -198,6 +200,17 @@ describe('fillColor', () => {
 
   it("scales each cell's records first when asked", () => {
     expect(fillColor(6, 2)[1]).toEqual(['*', ['get', 'total'], 2]);
+  });
+});
+
+describe('hexFillColor', () => {
+  it("bins each cell by its own level, so cells kept while another level loads don't change colour", () => {
+    const [operator, property, ...branches] = hexFillColor(2, 1_000) as unknown[];
+    expect([operator, property]).toEqual(['match', ['get', 'level']]);
+    expect(branches[branches.indexOf(3) + 1]).toEqual(fillColor(3, 2, 1_000));
+    // The finest level is the fallback a match expression needs.
+    expect(branches.at(-1)).toEqual(fillColor(MAX_LEVEL, 2, 1_000));
+    expect(branches).toHaveLength(2 * MAX_LEVEL + 1);
   });
 });
 

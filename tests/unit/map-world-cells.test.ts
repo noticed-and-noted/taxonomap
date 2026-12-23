@@ -13,7 +13,7 @@ function cellAt([lng, lat]: [number, number], home = true): Hex {
   ];
   return {
     type: 'Feature',
-    properties: { id: `${lng},${lat}`, total: 1, home },
+    properties: { id: `${lng},${lat}`, level: 0, total: 1, home },
     geometry: { type: 'Polygon', coordinates: [ring] },
   };
 }

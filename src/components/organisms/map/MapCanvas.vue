@@ -216,11 +216,10 @@ function trimAtmosphere() {
 /** Below this the grid drops to level 0, whose single tile wraps onto itself and GBIF's cells overlap at the antimeridian. */
 const MIN_ZOOM = 1;
 
-/** Colour the hexes with the bins for this grid level at the viewer's opacity, hiding those below Migration's minimum. */
-function paintHexes(level = $gridLevel.get()) {
+/** Colour the hexes at the viewer's opacity, hiding those below Migration's minimum. */
+function paintHexes() {
   if (!map) return;
   paintHexLayer(map, {
-    level,
     // Compared with a baseline, cells are coloured by their share of its records rather than their own count.
     isShare: $mapBaseline.get() !== null,
     recordScale: $migrationRecordScale.get(),
@@ -280,7 +279,6 @@ function fitColours(cells: GeoJSON.Feature[], known: number | null) {
  */
 function syncOverlays() {
   replaceHexes(occurrenceLayer?.collection() ?? EMPTY);
-  // The grid level is set as the map starts, usually before its style has loaded.
   paintHexes();
   setData('selected', selectedGeoJson($hexGeometry.get(), $recordPlace.get()));
   setData('near', nearData());
@@ -295,7 +293,6 @@ const currentStyleChoice = () => `${$basemap.get()} ${theme()}`;
 function styleFor() {
   return buildStyle($basemap.get(), theme(), readMapColors(), {
     hexes: occurrenceLayer?.collection() ?? EMPTY,
-    level: $gridLevel.get(),
     selected: selectedGeoJson($hexGeometry.get(), $recordPlace.get()),
     near: nearData(),
   });
@@ -328,7 +325,7 @@ function selectAt(point: ScreenPoint, lngLat: LngLatPoint) {
     return;
   }
   $hexGeometry.set(geometry);
-  $selectedHex.set(hexPoint(lngLat.lng, lngLat.lat));
+  $selectedHex.set(hexPoint(lngLat.lng, lngLat.lat, feature.properties.level));
   $panel.set('hex');
 }
 
@@ -364,7 +361,7 @@ function findBusiestHex(shouldSelect: boolean) {
   if (hex && geometry && shouldSelect) {
     const [lng, lat] = hexCentre(hex);
     $hexGeometry.set(geometry);
-    $selectedHex.set(hexPoint(lng, lat));
+    $selectedHex.set(hexPoint(lng, lat, hex.properties.level));
   }
   $busiestHexBox.set(pointedBox());
 }
@@ -665,7 +662,7 @@ function exploreTarget(tip: CellTip, point: ScreenPoint, lngLat: LngLatPoint): E
   const hex = isSpread ? $spreadCells.get()?.hexes.get(tip.wkt) : hexAt(point);
   const geometry = hex && geometryOf(hex);
   if (!geometry) return null;
-  const level = isSpread ? $spreadLevel.get() : $gridLevel.get();
+  const level = isSpread ? $spreadLevel.get() : hex.properties.level;
   return { geometry, point: hexPoint(lngLat.lng, lngLat.lat, level) };
 }
 
@@ -761,7 +758,6 @@ function occLayerOptions(): OccLayerOptions {
     onChanges: changeHexes,
     onLevel: (level) => {
       $gridLevel.set(level);
-      paintHexes(level);
       // The map may publish its bounds before the layer has its new level.
       publishBounds();
     },

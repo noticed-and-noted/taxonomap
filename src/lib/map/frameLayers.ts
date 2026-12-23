@@ -45,7 +45,6 @@ interface FrameState {
   map: MlMap;
   /** The month shown; set before the occurrence layer starts. */
   hexFrame: HexFrame | null;
-  level: number;
   /** The grid level held; undefined follows the view. */
   heldLevel: number | undefined;
   /** Where the map opened, whose hex size it keeps: it is flat, so moving up or down changes no size on screen. */
@@ -65,7 +64,7 @@ const sourceOf = (map: MlMap, id: string) => map.getSource(id) as GeoJSONSource 
 /** Colours the month's hexes; only called once a month is shown. */
 function paint(state: FrameState) {
   const { tiles, ...colouring } = state.hexFrame!;
-  paintHexLayer(state.map, { level: state.level, isShare: tiles.baseline !== null, ...colouring });
+  paintHexLayer(state.map, { isShare: tiles.baseline !== null, ...colouring });
 }
 
 /**
@@ -96,10 +95,8 @@ function occurrenceOptions(state: FrameState, isStill: boolean): OccLayerOptions
       state.isDrawn = true;
     },
     onChanges: (add, remove) => void sourceOf(state.map, 'occ')?.updateData({ add, remove }),
-    onLevel: (level) => {
-      state.level = level;
-      paint(state);
-    },
+    // Each hex is coloured for its own level.
+    onLevel: () => {},
     onProgress: (done, total) => (state.isLoading = done < total),
     // GBIF couldn't be reached: the frame draws what it has rather than waiting for tiles that won't come.
     onFailed: () => {
@@ -129,7 +126,6 @@ export function createFrameLayers(map: MlMap, { isStill = false } = {}): FrameLa
   const state: FrameState = {
     map,
     hexFrame: null,
-    level: 0,
     heldLevel: undefined,
     latitude: map.getCenter().lat,
     isLoading: false,
