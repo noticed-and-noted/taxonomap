@@ -68,9 +68,32 @@ export const isGraphql = (url: URL) => url.pathname === '/graphql';
 
 /** The flat `{ key: values }` of a GraphQL request's predicate (its top-level `equals` and `in` parts). */
 export function predicateOf(url: URL): Record<string, string[]> {
-  const { predicate } = JSON.parse(url.searchParams.get('variables') ?? '{}') as {
-    predicate?: { predicates?: { key?: string; value?: string; values?: string[] }[] };
-  };
+  const { predicate } = JSON.parse(url.searchParams.get('variables') ?? '{}') as { predicate?: SentPredicate };
+  return flatPredicate(predicate);
+}
+
+/** A predicate as the app sends it, as far as tests read it. */
+interface SentPredicate {
+  predicates?: { key?: string; value?: string; values?: string[] }[];
+}
+
+function flatPredicate(predicate: SentPredicate | undefined): Record<string, string[]> {
   const parts = (predicate?.predicates ?? []).filter((part) => part.key);
   return Object.fromEntries(parts.map((part) => [part.key!, part.values ?? [part.value!]]));
 }
+
+/** predicateOf for a request of several searches (facetsBySearches): each search's own, in order. */
+export function predicatesOf(url: URL): Record<string, string[]>[] {
+  const variables = JSON.parse(url.searchParams.get('variables')!) as Record<string, SentPredicate>;
+  return Object.values(variables).map(flatPredicate);
+}
+
+/** A GBIF GraphQL answer to several searches (facetsBySearches): each search's field and counts, in order. */
+export const searchFacets = (searches: [field: string, counts: [string | number, number][]][]) => ({
+  data: Object.fromEntries(
+    searches.map(([field, counts], index) => [
+      `search_${index}`,
+      { facet: { [field]: counts.map(([key, count]) => ({ key: String(key), count })) } },
+    ]),
+  ),
+});

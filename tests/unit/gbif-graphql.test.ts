@@ -46,6 +46,28 @@ describe('toPredicate', () => {
   });
 });
 
+describe('facetsBySearches', () => {
+  it('counts under each filter in one request, and reads no values as none', async () => {
+    const calls = stubNetwork(() => ({
+      data: {
+        search_0: { facet: { speciesKey: [{ key: '1', count: 4 }] } },
+        search_1: { facet: { countryCode: null } },
+      },
+    }));
+    const { facetsBySearches } = await gbif();
+    const counts = await facetsBySearches([
+      { filter: { taxonKey: 5 }, field: 'speciesKey', size: 20_000 },
+      { filter: { taxonKey: 6 }, field: 'country', size: 1 },
+    ]);
+    expect(counts).toEqual([[{ name: '1', count: 4 }], []]);
+    expect(calls).toHaveLength(1);
+    const { query, variables } = sent(calls[0]!);
+    expect(query).toContain('search_0: occurrenceSearch(predicate: $predicate_0) { facet { speciesKey(size: 20000)');
+    expect(query).toContain('search_1: occurrenceSearch(predicate: $predicate_1) { facet { countryCode(size: 1)');
+    expect(Object.keys(variables)).toEqual(['predicate_0', 'predicate_1']);
+  });
+});
+
 describe('countryYearCounts', () => {
   it("asks once for every country's records by year, nested in the country facet", async () => {
     const calls = stubNetwork(() => ({

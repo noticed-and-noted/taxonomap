@@ -121,30 +121,39 @@ describe('useStat', () => {
 });
 
 describe('useRowYears', () => {
-  it('looks each species up once, and afresh for another place', async () => {
+  it('looks the species newly shown up together, once, and afresh for another place', async () => {
     const answers: ((value: unknown) => void)[] = [];
     mocks.yearsRecorded.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
     const scope = effectScope();
     const place = shallowRef<OccurrenceFilter>({ geometry: 'one' });
-    const keys = ref([1]);
+    const keys = ref([1, 2]);
     const years = scope.run(() =>
       useRowYears(
         () => place.value,
         () => keys.value,
       ),
     )!;
-    answers[0]!({ first: 1990, last: 2010 });
+    answers[0]!(new Map([[1, { first: 1990, last: 2010 }]]));
     await settle();
     expect(years.value.get(1)).toEqual({ first: 1990, last: 2010 });
-    keys.value = [1, 2];
+    expect(years.value.get(2)).toBeNull();
+    keys.value = [1, 2, 3, 4];
     await nextTick();
-    expect(mocks.yearsRecorded).toHaveBeenCalledTimes(2);
+    const askedFor = () => mocks.yearsRecorded.mock.calls.map(([, asked]) => asked as number[]);
+    expect(askedFor()).toEqual([
+      [1, 2],
+      [3, 4],
+    ]);
+    keys.value = [2, 3];
+    await nextTick();
+    expect(askedFor()).toHaveLength(2);
+    keys.value = [1, 2, 3, 4];
     place.value = { geometry: 'two' };
     await nextTick();
-    answers[1]!({ first: 1, last: 2 });
+    answers[1]!(new Map([[3, { first: 1, last: 2 }]]));
     await settle();
     expect(years.value.size).toBe(0);
-    expect(mocks.yearsRecorded).toHaveBeenCalledTimes(4);
+    expect(askedFor().slice(2)).toEqual([[1, 2, 3, 4]]);
     scope.stop();
   });
 
