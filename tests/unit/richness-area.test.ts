@@ -55,7 +55,7 @@ const cornersOf = (wkt: string) => [...wkt.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].m
 describe('hexAreaAt', () => {
   it('outlines a hexagon and the six around it, each sharing an edge with it', () => {
     const { hexagon, around } = hexAreaAt([-1.5, 52.5], 4);
-    const corners = new Set(cornersOf(hexagon).map(String));
+    const corners = new Set(cornersOf(hexagon[0]!).map(String));
     expect(corners.size).toBe(6);
     expect(around).toHaveLength(6);
     for (const neighbour of around) {
@@ -65,18 +65,37 @@ describe('hexAreaAt', () => {
   });
 
   it('cuts one across the date line in two', () => {
-    expect(hexAreaAt([180, 10], 3).hexagon).toMatch(/^MULTIPOLYGON/);
+    expect(hexAreaAt([180, 10], 3).hexagon).toEqual([expect.stringMatching(/^MULTIPOLYGON/)]);
   });
 
-  it.each([90, -90])('covers the pole at %i°', (pole) => {
+  it.each([90, -90])('covers the pole at %i° in two halves, as GBIF refuses it whole', (pole) => {
     const { hexagon, around } = hexAreaAt([20, pole], 2);
-    const corners = cornersOf(hexagon);
-    expect(corners).toContainEqual([180, pole]);
-    expect(corners).toContainEqual([-180, pole]);
-    expect(corners.every(([lng, lat]) => Math.abs(lng!) <= 180 && Math.abs(lat!) > 80)).toBe(true);
-    expect(around.length).toBeGreaterThanOrEqual(5);
+    const [west, east] = hexagon.map(cornersOf);
+    expect(hexagon).toHaveLength(2);
+    expect(west).toEqual(
+      expect.arrayContaining([
+        [-180, pole],
+        [0, pole],
+      ]),
+    );
+    expect(east).toEqual(
+      expect.arrayContaining([
+        [0, pole],
+        [180, pole],
+      ]),
+    );
+    expect(west!.every(([lng]) => lng! <= 0) && east!.every(([lng]) => lng! >= 0)).toBe(true);
+    expect([...west!, ...east!].every(([, lat]) => Math.abs(lat!) > 80)).toBe(true);
     // Picked from beside it, the pole's hexagon is a neighbour with the same outline.
     const beside = hexAreaAt([20, pole - Math.sign(pole) * 3], 2);
-    expect([beside.hexagon, ...beside.around]).toContain(hexagon);
+    expect([...beside.hexagon, ...beside.around]).toEqual(expect.arrayContaining(hexagon));
+    expect(around.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('keeps every neighbour of a pole’s hexagon narrow enough for GBIF', () => {
+    for (const neighbour of hexAreaAt([20, 90], 2).around) {
+      const parts = neighbour.split(')),((').map((part) => cornersOf(part).map(([lng]) => lng!));
+      expect(parts.every((lngs) => Math.max(...lngs) - Math.min(...lngs) < 180)).toBe(true);
+    }
   });
 });

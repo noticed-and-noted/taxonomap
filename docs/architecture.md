@@ -174,7 +174,7 @@ The hexagon grid's library (`h3-js`, 200 KB) must stay out of the page's first s
 A hexagon picked in Analyse's Richness tab lists the species worth looking at there, of the group mapped (`HexSpecies.vue`). They compare whole species counts for two areas or periods, which no single GBIF request can do: `src/lib/stats/speciesLists.ts` pages through them 1,000 species at a time, one request after another, as GBIF refuses many facet requests at once. A list loads when its section nears the screen (`useStat`), and gives up past 15,000 species. The first or last year on a row needs a request of its own (`useRowYears`), so only the rows on show are asked for.
 
 - The maps know groups by name, so `groupTaxa.ts` finds the group's GBIF key with a species suggest request, by name and kingdom. GBIF files reptiles and bony fishes under other names, listed there. A group it can't find gets a message in place of the lists.
-- `hexArea.ts` outlines the hexagon and those around it for GBIF, a hexagon over a pole included. It imports `h3-js`, so load it on demand.
+- `hexArea.ts` outlines the hexagon and those around it for GBIF, a hexagon over a pole in two halves, as GBIF refuses it whole. It imports `h3-js`, so load it on demand.
 - **Nearby** asks for the hexagons around as one place of several polygons.
 - **Rare** leaves out specimens, fossils and living collections, and species GRIIS lists as introduced to the place's main country.
 - They count GBIF's live records from every year, while the maps count a monthly snapshot from 1990, so the two can differ.
