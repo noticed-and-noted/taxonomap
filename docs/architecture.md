@@ -44,6 +44,16 @@ Islands don't import each other. They talk through stores.
 
 The map island is the wiring between those stores and MapLibre. What it does with the map lives in `src/lib/map` as functions that take the map (`camera.ts` for flights, `screen.ts` for what's in view, `recordZoom.ts`, `attribution.ts` and so on), so each is unit-tested with a stand-in map. Put new map behaviour there too, and keep `MapCanvas.vue` to listening and calling. The occurrence layer (`occLayer.ts`) loads the hex tiles in view, then a ring around them, and keeps them by URL; it asks nothing for a tile inside a coarser tile of the same records that came back empty (a tile and its padding lie within any coarser one's), nor, from level 4, for a tile more than two cells from any recorded cell in the records' world tile (one zoom-0 tile of about 90 km cells per filter, asked for once and kept in the shared tile cache; `src/lib/map/worldCells.ts`), so Explore and Near me skip oceans and places a filter has no records, and nothing at all while Spread draws the map in its place (`isIdle`, from `$spreadDrawsMap`).
 
+### How the hexes reach the map
+
+The hexes' cells don't pass through the page's main thread on their way to the map, as copying them there stalled frames:
+
+1. The hex worker (`hexWorker.ts`, asked through `hexDecoder.ts`) decodes each GBIF tile. It keeps the cells to draw from, and hands the page the same cells packed in flat arrays (`HexTile` in `hexTile.ts`), which the page reads for tips, picks and colour bins.
+2. MapLibre draws the hexes from vector tiles at `hexes://` URLs, a protocol of our own (`answerHexTile` in `hexSource.ts`, registered by `MapCanvas.vue`) that makes no request. The occurrence layer works out which GBIF tiles lie under the one asked for, and the worker builds it from them (`hexTileEncoder.ts`), each cell counted as its home tile counts it.
+3. The style has two places for hexes (`HEX_SLOTS` in `style.ts`). When the grid level or the filters change, the new set loads unseen in one (opacity 0) while the last stays up in the other, and `HexSource` swaps them in a single frame. Use `shownHexSlot` for the layer that shows now, `setHexesVisible` to hide the hexes, and `paintHexLayer` to colour both.
+
+The grid level changes during a zoom, not only at its end. So that zooming out finds hexes waiting, the next coarser level's tiles over the view load last, after its ring; a flight passes only through levels whose view is loaded. To clear the hex layer's filter pass `undefined`: MapLibre lays out every tile again on `null`, even with no filter set.
+
 ### What a map frame draws
 
 Anything on the map is drawn again on every frame it moves, so the work is kept to what shows:
