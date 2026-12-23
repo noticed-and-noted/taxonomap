@@ -203,6 +203,7 @@ A hexagon picked in Analyse's Richness tab lists the species worth looking at th
 
 - The maps know groups by name, so `groupTaxa.ts` finds the group's GBIF key with a species suggest request, by name and kingdom. GBIF files reptiles and bony fishes under other names, listed there. A group it can't find gets a message in place of the lists.
 - `hexArea.ts` outlines the hexagon and those around it for GBIF, with `polygonToWkt` cutting any across the antimeridian in two.
+- They leave out records of a species looked for and not found (`presentOnly`), as the maps do.
 - **Nearby** asks for the hexagons around as one place of several polygons.
 - **Rare** leaves out specimens, fossils and living collections, and species GRIIS lists as introduced to the place's main country.
 - They count GBIF's live records from every year, while the maps count a monthly snapshot from 1990, so the two can differ.

@@ -38,7 +38,9 @@ async function findPlace(signal: AbortSignal): Promise<{ area: OccurrenceFilter;
   const taxonKeys = await taxonKeysOf(table, props.group.group, signal);
   if (!taxonKeys) return null;
   const hexArea = hexAreaAt([lng, lat], level);
-  return hexArea ? { area: { taxonKeys, geometry: hexArea.hexagon }, around: hexArea.around } : null;
+  if (!hexArea) return null;
+  // The maps count no records of a species looked for and not found, and one would hide it from Nearby.
+  return { area: { taxonKeys, geometry: hexArea.hexagon, presentOnly: true }, around: hexArea.around };
 }
 </script>
 

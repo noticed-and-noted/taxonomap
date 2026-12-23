@@ -153,6 +153,8 @@ test('the lists hold only the group mapped', async ({ page }) => {
   await panel.getByRole('heading', { name: 'Nearby, not recorded here' }).scrollIntoViewIfNeeded();
   const searches = searchesOf(new URL((await asked).url()));
   expect([...searches.values()].map((params) => params.getAll('taxonKey'))).toEqual([['212'], ['212']]);
+  // As the maps do, they leave out records of a species looked for and not found.
+  expect([...searches.values()].map((params) => params.getAll('occurrenceStatus'))).toEqual([['PRESENT'], ['PRESENT']]);
   // The only species missing here is a fox.
   await expect(panel.getByText(/^Every species recorded often in the hexagons around/)).toBeVisible();
 });
