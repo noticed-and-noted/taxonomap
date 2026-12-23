@@ -3,6 +3,8 @@ import { cellToBoundary, cellToLatLng } from 'h3-js';
 
 /** H3 cells have up to 10 corners, where a pentagon or an edge of the grid's faces adds some. */
 const MOST_CORNERS = 10;
+/** Each hex's centre is a corner of all its triangles. */
+const MOST_POINTS = MOST_CORNERS + 1;
 const CORNER_NUMBERS = 4;
 const TRIANGLE = 3;
 /** Web Mercator stops here. */
@@ -22,16 +24,18 @@ function mercator([lat, lng]: readonly [number, number]): [number, number] {
   return [(lng + 180) / 360, (1 - Math.asinh(Math.tan(radians)) / Math.PI) / 2];
 }
 
-/** Every cell as a fan of triangles. */
+/** Every cell as a fan of triangles around its centre, so that how far a pixel is from the edge can be read off. */
 export function shapesOf(cells: readonly string[]): HexShapes {
-  const corners = new Float32Array(cells.length * MOST_CORNERS * CORNER_NUMBERS);
-  const owners = new Uint32Array(cells.length * MOST_CORNERS);
-  const triangles = new Uint32Array(cells.length * (MOST_CORNERS - 2) * TRIANGLE);
+  const corners = new Float32Array(cells.length * MOST_POINTS * CORNER_NUMBERS);
+  const owners = new Uint32Array(cells.length * MOST_POINTS);
+  const triangles = new Uint32Array(cells.length * MOST_CORNERS * TRIANGLE);
   let cornerCount = 0;
   let triangleNumbers = 0;
   cells.forEach((cell, owner) => {
     const [middleX, middleY] = mercator(cellToLatLng(cell));
-    const first = cornerCount;
+    const centre = cornerCount;
+    corners.set([middleX, middleY, middleX, middleY], centre * CORNER_NUMBERS);
+    owners[cornerCount++] = owner;
     for (const place of cellToBoundary(cell)) {
       const [cornerX, cornerY] = mercator(place);
       // A cell across the antimeridian keeps its corners on its centre's side.
@@ -39,8 +43,9 @@ export function shapesOf(cells: readonly string[]): HexShapes {
       corners.set([nearX, cornerY, middleX, middleY], cornerCount * CORNER_NUMBERS);
       owners[cornerCount++] = owner;
     }
-    for (let corner = first + 1; corner + 1 < cornerCount; corner++) {
-      triangles.set([first, corner, corner + 1], triangleNumbers);
+    for (let corner = centre + 1; corner < cornerCount; corner++) {
+      const next = corner + 1 < cornerCount ? corner + 1 : centre + 1;
+      triangles.set([centre, corner, next], triangleNumbers);
       triangleNumbers += TRIANGLE;
     }
   });

@@ -7,12 +7,14 @@ const LONDON = latLngToCell(51.5, 0, LEVEL);
 const CORNER_NUMBERS = 4;
 
 describe('shapesOf', () => {
-  it('fans each hex into four triangles', () => {
+  it('fans each hex into six triangles around its centre', () => {
     const { corners, owners, triangles } = shapesOf([LONDON, latLngToCell(48, 2, LEVEL)]);
-    expect(corners).toHaveLength(12 * CORNER_NUMBERS);
-    expect([...owners]).toEqual([...Array<number>(6).fill(0), ...Array<number>(6).fill(1)]);
+    expect(corners).toHaveLength(14 * CORNER_NUMBERS);
+    expect([...owners]).toEqual([...Array<number>(7).fill(0), ...Array<number>(7).fill(1)]);
     expect([...triangles.slice(0, 6)]).toEqual([0, 1, 2, 0, 2, 3]);
-    expect(triangles).toHaveLength(24);
+    expect([...triangles.slice(15, 18)]).toEqual([0, 6, 1]);
+    expect(triangles).toHaveLength(36);
+    expect(corners.slice(0, 2)).toEqual(corners.slice(2, 4));
   });
 
   it('keeps a hex across the antimeridian in one piece', () => {

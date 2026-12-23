@@ -114,6 +114,7 @@ function setUniforms(
   gl.uniform1f(at('opacity'), look.opacity);
   gl.uniform1i(at('isByStep'), Number(look.isByStep));
   gl.uniform1i(at('table'), 0);
+  gl.uniform2f(at('screen'), gl.drawingBufferWidth, gl.drawingBufferHeight);
 }
 
 /** Blends over the map, whatever the last layer left set. */
