@@ -5,6 +5,7 @@
  */
 import KeyHint from '~/components/atoms/KeyHint.vue';
 import PanelFoot from '~/components/atoms/PanelFoot.vue';
+import { modifierKey } from '~/lib/shortcut-keys';
 
 defineProps<{
   /** What Enter does for the highlighted row. */
@@ -15,16 +16,15 @@ defineProps<{
   switchLabel?: string | undefined;
 }>();
 
-const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
-const modifierKey = isMac ? '⌘' : 'Ctrl';
+const modifier = modifierKey();
 </script>
 
 <template>
   <PanelFoot class="hint-bar" aria-hidden="true">
     <span class="hint"><KeyHint keys="↵" />{{ enterLabel }}</span>
-    <span v-if="canOpenAbout" class="hint"><KeyHint :keys="modifierKey" /><KeyHint keys="↵" />About</span>
+    <span v-if="canOpenAbout" class="hint"><KeyHint :keys="modifier" /><KeyHint keys="↵" />About</span>
     <span v-if="switchLabel" class="hint"
-      ><KeyHint :keys="modifierKey" /><KeyHint keys="⇧" /><KeyHint keys="↵" />{{ switchLabel }}</span
+      ><KeyHint :keys="modifier" /><KeyHint keys="⇧" /><KeyHint keys="↵" />{{ switchLabel }}</span
     >
     <template #hints>
       <span class="hint"><KeyHint keys="↑" /><KeyHint keys="↓" /></span>

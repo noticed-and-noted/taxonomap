@@ -1,0 +1,83 @@
+/** The header search as a way round the app: its modes, pages and recent searches. */
+import type { Page } from '@playwright/test';
+import { expectNoViolations } from './axe';
+import { expect, test } from './fixtures';
+
+const searchBox = (page: Page) => page.getByRole('combobox', { name: 'Search species, places or pages' });
+const goToRow = (page: Page, name: RegExp) => page.getByRole('group', { name: 'Go to' }).getByRole('option', { name });
+
+test('the empty search lists the modes and pages, and goes to them', { tag: '@mobile' }, async ({ page }) => {
+  await page.goto('/');
+  await searchBox(page).click();
+  await expect(goToRow(page, /^Explore\s*\(you’re here\)/)).toBeVisible();
+  await goToRow(page, /^Richness/).click();
+  await expect(page).toHaveURL(/analyse=1&atab=richness/);
+  await expect(page.getByRole('listbox')).toBeHidden();
+
+  await searchBox(page).click();
+  await goToRow(page, /^Tree of Life/).click();
+  await expect(page).toHaveURL(/\/tree\/?$/);
+  await searchBox(page).click();
+  await expect(goToRow(page, /^Tree of Life\s*\(you’re here\)/)).toBeVisible();
+  await goToRow(page, /^Near me/).click();
+  await expect(page).toHaveURL(/\/\?near=1$/);
+});
+
+test('the shortcut opens the search, and the arrows and Enter pick a mode', async ({ page }) => {
+  await page.goto('/');
+  // The hint shows once the search is listening.
+  await expect(page.locator('.shortcut-hint')).toBeVisible();
+  await page.keyboard.press('Control+k');
+  await expect(searchBox(page)).toBeFocused();
+  // Explore is where the map is, so the highlight starts past it.
+  await expect(goToRow(page, /^Near me/)).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\?analyse=1$/);
+  await page.goBack();
+  await expect(page).not.toHaveURL(/analyse/);
+});
+
+test('typing a page’s name or a related word lists it first', async ({ page }) => {
+  await page.goto('/');
+  await searchBox(page).fill('migration');
+  const pages = page.getByRole('group', { name: 'Modes and pages' });
+  await expect(pages.getByRole('option')).toHaveText(/^Time series/);
+  await searchBox(page).fill('tree');
+  await expect(pages.getByRole('option')).toHaveText(/^Tree of Life/);
+  await searchBox(page).press('Enter');
+  await expect(page).toHaveURL(/\/tree\/?$/);
+});
+
+test('picks come back as recent searches, on this and later visits', { tag: '@mobile' }, async ({ page }, info) => {
+  await page.goto('/');
+  await searchBox(page).fill('european robin');
+  await page
+    .getByRole('option', { name: /^European Robin/i })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/taxon=2492462/);
+  await page.goto('/');
+  await searchBox(page).click();
+  const recent = page.getByRole('group', { name: 'Recent' }).getByRole('option', { name: /^European Robin/i });
+  await expect(recent).toBeVisible();
+  if (info.project.name === 'mobile') await recent.tap();
+  else await recent.click();
+  await expect(page).toHaveURL(/taxon=2492462/);
+});
+
+test('the open search has no axe violations', { tag: '@mobile' }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    const place = { name: 'Kenya', detail: 'Country', lng: 37.9, lat: 0.02 };
+    localStorage.setItem('recent-searches', JSON.stringify([{ kind: 'place', place }]));
+  });
+  await page.goto('/');
+  await searchBox(page).click();
+  await expect(page.getByRole('option', { name: /^Kenya/ })).toBeVisible();
+  await expectNoViolations(page, '.omnibox');
+  await searchBox(page).fill('tree');
+  await expect(page.getByRole('group', { name: 'Modes and pages' })).toBeVisible();
+  await expectNoViolations(page, '.omnibox');
+});

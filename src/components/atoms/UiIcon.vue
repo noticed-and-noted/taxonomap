@@ -36,6 +36,7 @@ const PATHS = {
   sliders: 'M4 8h9m4 0h3M15 6v4M4 16h3m4 0h9M9 14v4',
   // The header's Tree of Life sprout.
   tree: 'M12 21V11M12 11c0-4 3-6 7-6 0 4-3 6-7 6zM12 14c0-3-2.5-5-6-5 0 3 2.5 5 6 5z',
+  leaf: 'M5 19c0-9 5-14 15-14 0 10-5 15-13 13M5 21c1-5 4-8 9-10',
   info: 'M12 3a9 9 0 1 1 0 18 9 9 0 1 1 0-18zM12 11v5M12 8h.01',
   // A camera, for a photo's credit.
   camera:

@@ -132,7 +132,7 @@ test(
     await page.goto('/tree?focus=729');
     const bar = page.locator('.tree-bar');
     await expect(bar).toContainText('Perching Birds');
-    const box = page.getByRole('combobox', { name: 'Search species or places' });
+    const box = page.getByRole('combobox', { name: 'Search species, places or pages' });
     await box.fill('corvidae');
     const option = page.getByRole('option', { name: /Corvidae/i }).first();
     await expect(option).toBeVisible();
@@ -318,7 +318,7 @@ test('the header search moves the tree to a group, and a selected group without 
   await context.addInitScript(() => localStorage.setItem('inat-ids-v4', JSON.stringify([[729, 7251]])));
   await page.route(/\/inat\/v2\/taxa/, (route) => route.fulfill({ status: 400, body: '' }));
   await page.goto('/tree');
-  const box = page.getByRole('combobox', { name: 'Search species or places' });
+  const box = page.getByRole('combobox', { name: 'Search species, places or pages' });
   await box.fill('corvidae');
   await page
     .getByRole('option', { name: /Corvidae/i })
