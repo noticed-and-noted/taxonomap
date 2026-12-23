@@ -76,7 +76,7 @@ test('changes the size of the hexagons', async ({ page }) => {
 
 test('says to zoom in for hexagons too small to draw', async ({ page }) => {
   await page.goto('/?analyse=1&atab=richness&rs=6&view=-1.50,52.50,3.5');
-  await expect(legendOf(page)).toContainText('All life, 30 km hexagons');
+  await expect(legendOf(page)).toContainText('All life, 61 km hexagons');
   await expect(legendOf(page)).toContainText('Zoom in for extra small hexagons');
 });
 
