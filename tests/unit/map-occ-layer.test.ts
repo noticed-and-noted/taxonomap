@@ -662,6 +662,36 @@ describe('occurrence layer', () => {
     expect(asked.length).toBeGreaterThan(passing);
   });
 
+  it('loads for where a fast zoom out is heading, and settles on the level it ends at', async () => {
+    const asked = network();
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    const map = fakeMap({ zoom: 6.8 });
+    const { o } = callbacks();
+    createOccLayer(map.map, o);
+    await settle();
+    /** Moves the map to a zoom at a time, in ms. */
+    const zoomAt = (zoom: number, time: number) => {
+      now.mockReturnValue(time);
+      map.moveTo([0, 0], zoom);
+      map.fire('move');
+    };
+    zoomAt(6.8, 2000);
+    asked.length = 0;
+
+    // Five zooms a second: two further out by the time tiles asked for now are drawn.
+    zoomAt(6.3, 2100);
+    expect(o.onLevel).toHaveBeenLastCalledWith(4);
+    await settle();
+    expect(asked.some((tile) => tile.z === 4)).toBe(true);
+    expect(asked.some((tile) => tile.z === 5)).toBe(false);
+
+    // Slowing down keeps the coarser level, rather than flicker, until the zoom ends short of it.
+    zoomAt(6.2, 2200);
+    expect(o.onLevel).toHaveBeenLastCalledWith(4);
+    map.fire('moveend');
+    expect(o.onLevel).toHaveBeenLastCalledWith(6);
+  });
+
   it('passes through a level mid-flight only when its view is loaded', async () => {
     const asked = network();
     const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
