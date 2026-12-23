@@ -2,7 +2,7 @@
  * Where in the world a filter has records, from one zoom-0 tile of about 90 km cells, so the map can skip the finer
  * tiles that hold none (an ocean, a continent a species never reached) without asking GBIF for each.
  */
-import { hexCentre, HEX_PER_TILE, tilePosition, type Hex, type TileId } from './occGrid';
+import { HEX_PER_TILE, tilePosition, type LngLat, type TileId } from './occGrid';
 
 /** The world tile's cells across the world: as many as Spread's level-4 grid, about 90 km at the equator. */
 export const WORLD_CELLS_ACROSS = HEX_PER_TILE * 2 ** 4;
@@ -20,12 +20,14 @@ export const WORLD_CHECK_MIN_LEVEL = 4;
 /** The world cells holding records, by `row * WORLD_CELLS_ACROSS + column`. */
 export type RecordedCells = ReadonlySet<number>;
 
-/** The world cells a zoom-0 tile's hexes fall in (its copies past the antimeridian left out). */
-export function recordedCells(worldHexes: readonly Hex[]): RecordedCells {
+/**
+ * The world cells the hexes of a zoom-0 tile fall in.
+ * @param centres The centres of its hexes, less the copies past the antimeridian (`HexTile.homeCentres`).
+ */
+export function recordedCells(centres: readonly LngLat[]): RecordedCells {
   const cells = new Set<number>();
-  for (const hex of worldHexes) {
-    if (!hex.properties.home) continue;
-    const { x, y } = tilePosition(hexCentre(hex), 0);
+  for (const centre of centres) {
+    const { x, y } = tilePosition(centre, 0);
     const column = Math.floor(x * WORLD_CELLS_ACROSS);
     const row = Math.floor(y * WORLD_CELLS_ACROSS);
     cells.add(row * WORLD_CELLS_ACROSS + column);

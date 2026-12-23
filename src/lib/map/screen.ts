@@ -90,8 +90,8 @@ function hasCellAtProbes(map: MlMap, layerId: string): boolean {
 export function hasCellInView(map: MlMap, layerId: string): boolean {
   if (hasCellAtProbes(map, layerId)) return true;
   if (map.queryRenderedFeatures({ layers: [layerId] }).length) return true;
-  const source = map.getLayer(layerId)!.source;
-  return map.querySourceFeatures(source).some((feature) => {
+  const { source, sourceLayer } = map.getLayer(layerId)!;
+  return map.querySourceFeatures(source, sourceLayer ? { sourceLayer } : undefined).some((feature) => {
     const { geometry } = feature;
     if (geometry.type !== 'Polygon') return false;
     return geometry.coordinates.some((ring) => ring.some(([lng = 0, lat = 0]) => isOnScreen(map, [lng, lat])));

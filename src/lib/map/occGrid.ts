@@ -12,6 +12,8 @@ import type { PbfReader } from 'pbf';
 
 /** Hexes across each GBIF tile. */
 export const HEX_PER_TILE = 28;
+/** The layer holding the hexes in the vector tiles built for the map (hexTileEncoder.ts). */
+export const HEX_TILE_LAYER = 'hexes';
 /** Finest grid level; GBIF serves density tiles to here. */
 export const MAX_LEVEL = 14;
 /** Hexes are clipped this far from the poles: MapLibre's globe stretches polygon edges on the Mercator edge (85.05°) to the pole. */
@@ -26,6 +28,8 @@ export interface TileId {
 export interface HexProps {
   /** Stable for the cell at its grid level, whichever tile it came from. */
   id: string;
+  /** Its grid level, whose bins colour it (style.ts `hexFillColor`). */
+  level: number;
   total: number;
   /** The cell's centre is in the tile it came from: that tile's count is the one to trust (see mergeHexes). */
   home: boolean;
@@ -312,6 +316,7 @@ export function hexesOf(
         type: 'Feature',
         properties: {
           id: cellId(whole, level),
+          level,
           total: hexRecords(feature.properties['total']),
           home: dx === 0 && dy === 0,
           ...(withYears && { years: yearCounts(feature.properties) }),

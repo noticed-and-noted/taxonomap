@@ -28,6 +28,7 @@ import { easeToPoint, flyMap, flyToBounds } from '~/lib/map/camera';
 import { createOccLayer, type OccLayer, type OccLayerOptions } from '~/lib/map/occLayer';
 import { readMapColors } from '~/lib/map/mapColors';
 import { PIN_CURSOR } from '~/lib/map/pinCursors';
+import { answerHexTile, HEX_PROTOCOL } from '~/lib/map/hexSource';
 import { warmHexDecoder } from '~/lib/map/hexDecoder';
 import { createRecordFit } from '~/lib/map/recordFit';
 import { createLocateControl } from '~/lib/map/locateControl';
@@ -38,11 +39,12 @@ import {
   buildStyle,
   EMPTY,
   geometryOf,
-  HEX_LAYER,
   nearGeoJson,
   occOpacityPaint,
   paintHexLayer,
   selectedGeoJson,
+  setHexesVisible,
+  shownHexSlot,
   SPREAD_LAYER,
   spreadFillColor,
 } from '~/lib/map/style';
@@ -206,11 +208,10 @@ function setData(source: string, data: GeoJSON.GeoJSON) {
 /** Below this the grid drops to level 0, whose single tile wraps onto itself and GBIF's cells overlap at the antimeridian. */
 const MIN_ZOOM = 1;
 
-/** Colour the hexes with the bins for this grid level at the viewer's opacity, hiding those below Migration's minimum. */
-function paintHexes(level = $gridLevel.get()) {
+/** Colour the hexes at the viewer's opacity, hiding those below Migration's minimum. */
+function paintHexes() {
   if (!map) return;
   paintHexLayer(map, {
-    level,
     // Compared with a baseline, cells are coloured by their share of its records rather than their own count.
     isShare: $mapBaseline.get() !== null,
     recordScale: $migrationRecordScale.get(),
@@ -218,7 +219,8 @@ function paintHexes(level = $gridLevel.get()) {
     minRecords: $migrationMinRecords.get(),
   });
   const opacity = occOpacityPaint($hexOpacity.get());
-  if (map.getLayer(HEX_LAYER)) map.setPaintProperty(HEX_LAYER, 'fill-opacity', opacity);
+  const shownHexes = shownHexSlot(map);
+  if (shownHexes) map.setPaintProperty(shownHexes.layer, 'fill-opacity', opacity);
   if (!map.getLayer(SPREAD_LAYER)) return;
   map.setPaintProperty(SPREAD_LAYER, 'fill-color', spreadFillColor(currentTheme(), $spreadLevel.get()));
   map.setPaintProperty(SPREAD_LAYER, 'fill-opacity', opacity);
@@ -228,7 +230,7 @@ function paintHexes(level = $gridLevel.get()) {
 function drawSpread(collection = $spreadMap.get()) {
   const source = map?.getSource('spread') as GeoJSONSource | undefined;
   if (source) drawSpreadCells(source, collection ?? EMPTY);
-  if (map?.getLayer(HEX_LAYER)) map.setLayoutProperty(HEX_LAYER, 'visibility', collection ? 'none' : 'visible');
+  if (map) setHexesVisible(map, !collection);
   // A new year or setting keeps a pinned Spread tip open, brought up to date.
   if (collection && tooltip.value?.pinned) refreshPinnedTip(tooltip.value);
   else clearHover();
@@ -241,25 +243,12 @@ function showSpreadRedraw() {
   map.once('idle', () => $mapLoad.set({ loading: false, done: 0, total: 0 }));
 }
 
-/** Cells arriving or leaving as you pan, sent to MapLibre's worker as one diff (no fade-in: that sent each cell twice). */
-function changeHexes(add: Hex[], remove: string[]) {
-  void (map?.getSource('occ') as GeoJSONSource | undefined)?.updateData({ add, remove });
-  fitColours(add, $densityPeak.get());
-}
-
-/** A whole new set of cells (new level or filters). */
-function replaceHexes(collection: GeoJSON.FeatureCollection) {
-  setData('occ', collection);
-  fitColours(collection.features, null);
-}
-
 /**
  * Fits the colour bins to the busiest cell while filters are on.
  * @param known The peak of the cells already drawn; null for a new set.
  */
-function fitColours(cells: GeoJSON.Feature[], known: number | null) {
-  const totals = cells.map((cell) => Number(cell.properties?.['total'] ?? 0));
-  $densityPeak.set($fitsColours.get() ? densityPeak(totals, $gridLevel.get(), known) : null);
+function fitColours(totals: number[], level: number, known: number | null) {
+  $densityPeak.set($fitsColours.get() ? densityPeak(totals, level, known) : null);
 }
 
 /**
@@ -268,8 +257,6 @@ function fitColours(cells: GeoJSON.Feature[], known: number | null) {
  * me switching to pin mode on a reload, say) finds no source and would be lost.
  */
 function syncOverlays() {
-  replaceHexes(occurrenceLayer?.collection() ?? EMPTY);
-  // The grid level is set as the map starts, usually before its style has loaded.
   paintHexes();
   setData('selected', selectedGeoJson($hexGeometry.get(), $recordPlace.get()));
   setData('near', nearData());
@@ -282,8 +269,7 @@ const currentStyleChoice = () => `${$basemap.get()} ${theme()}`;
 
 function styleFor() {
   return buildStyle($basemap.get(), theme(), readMapColors(), {
-    hexes: occurrenceLayer?.collection() ?? EMPTY,
-    level: $gridLevel.get(),
+    hexes: occurrenceLayer?.tiles() ?? null,
     selected: selectedGeoJson($hexGeometry.get(), $recordPlace.get()),
     near: nearData(),
   });
@@ -346,7 +332,7 @@ let pointedRing: [number, number][] | null = null;
 
 /** Tour and hints: find the busiest hex in view, select it if asked (panel closed), and publish where it is. */
 function findBusiestHex(shouldSelect: boolean) {
-  const hex = map && occurrenceLayer ? busiestInView(map, occurrenceLayer.collection().features as Hex[]) : undefined;
+  const hex = map && occurrenceLayer ? busiestInView(map, occurrenceLayer.cells()) : undefined;
   const geometry = hex && geometryOf(hex);
   pointedRing = geometry ? geometry.ring : null;
   if (hex && geometry && shouldSelect) {
@@ -378,8 +364,6 @@ const hoverCounter = createHoverCounter((wkt, count) => {
 /** A cell whose exact count is known to be 0. */
 function knownEmpty(hex: Hex): boolean {
   const filter = $mapFilter.get();
-  // Asked of every cell on every draw: skip building its WKT when no cell is known to be empty.
-  if (!hasKnownEmpty(filter)) return false;
   const geometry = geometryOf(hex);
   return !!geometry && knownCount(filter, geometry.wkt) === 0;
 }
@@ -718,6 +702,7 @@ const PAUSED_PIXEL_RATIO = 1;
 async function loadMapLibre(): Promise<MapLibre> {
   const maplibre = await import('maplibre-gl');
   maplibre.setWorkerUrl(mapWorkerUrl);
+  maplibre.addProtocol(HEX_PROTOCOL, answerHexTile);
   return maplibre;
 }
 
@@ -738,14 +723,14 @@ function occLayerOptions(): OccLayerOptions {
       return () => stops.forEach((stop) => stop());
     },
     isIdle: () => $spreadDrawsMap.get(),
-    isEmpty: knownEmpty,
-    onCells: replaceHexes,
-    onChanges: changeHexes,
+    emptyCheck: () => (hasKnownEmpty($mapFilter.get()) ? knownEmpty : null),
+    onCells: (totals, level) => fitColours(totals, level, null),
+    onMoreCells: (totals, level) => fitColours(totals, level, $densityPeak.get()),
     onLevel: (level) => {
       $gridLevel.set(level);
-      paintHexes(level);
-      // The map may publish its bounds before the layer has its new level.
-      publishBounds();
+      // The map may publish its bounds before the layer has its new level. Passing through a level mid-zoom, it waits
+      // for the end: what follows the bounds asks GBIF for the place in view.
+      if (!map?.isMoving()) publishBounds();
     },
     onProgress: setTileProgress,
     onFailed: noteTileFailure,
@@ -763,9 +748,9 @@ function publishBounds() {
 /** Once the map has settled and every hex tile is in: whether any cell is drawn in view, Spread's in its place. */
 function publishEmpty() {
   if (!map || $mapLoad.get().loading) return;
-  const layer = $spreadMap.get() ? SPREAD_LAYER : HEX_LAYER;
-  const hasLayer = Boolean(map.getLayer(layer));
-  $viewCheck.set({ isEmpty: !$tilesFailed.get() && hasLayer && !hasCellInView(map, layer) });
+  const layer = $spreadMap.get() ? SPREAD_LAYER : shownHexSlot(map)?.layer;
+  const hasLayer = Boolean(layer && map.getLayer(layer));
+  $viewCheck.set({ isEmpty: !$tilesFailed.get() && hasLayer && !hasCellInView(map, layer!) });
 }
 
 /** After a move: publish the new extent and view, unless the view is already the stored one. */

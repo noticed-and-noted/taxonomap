@@ -58,6 +58,8 @@ function fakeMap(options: { zoom?: number; center?: [number, number]; loaded?: b
       firesOnce.add(handler);
     },
     loaded: () => options.loaded ?? true,
+    // No style in: drawing the hexes is tested in map-hex-source.test.ts.
+    getLayer: () => undefined,
     easeTo,
     flyTo,
   };
@@ -86,8 +88,8 @@ function callbacks(initial: TileFilter = {}) {
   return {
     o: {
       filter: () => filter,
-      onCells: vi.fn<(collection: GeoJSON.FeatureCollection<GeoJSON.Polygon>) => void>(),
-      onChanges: vi.fn<(add: { properties: { id: string } }[], remove: string[]) => void>(),
+      onCells: vi.fn<(totals: number[], level: number) => void>(),
+      onMoreCells: vi.fn<(totals: number[], level: number) => void>(),
       onLevel: vi.fn(),
       onProgress: vi.fn(),
       onFailed: vi.fn(),
@@ -329,7 +331,7 @@ describe('occurrence layer', () => {
     const layer: OccLayer = createOccLayer(fakeMap().map, {
       ...o,
       onProgress: (done, total) => {
-        if (done && done === total) requestAnimationFrame(() => cellsSeen.push(layer.collection().features.length));
+        if (done && done === total) requestAnimationFrame(() => cellsSeen.push(layer.cells().length));
       },
     });
     await settle();
@@ -347,10 +349,13 @@ describe('occurrence layer', () => {
     expect(o.onLevel).toHaveBeenCalledWith(4);
     expect(key(asked[0]!)).toBe('8/8');
     // The view at zoom 4 spans a few tiles each way; the ring adds a tile on every side.
-    // Progress counts every tile fetched, view and ring.
-    expect(asked.length).toBeGreaterThan(1);
-    expect(o.onProgress).toHaveBeenNthCalledWith(1, 0, asked.length);
-    expect(o.onProgress).toHaveBeenLastCalledWith(asked.length, asked.length);
+    // Progress counts every tile fetched, view and ring, but not the coarser ones loaded in case you zoom out.
+    const counted = asked.filter((tile) => tile.z === 4).length;
+    expect(counted).toBeGreaterThan(1);
+    expect(asked.slice(counted).every((tile) => tile.z === 3)).toBe(true);
+    expect(asked.length).toBeGreaterThan(counted);
+    expect(o.onProgress).toHaveBeenNthCalledWith(1, 0, counted);
+    expect(o.onProgress).toHaveBeenLastCalledWith(counted, counted);
     expect(o.onCells).toHaveBeenCalled();
     // The new set is only the view's tiles (asked first); the ring follows as changes.
     const middleOf = (feature: GeoJSON.Feature<GeoJSON.Polygon>): [number, number] => {
@@ -360,13 +365,12 @@ describe('occurrence layer', () => {
         ring.reduce((sum, vertex) => sum + vertex[1]!, 0) / ring.length,
       ];
     };
-    const firstSet = o.onCells.mock.calls[0]![0].features;
-    expect(firstSet.length).toBeLessThan(new Set(asked.map(key)).size);
-    expect(firstSet.map((feature) => key(tileAt(middleOf(feature), 4))).sort()).toEqual(
-      asked.slice(0, firstSet.length).map(key).sort(),
-    );
-    const drawn = layer.collection().features;
-    expect(drawn.map((feature) => key(tileAt(middleOf(feature), 4))).sort()).toEqual(asked.map(key).sort());
+    const atLevel = asked.filter((tile) => tile.z === 4);
+    const [firstSet, level] = o.onCells.mock.calls[0]!;
+    expect(level).toBe(4);
+    expect(firstSet.length).toBeLessThan(atLevel.length);
+    const drawn = layer.cells();
+    expect(drawn.map((feature) => key(tileAt(middleOf(feature), 4))).sort()).toEqual(atLevel.map(key).sort());
     const cell = drawn[0]!;
     expect(layer.cellAt(middleOf(cell))).toBe(cell);
     expect(layer.cellAt([170, 0])).toBeUndefined();
@@ -413,17 +417,16 @@ describe('occurrence layer', () => {
     const empty = new Set<string>();
     const options = {
       ...callbacks().o,
-      isEmpty: (hex: { properties: { id: string } }) => empty.has(hex.properties.id),
+      emptyCheck: () => (empty.size ? (hex: { properties: { id: string } }) => empty.has(hex.properties.id) : null),
     };
     const layer = createOccLayer(map.map, options);
     await settle();
-    const cell = layer.collection().features[0]!;
+    const cell = layer.cells()[0]!;
     const id = (cell.properties as { id: string }).id;
     empty.add(id);
     layer.redraw();
     await settle();
-    expect(options.onChanges).toHaveBeenLastCalledWith([], [id]);
-    expect(ids(layer.collection())).not.toContain(id);
+    expect(ids(layer)).not.toContain(id);
     const ring = cell.geometry.coordinates[0]!;
     expect(
       layer.cellAt([
@@ -441,7 +444,7 @@ describe('occurrence layer', () => {
     expect(asked.map((tile) => `${tile.z}:${key(tile)}`)).toEqual(['0:0/0']);
   });
 
-  it('keeps the old cells up until the new view has loaded, then passes on only the changes', async () => {
+  it('keeps the old cells up until the new view has loaded, then tells of only the cells that are new', async () => {
     const held = gate();
     const asked = network((request) => (key(request) === '8/8' ? held.hold(request) : undefined));
     const map = fakeMap();
@@ -449,46 +452,22 @@ describe('occurrence layer', () => {
     const layer = createOccLayer(map.map, o);
     await settle();
     expect(o.onCells).not.toHaveBeenCalled();
+    expect(layer.cells()).toEqual([]);
     held.release();
     await settle();
     expect(o.onCells).toHaveBeenCalledOnce();
-    const before = new Set(ids(layer.collection()));
-    o.onChanges.mockClear();
+    const before = new Set(ids(layer));
+    o.onMoreCells.mockClear();
 
-    // Pan east by a tile (22.5° at level 4): new tiles' cells come in; the west's linger, still near the view.
+    // Pan east by a tile (22.5° at level 4): one more column of tiles, one cell each.
     map.moveTo([22.5, 0]);
     map.fire('moveend');
     await settle();
     expect(o.onCells).toHaveBeenCalledOnce();
-    const added = () => o.onChanges.mock.calls.flatMap(([add]) => add.map((hex) => hex.properties.id));
-    const removed = () => o.onChanges.mock.calls.flatMap(([, remove]) => remove);
-    expect(added().length).toBeGreaterThan(0);
-    expect(removed()).toEqual([]);
-    expect(added().some((id) => before.has(id))).toBe(false);
-
-    // Two more tiles east: the far west is now out of reach, and goes.
-    map.moveTo([67.5, 0]);
-    map.fire('moveend');
-    await settle();
-    expect(removed().length).toBeGreaterThan(0);
-    expect(removed().every((id) => before.has(id))).toBe(true);
-    expect(asked.filter((tile) => key(tile) === '8/8')).toHaveLength(1);
-  });
-
-  it('sends a burst of new cells a few hundred a frame', async () => {
-    // A ring tile (sent as changes, not in the new set) full of hexes: 30 × 30, far more than a frame's share.
-    const grid = Array.from({ length: 900 }, (_unused, index) => ({
-      ring: hexAt(100 + (index % 30) * 130, 100 + Math.floor(index / 30) * 130, 50),
-      total: 2,
-    }));
-    network((request) => (key(request) === '10/8' ? mvt(grid) : undefined));
-    const map = fakeMap();
-    const { o } = callbacks();
-    const layer = createOccLayer(map.map, o);
-    await settle();
-    const batches = o.onChanges.mock.calls.map(([add]) => add.length);
-    expect(Math.max(...batches)).toBeLessThanOrEqual(500);
-    expect(layer.collection().features.length).toBeGreaterThan(900);
+    const added = ids(layer).filter((id) => !before.has(id));
+    expect(added.length).toBeGreaterThan(0);
+    expect(o.onMoreCells.mock.calls.flatMap(([totals]) => totals)).toHaveLength(added.length);
+    expect(asked.filter((tile) => tile.z === 4 && key(tile) === '8/8')).toHaveLength(1);
   });
 
   it('updates a cell whose count changes when a better copy arrives', async () => {
@@ -505,15 +484,12 @@ describe('occurrence layer', () => {
     const layer = createOccLayer(map.map, o);
     await settle();
     expect(o.onCells).toHaveBeenCalledOnce();
-    const padded = layer.collection().features[0]!.properties as { id: string; total: number; home: boolean };
+    const padded = layer.cells()[0]!.properties as { id: string; total: number; home: boolean };
     expect(padded).toMatchObject({ total: 30, home: false });
     held.release();
     await settle();
-    expect(o.onChanges).toHaveBeenCalledWith(
-      [expect.objectContaining({ properties: expect.objectContaining({ total: 10 }) })],
-      [padded.id],
-    );
-    expect(layer.collection().features.map((feature) => (feature.properties as { total: number }).total)).toEqual([10]);
+    expect(ids(layer)).toEqual([padded.id]);
+    expect(layer.cells().map((feature) => (feature.properties as { total: number }).total)).toEqual([10]);
   });
 
   it('copes with failures: unreachable, throttled, rejected and empty tiles', async () => {
@@ -601,13 +577,73 @@ describe('occurrence layer', () => {
     await settle();
     expect(count()).toBe(afterFirst);
 
-    // Zoomed to another level mid-drag: wait for the move to end.
-    now.mockReturnValue(1400);
-    map.moveTo([120, 0], 6);
+    map.fire('moveend');
+    await settle();
+    expect(count()).toBeGreaterThan(afterFirst);
+  });
+
+  it('changes level as a zoom passes into another, asking for its view alone until the zoom ends', async () => {
+    const asked = network();
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    const map = fakeMap({ zoom: 4 });
+    const { o } = callbacks();
+    const layer = createOccLayer(map.map, o);
+    await settle();
+    asked.length = 0;
+
+    // A hair past the edge: not yet, or resting there would flicker.
+    map.moveTo([0, 0], 5.01);
+    map.fire('move');
+    expect(o.onLevel).toHaveBeenLastCalledWith(4);
+
+    now.mockReturnValue(1100);
+    map.moveTo([0, 0], 6.1);
     map.fire('move');
     await settle();
-    expect(count()).toBe(afterFirst);
+    expect(o.onLevel).toHaveBeenLastCalledWith(6);
+    const passing = asked.length;
+    expect(passing).toBeGreaterThan(0);
+    expect(ids(layer).every((id) => id.startsWith('6:'))).toBe(true);
 
+    map.fire('moveend');
+    await settle();
+    expect(asked.length).toBeGreaterThan(passing);
+  });
+
+  it('passes through a level mid-flight only when its view is loaded', async () => {
+    const asked = network();
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    const map = fakeMap({ zoom: 5 });
+    const { o } = callbacks();
+    createOccLayer(map.map, o);
+    await settle();
+    // The level below is loaded in case of a zoom out; the one below that is not.
+    map.map.flyTo({ center: [0, 0], zoom: 5 });
+    await settle();
+    asked.length = 0;
+    map.moveTo([0, 0], 4.5);
+    map.fire('move');
+    expect(o.onLevel).toHaveBeenLastCalledWith(4);
+    now.mockReturnValue(1100);
+    map.moveTo([0, 0], 2.5);
+    map.fire('move');
+    await settle();
+    expect(o.onLevel).toHaveBeenLastCalledWith(4);
+    expect(asked).toEqual([]);
+
+    map.moveTo([0, 0], 5);
+    map.fire('moveend');
+    await settle();
+    expect(o.onLevel).toHaveBeenLastCalledWith(5);
+  });
+
+  it('re-plans at the new level when a zoom ends', async () => {
+    const asked = network(() => new ArrayBuffer(0));
+    const map = fakeMap();
+    const { o } = callbacks();
+    createOccLayer(map.map, o);
+    await settle();
+    map.moveTo([120, 0], 6);
     map.fire('moveend');
     await settle();
     expect(o.onLevel).toHaveBeenLastCalledWith(6);
@@ -640,7 +676,7 @@ describe('occurrence layer', () => {
     held.release();
     await settle();
     expect(callbackSet.o.onCells).toHaveBeenCalledOnce();
-    expect(ids(callbackSet.o.onCells.mock.calls[0]![0]).every((id) => id.startsWith('2:'))).toBe(true);
+    expect(ids(layer).every((id) => id.startsWith('2:'))).toBe(true);
   });
 
   it('drops tiles of the old level once a zoom ends, keeping a flight’s look-ahead', async () => {
@@ -667,7 +703,7 @@ describe('occurrence layer', () => {
     isHolding = false;
     held.release();
     await settle();
-    expect(ids(callbackSet.o.onCells.mock.calls.at(-1)![0]).every((id) => id.startsWith('4:'))).toBe(true);
+    expect(ids(layer).every((id) => id.startsWith('4:'))).toBe(true);
   });
 
   it('asks for each tile once, however often it is queued', async () => {
@@ -743,7 +779,7 @@ describe('occurrence layer', () => {
       const map = fakeMap({ center: [179.9, -5] });
       const layer = createOccLayer(map.map, callbacks().o);
       await settle();
-      const [cell] = layer.collection().features;
+      const [cell] = layer.cells();
       const lat = cell!.geometry.coordinates[0]!.reduce((sum, vertex) => sum + vertex[1]!, 0) / 7;
       const hit = layer.cellAt([at, lat]);
       layer.destroy();
@@ -855,14 +891,14 @@ describe('occurrence layer', () => {
     const { o } = callbacks({ taxonKey: 5 });
     const layer = createOccLayer(map.map, { ...o, baseline: () => ({ taxonKey: 212 }) });
     await settle();
-    const shares = layer.collection().features.map((feature) => (feature.properties as { share?: number }).share);
+    const shares = layer.cells().map((feature) => (feature.properties as { share?: number }).share);
     expect(shares.length).toBeGreaterThan(0);
     expect(new Set(shares)).toEqual(new Set([0.25]));
 
     isBaselineDown = true;
     const unloaded = createOccLayer(fakeMap({ center: [100, 40] }).map, { ...o, baseline: () => ({ taxonKey: 212 }) });
     await settle();
-    expect(unloaded.collection().features).toHaveLength(0);
+    expect(unloaded.cells()).toHaveLength(0);
   });
 
   it('loads the view and ring for what the map shows next last, uncounted, and keeps them loading when current', async () => {

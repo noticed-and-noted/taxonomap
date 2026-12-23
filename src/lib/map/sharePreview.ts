@@ -13,7 +13,7 @@ import type {
 import type { Theme } from '~/lib/basemaps';
 import { boundsOf } from './recordFit';
 import type { RecordPlace } from './recordPlace';
-import { HEX_LAYER, OVERLAY_SOURCES, SPREAD_LAYER, spreadFillColor } from './style';
+import { HEX_SLOTS, OVERLAY_SOURCES, SPREAD_LAYER, spreadFillColor } from './style';
 
 /** The page's map, which the preview copies. */
 export type PageMap = Pick<MlMap, 'getStyle' | 'getCenter' | 'getZoom' | 'getContainer'>;
@@ -22,7 +22,7 @@ const isOverlay = (layer: LayerSpecification) => 'source' in layer && OVERLAY_SO
 
 /** One of our layers as the preview draws it, in a theme's colours; the hexes' ramp is the same in both. */
 function inTheme(shown: LayerSpecification, themed: LayerSpecification, theme: Theme): LayerSpecification {
-  if (shown.id === HEX_LAYER) return shown;
+  if (HEX_SLOTS.some(({ layer }) => layer === shown.id)) return shown;
   const paint = shown.id === SPREAD_LAYER ? { ...shown.paint, 'fill-color': spreadFillColor(theme) } : themed.paint;
   return { ...shown, paint } as LayerSpecification;
 }

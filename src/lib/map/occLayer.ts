@@ -9,15 +9,16 @@
  * - while you drag, the view is re-planned every MOVE_EVERY_MS rather than
  *   once you let go;
  * - an inertia glide or a flight (easeTo/flyTo) starts loading where it will
- *   end as soon as it starts.
+ *   end as soon as it starts;
+ * - the next coarser level loads around the view last of all, and zooming swaps
+ *   levels on the way rather than once it ends, so zooming out never bares the
+ *   globe around the old level's cells;
  * - filters the map will show next (Migration's coming months) load the view's
  *   tiles last, so playing finds each month waiting.
- * Tiles are decoded off the main thread (hexDecoder.ts). The ring's cells are
- * drawn too, a frame after a new set, so a pan reveals cells already on the map,
- * and drawn tiles linger a little past the ring, so panning back resends nothing.
- * Cells arriving for the view are passed on as changes (onChanges); a new
- * level or new filters swap the whole set once its view is loaded (onCells),
- * so the old hexes stay up until then.
+ * Tiles are decoded off the main thread (hexDecoder.ts) and drawn from there
+ * (hexSource.ts), so the map takes any loaded tile as it comes into view. A
+ * new level or new filters swap the whole set once its view is loaded, so the
+ * old hexes stay up until then.
  */
 import type { EaseToOptions, FlyToOptions, LngLatLike, Map as MlMap, PointLike } from 'maplibre-gl';
 import {
@@ -29,7 +30,10 @@ import {
   occurrenceTileTemplate,
   type TileFilter,
 } from '~/lib/gbif';
-import { decodeOffThread } from './hexDecoder';
+import { decodeTile, encodeOffThread } from './hexDecoder';
+import { HexSource, type BuiltTile, type HexSet } from './hexSource';
+import { HexTile } from './hexTile';
+import type { TilePart } from './hexTileEncoder';
 import {
   adhocLevel,
   gridLevel,
@@ -40,7 +44,6 @@ import {
   shiftTiles,
   tileAt,
   tileCoordinateKey,
-  tileDistance,
   tilePoints,
   tilesFor,
   type Hex,
@@ -48,6 +51,7 @@ import {
   type TileId,
 } from './occGrid';
 import { isOnScreen, placeAt } from './screen';
+import type { HexTiles } from './style';
 import {
   mayHoldRecords,
   recordedCells,
@@ -67,29 +71,23 @@ const CONCURRENCY = 8;
  * view); the costly re-plan and draw only follow when the tiles change.
  */
 const MOVE_EVERY_MS = 50;
+/** How far past a level's edge a zoom under way goes before the grid changes, so resting on the edge doesn't flicker. */
+const LEVEL_SWITCH_MARGIN = 0.05;
 /**
  * Screen points sampled per side to find the tiles in view. A tile is at
  * least 512 px wide at the centre; at the globe's edge it narrows, so sample
  * densely (every ~64 px on a 1000 px map).
  */
 const SAMPLES = 17;
-/**
- * Drawn tiles stay drawn while within this many tiles of the view, though
- * past the ring: a pan back, or a fling that overshoots the ring, then finds
- * them still on the map instead of sending their cells to MapLibre again.
- */
-const LINGER_TILES = 2;
-/**
- * New or changed cells sent to MapLibre per frame; the rest follow next frame.
- * Copying cells to its worker blocks the main thread (about 1 ms per 400
- * cells on a fast laptop), so a burst of tiles would otherwise drop frames.
- */
-const MAX_CELLS_PER_FRAME = 500;
+/** Grid tiles across one of the map's tiles, at most: the map asks for no more near the poles, however far out. */
+const MAX_TILES_ACROSS = 32;
 
 /** Handle on the occurrence hexes the layer keeps loaded for a map. */
 export interface OccLayer {
-  /** The cells on the map now, for the `occ` source. */
-  collection(): GeoJSON.FeatureCollection<GeoJSON.Polygon>;
+  /** The cells loaded for the view and the tiles around it. */
+  cells(): Hex[];
+  /** The hexes' tiles to build a style with; null before any are shown. */
+  tiles(): HexTiles | null;
   /** The cell containing a point, if any. */
   cellAt(point: LngLat): Hex | undefined;
   /** The cell containing a point at any grid level, wherever it is, loading its tile and the ring around it. */
@@ -98,7 +96,7 @@ export interface OccLayer {
   levelAt(zoom: number, lat: number): number;
   /** The tiles in view at a grid level, the layer's own when left out. */
   viewTiles(level?: number): TileId[];
-  /** Draw again, e.g. after `isEmpty` learns of more empty cells. */
+  /** Draw again, e.g. after `emptyCheck` learns of more empty cells. */
   redraw(): void;
   /** Stop loading and restore the map's methods the layer wrapped. */
   destroy(): void;
@@ -113,10 +111,12 @@ export interface TileSource {
 /** What the layer reads from the app and how it reports back. */
 export interface OccLayerOptions {
   filter: () => TileFilter;
-  /** A whole new set of cells to draw (new level or filters). */
-  onCells: (cells: GeoJSON.FeatureCollection<GeoJSON.Polygon>) => void;
-  /** Cells to add to the drawn set, and ids to take out (a changed cell is in both). */
-  onChanges: (add: Hex[], remove: string[]) => void;
+  /** A whole new set of cells (new level or filters) is loaded for the view and about to be drawn: their records. */
+  onCells?: (totals: number[], level: number) => void;
+  /** The records of more of the set's cells, as they load. */
+  onMoreCells?: (totals: number[], level: number) => void;
+  /** The records asked for are on the map. */
+  onShown?: () => void;
   /** The grid level changed (zooming). */
   onLevel: (level: number) => void;
   /** Tiles being loaded (view, ring and look-ahead): done of total. */
@@ -129,8 +129,8 @@ export interface OccLayerOptions {
   finerLevels?: number;
   /** The layer's hexes aren't shown (Spread draws its own cells): it loads nothing until they are. */
   isIdle?: () => boolean;
-  /** Cells to leave out, e.g. ones whose exact count is known to be 0. */
-  isEmpty?: (hex: Hex) => boolean;
+  /** Tells the cells to leave out, e.g. ones whose exact count is known to be 0; null while there are none to look for. */
+  emptyCheck?: () => ((hex: Hex) => boolean) | null;
   /** GBIF could not be reached at all. */
   onFailed: () => void;
   /** Subscribe to filter changes (the baseline's too); returns an unsubscribe. */
@@ -146,58 +146,29 @@ export interface OccLayerOptions {
    */
   upcoming?: () => TileSource[];
   /** Decoded tiles shared with other layers showing the same records, so none of them fetches a tile twice. */
-  tileCache?: Map<string, Hex[]>;
+  tileCache?: Map<string, HexTile>;
   /** The map never moves (the share image's hidden map): no ring of tiles is loaded around the view. */
   isStill?: boolean;
 }
 
-/** Latitude in Mercator y (clamped short of the poles, where it diverges). */
-const mercY = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (Math.max(-85, Math.min(85, lat)) * Math.PI) / 360));
-
-/** Point in polygon, in Mercator (the map draws cell edges straight there). */
-function inside([lng, lat]: LngLat, ring: GeoJSON.Position[]): boolean {
-  const py = mercY(lat);
-  let hit = false;
-  for (let index = 0, previous = ring.length - 1; index < ring.length; previous = index++) {
-    const [currentLng, currentLat] = ring[index] as [number, number];
-    const [previousLng, previousLat] = ring[previous] as [number, number];
-    const currentMercY = mercY(currentLat);
-    const previousMercY = mercY(previousLat);
-    if (
-      currentMercY > py !== previousMercY > py &&
-      lng < ((previousLng - currentLng) * (py - currentMercY)) / (previousMercY - currentMercY) + currentLng
-    )
-      hit = !hit;
-  }
-  return hit;
-}
-
-/** A ring's bounding box in degrees (Mercator keeps latitude order, so it bounds the Mercator shape too). */
-function boxOf(ring: GeoJSON.Position[]) {
-  const box = { west: Infinity, east: -Infinity, south: Infinity, north: -Infinity };
-  for (const [lng, lat] of ring as LngLat[]) {
-    box.west = Math.min(box.west, lng);
-    box.east = Math.max(box.east, lng);
-    box.south = Math.min(box.south, lat);
-    box.north = Math.max(box.north, lat);
-  }
-  return box;
-}
-
-/** The cell containing a point, if any. */
-function cellIn(cells: Iterable<Hex>, [lng, lat]: LngLat): Hex | undefined {
-  // Called on every mouse move over thousands of cells: the box test skips nearly all of them.
-  for (const cell of cells) {
-    const ring = cell.geometry.coordinates[0]!;
-    const box = boxOf(ring);
-    if (lat < box.south || lat > box.north) continue;
-    // Cells by the antimeridian keep their vertices unwrapped (past ±180).
-    const hit = [lng, lng + 360, lng - 360].some(
-      (shifted) => shifted >= box.west && shifted <= box.east && inside([shifted, lat], ring),
-    );
-    if (hit) return cell;
+/** The first answer `find` gives for the items in turn. */
+function firstOf<Item, Answer>(items: Item[], find: (item: Item) => Answer | undefined): Answer | undefined {
+  for (const item of items) {
+    const answer = find(item);
+    if (answer !== undefined) return answer;
   }
   return undefined;
+}
+
+/**
+ * The cell a point is in, from a tile and those around it. A cell on a tile's edge is in several, and its home tile
+ * has the count to trust.
+ */
+function trustedCell(tiles: (HexTile | undefined)[], point: LngLat): Hex | undefined {
+  const loaded = tiles.filter((tile) => tile !== undefined);
+  const cell = firstOf(loaded, (tile) => tile.cellAt(point));
+  if (!cell || cell.properties.home) return cell;
+  return firstOf(loaded, (tile) => tile.homeCell(cell.properties.id)) ?? cell;
 }
 
 /** Normalises MapLibre's accepted coordinate shapes to [lng, lat]. */
@@ -219,19 +190,37 @@ interface Job {
 /** Cache key of a tile for a filter and grid level. */
 const tileKey = (filterId: string, level: number, tile: TileId) => `${filterId}|${level}|${tile.x}/${tile.y}`;
 
+/** The key a tile's hexes are kept under on the hex worker. */
+const storeKey = (filter: TileFilter, level: number, tile: TileId) => hexTileUrl(filter, HEX_PER_TILE, level, tile);
+
+/** A grid tile a map tile is built from, and its place in grid tiles from the map tile's top left. */
+interface GridPlace {
+  tile: TileId;
+  dx: number;
+  dy: number;
+  /** Outside the map tile, beside its edge. */
+  isAround: boolean;
+}
+
+/** The grid tiles under a map tile `across` of them wide, and the ones around those; x wraps, rows stop at the poles. */
+function gridTilesUnder(tile: TileId, across: number, level: number): GridPlace[] {
+  const tileCount = 2 ** level;
+  const places: GridPlace[] = [];
+  for (let dy = -1; dy <= across; dy++) {
+    const row = tile.y * across + dy;
+    if (row < 0 || row >= tileCount) continue;
+    for (let dx = -1; dx <= across; dx++) {
+      const column = (((tile.x * across + dx) % tileCount) + tileCount) % tileCount;
+      const isAround = dx < 0 || dy < 0 || dx === across || dy === across;
+      places.push({ tile: { x: column, y: row }, dx, dy, isAround });
+    }
+  }
+  return places;
+}
+
 /** The pixel offset of an easeTo/flyTo `offset` option, which MapLibre accepts as a point or a pair. */
 function offsetPixels(offset: PointLike): [number, number] {
   return Array.isArray(offset) ? [offset[0], offset[1]] : [(offset as { x: number }).x, (offset as { y: number }).y];
-}
-
-/** Cells with their share of the baseline's records in the same cell (a cell the baseline lacks counts as all). */
-export function withShares(hexes: Hex[], baselineHexes: Hex[]): Hex[] {
-  const baselineTotals = new Map(baselineHexes.map((hex) => [hex.properties.id, hex.properties.total]));
-  return hexes.map((hex) => {
-    const baselineTotal = baselineTotals.get(hex.properties.id) ?? hex.properties.total;
-    const share = baselineTotal > 0 ? Math.min(1, hex.properties.total / baselineTotal) : 1;
-    return { ...hex, properties: { ...hex.properties, share } };
-  });
 }
 
 /** A tile fetch under way. */
@@ -246,7 +235,7 @@ class OccLayerController {
   readonly #map: MlMap;
   readonly #options: OccLayerOptions;
   #level: number;
-  readonly #cache: Map<string, Hex[]>;
+  readonly #cache: Map<string, HexTile>;
   /** Where each filter's records are, from its world tile, by the world tile's cache key. */
   readonly #worldCells = new Map<string, RecordedCells>();
   /** World tiles asked for, loaded or not, so each is asked for once. */
@@ -256,23 +245,28 @@ class OccLayerController {
   /** Fetches under way, by cache key, each with its level, filter key and a way to cancel it. */
   readonly #inflight = new Map<string, InflightFetch>();
   #filterShown = '';
+  /** The records behind each filter key drawn, for building its tiles. */
+  readonly #sources = new Map<string, TileSource>();
   /** What the view wants: its tiles, the ring around them, at a filter and level. */
   #want: { filter: string; level: number; view: TileId[]; ring: TileId[] };
-  /** What is drawn: cells from tiles of this filter and level. */
-  #shown = { filter: '', level: -1 };
-  #cells = new Map<string, Hex>();
-  /** The tiles whose cells are drawn. */
-  #drawnTiles: TileId[] = [];
+  readonly #source: HexSource;
+  /** The set last drawn (or loading on the map), and the tiles of it told of (`onCells`, `onMoreCells`). */
+  #drawn: HexSet = { filter: '', level: -1 };
+  #toldOf = new Set<string>();
+  /** Grid tiles that have come in since the last draw, by key. */
+  #arrived = new Map<string, TileId>();
+  /** The cells known to hold no records in each loaded tile, worked out once until more are learnt of. */
+  #hiddenIds = new WeakMap<HexTile, string[]>();
   #high: Job[] = [];
   #low: Job[] = [];
   /** Tiles where the current glide or flight ends: loaded with the view (same level) or after it, until the move ends. */
   #ahead: Job[] = [];
   #later: Job[] = [];
+  /** An easeTo or flyTo is under way, whose end is already loading (see `#lookAhead`). */
+  #isEasing = false;
   #running = 0;
   #progress = { done: 0, total: 0, keys: new Set<string>() };
   #isDrawQueued = false;
-  /** The cells a burst is still being sent from, a frame's share at a time; null once sent, or out of date. */
-  #unsentCells: Map<string, Hex> | null = null;
   #lastMoveAt = 0;
   readonly #easeTo: MlMap['easeTo'];
   readonly #flyTo: MlMap['flyTo'];
@@ -284,6 +278,10 @@ class OccLayerController {
     this.#cache = options.tileCache ?? new Map();
     this.#level = this.#levelFor(map.getZoom(), map.getCenter().lat);
     this.#want = { filter: '', level: this.#level, view: [], ring: [] };
+    this.#source = new HexSource(map, {
+      build: (set, zoom, tile) => this.#buildTile(set, zoom, tile),
+      onSettled: () => this.#onSettled(),
+    });
     // Asked before onLevel, whose repaint makes a loaded map say it isn't; 'load' never fires again.
     const isLoaded = map.loaded();
     options.onLevel(this.#level);
@@ -376,7 +374,7 @@ class OccLayerController {
   }
 
   /** A tile's cells, each with its share of the baseline's records when there is a baseline. */
-  async #fetchTile({ tile, level, source }: Job, signal: AbortSignal): Promise<Hex[] | undefined> {
+  async #fetchTile({ tile, level, source }: Job, signal: AbortSignal): Promise<HexTile | undefined> {
     const { baseline } = source;
     const [hexes, baselineHexes] = await Promise.all([
       this.#fetchHexes(source.filter, tile, level, signal),
@@ -385,7 +383,7 @@ class OccLayerController {
     if (!hexes || !baseline) return hexes;
     // Without the baseline's tile there's nothing to divide by: left unloaded, asked for again next plan.
     if (!baselineHexes) return undefined;
-    return withShares(hexes, baselineHexes);
+    return hexes.withSharesOf(baselineHexes);
   }
 
   async #fetchHexes(
@@ -394,7 +392,7 @@ class OccLayerController {
     level: number,
     signal: AbortSignal,
     hexPerTile = HEX_PER_TILE,
-  ): Promise<Hex[] | undefined> {
+  ): Promise<HexTile | undefined> {
     const url = hexTileUrl(filter, hexPerTile, level, tile);
     countRequest('tile');
     let response: Response;
@@ -405,109 +403,108 @@ class OccLayerController {
       this.#options.onFailed();
       return undefined;
     }
-    if (await isEmptyTile(response)) return [];
+    if (await isEmptyTile(response)) return HexTile.of([], level);
     if (!response.ok) {
       if (response.status === 429 || response.status >= 500) $gbifStale.set(true);
       return undefined;
     }
     try {
-      return await decodeOffThread(await response.arrayBuffer(), tile, level);
+      return await decodeTile(await response.arrayBuffer(), tile, level, hexPerTile === HEX_PER_TILE ? url : null);
     } catch {
       // Cancelled mid-body (a zoom or new filters), or a tile that would not decode: left unloaded, asked for again next plan.
       return undefined;
     }
   }
 
-  /**
-   * The loaded cells of these tiles, less any known to be empty. The ring is
-   * always merged in for its home counts, and its own cells left out unless
-   * its tiles were asked for.
-   */
-  #cellsOf(tiles: TileId[]): Map<string, Hex> {
-    const { filter, level, ring } = this.#want;
-    const hexesOf = (tile: TileId) => this.#cache.get(tileKey(filter, level, tile)) ?? [];
-    const asked = new Set(tiles.map(tileCoordinateKey));
-    const countsOnly = ring.filter((tile) => !asked.has(tileCoordinateKey(tile)));
-    const merged = mergeHexes([...tiles, ...countsOnly].map(hexesOf));
-    if (countsOnly.length) {
-      const drawnIds = new Set(tiles.flatMap(hexesOf).map((hex) => hex.properties.id));
-      for (const id of merged.keys()) if (!drawnIds.has(id)) merged.delete(id);
-    }
-    const { isEmpty } = this.#options;
-    if (isEmpty) for (const [id, hex] of merged) if (isEmpty(hex)) merged.delete(id);
-    return merged;
+  /** A set's loaded hexes in a tile; undefined while it isn't in. */
+  #hexesOf({ filter, level }: HexSet, tile: TileId): HexTile | undefined {
+    return this.#cache.get(tileKey(filter, level, tile));
   }
 
-  /** Drawn tiles past the ring that are still loaded and within LINGER_TILES of the view. */
-  #lingeringTiles(): TileId[] {
-    const { filter, level, view, ring } = this.#want;
-    const wanted = new Set([...view, ...ring].map(tileCoordinateKey));
-    return this.#drawnTiles.filter(
-      (tile) =>
-        !wanted.has(tileCoordinateKey(tile)) &&
-        this.#cache.has(tileKey(filter, level, tile)) &&
-        view.some((viewTile) => tileDistance(tile, viewTile, level) <= LINGER_TILES),
-    );
+  /** Ids of a loaded tile's cells known to hold no records. */
+  #hiddenIn(hexes: HexTile): string[] {
+    const isEmpty = this.#options.emptyCheck?.();
+    if (!isEmpty) return [];
+    const known = this.#hiddenIds.get(hexes);
+    if (known) return known;
+    const ids = hexes
+      .hexes()
+      .filter(isEmpty)
+      .map((hex) => hex.properties.id);
+    this.#hiddenIds.set(hexes, ids);
+    return ids;
+  }
+
+  /** Builds a map tile from the grid tiles under it, and those around them for the cells crossing its edge. */
+  async #buildTile(set: HexSet, zoom: number, tile: TileId): Promise<BuiltTile> {
+    const across = 2 ** (set.level - zoom);
+    if (across > MAX_TILES_ACROSS) return { bytes: new ArrayBuffer(0), isComplete: true };
+    const source = this.#sources.get(set.filter);
+    const places = gridTilesUnder(tile, across, set.level);
+    const loaded = places.flatMap((place) => {
+      const hexes = this.#hexesOf(set, place.tile);
+      return hexes?.size ? [{ ...place, hexes }] : [];
+    });
+    const isWhole = places.every((place) => place.isAround || this.#hexesOf(set, place.tile));
+    if (!source || !loaded.length) return { bytes: new ArrayBuffer(0), isComplete: isWhole };
+    const parts = loaded.map((place): TilePart => ({
+      key: storeKey(source.filter, set.level, place.tile),
+      baselineKey: source.baseline && storeKey(source.baseline, set.level, place.tile),
+      dx: place.dx,
+      dy: place.dy,
+    }));
+    const hiddenIds = loaded.flatMap(({ hexes }) => this.#hiddenIn(hexes));
+    const { bytes, missing } = await encodeOffThread({ zoom, tile, level: set.level, parts, hiddenIds });
+    // The worker let some go: forget them here too, so the next plan loads them again.
+    for (const [index, part] of parts.entries())
+      if (missing.includes(part.key)) this.#cache.delete(tileKey(set.filter, set.level, loaded[index]!.tile));
+    return { bytes, isComplete: isWhole && !missing.length };
   }
 
   /**
-   * Draw what is loaded for the view: a whole new set (new level or filters),
-   * or the changes since last time.
+   * Draw what is loaded for the view. A whole new set (new level or filters) waits until its view is all in, so the
+   * old hexes stay up until then; tiles arriving for the set drawn are built again with their cells.
    */
   #draw() {
-    const { filter, level } = this.#want;
-    if (this.#shown.filter !== filter || this.#shown.level !== level) this.#drawNewSet();
-    else this.#drawChanges();
-  }
-
-  /**
-   * A new set is the view alone, since sending the ring as well roughly
-   * triples the copy to MapLibre's worker that stalls a frame on a new level.
-   * It waits until its view is whole, so the old hexes stay up until then.
-   */
-  #drawNewSet() {
-    const { filter, level, view } = this.#want;
-    if (!view.every((tile) => this.#cache.has(tileKey(filter, level, tile)))) return;
-    this.#shown = { filter, level };
-    this.#drawnTiles = view;
-    this.#cells = this.#cellsOf(view);
-    this.#options.onCells(this.collection());
-    // The ring follows as changes, next frame.
-    this.#drawSoon();
-  }
-
-  /**
-   * Changes add the ring, so a pan reveals cells already drawn. Removals all
-   * go at once (only ids); new and changed cells go up to MAX_CELLS_PER_FRAME
-   * at a time, view first, from one merge of the tiles unless they change
-   * meanwhile.
-   */
-  #drawChanges() {
-    const wanted = this.#unsentCells ?? this.#wantedCells();
-    this.#unsentCells = null;
-    const remove = [...this.#cells.keys()].filter((id) => !wanted.has(id));
-    for (const id of remove) this.#cells.delete(id);
-    const add: Hex[] = [];
-    for (const [id, hex] of wanted) {
-      const had = this.#cells.get(id);
-      if (had?.properties.total === hex.properties.total) continue;
-      if (add.length === MAX_CELLS_PER_FRAME) {
-        this.#unsentCells = wanted;
-        this.#drawSoon();
-        break;
-      }
-      if (had) remove.push(id);
-      add.push(hex);
-      this.#cells.set(id, hex);
+    const { filter, level, view, ring } = this.#want;
+    const isNewSet = this.#drawn.filter !== filter || this.#drawn.level !== level;
+    if (isNewSet && !view.every((tile) => this.#hexesOf(this.#want, tile))) return;
+    if (isNewSet) {
+      this.#drawn = { filter, level };
+      this.#toldOf.clear();
+      this.#arrived.clear();
+      this.#options.onCells?.(this.#newTotals(view), level);
     }
-    if (add.length || remove.length) this.#options.onChanges(add, remove);
+    const more = this.#newTotals([...view, ...ring]);
+    if (more.length) this.#options.onMoreCells?.(more, level);
+    this.#source.show(this.#drawn);
+    this.#redrawArrivals();
   }
 
-  /** The cells to draw for the view: its tiles', the ring's and those lingering past it. */
-  #wantedCells(): Map<string, Hex> {
-    const { view, ring } = this.#want;
-    this.#drawnTiles = [...view, ...ring, ...this.#lingeringTiles()];
-    return this.#cellsOf(this.#drawnTiles);
+  /** The records of the cells in these tiles not yet told of, each from its home tile, whose count is the one to trust. */
+  #newTotals(tiles: TileId[]): number[] {
+    return tiles.flatMap((tile) => {
+      const key = tileCoordinateKey(tile);
+      const hexes = this.#hexesOf(this.#drawn, tile);
+      if (!hexes || this.#toldOf.has(key)) return [];
+      this.#toldOf.add(key);
+      return hexes.homeTotals();
+    });
+  }
+
+  /** Builds again the map's tiles showing those that have come in, and the loaded ones beside them, whose edges change. */
+  #redrawArrivals() {
+    const arrived = [...this.#arrived.values()];
+    this.#arrived.clear();
+    if (!arrived.length) return;
+    const beside = ringAround(arrived, this.#drawn.level).filter((tile) => this.#hexesOf(this.#drawn, tile)?.size);
+    this.#source.refresh(this.#drawn, [...arrived, ...beside]);
+  }
+
+  /** A set is on the map: say so if it is the one wanted, else draw on. */
+  #onSettled() {
+    if (this.#source.isShown(this.#want)) this.#options.onShown?.();
+    else this.#drawSoon();
   }
 
   /** Arrivals are drawn once a frame, so a burst becomes one change. */
@@ -538,7 +535,11 @@ class OccLayerController {
     void this.#fetchTile(job, signal).then((hexes) => {
       this.#running--;
       if (this.#inflight.get(job.key)?.controller === controller) this.#inflight.delete(job.key);
-      if (hexes && !signal.aborted) this.#remember(job.key, hexes);
+      if (hexes && !signal.aborted) {
+        this.#remember(job.key, hexes);
+        if (job.filterId === this.#drawn.filter && job.level === this.#drawn.level)
+          this.#arrived.set(job.key, job.tile);
+      }
       // Queued before progress is reported, so a listener's own next frame finds these cells drawn.
       this.#drawSoon();
       if (this.#progress.keys.has(job.key)) {
@@ -575,7 +576,8 @@ class OccLayerController {
   #noteKnownEmpty(jobs: Job[]) {
     for (const job of jobs) {
       if (this.#cache.has(job.key)) continue;
-      if (this.#isInsideEmptyTile(job) || this.#isFarFromRecords(job)) this.#remember(job.key, []);
+      if (this.#isInsideEmptyTile(job) || this.#isFarFromRecords(job))
+        this.#remember(job.key, HexTile.of([], job.level));
     }
   }
 
@@ -595,7 +597,7 @@ class OccLayerController {
     // Another layer sharing the tile cache (the share card's) may have loaded it.
     const worldHexes = this.#cache.get(worldKey);
     if (worldHexes) {
-      const cells = recordedCells(worldHexes);
+      const cells = recordedCells(worldHexes.homeCentres());
       this.#worldCells.set(worldKey, cells);
       return cells;
     }
@@ -619,15 +621,14 @@ class OccLayerController {
     for (let coarser = level - 1; coarser >= 0; coarser--) {
       const shift = level - coarser;
       const ancestor = { x: tile.x >> shift, y: tile.y >> shift };
-      if (this.#cache.get(tileKey(filterId, coarser, ancestor))?.length === 0) return true;
+      if (this.#cache.get(tileKey(filterId, coarser, ancestor))?.size === 0) return true;
     }
     return false;
   }
 
   /** Keeps a decoded tile, dropping the oldest beyond the cache size. */
-  #remember(key: string, hexes: Hex[]) {
+  #remember(key: string, hexes: HexTile) {
     this.#cache.set(key, hexes);
-    this.#unsentCells = null;
     if (this.#cache.size > CACHE_TILES) this.#cache.delete(this.#cache.keys().next().value!);
   }
 
@@ -636,8 +637,9 @@ class OccLayerController {
    * they go first, then the ring around the view, then the view for what the
    * map shows next. Queued jobs not started yet are replaced, so a fast drag
    * does not wait behind tiles it has left.
+   * @param isPassing The zoom is on its way through this level: ask for no tiles beyond the view.
    */
-  #plan(view: TileId[]) {
+  #plan(view: TileId[], isPassing = false) {
     if (this.#options.isIdle?.()) {
       this.#stopLoading();
       return;
@@ -653,14 +655,15 @@ class OccLayerController {
     const level = this.#level;
     const ring = this.#options.isStill ? [] : ringAround(view, level);
     this.#want = { filter: filterId, level, view, ring };
-    this.#unsentCells = null;
+    this.#sources.set(filterId, this.#currentSource());
     const missing = (queue: Job[]) => queue.filter((job) => !this.#cache.has(job.key) && !this.#inflight.has(job.key));
     const first = [...this.#jobs(view, level), ...this.#ahead];
-    const second = [...this.#jobs(ring, level), ...this.#later];
+    const second = [...(isPassing ? [] : this.#jobs(ring, level)), ...this.#later];
     // The ring too, so stepping to the next month asks for nothing; it would load that ring once there anyway.
     const loadAhead = [
       ...upcoming.flatMap((source) => this.#jobs(view, level, source)),
       ...upcoming.flatMap((source) => this.#jobs(ring, level, source)),
+      ...(isPassing ? [] : this.#coarserJobs()),
     ];
     this.#noteKnownEmpty([...first, ...second, ...loadAhead]);
     this.#high = missing(first);
@@ -673,22 +676,62 @@ class OccLayerController {
     this.#pump();
   }
 
+  /** The next coarser level's tiles over the view and its ring, which zooming out a level brings into view. */
+  #coarserJobs(): Job[] {
+    const { level, view, ring } = this.#want;
+    if (level === 0 || this.#options.isStill || this.#options.heldLevel?.() !== undefined) return [];
+    const coarser = needsAdhoc(this.#options.filter()) ? adhocLevel(level - 1) : level - 1;
+    const shift = level - coarser;
+    const parents = [...view, ...ring].map((tile): TileId => ({ x: tile.x >> shift, y: tile.y >> shift }));
+    const unique = new Map(parents.map((tile) => [tileCoordinateKey(tile), tile]));
+    return this.#jobs([...unique.values()], coarser);
+  }
+
   #planView() {
     this.#plan(this.viewTiles());
   }
 
-  /** While dragging: re-plan once other tiles come into view, at the level shown (zooming changes it at moveend). */
+  /** While moving: re-plan once other tiles come into view, and change level as a zoom passes into another. */
   readonly #onMove = () => {
     const now = performance.now();
     if (now - this.#lastMoveAt < MOVE_EVERY_MS) return;
     this.#lastMoveAt = now;
-    const map = this.#map;
-    if (this.#levelFor(map.getZoom(), map.getCenter().lat) !== this.#level) return;
+    if (this.#levelInView() !== this.#level) {
+      this.#passIntoLevel();
+      return;
+    }
     const view = this.viewTiles();
     const shown = new Set(this.#want.view.map(tileCoordinateKey));
     const isSameView = view.length === shown.size && view.every((tile) => shown.has(tileCoordinateKey(tile)));
     if (!isSameView) this.#plan(view);
   };
+
+  /** The grid level for the map's view now, or for one zoomed in by `zoomOffset` more. */
+  #levelInView(zoomOffset = 0): number {
+    const map = this.#map;
+    return this.#levelFor(map.getZoom() + zoomOffset, map.getCenter().lat);
+  }
+
+  /**
+   * A zoom under way has crossed into another level: plan it now. A flight passes through levels it doesn't stop at,
+   * and its end is loading already, so there only levels whose view is loaded are drawn, and nothing is asked for.
+   */
+  #passIntoLevel() {
+    const isFiner = this.#levelInView() > this.#level;
+    const next = this.#levelInView(isFiner ? -LEVEL_SWITCH_MARGIN : LEVEL_SWITCH_MARGIN);
+    if (next === this.#level) return;
+    const view = this.viewTiles(next);
+    if (this.#isEasing && !this.#isLoaded(view, next)) return;
+    this.#setLevel(next);
+    this.#plan(view, true);
+  }
+
+  /** Whether every one of these tiles is loaded, or known to hold no records. */
+  #isLoaded(tiles: TileId[], level: number): boolean {
+    const jobs = this.#jobs(tiles, level);
+    this.#noteKnownEmpty(jobs);
+    return jobs.every((job) => this.#cache.has(job.key));
+  }
 
   /**
    * Plans the first view as soon as the style is in, rather than waiting for the basemap's own tiles too ('load').
@@ -712,16 +755,20 @@ class OccLayerController {
   readonly #onMoveEnd = () => {
     this.#ahead = [];
     this.#later = [];
-    const map = this.#map;
-    const next = this.#levelFor(map.getZoom(), map.getCenter().lat);
-    if (next !== this.#level) {
-      // Old-level tiles would hold the fetch slots the new view needs; a flight's look-ahead is at the new level, so it stays.
-      this.#cancel((inflight) => inflight.level !== next);
-      this.#level = next;
-      this.#options.onLevel(next);
-    }
+    this.#isEasing = false;
+    const next = this.#levelInView();
+    if (next !== this.#level) this.#setLevel(next);
     this.#planView();
   };
+
+  /** Moves to another level, dropping what the old one was still loading. */
+  #setLevel(next: number) {
+    // Old-level tiles would hold the fetch slots the new view needs; a flight's look-ahead stays.
+    const ahead = new Set([...this.#ahead, ...this.#later].map((job) => job.level));
+    this.#cancel((inflight) => inflight.level !== next && !ahead.has(inflight.level));
+    this.#level = next;
+    this.#options.onLevel(next);
+  }
 
   /** Where an easeTo/flyTo ends up, as [lng, lat]. */
   #destinationOf(moveOptions: EaseToOptions | FlyToOptions): LngLat {
@@ -741,6 +788,7 @@ class OccLayerController {
    * the tiles around the destination.
    */
   #lookAhead(moveOptions: EaseToOptions | FlyToOptions) {
+    this.#isEasing = true;
     const map = this.#map;
     const target = this.#destinationOf(moveOptions);
     const level = this.#levelFor(moveOptions.zoom ?? map.getZoom(), target[1]);
@@ -755,12 +803,34 @@ class OccLayerController {
     this.#plan(this.#want.view);
   }
 
-  collection(): GeoJSON.FeatureCollection<GeoJSON.Polygon> {
-    return { type: 'FeatureCollection', features: [...this.#cells.values()] };
+  cells(): Hex[] {
+    const { view, ring } = this.#want;
+    return this.#mergedCells([...view, ...ring]);
+  }
+
+  tiles(): HexTiles | null {
+    return this.#source.tiles();
+  }
+
+  /** The drawn set's cells in these tiles, less any known to be empty. */
+  #mergedCells(tiles: TileId[]): Hex[] {
+    const loaded = tiles.flatMap((tile) => {
+      const hexes = this.#hexesOf(this.#drawn, tile);
+      return hexes?.size ? [hexes] : [];
+    });
+    const merged = mergeHexes(loaded.map((hexes) => hexes.hexes()));
+    for (const id of loaded.flatMap((hexes) => this.#hiddenIn(hexes))) merged.delete(id);
+    return [...merged.values()];
   }
 
   cellAt(point: LngLat): Hex | undefined {
-    return cellIn(this.#cells.values(), point);
+    if (this.#drawn.level < 0) return undefined;
+    const tile = tileAt(point, this.#drawn.level);
+    const cell = trustedCell(
+      [tile, ...ringAround([tile], this.#drawn.level)].map((near) => this.#hexesOf(this.#drawn, near)),
+      point,
+    );
+    return cell && this.#options.emptyCheck?.()?.(cell) ? undefined : cell;
   }
 
   async findCell(point: LngLat, level: number): Promise<Hex | undefined> {
@@ -768,21 +838,21 @@ class OccLayerController {
     // Its neighbours too, so a cell split across a tile edge is merged whole.
     const jobs = this.#jobs([centre, ...ringAround([centre], level)], level);
     const loaded = await Promise.all(jobs.map((job) => this.#loadTile(job)));
-    return cellIn(mergeHexes(loaded).values(), point);
+    return trustedCell(loaded, point);
   }
 
   /** A tile's hexes from the cache, or fetched outside the view's queue (none if it fails). */
-  async #loadTile(job: Job): Promise<Hex[]> {
+  async #loadTile(job: Job): Promise<HexTile | undefined> {
     const cached = this.#cache.get(job.key);
     if (cached) return cached;
     const hexes = await this.#fetchTile(job, new AbortController().signal);
     if (hexes) this.#remember(job.key, hexes);
-    return hexes ?? [];
+    return hexes;
   }
 
   redraw() {
-    this.#unsentCells = null;
-    this.#drawSoon();
+    this.#hiddenIds = new WeakMap();
+    this.#source.refresh(this.#drawn, this.#want.view);
   }
 
   destroy() {
@@ -791,6 +861,7 @@ class OccLayerController {
     this.#low = [];
     this.#cancel(() => true);
     this.#worldLoads.abort();
+    this.#source.destroy();
     this.#map.easeTo = this.#easeTo;
     this.#map.flyTo = this.#flyTo;
     this.#stopWaiting();
@@ -809,7 +880,8 @@ class OccLayerController {
 export function createOccLayer(map: MlMap, options: OccLayerOptions): OccLayer {
   const layer = new OccLayerController(map, options);
   return {
-    collection: () => layer.collection(),
+    cells: () => layer.cells(),
+    tiles: () => layer.tiles(),
     cellAt: (point) => layer.cellAt(point),
     findCell: (point, level) => layer.findCell(point, level),
     levelAt: (zoom, lat) => layer.levelAt(zoom, lat),
