@@ -2,7 +2,7 @@
 import { effectScope } from 'vue';
 import { useAboutSpecies } from '~/composables/useAboutSpecies';
 import { loadNameIndex } from '~/lib/data/name-index';
-import { getSpecies, type NameUsage, type UsableImage } from '~/lib/gbif';
+import { GbifNotFoundError, getSpecies, type NameUsage, type UsableImage } from '~/lib/gbif';
 import type { UsableSound } from '~/lib/gbif/licence';
 import { taxonPhotos } from '~/lib/photos/taxon-photos';
 import { taxonSounds } from '~/lib/photos/taxon-sounds';
@@ -147,6 +147,16 @@ it('shows the first photos once there are enough to fill the top, then the rest'
   land([...curated, photo(6)]);
   await settle();
   expect(about.photos.value).toHaveLength(6);
+});
+
+it('looks up no extras for a taxon GBIF does not have, and says so', async () => {
+  const missing = new GbifNotFoundError('/v1/species/1', 404, '');
+  vi.mocked(getSpecies).mockRejectedValue(missing);
+  vi.mocked(loadSpeciesData).mockRejectedValue(missing);
+  const about = openRobin();
+  await settle();
+  expect(about.error.value).toBe('not-found');
+  expect(taxonPhotos).not.toHaveBeenCalled();
 });
 
 it('ignores whatever lands after it closes', async () => {
