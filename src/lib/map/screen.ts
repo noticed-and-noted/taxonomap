@@ -5,6 +5,7 @@
  */
 import type { Map as MlMap } from 'maplibre-gl';
 
+import { globeView, type GlobeView } from './globeView';
 import type { LngLat } from './occGrid';
 import type { Bbox } from './taxonView';
 
@@ -21,6 +22,19 @@ export function placeAt(map: MlMap, pixelX: number, pixelY: number): LngLat | nu
   const position = map.unproject([pixelX, pixelY]);
   const back = map.project(position);
   return Math.hypot(back.x - pixelX, back.y - pixelY) <= ROUND_TRIP_PX ? [position.lng, position.lat] : null;
+}
+
+/** Which place a pixel shows and which places are on screen, on a map that isn't moving. */
+export type MapView = GlobeView;
+
+/** The map's view as it is now, for asking about many places at once: worked out directly on the globe, else from MapLibre. */
+export function viewOf(map: MlMap): MapView {
+  return (
+    globeView(map) ?? {
+      placeAt: (pixelX, pixelY) => placeAt(map, pixelX, pixelY),
+      isOnScreen: (place) => isOnScreen(map, place),
+    }
+  );
 }
 
 /** Whether a place is on the canvas and on the globe's near side. */

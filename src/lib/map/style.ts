@@ -6,6 +6,7 @@
 import type {
   ExpressionSpecification,
   FillLayerSpecification,
+  GeoJSONSource,
   LayerSpecification,
   Map as MlMap,
   MapGeoJSONFeature,
@@ -78,6 +79,36 @@ export interface MapColors {
   /** The plain basemap's land fill. */
   land: string;
   text: string;
+}
+
+/** The layers drawing each source that is often empty, which are hidden while it is (`drawOverlay`). */
+const LAYERS_OF_SOURCE: Readonly<Record<string, readonly string[]>> = {
+  spread: ['spread-fill'],
+  hover: ['hover-line'],
+  selected: ['selected-line', 'record-area', 'record-edge', 'selected-record'],
+  near: ['near-area', 'near-edge', 'near-pin'],
+};
+
+/**
+ * Shows a source's layers, or hides them while it is empty: MapLibre clips every shown source to its tiles twice a
+ * frame, empty or not, which with four empty ones was over half of a frame's draw calls.
+ * @param source One of our sources; the hexes' own (`occ`) is left as it is.
+ */
+export function showOverlay(
+  map: Pick<MlMap, 'getLayer' | 'setLayoutProperty'>,
+  source: string,
+  isShown: boolean,
+): void {
+  for (const id of LAYERS_OF_SOURCE[source] ?? [])
+    if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', isShown ? 'visible' : 'none');
+}
+
+/** Replaces one of our sources' data, if the style has that source yet, and shows its layers while it holds any. */
+export function drawOverlay(map: MlMap, source: string, data: GeoJSON.FeatureCollection): void {
+  const target = map.getSource<GeoJSONSource>(source);
+  if (!target) return;
+  void target.setData(data);
+  showOverlay(map, source, data.features.length > 0);
 }
 
 /** What our sources start with when the style is (re)built. */
@@ -182,6 +213,12 @@ export const OVERLAY_SOURCES: readonly string[] = ['occ', 'spread', 'hover', 'se
 /** GBIF's credit, on each source that draws its records: MapLibre credits only the sources whose layers show. */
 const GBIF_ATTRIBUTION = 'Occurrence data © <a href="https://www.gbif.org">GBIF.org</a> and data publishers';
 
+/**
+ * How far past its edge, in px, each map tile takes in cells: enough for their outlines' antialiasing. MapLibre's own
+ * 128 px gives every tile over twice the cells it shows, all drawn (then clipped away) each frame.
+ */
+const CELL_TILE_BUFFER_PX = 8;
+
 /** Our data sources, shared by every basemap. */
 function overlaySources(data: OverlayData): StyleSpecification['sources'] {
   return {
@@ -190,11 +227,19 @@ function overlaySources(data: OverlayData): StyleSpecification['sources'] {
       data: data.hexes,
       // Cell ids, so arriving tiles update the source instead of replacing it.
       promoteId: 'id',
+      buffer: CELL_TILE_BUFFER_PX,
       attribution: GBIF_ATTRIBUTION,
     },
     // Unsimplified: zoomed out, Spread's cells are a few pixels wide, and simplifying each on its own opens gaps between them.
     // Cell ids, as above, so a new year sends only what changed.
-    spread: { type: 'geojson', data: EMPTY, promoteId: 'id', attribution: GBIF_ATTRIBUTION, tolerance: 0 },
+    spread: {
+      type: 'geojson',
+      data: EMPTY,
+      promoteId: 'id',
+      buffer: CELL_TILE_BUFFER_PX,
+      attribution: GBIF_ATTRIBUTION,
+      tolerance: 0,
+    },
     hover: { type: 'geojson', data: EMPTY },
     selected: { type: 'geojson', data: data.selected },
     near: { type: 'geojson', data: data.near },
@@ -302,6 +347,13 @@ function topLayers({ accent, bg, text }: MapColors): LayerSpecification[] {
   ];
 }
 
+/** The layers of the sources that start empty: hover's and Spread's always do. */
+function hiddenLayers({ selected, near }: OverlayData): Set<string> {
+  const starting: Record<string, GeoJSON.FeatureCollection> = { spread: EMPTY, hover: EMPTY, selected, near };
+  const empty = Object.keys(starting).filter((source) => !starting[source]!.features.length);
+  return new Set(empty.flatMap((source) => LAYERS_OF_SOURCE[source]!));
+}
+
 /** Our data sources and layers, shared by every basemap. */
 export function overlay(
   colors: MapColors,
@@ -311,7 +363,11 @@ export function overlay(
   data: LayerSpecification[];
   top: LayerSpecification[];
 } {
-  return { sources: overlaySources(data), data: dataLayers(data.level), top: topLayers(colors) };
+  const sources = overlaySources(data);
+  const hidden = hiddenLayers(data);
+  const hideEmpty = (layer: LayerSpecification): LayerSpecification =>
+    hidden.has(layer.id) ? ({ ...layer, layout: { visibility: 'none' } } as LayerSpecification) : layer;
+  return { sources, data: dataLayers(data.level).map(hideEmpty), top: topLayers(colors).map(hideEmpty) };
 }
 
 const styleCache = new Map<string, Promise<StyleSpecification | null>>();
@@ -365,6 +421,37 @@ function themeBasemapLayer(layer: LayerSpecification, colors: MapColors, theme: 
   return layer;
 }
 
+/** The atmosphere's strength by zoom: a glow round the globe's rim, gone by zoom 7. */
+const ATMOSPHERE_STOPS = [
+  [0, 0.6],
+  [5, 0.2],
+  [7, 0],
+] as const;
+/** How soon after the globe fills the canvas the atmosphere is off. */
+const ATMOSPHERE_CUT_ZOOMS = 0.01;
+
+/** The atmosphere's strength at a zoom within ATMOSPHERE_STOPS. */
+function atmosphereAt(zoom: number): number {
+  const next = ATMOSPHERE_STOPS.findIndex(([stopZoom]) => stopZoom > zoom);
+  const [fromZoom, from] = ATMOSPHERE_STOPS[next - 1]!;
+  const [toZoom, to] = ATMOSPHERE_STOPS[next]!;
+  return from + ((to - from) * (zoom - fromZoom)) / (toZoom - fromZoom);
+}
+
+/**
+ * The atmosphere by zoom, off once the rim it glows round is outside the canvas: MapLibre works it out for every
+ * pixel, so left on it is a large part of a frame's drawing and shows nothing.
+ * @param fillsFromZoom The zoom from which the globe fills the canvas (`globeFillsFromZoom`).
+ */
+export function atmosphereBlend(fillsFromZoom = Infinity): ExpressionSpecification {
+  const stops = ATMOSPHERE_STOPS.filter(([zoom]) => zoom < fillsFromZoom).flat();
+  const cut =
+    fillsFromZoom < ATMOSPHERE_STOPS.at(-1)![0]
+      ? [fillsFromZoom, atmosphereAt(fillsFromZoom), fillsFromZoom + ATMOSPHERE_CUT_ZOOMS, 0]
+      : [];
+  return ['interpolate', ['linear'], ['zoom'], ...stops, ...cut] as unknown as ExpressionSpecification;
+}
+
 /** Globe projection with a sky that melts into the page background. */
 function globeSettings(bg: string): Pick<StyleSpecification, 'projection' | 'sky'> {
   return {
@@ -373,7 +460,7 @@ function globeSettings(bg: string): Pick<StyleSpecification, 'projection' | 'sky
       'sky-color': bg,
       'horizon-color': bg,
       'fog-color': bg,
-      'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 0.6, 5, 0.2, 7, 0],
+      'atmosphere-blend': atmosphereBlend(),
     },
   };
 }

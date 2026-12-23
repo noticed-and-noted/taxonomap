@@ -35,6 +35,7 @@ function fakeMap(options: { zoom?: number; center?: [number, number]; loaded?: b
     getCanvas: () => ({ clientWidth: WIDTH, clientHeight: HEIGHT }),
     getZoom: () => zoom,
     getCenter: () => ({ lng: center[0], lat: center[1] }),
+    getProjection: () => ({ type: 'mercator' }),
     project(coord: unknown) {
       const [worldX, worldY] = world(lngLat(coord));
       const [centreX, centreY] = world(center);

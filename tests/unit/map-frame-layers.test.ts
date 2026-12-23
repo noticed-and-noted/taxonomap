@@ -2,7 +2,7 @@
 import type { Map as MlMap } from 'maplibre-gl';
 import type { OccLayerOptions } from '~/lib/map/occLayer';
 import { createFrameLayers, type HexFrame } from '~/lib/map/frameLayers';
-import { EMPTY, fillColor, HEX_LAYER, paintHexLayer, shareFillColor } from '~/lib/map/style';
+import { EMPTY, fillColor, HEX_LAYER, paintHexLayer, shareFillColor, SPREAD_LAYER } from '~/lib/map/style';
 
 const occ = vi.hoisted(() => ({
   options: null as OccLayerOptions | null,
@@ -99,9 +99,16 @@ describe('createFrameLayers', () => {
     const { map, mlMap } = fakeMap();
     const layers = createFrameLayers(mlMap);
     layers.show({ kind: 'spread', cells: EMPTY });
-    expect(map.setLayoutProperty).toHaveBeenLastCalledWith(HEX_LAYER, 'visibility', 'none');
+    expect(map.setLayoutProperty.mock.calls).toEqual([
+      [HEX_LAYER, 'visibility', 'none'],
+      [SPREAD_LAYER, 'visibility', 'visible'],
+    ]);
+    map.setLayoutProperty.mockClear();
     layers.show(APRIL);
-    expect(map.setLayoutProperty).toHaveBeenLastCalledWith(HEX_LAYER, 'visibility', 'visible');
+    expect(map.setLayoutProperty.mock.calls).toEqual([
+      [HEX_LAYER, 'visibility', 'visible'],
+      [SPREAD_LAYER, 'visibility', 'none'],
+    ]);
   });
 
   it("draws a Spread frame's cells on a style without the hex layer", () => {

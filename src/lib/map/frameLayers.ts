@@ -5,7 +5,7 @@
 import type { GeoJSONSource, Map as MlMap } from 'maplibre-gl';
 import { createOccLayer, type OccLayer, type OccLayerOptions, type TileSource } from './occLayer';
 import { SWITCH_ZOOM_PRECISION, zoomPastLevel, type Hex } from './occGrid';
-import { HEX_LAYER, paintHexLayer } from './style';
+import { HEX_LAYER, paintHexLayer, showOverlay } from './style';
 
 /** Migration's month: the records to load, and how they are coloured. */
 export interface HexFrame {
@@ -142,6 +142,7 @@ export function createFrameLayers(map: MlMap, { isStill = false } = {}): FrameLa
       // The style is a copy of the page's, whose hexes may be showing (or hidden) from another view.
       if (map.getLayer(HEX_LAYER))
         map.setLayoutProperty(HEX_LAYER, 'visibility', frame.kind === 'spread' ? 'none' : 'visible');
+      showOverlay(map, 'spread', frame.kind === 'spread');
       if (frame.kind === 'spread') {
         sourceOf(map, 'spread')?.setData(frame.cells);
         return;

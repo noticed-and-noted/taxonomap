@@ -1,7 +1,9 @@
 /** The map's style: our layers spliced into each kind of basemap, and the GeoJSON helpers. */
-import type { MapGeoJSONFeature, StyleSpecification } from 'maplibre-gl';
+import type { Map as MlMap, MapGeoJSONFeature, StyleSpecification } from 'maplibre-gl';
 import {
+  atmosphereBlend,
   buildStyle,
+  drawOverlay,
   EMPTY,
   fetchStyle,
   fillColor,
@@ -150,6 +152,25 @@ describe('buildStyle', () => {
     expect(style.sources['base']).toBeUndefined();
   });
 
+  it('hides the layers of the sources that start empty, and shows those that hold something', async () => {
+    const visibility = async (data: typeof DATA) => {
+      const style = await buildStyle('plain', 'dark', COLORS, data, async () => null);
+      return Object.fromEntries(
+        style.layers.map((styleLayer) => [styleLayer.id, styleLayer.layout?.visibility ?? 'visible']),
+      );
+    };
+    expect(await visibility(DATA)).toMatchObject({
+      'occ-fill': 'visible',
+      'spread-fill': 'none',
+      'hover-line': 'none',
+      'selected-line': 'none',
+      'selected-record': 'none',
+      'near-pin': 'none',
+    });
+    const near = await visibility({ ...DATA, near: nearGeoJson({ lat: 1, lng: 2 }, 5) });
+    expect(near).toMatchObject({ 'near-area': 'visible', 'near-pin': 'visible', 'selected-line': 'none' });
+  });
+
   it('starts the sources from the data given', async () => {
     const selected = selectedGeoJson({
       ring: [
@@ -279,5 +300,57 @@ describe('spreadFillColor', () => {
     };
     expect(newCellColour('dark')).toBe(rampColors().at(-1));
     expect(newCellColour('light')).toBe(rampColors()[4]);
+  });
+});
+
+describe('drawOverlay', () => {
+  function fakeMap({ hasSource = true, hasLayers = true } = {}) {
+    const setData = vi.fn();
+    const setLayoutProperty = vi.fn();
+    const map = {
+      getSource: () => (hasSource ? { setData } : undefined),
+      getLayer: () => (hasLayers ? {} : undefined),
+      setLayoutProperty,
+    } as unknown as MlMap;
+    return { map, setData, setLayoutProperty };
+  }
+
+  it('shows a source’s layers while it holds something, and hides them once it is empty', () => {
+    const { map, setData, setLayoutProperty } = fakeMap();
+    const pin = nearGeoJson({ lat: 1, lng: 2 }, 5);
+    drawOverlay(map, 'near', pin);
+    expect(setData).toHaveBeenLastCalledWith(pin);
+    expect(setLayoutProperty).toHaveBeenLastCalledWith('near-pin', 'visibility', 'visible');
+    drawOverlay(map, 'near', EMPTY);
+    expect(setLayoutProperty).toHaveBeenLastCalledWith('near-pin', 'visibility', 'none');
+  });
+
+  it('leaves the hexes’ own layer alone, and a style without the source or its layers', () => {
+    const hexes = fakeMap();
+    drawOverlay(hexes.map, 'occ', HEXES);
+    expect(hexes.setData).toHaveBeenCalledWith(HEXES);
+    expect(hexes.setLayoutProperty).not.toHaveBeenCalled();
+    const unready = fakeMap({ hasSource: false });
+    drawOverlay(unready.map, 'hover', EMPTY);
+    expect(unready.setLayoutProperty).not.toHaveBeenCalled();
+    const withoutLayers = fakeMap({ hasLayers: false });
+    drawOverlay(withoutLayers.map, 'hover', EMPTY);
+    expect(withoutLayers.setLayoutProperty).not.toHaveBeenCalled();
+  });
+});
+
+describe('atmosphereBlend', () => {
+  const stopsOf = (fillsFromZoom?: number) => (atmosphereBlend(fillsFromZoom) as unknown[]).slice(3) as number[];
+
+  it('fades out by zoom 7 where the globe never fills the canvas before', () => {
+    expect(stopsOf()).toEqual([0, 0.6, 5, 0.2, 7, 0]);
+    expect(stopsOf(8)).toEqual([0, 0.6, 5, 0.2, 7, 0]);
+  });
+
+  it('is off just after the globe fills the canvas, unchanged until then', () => {
+    const early = stopsOf(2.5);
+    expect(early.map((value) => Number(value.toFixed(4)))).toEqual([0, 0.6, 2.5, 0.4, 2.51, 0]);
+    const late = stopsOf(6);
+    expect(late.map((value) => Number(value.toFixed(4)))).toEqual([0, 0.6, 5, 0.2, 6, 0.1, 6.01, 0]);
   });
 });
