@@ -28,18 +28,19 @@ export function useRowYears(
     years.value = new Map([...years.value, ...unasked.map((key) => [key, found.get(key) ?? null] as const)]);
   }
 
+  /** Forgets the last place's years, and stops looking them up. */
+  function forget() {
+    controller.abort();
+    controller = new AbortController();
+    asked = new Set();
+    years.value = new Map();
+  }
+
+  // One watcher, so a place and rows that change together are never looked up against the last place's.
   watch(
-    () => JSON.stringify(place()),
-    () => {
-      controller.abort();
-      controller = new AbortController();
-      asked = new Set();
-      years.value = new Map();
-    },
-  );
-  watch(
-    [() => JSON.stringify(place()), keys],
-    () => {
+    [() => JSON.stringify(place()), keys] as const,
+    ([placeNow], [placeBefore]) => {
+      if (placeNow !== placeBefore) forget();
       const unasked = keys().filter((key) => !asked.has(key));
       if (unasked.length) void lookUp(unasked, controller);
     },
