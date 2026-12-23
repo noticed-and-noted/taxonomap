@@ -7,16 +7,16 @@
  * search finds in the area. A row links to its species' About; the up and down arrows move between rows. The
  * `search-actions` slot sits in the search band, for the filter button.
  */
-import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import InlineAlert from '~/components/molecules/InlineAlert.vue';
 import SearchInput from '~/components/molecules/SearchInput.vue';
 import { useCellNameSearch } from '~/composables/useCellNameSearch';
 import { useKeptScroll } from '~/composables/useKeptScroll';
 import { useRowDetails } from '~/composables/useRowDetails';
+import { useRowsInView } from '~/composables/useRowsInView';
 import { normalise } from '~/lib/data/name-index';
 import type { OccurrenceFilter, UiErrorKind } from '~/lib/gbif';
 import type { SpeciesRow } from '~/lib/species/groups';
-import { debounce } from '~/lib/util/debounce';
 import ResultsSpeciesSkeleton from './ResultsSpeciesSkeleton.vue';
 import SpeciesRows from './SpeciesRows.vue';
 
@@ -31,16 +31,10 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ more: [] }>();
 
-/** How long scrolling must pause before rows in view are looked up. */
-const IN_VIEW_SETTLE_MS = 150;
-/** Rows this far below the fold count as in view, so they're ready as they scroll in. */
-const IN_VIEW_MARGIN = '0px 0px 120px 0px';
-
 const searchId = useId();
 const query = ref('');
 const list = ref<InstanceType<typeof SpeciesRows>>();
 const scroller = ref<HTMLElement>();
-const inView = ref(new Set<number>());
 
 const nameSearch = useCellNameSearch({ query, species: () => props.rows, area: () => props.area });
 const matchingRows = computed(() => {
@@ -49,6 +43,10 @@ const matchingRows = computed(() => {
   const matches = props.rows.filter((row) => matchesQuery(row, needle));
   return [...matches, ...nameSearch.outside.value];
 });
+const inView = useRowsInView(
+  () => matchingRows.value,
+  () => list.value?.$el as HTMLElement | undefined,
+);
 const details = useRowDetails({
   rows: () => matchingRows.value,
   dataset: () => JSON.stringify(props.area),
@@ -64,33 +62,6 @@ function matchesQuery(row: SpeciesRow, needle: string) {
   return normalise(`${details.commonName(row) ?? ''} ${details.sciName(row)}`).includes(needle);
 }
 
-// Settles after scrolling pauses, so rows flicked past aren't looked up.
-const settleInView = debounce((keys: Set<number>) => (inView.value = keys), IN_VIEW_SETTLE_MS);
-let intersecting = new Set<number>();
-let observer: IntersectionObserver | undefined;
-
-/** Notes rows coming on and off screen. */
-function onIntersect(entries: IntersectionObserverEntry[]) {
-  for (const entry of entries) {
-    const key = Number((entry.target as HTMLElement).dataset['key']);
-    if (entry.isIntersecting) intersecting.add(key);
-    else intersecting.delete(key);
-  }
-  settleInView(new Set(intersecting));
-}
-
-/** The rows now on the page. */
-const rowElements = () => (list.value?.$el as HTMLElement | undefined)?.querySelectorAll('li[data-key]') ?? [];
-
-/** Watches the rows now on the page. */
-function observeRows() {
-  observer?.disconnect();
-  observer ??= new IntersectionObserver(onIntersect, { rootMargin: IN_VIEW_MARGIN });
-  intersecting = new Set();
-  for (const row of rowElements()) observer.observe(row);
-}
-
-watch([matchingRows, list], () => void nextTick(observeRows), { immediate: true });
 watch(
   () => JSON.stringify(props.area),
   () => {
@@ -98,11 +69,6 @@ watch(
     scroller.value?.scrollTo({ top: 0 });
   },
 );
-onBeforeUnmount(() => {
-  observer?.disconnect();
-  settleInView.cancel();
-});
-
 useKeptScroll({
   scroller,
   listKey: () => JSON.stringify(props.area),

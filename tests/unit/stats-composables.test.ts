@@ -144,6 +144,10 @@ describe('useRowYears', () => {
       [1, 2],
       [3, 4],
     ]);
+    keys.value = [2, 3];
+    await nextTick();
+    expect(askedFor()).toHaveLength(2);
+    keys.value = [1, 2, 3, 4];
     place.value = { geometry: 'two' };
     await nextTick();
     answers[1]!(new Map([[3, { first: 1, last: 2 }]]));

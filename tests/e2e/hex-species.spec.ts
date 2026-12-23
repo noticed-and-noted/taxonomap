@@ -19,9 +19,15 @@ function speciesToHide(params: URLSearchParams): string[] {
   return params.getAll('geometry').length === 1 ? [FOX] : [];
 }
 
+/** A species' count, as GraphQL sends it. */
+interface SpeciesBucket {
+  key: string;
+  count: number;
+}
+
 /** A GraphQL answer to several searches, one under each alias (`search_0`, with its filter in `predicate_0`). */
 interface SearchesAnswer {
-  data: Record<string, { facet: { speciesKey?: { key: string }[] } }>;
+  data: Record<string, { facet: { speciesKey?: SpeciesBucket[] } }>;
 }
 
 /** The filters of a GraphQL request's searches, as REST parameters, by the alias of each search. */
@@ -39,24 +45,36 @@ function searchesOf(url: URL): Map<string, URLSearchParams> {
 const isSpeciesCounts = (url: URL) =>
   url.pathname === '/graphql' && /^query Facets\(\$predicate_0.*speciesKey/.test(url.searchParams.get('query')!);
 
-/** The fake world holds the same species everywhere and in every year; this takes some away. */
-async function varySpecies(page: Page) {
+/** Changes the fake world's species counts: `change` is given each search's filters and its species. */
+async function changeSpecies(
+  page: Page,
+  change: (params: URLSearchParams, species: SpeciesBucket[]) => SpeciesBucket[],
+) {
   await page.route(isSpeciesCounts, async (route) => {
     const url = new URL(route.request().url());
     const body = JSON.parse(String(answer(url)!.body)) as SearchesAnswer;
     for (const [alias, params] of searchesOf(url)) {
-      const hidden = speciesToHide(params);
       const { facet } = body.data[alias]!;
-      if (facet.speciesKey) facet.speciesKey = facet.speciesKey.filter(({ key }) => !hidden.includes(key));
+      if (facet.speciesKey) facet.speciesKey = change(params, facet.speciesKey);
     }
     await route.fulfill({ json: body });
   });
 }
 
-/** A section's list, scrolled to by its heading, as the list loads only once the section shows. */
+/** The fake world holds the same species everywhere and in every year; this takes some away. */
+function varySpecies(page: Page) {
+  return changeSpecies(page, (params, species) => {
+    const hidden = speciesToHide(params);
+    return species.filter(({ key }) => !hidden.includes(key));
+  });
+}
+
+/** A section's list, scrolled to by its heading and then its rows, as each loads only once it shows. */
 async function listUnder(panel: Locator, name: string | RegExp): Promise<Locator> {
   await panel.getByRole('heading', { name }).scrollIntoViewIfNeeded();
-  return panel.getByRole('list', { name });
+  const list = panel.getByRole('list', { name });
+  await list.scrollIntoViewIfNeeded();
+  return list;
 }
 
 const panelOf = (page: Page) => page.getByRole('tabpanel', { name: 'Richness' });
@@ -91,12 +109,48 @@ test('a picked hexagon lists the species worth looking at', { tag: '@mobile' }, 
   await expect(fresh.getByRole('link', { name: /European Robin.*first in 1900/ })).toBeVisible();
 });
 
+/** How many species the long list holds: more than one page of rows. */
+const LONG_LIST = 45;
+const FIRST_MADE_UP_KEY = 900_000_001;
+
+/** Adds enough species to the hexagons around the picked one for a list that scrolls. */
+function addSpeciesNearby(page: Page) {
+  const madeUp = Array.from({ length: LONG_LIST }, (_unused, index) => ({
+    key: String(FIRST_MADE_UP_KEY + index),
+    count: 1000 - index,
+  }));
+  return changeSpecies(page, (params, species) =>
+    params.getAll('geometry').length > 1 ? [...species, ...madeUp] : species,
+  );
+}
+
+test('a long list scrolls in its own box, adding rows without growing', { tag: '@mobile' }, async ({ page }) => {
+  await addSpeciesNearby(page);
+  await page.goto(HEXAGON);
+  const panel = panelOf(page);
+  await scrollToLists(panel);
+  const nearby = await listUnder(panel, 'Nearby, not recorded here');
+  await expect(nearby.getByRole('listitem')).toHaveCount(20);
+  const box = nearby.locator('xpath=ancestor::div[contains(@class, "overflow-y-auto")][1]');
+  const height = (await box.boundingBox())!.height;
+  expect(height).toBeLessThan(230);
+
+  await box.evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
+  await expect(nearby.getByRole('listitem')).toHaveCount(40);
+  await box.evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
+  await expect(nearby.getByRole('listitem')).toHaveCount(LONG_LIST);
+  await expect(panel.getByRole('button', { name: /^Show \d+ more/ })).toHaveCount(0);
+  expect((await box.boundingBox())!.height).toBe(height);
+});
+
 test('the lists hold only the group mapped', async ({ page }) => {
   await varySpecies(page);
   const asked = page.waitForRequest((request) => isSpeciesCounts(new URL(request.url())));
   await page.goto(`${HEXAGON}&${BIRDS}`);
   const panel = panelOf(page);
   await scrollToLists(panel);
+  // The end of the panel can be past the first list, which loads only once it shows.
+  await panel.getByRole('heading', { name: 'Nearby, not recorded here' }).scrollIntoViewIfNeeded();
   const searches = searchesOf(new URL((await asked).url()));
   expect([...searches.values()].map((params) => params.getAll('taxonKey'))).toEqual([['212'], ['212']]);
   // The only species missing here is a fox.
