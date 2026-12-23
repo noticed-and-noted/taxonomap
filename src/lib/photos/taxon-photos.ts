@@ -367,14 +367,21 @@ function takeIfNew(image: UsableImage, seenPhotos: Set<string>, seenRecords: Set
   return true;
 }
 
+/** Options for taxonPhotos. */
+type TaxonPhotoOpts = Opts & {
+  /** Hears the list so far before each further source is asked; later photos only ever join its end. */
+  onPhotos?: (photos: UsableImage[]) => void;
+};
+
 /** The ordered photo list for a taxon page (up to MAX_PHOTOS). */
-export async function taxonPhotos(taxon: PhotoTaxon, options: Opts = {}): Promise<UsableImage[]> {
+export async function taxonPhotos(taxon: PhotoTaxon, options: TaxonPhotoOpts = {}): Promise<UsableImage[]> {
   const { matched } = await matchTaxa([taxon], options);
   const seenPhotos = new Set<string>();
   const seenRecords = new Set<number>();
   const photos: UsableImage[] = [];
   for (const source of sources(taxon.key, matched.get(taxon.key) ?? null, options)) {
     if (photos.length >= MAX_PHOTOS) break;
+    if (photos.length) options.onPhotos?.([...photos]);
     for (const image of await source()) {
       if (!takeIfNew(image, seenPhotos, seenRecords)) continue;
       photos.push(image);

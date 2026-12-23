@@ -118,20 +118,15 @@ function useAreaTotals() {
     });
   }
 
-  /** Shows a facet request's totals, and starts on how recent it is; the map's tooltip shows this cell's exact count from then on. */
-  function show(
-    facetAnswer: Awaited<ReturnType<typeof fetchCellFacets>>,
-    areaFilter: OccurrenceFilter,
-    signal: AbortSignal,
-  ) {
+  /** Shows a facet request's totals; the map's tooltip shows this cell's exact count from then on. */
+  function show(facetAnswer: Awaited<ReturnType<typeof fetchCellFacets>>) {
     count.value = facetAnswer.count;
     speciesTotal.value = facetAnswer.distinct?.speciesKey ?? null;
-    loadRecent(areaFilter, signal);
     const cell = $hexGeometry.get();
     if (cell) rememberCount($occurrenceFilter.get(), cell.wkt, facetAnswer.count);
   }
 
-  return { count, speciesTotal, recent, clear, show };
+  return { count, speciesTotal, recent, clear, loadRecent, show };
 }
 
 /**
@@ -150,9 +145,10 @@ export function useHexSummary(area: Readonly<Ref<OccurrenceFilter | null>> = use
     totals.clear();
     if (!areaFilter) return cancel();
     await run(async (signal) => {
+      totals.loadRecent(areaFilter, signal);
       const facetAnswer = await fetchCellFacets(areaFilter, signal);
       if (signal.aborted) return;
-      totals.show(facetAnswer, areaFilter, signal);
+      totals.show(facetAnswer);
       const [rows, groups] = await Promise.all([
         topSpecies(areaFilter, { known: facetAnswer.facets.speciesKey, signal }),
         namedClasses(facetAnswer.facets.classKey),
