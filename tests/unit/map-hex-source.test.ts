@@ -7,6 +7,7 @@ const [FIRST, SECOND] = HEX_SLOTS;
 const OPACITY = 0.7;
 const COARSE: HexSet = { filter: 'birds', level: 4 };
 const FINE: HexSet = { filter: 'birds', level: 5 };
+const COARSEST: HexSet = { filter: 'birds', level: 2 };
 
 interface FakeLayer {
   source: string;
@@ -68,10 +69,11 @@ function setUp({ hasStyle = true } = {}) {
   const fake = fakeMap();
   const build = vi.fn(async () => ({ bytes: new ArrayBuffer(3), isComplete: true }));
   const onSettled = vi.fn();
-  const hexes = new HexSource(fake.map, { build, onSettled });
+  const isTooCoarse = vi.fn((_set: HexSet) => false);
+  const hexes = new HexSource(fake.map, { build, isTooCoarse, onSettled });
   if (hasStyle) fake.loadStyle();
   onSettled.mockClear();
-  return { ...fake, hexes, build, onSettled };
+  return { ...fake, hexes, build, isTooCoarse, onSettled };
 }
 
 const visibilityOf = (layers: Map<string, FakeLayer>, id: string) => layers.get(id)!.layout['visibility'];
@@ -134,10 +136,11 @@ describe('HexSource', () => {
   });
 
   it('shows a set whose last tile left the view, which MapLibre doesn’t tell of', () => {
-    const { map, hexes } = setUp();
+    const { map, hexes, handlers } = setUp();
+    handlers.get('render')?.({});
     hexes.show(COARSE);
     map.isSourceLoaded = () => true;
-    vi.advanceTimersByTime(1000);
+    handlers.get('render')?.({});
     expect(hexes.isShown(COARSE)).toBe(true);
   });
 
@@ -165,6 +168,42 @@ describe('HexSource', () => {
     hexes.show(FINE);
     finishLoading(FIRST.source);
     expect(hexes.isShown(FINE)).toBe(true);
+  });
+
+  it('keeps a set loaded ahead of a zoom out unseen until the view calls for it', async () => {
+    const setup = setUp();
+    const { hexes, finishLoading, handlers, isTooCoarse } = setup;
+    hexes.show(FINE);
+    finishLoading(SECOND.source);
+    isTooCoarse.mockReturnValue(true);
+    hexes.show(COARSE);
+    await loadTile(setup, 1, FIRST);
+    finishLoading(FIRST.source);
+    vi.advanceTimersByTime(1000);
+    expect(hexes.isShown(FINE)).toBe(true);
+    isTooCoarse.mockReturnValue(false);
+    handlers.get('render')?.({});
+    expect(hexes.isShown(COARSE)).toBe(true);
+  });
+
+  it('gives up a set the zoom out stops short of', () => {
+    const { hexes, finishLoading, isTooCoarse } = setUp();
+    hexes.show(FINE);
+    finishLoading(SECOND.source);
+    isTooCoarse.mockImplementation(({ level }: HexSet) => level < COARSE.level);
+    hexes.show(COARSEST);
+    hexes.show(COARSE);
+    finishLoading(FIRST.source);
+    expect(hexes.isShown(COARSE)).toBe(true);
+  });
+
+  it('gives up a set with no cells yet for a coarser one, but not for another filter’s', () => {
+    const { hexes, finishLoading } = setUp();
+    hexes.show(COARSE);
+    hexes.show(COARSEST);
+    hexes.show({ filter: 'moths', level: 0 });
+    finishLoading(SECOND.source);
+    expect(hexes.isShown(COARSEST)).toBe(true);
   });
 
   it('drops a set still loading once the one shown is wanted again', () => {

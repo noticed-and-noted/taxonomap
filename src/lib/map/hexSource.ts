@@ -41,6 +41,8 @@ interface DrawnTile extends TileId {
 export interface HexSourceOptions {
   /** Builds one of a set's tiles: `zoom` is at most the set's level. */
   build: (set: HexSet, zoom: number, tile: TileId) => Promise<BuiltTile>;
+  /** Whether a set's cells are too large for the view as it is: one loaded ahead of a zoom out waits until it gets there. */
+  isTooCoarse: (set: HexSet) => boolean;
   /** A set has taken its place on the map, or a new style has been put in: time to draw again. */
   onSettled: () => void;
 }
@@ -88,6 +90,7 @@ export class HexSource {
     this.#options = options;
     sources.set(this.#id, this);
     map.on('sourcedata', this.#onSourceData);
+    map.on('render', this.#swapIfReady);
     map.on('style.load', this.#onStyle);
   }
 
@@ -113,8 +116,9 @@ export class HexSource {
   }
 
   /**
-   * Shows a set once its tiles are in. One already loading takes its place first, so a fast zoom through many levels
-   * still draws some of them; `onSettled` then asks again.
+   * Shows a set once its tiles are in and its cells aren't too large for the view. One already loading takes its place
+   * first, unless this overtakes it, so a fast zoom through many levels still draws some of them; `onSettled` then asks
+   * again.
    */
   show(wanted: HexSet): void {
     const set = this.#known(wanted);
@@ -122,7 +126,8 @@ export class HexSource {
       this.#dropLoading();
       return;
     }
-    if (this.#loading) return;
+    if (this.#loading && !this.#isOvertaken(this.#loading, set)) return;
+    this.#dropLoading();
     const slot = shownHexSlot(this.#map);
     // No style yet, or one still loading: `style.load` asks again.
     if (slot) this.#load(set, slot);
@@ -146,6 +151,7 @@ export class HexSource {
     clearTimeout(this.#loading?.timer);
     sources.delete(this.#id);
     this.#map.off('sourcedata', this.#onSourceData);
+    this.#map.off('render', this.#swapIfReady);
     this.#map.off('style.load', this.#onStyle);
   }
 
@@ -161,6 +167,25 @@ export class HexSource {
   #tilesOf(set: HexSet): HexTiles {
     return { url: `${HEX_PROTOCOL}://${this.#id}/${this.#sets.indexOf(set)}/{z}/{x}/{y}`, level: set.level };
   }
+
+  /** Whether a set is waiting for a zoom out to reach it, where showing it now would flash cells of the wrong size. */
+  #isEarly(set: HexSet): boolean {
+    const shown = this.#shown;
+    return shown?.filter === set.filter && set.level < shown.level && this.#options.isTooCoarse(set);
+  }
+
+  /** Whether the set loading gives way: it is too coarse for the view, or has no cells yet and a coarser one is wanted. */
+  #isOvertaken({ set, hasCells }: { set: HexSet; hasCells: boolean }, wanted: HexSet): boolean {
+    if (set === wanted || set.filter !== wanted.filter) return false;
+    return this.#isEarly(set) || (!hasCells && wanted.level < set.level);
+  }
+
+  /** Shows the set loading once it is all in and the view has reached it. */
+  readonly #swapIfReady = () => {
+    if (!this.#loading) return;
+    const { set, slot } = this.#loading;
+    if (this.#map.getLayer(slot.layer) && this.#map.isSourceLoaded(slot.source) && !this.#isEarly(set)) this.#swap();
+  };
 
   /** Puts a set in the free slot, unseen, coloured and filtered as the shown one is. */
   #load(set: HexSet, shownSlot: HexSlot) {
@@ -187,7 +212,7 @@ export class HexSource {
 
   readonly #onSourceData = ({ sourceId, coord }: MapSourceDataEvent) => {
     if (coord) this.#onTileIn(sourceId, coord.canonical);
-    if (sourceId === this.#loading?.slot.source && this.#map.isSourceLoaded(sourceId)) this.#swap();
+    if (sourceId === this.#loading?.slot.source) this.#swapIfReady();
   };
 
   /** `refreshTiles` passes over a tile still loading, so one whose cells came in meanwhile is built again once it's in. */
@@ -208,7 +233,7 @@ export class HexSource {
     // Another style is being put in, whose own `style.load` asks again.
     if (!this.#map.getLayer(slot.layer)) return;
     const isFiner = this.#shown?.filter === set.filter && this.#shown.level < set.level;
-    if ((hasCells && !isFiner) || this.#map.isSourceLoaded(slot.source)) this.#swap();
+    if (hasCells && !isFiner && !this.#isEarly(set)) this.#swap();
     else this.#loading!.timer = setTimeout(this.#onLate, MAX_LOAD_MS);
   };
 

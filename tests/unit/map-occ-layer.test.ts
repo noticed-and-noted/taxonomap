@@ -38,6 +38,7 @@ function fakeMap(options: { zoom?: number; center?: [number, number]; loaded?: b
   const map = {
     getCanvas: () => ({ clientWidth: WIDTH, clientHeight: HEIGHT }),
     getZoom: () => zoom,
+    getMinZoom: () => 1,
     getCenter: () => ({ lng: center[0], lat: center[1] }),
     getProjection: () => ({ type: 'mercator' }),
     project(coord: unknown) {
@@ -666,9 +667,14 @@ describe('occurrence layer', () => {
     const asked = network();
     const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
     const map = fakeMap({ zoom: 6.8 });
+    withStyle(map);
     const { o } = callbacks();
-    createOccLayer(map.map, o);
+    const onShown = vi.fn();
+    createOccLayer(map.map, { ...o, onShown });
     await settle();
+    map.fire('render');
+    expect(onShown).toHaveBeenCalled();
+    onShown.mockClear();
     /** Moves the map to a zoom at a time, in ms. */
     const zoomAt = (zoom: number, time: number) => {
       now.mockReturnValue(time);
@@ -685,9 +691,16 @@ describe('occurrence layer', () => {
     expect(asked.some((tile) => tile.z === 4)).toBe(true);
     expect(asked.some((tile) => tile.z === 5)).toBe(false);
 
-    // Slowing down keeps the coarser level, rather than flicker, until the zoom ends short of it.
+    // Loaded, but too coarse for the view until it gets there.
+    map.fire('render');
+    expect(onShown).not.toHaveBeenCalled();
+
+    // A pause between a wheel's steps keeps the coarser level; slowing for good, short of it, goes back.
     zoomAt(6.2, 2200);
     expect(o.onLevel).toHaveBeenLastCalledWith(4);
+    zoomAt(6.15, 2300);
+    zoomAt(6.12, 2400);
+    expect(o.onLevel).toHaveBeenLastCalledWith(6);
     map.fire('moveend');
     expect(o.onLevel).toHaveBeenLastCalledWith(6);
   });

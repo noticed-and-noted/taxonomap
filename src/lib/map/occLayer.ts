@@ -278,6 +278,8 @@ class OccLayerController {
   #lastMoveAt = 0;
   /** The zoom when the map's move was last looked at, for how fast it is zooming. */
   #lastMoveZoom: number;
+  /** How fast the map is zooming, in zooms a second (negative going out), evened out over the last few looks. */
+  #zoomSpeed = 0;
   readonly #easeTo: MlMap['easeTo'];
   readonly #flyTo: MlMap['flyTo'];
   readonly #stopListeningToFilter: () => void;
@@ -292,6 +294,7 @@ class OccLayerController {
     this.#want = { filter: '', level: this.#level, view: [], ring: [] };
     this.#source = new HexSource(map, {
       build: (set, zoom, tile) => this.#buildTile(set, zoom, tile),
+      isTooCoarse: (set) => set.level < this.#levelInView(),
       onSettled: () => this.#onSettled(),
     });
     // Asked before onLevel, whose repaint makes a loaded map say it isn't; 'load' never fires again.
@@ -710,7 +713,9 @@ class OccLayerController {
     const zoomsPerSecond = ((zoom - this.#lastMoveZoom) * 1000) / (now - this.#lastMoveAt);
     this.#lastMoveAt = now;
     this.#lastMoveZoom = zoom;
-    const next = this.#levelToPassInto(zoomsPerSecond);
+    // Speeding up counts at once; slowing down is evened out, as a wheel's steps pause between them.
+    this.#zoomSpeed = Math.min(zoomsPerSecond, (this.#zoomSpeed + zoomsPerSecond) / 2);
+    const next = this.#levelToPassInto(this.#zoomSpeed);
     if (next !== this.#level) {
       this.#passIntoLevel(next);
       return;
@@ -727,16 +732,18 @@ class OccLayerController {
     return this.#levelFor(map.getZoom() + zoomOffset, map.getCenter().lat);
   }
 
-  /** The level a move under way should show next, given how fast it is zooming; the present one while it still fits. */
+  /**
+   * The level a move under way should load next, given how fast it is zooming. One step at a time, a fast zoom out
+   * would leave each level before it had loaded, and bare the globe meanwhile, so it goes to where it is heading; the
+   * hexes there show once the view calls for them.
+   */
   #levelToPassInto(zoomsPerSecond: number): number {
-    if (this.#levelInView() > this.#level) {
-      // Behind a level loaded ahead of a zoom out, which its end puts right.
-      return zoomsPerSecond < 0 ? this.#level : this.#levelInView(-LEVEL_SWITCH_MARGIN);
+    if (zoomsPerSecond < -FAST_ZOOM_OUT && !this.#isEasing) {
+      const furthestOut = this.#map.getMinZoom() - this.#map.getZoom();
+      return Math.min(this.#level, this.#levelInView(Math.max(furthestOut, zoomsPerSecond * ZOOM_LEAD_SECONDS)));
     }
-    // One step at a time, a fast zoom out leaves each level before it has loaded, and bares the globe meanwhile.
-    const isFast = zoomsPerSecond < -FAST_ZOOM_OUT && !this.#isEasing;
-    const lead = isFast ? zoomsPerSecond * ZOOM_LEAD_SECONDS : LEVEL_SWITCH_MARGIN;
-    return Math.min(this.#level, this.#levelInView(lead));
+    if (this.#levelInView() > this.#level) return this.#levelInView(-LEVEL_SWITCH_MARGIN);
+    return Math.min(this.#level, this.#levelInView(LEVEL_SWITCH_MARGIN));
   }
 
   /**
@@ -780,6 +787,7 @@ class OccLayerController {
     this.#ahead = [];
     this.#later = [];
     this.#isEasing = false;
+    this.#zoomSpeed = 0;
     const next = this.#levelInView();
     if (next !== this.#level) this.#setLevel(next);
     this.#planView();
