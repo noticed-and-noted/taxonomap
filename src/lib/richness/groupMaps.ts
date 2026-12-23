@@ -6,7 +6,7 @@ import { getBaseCellNumber, latLngToCell } from 'h3-js';
 
 const DATA_PATH = '/richness';
 /** The format `bake.py` writes; a newer one needs a newer page. */
-const FORMAT = 1;
+const FORMAT = 2;
 /** From this resolution up, each file holds one of the globe's base cells. */
 const FIRST_TILED_LEVEL = 4;
 const WHOLE_WORLD_TILE = 0;
@@ -27,6 +27,8 @@ export interface GroupIndex {
   version: string;
   /** The date of GBIF's snapshot. */
   snapshot: string;
+  /** The main groups, held together in one file a tile, by name: each one's place in the table. */
+  main: Record<string, number>;
   /** For each hex size and tile, the first group in each file. */
   files: Record<HexLevel, Record<string, number[]>>;
 }
@@ -74,11 +76,25 @@ async function readJson<Shape>(path: string): Promise<Shape> {
   return response.json() as Promise<Shape>;
 }
 
-/** Loads the list of files and the list of groups. */
-export async function loadGroups(): Promise<{ index: GroupIndex; table: GroupTable }> {
+/**
+ * Loads the list of files.
+ * @throws Error when there is none, or it is in a format this page can't read.
+ */
+export async function loadIndex(): Promise<GroupIndex> {
   const index = await readJson<GroupIndex>(`${DATA_PATH}/index.json`);
   if (index.format !== FORMAT) throw new Error(`Richness data: format ${index.format} is not supported`);
-  return { index, table: await readJson<GroupTable>(`${DATA_PATH}/${index.version}/groups.json`) };
+  return index;
+}
+
+/** Loads the list of groups. */
+export function loadTable({ version }: GroupIndex): Promise<GroupTable> {
+  return readJson<GroupTable>(`${DATA_PATH}/${version}/groups.json`);
+}
+
+/** Loads the list of files and the list of groups. */
+export async function loadGroups(): Promise<{ index: GroupIndex; table: GroupTable }> {
+  const index = await loadIndex();
+  return { index, table: await loadTable(index) };
 }
 
 /** The tiles a view touches at a hex size, whether or not they have data. */
@@ -95,6 +111,11 @@ export function tilesIn({ west, south, east, north }: GeoBox, level: HexLevel): 
   return [...tiles].sort((left, right) => left - right);
 }
 
+/** The tile that holds a cell, by the cell's base cell. */
+export function tileOf(baseCell: number, level: HexLevel): number {
+  return level < FIRST_TILED_LEVEL ? WHOLE_WORLD_TILE : baseCell;
+}
+
 /** How many places come before a tile's. */
 export function tileStart(tile: number, level: HexLevel): number {
   return tile * 7 ** level;
@@ -109,6 +130,11 @@ export function fileOf(
 ): string | undefined {
   const number = files[level][tile]?.findLastIndex((first) => first <= group) ?? -1;
   return number < 0 ? undefined : `${DATA_PATH}/${version}/${level}/${tile}-${number}.bin`;
+}
+
+/** The file with the main groups' hexes in a tile, or undefined when the tile has none. */
+export function mainFileOf({ version, files }: GroupIndex, level: HexLevel, tile: number): string | undefined {
+  return files[level][tile] && `${DATA_PATH}/${version}/${level}/${tile}-main.bin`;
 }
 
 /** Finds a group's compressed hexes in a file: a count, then each group and its length, then the blocks in order. */

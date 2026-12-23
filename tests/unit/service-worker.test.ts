@@ -83,13 +83,15 @@ describe('service worker', () => {
 
   it('leaves the richness map’s scripts out of installs', async () => {
     const { config } = await build();
-    expect(config.globIgnores).toContain('_astro/{RichnessExplorer,groupHexes.worker}*');
+    expect(config.globIgnores).toContain('_astro/{RichnessExplorer,groupHexes.worker,groupMaps,recording}*');
   });
 
   it('picks a strategy for each kind of request', async () => {
     const { config } = await build();
     const handler = (url: string, request?: Partial<Request>) => ruleFor(config, url, request)?.handler;
     expect(handler('https://app.test/data/names.json')).toBe('StaleWhileRevalidate');
+    expect(handler('https://app.test/richness/v1/5/12-main.bin')).toBe('CacheFirst');
+    expect(handler('https://app.test/richness/index.json')).toBe('NetworkFirst');
     expect(handler('https://app.test/species/robin', { mode: 'navigate' })).toBe('NetworkOnly');
     expect(handler('https://api.gbif.org/v2/map/occurrence/density/0/0/0@1x.png')).toBe('CacheFirst');
     expect(ruleFor(config, 'https://api.gbif.org/v1/occurrence/search')?.options?.cacheName).toBe('gbif-json');

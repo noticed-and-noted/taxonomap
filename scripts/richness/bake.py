@@ -23,7 +23,7 @@ from groups import RANKS, Group, all_groups, number_species, parents_of, row_ran
 from hexes import CHILDREN, hexes_at, neighbours, place_sql
 
 HERE = Path(__file__).resolve().parent
-FORMAT = 1
+FORMAT = 2
 COARSEST, REFERENCE, FINEST = 2, 3, 5
 # From this resolution up, files hold one of the globe's 122 base cells, so a zoomed-in map loads only its surroundings.
 FIRST_TILED = 4
@@ -34,6 +34,13 @@ WORKERS = 4
 ROWS_PER_TASK = 2_000_000
 # Records per species around a hex: below the first an estimate is thin, from the second it is firm.
 THIN_DEPTH, FIRM_DEPTH = 30, 300
+# The groups a hexagon's rating lists, kept together so that one small file answers for all of them. Some of these names
+# are also a genus's, so only ranks from class up count.
+MAIN_GROUPS = (
+    'Life', 'Plantae', 'Fungi', 'Mollusca', 'Insecta', 'Arachnida',
+    'Aves', 'Mammalia', 'Reptilia', 'Amphibia', 'Teleostei',
+)  # fmt: skip
+SMALLEST_MAIN_RANK = 'class'
 RECORD_STEPS = 13
 COVERAGE_STEPS = 200
 LARGEST_COUNT = 65_535
@@ -169,8 +176,26 @@ def bake_level(connection: duckdb.DuckDBPyConnection, resolution: int, groups: l
     return sorted(results, key=lambda result: result[0])
 
 
-def write_level(results: list, folder: Path) -> dict[str, list[int]]:
-    """Writes a hex size's files, each with a run of groups. Returns the first group in each, by tile."""
+def pack_file(held: list[tuple[int, bytes]]) -> bytes:
+    """One file of groups: how many, each one's place in the list and length, then their hexes."""
+    contents = np.array([len(held), *(number for place, block in held for number in (place, len(block)))], '<u4')
+    return contents.tobytes() + b''.join(block for _, block in held)
+
+
+def main_groups(groups: list[Group]) -> dict[str, int]:
+    """Each main group's place in the list, taking the one with the most species where some share a name."""
+    places = {}
+    for place, group in enumerate(groups):
+        if group.name not in MAIN_GROUPS or group.rank > RANKS.index(SMALLEST_MAIN_RANK):
+            continue
+        held = places.get(group.name)
+        if held is None or group.last - group.first > groups[held].last - groups[held].first:
+            places[group.name] = place
+    return places
+
+
+def write_level(results: list, main: set[int], folder: Path) -> dict[str, list[int]]:
+    """Writes a hex size's files: runs of groups, and the main groups together. Returns each run's first group, by tile."""
     folder.mkdir(parents=True)
     by_tile = defaultdict(list)
     for place, _, _, packed in results:
@@ -186,8 +211,8 @@ def write_level(results: list, folder: Path) -> dict[str, list[int]]:
             files[-1].append((place, block))
             size += len(block)
         for number, held in enumerate(files):
-            contents = np.array([len(held), *(number for place, block in held for number in (place, len(block)))], '<u4')
-            (folder / f'{tile}-{number}.bin').write_bytes(contents.tobytes() + b''.join(block for _, block in held))
+            (folder / f'{tile}-{number}.bin').write_bytes(pack_file(held))
+        (folder / f'{tile}-main.bin').write_bytes(pack_file([held for held in blocks if held[0] in main]))
         firsts[str(tile)] = [held[0][0] for held in files]
     return firsts
 
@@ -237,13 +262,15 @@ def bake(counts: Path, output: Path, snapshot: str, version: str) -> None:
     coarsest = bake_level(connection, COARSEST, candidates, library)
     groups = [candidates[place] for place, most_found, _, _ in coarsest if most_found >= LEAST_SPECIES]
     say('groups with a map', len(groups), 'of', len(candidates))
+    main = main_groups(groups)
+    say('main groups', ', '.join(main))
     files = {}
     for resolution in range(COARSEST, FINEST + 1):
         results = bake_level(connection, resolution, groups, library)
         if resolution == REFERENCE:
             write_groups(groups, [peak for _, _, peak, _ in results], folder)
-        files[resolution] = write_level(results, folder / str(resolution))
-    index = {'format': FORMAT, 'version': version, 'snapshot': snapshot, 'files': files}
+        files[resolution] = write_level(results, set(main.values()), folder / str(resolution))
+    index = {'format': FORMAT, 'version': version, 'snapshot': snapshot, 'main': main, 'files': files}
     (output / 'index.json').write_text(json.dumps(index, separators=(',', ':')))
     (output / 'group_map.so').unlink()
     say('done')

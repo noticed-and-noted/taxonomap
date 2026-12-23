@@ -36,8 +36,8 @@ describe('loadGroups', () => {
   it('refuses a missing file, and a format it can’t read', async () => {
     serve({});
     await expect(loadGroups()).rejects.toThrow('answered 404');
-    serve({ '/richness/index.json': { ...INDEX, format: 2 } });
-    await expect(loadGroups()).rejects.toThrow('format 2');
+    serve({ '/richness/index.json': { ...INDEX, format: 1 } });
+    await expect(loadGroups()).rejects.toThrow('format 1');
   });
 });
 

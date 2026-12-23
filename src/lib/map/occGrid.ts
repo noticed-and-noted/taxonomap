@@ -333,7 +333,7 @@ function yearCounts(properties: Record<string, unknown>): Record<string, number>
 export const hexCentre = (hex: Hex): LngLat => ringCentre(hex.geometry.coordinates[0]!);
 
 /** The centre of a cell's ring: the mean of its vertices (the ring repeats the first one at the end). */
-export function ringCentre(ring: readonly GeoJSON.Position[]): LngLat {
+export function ringCentre(ring: readonly (readonly number[])[]): LngLat {
   const vertices = ring.slice(0, -1);
   const sum = (index: 0 | 1) => vertices.reduce((total, vertex) => total + (vertex[index] as number), 0);
   return [sum(0) / vertices.length, sum(1) / vertices.length];

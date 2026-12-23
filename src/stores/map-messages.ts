@@ -21,6 +21,9 @@ export interface HexGeometry {
 /** Geometry of the selected hex, published by MapCanvas. */
 export const $hexGeometry = atom<HexGeometry | null>(null);
 
+/** The hexagon the Stats tab's "how well recorded" is for, lng/lat, dashed on the map while it shows. */
+export const $ratedRing = atom<[number, number][] | null>(null);
+
 /** Where the record expanded in the records list sits (lib/map/recordPlace.ts), published by HexRecords for the map. */
 export const $recordPlace = atom<RecordPlace | null>(null);
 

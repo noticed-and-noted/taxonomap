@@ -48,8 +48,9 @@ export const GROUPS: GroupTable = {
 
 /** The files the unit tests ask for. */
 export const INDEX: GroupIndex = {
-  format: 1,
+  format: 2,
   version: 'v1',
   snapshot: '2026-12-01',
+  main: { Life: 0, Aves: 3 },
   files: { 2: { 0: [0, 3] }, 3: { 0: [0] }, 4: { 12: [3], 13: [0] }, 5: {} },
 };
