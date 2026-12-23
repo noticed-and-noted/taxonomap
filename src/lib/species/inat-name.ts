@@ -1,14 +1,11 @@
-import { inatNames } from '~/lib/photos/taxon-photos';
-import type { SpeciesData } from './data';
+import { inatNames, type PhotoTaxon } from '~/lib/photos/taxon-photos';
 
 /**
- * A species page rendered in the browser, named as iNaturalist names the taxon when the name
- * index didn't name it. The page's photo gallery matches the taxon to iNaturalist anyway and
- * reuses this match (the remembered ID and the fetched taxon), so it costs no extra request.
- * @returns The data with iNaturalist's name, or as it was when iNaturalist has none or fails.
+ * iNaturalist's name for a taxon the name index doesn't name. The page's photo gallery matches the
+ * taxon to iNaturalist anyway and shares this match, so it costs no extra request.
+ * @returns The name, or null when iNaturalist has none or fails.
  */
-export async function withInatName(data: SpeciesData): Promise<SpeciesData> {
-  const names = await inatNames([{ key: data.key, rank: data.rank }]).catch(() => null);
-  const name = names?.get(data.key);
-  return name ? { ...data, commonName: name } : data;
+export async function inatNameOf({ key, rank }: PhotoTaxon): Promise<string | null> {
+  const names = await inatNames([{ key, rank }]).catch(() => null);
+  return names?.get(key) ?? null;
 }

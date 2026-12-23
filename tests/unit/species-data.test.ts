@@ -102,6 +102,19 @@ describe('loadSpeciesData', () => {
     expect(calls.length).toBeLessThanOrEqual(8);
   });
 
+  it('asks for what needs only the key without waiting for the taxon', async () => {
+    const calls = stubNetwork(() => new Promise(() => {}));
+    const { loadSpeciesData } = await load();
+    void loadSpeciesData(2492462);
+    await vi.waitFor(() => expect(calls).toHaveLength(4));
+    expect(calls.map((call) => call.pathname).sort()).toEqual([
+      '/graphql',
+      '/v1/species/2492462',
+      '/v1/species/2492462/synonyms',
+      '/v1/species/2492462/vernacularNames',
+    ]);
+  });
+
   it('lists a sibling without a common name when neither the index nor GBIF has one', async () => {
     gbif();
     const { loadSpeciesData } = await load();

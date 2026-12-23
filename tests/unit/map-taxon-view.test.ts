@@ -22,7 +22,7 @@ function cell([lng, lat]: [number, number], total: number, home = true): Hex {
   ];
   return {
     type: 'Feature',
-    properties: { id: `${lng},${lat}`, total, home },
+    properties: { id: `${lng},${lat}`, level: 4, total, home },
     geometry: { type: 'Polygon', coordinates: [[...corners, corners[0]!]] },
   };
 }

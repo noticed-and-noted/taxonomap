@@ -11,6 +11,8 @@ interface Props {
   ogImage?: string;
   noindex?: boolean;
   canonical?: string;
+  /** False where nothing in the serif shows at first (the map): it then loads after the map rather than ahead of it. */
+  hasSerifPreload?: boolean;
 }
 
 // The marketing site's share card; a page can pass its own.
@@ -22,6 +24,7 @@ const {
   ogImage = DEFAULT_OG_IMAGE,
   noindex = false,
   canonical,
+  hasSerifPreload = true,
 } = Astro.props;
 
 const siteName = 'Taxonomap';
@@ -47,7 +50,7 @@ const ogImageUrl = ogImage && Astro.site ? new URL(ogImage, Astro.site).href : u
     <link rel="preconnect" href={GBIF_API_BASE} crossorigin />
     <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin />
     <link rel="preload" href={sansLatin} as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href={serifLatin} as="font" type="font/woff2" crossorigin />
+    {hasSerifPreload && <link rel="preload" href={serifLatin} as="font" type="font/woff2" crossorigin />}
 
     <meta property="og:site_name" content={siteName} />
     <meta property="og:title" content={fullTitle} />
@@ -110,6 +113,7 @@ const ogImageUrl = ogImage && Astro.site ? new URL(ogImage, Astro.site).href : u
     <slot />
 
     <script>
+      import { afterMapDrawn } from '~/lib/after-map';
       import { MINUTE } from '~/lib/util/time';
       import { $applyUpdate } from '~/stores/app-update';
       import { watchTreeEntry } from '~/stores/tree-return';
@@ -166,7 +170,13 @@ const ogImageUrl = ogImage && Astro.site ? new URL(ogImage, Astro.site).href : u
           document.addEventListener('visibilitychange', checkForUpdate);
           setInterval(checkForUpdate, UPDATE_CHECK_INTERVAL_MS);
           // Without a worker the site still works, just not offline (Safari's private windows allow none).
-          wb.register().catch(() => undefined);
+          const register = () => void wb.register().catch(() => undefined);
+          // A first install downloads the whole app, so on the map it waits until the map has drawn. With a worker
+          // already in charge it can't wait: a deploy found meanwhile would pass for one this page already has.
+          const isFirstInstall = !navigator.serviceWorker.controller;
+          const isMapShown = document.querySelector('.app-shell[data-map="full"]') !== null;
+          if (isFirstInstall && isMapShown) afterMapDrawn(register);
+          else register();
         });
         // Offline, the worker answers every page with the offline page: reload into it rather than show a broken app.
         // Listen straight away, not once workbox-window loads, or a connection lost while it loads goes unnoticed.

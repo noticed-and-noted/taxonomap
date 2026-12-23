@@ -4,9 +4,13 @@
  * reacts to drags, flights, filter changes and failures. MapLibre is
  * replaced by a flat Web Mercator map with the same methods.
  */
+import { VectorTile } from '@mapbox/vector-tile';
 import type { Map as MlMap } from 'maplibre-gl';
+import { PbfReader } from 'pbf';
 import { $gbifStale, type TileFilter } from '~/lib/gbif';
-import { tileAt } from '~/lib/map/occGrid';
+import { HEX_TILE_LAYER, tileAt } from '~/lib/map/occGrid';
+import { answerHexTile } from '~/lib/map/hexSource';
+import { storeHexes } from '~/lib/map/hexTileEncoder';
 import { createOccLayer as create, type OccLayer } from '~/lib/map/occLayer';
 import { WORLD_CELLS_ACROSS } from '~/lib/map/worldCells';
 import { hexAt, mvt } from './helpers/tiles';
@@ -19,7 +23,7 @@ const LAT_LIMIT = 85.0511;
 function fakeMap(options: { zoom?: number; center?: [number, number]; loaded?: boolean } = {}) {
   let zoom = options.zoom ?? 4;
   let center = options.center ?? [0, 0];
-  const handlers = new Map<string, Set<() => void>>();
+  const handlers = new Map<string, Set<(event?: unknown) => void>>();
   /** Handlers added with `once`, which `off` takes away too, as MapLibre's does. */
   const firesOnce = new Set<() => void>();
   const size = () => 512 * 2 ** zoom;
@@ -34,7 +38,9 @@ function fakeMap(options: { zoom?: number; center?: [number, number]; loaded?: b
   const map = {
     getCanvas: () => ({ clientWidth: WIDTH, clientHeight: HEIGHT }),
     getZoom: () => zoom,
+    getMinZoom: () => 1,
     getCenter: () => ({ lng: center[0], lat: center[1] }),
+    getProjection: () => ({ type: 'mercator' }),
     project(coord: unknown) {
       const [worldX, worldY] = world(lngLat(coord));
       const [centreX, centreY] = world(center);
@@ -58,6 +64,8 @@ function fakeMap(options: { zoom?: number; center?: [number, number]; loaded?: b
       firesOnce.add(handler);
     },
     loaded: () => options.loaded ?? true,
+    // No style in: drawing the hexes is tested in map-hex-source.test.ts.
+    getLayer: () => undefined,
     easeTo,
     flyTo,
   };
@@ -69,14 +77,38 @@ function fakeMap(options: { zoom?: number; center?: [number, number]; loaded?: b
       center = target;
       zoom = nextZoom;
     },
-    fire(eventName: string) {
+    fire(eventName: string, event?: unknown) {
       for (const handler of [...(handlers.get(eventName) ?? [])]) {
         if (firesOnce.has(handler)) map.off(eventName, handler);
-        handler();
+        handler(event);
       }
     },
     listening: (eventName: string) => handlers.get(eventName)?.size ?? 0,
   };
+}
+
+/** Gives a fake map a style with the first hex slot, whose other slot's tiles load at once. */
+function withStyle(fake: ReturnType<typeof fakeMap>) {
+  const refreshTiles = vi.fn();
+  const slots = new Map<string, Record<string, unknown>>([
+    ['occ-fill', { 'fill-opacity': 0.7, visibility: 'visible' }],
+  ]);
+  Object.assign(fake.map, {
+    refreshTiles,
+    getLayer: (id: string) => slots.get(id),
+    getSource: () => undefined,
+    getFilter: () => undefined,
+    addSource: () => {},
+    addLayer: ({ id, paint, layout }: { id: string; paint: object; layout: object }) =>
+      slots.set(id, { ...paint, ...layout }),
+    removeLayer: (id: string) => slots.delete(id),
+    getPaintProperty: (id: string, name: string) => slots.get(id)![name],
+    setPaintProperty: (id: string, name: string, value: unknown) => (slots.get(id)![name] = value),
+    getLayoutProperty: (id: string, name: string) => slots.get(id)![name],
+    setLayoutProperty: (id: string, name: string, value: unknown) => (slots.get(id)![name] = value),
+    isSourceLoaded: () => true,
+  });
+  return refreshTiles;
 }
 
 /** Layer callbacks, with a filter that can be changed. */
@@ -86,8 +118,8 @@ function callbacks(initial: TileFilter = {}) {
   return {
     o: {
       filter: () => filter,
-      onCells: vi.fn<(collection: GeoJSON.FeatureCollection<GeoJSON.Polygon>) => void>(),
-      onChanges: vi.fn<(add: { properties: { id: string } }[], remove: string[]) => void>(),
+      onCells: vi.fn<(totals: number[], level: number) => void>(),
+      onMoreCells: vi.fn<(totals: number[], level: number) => void>(),
       onLevel: vi.fn(),
       onProgress: vi.fn(),
       onFailed: vi.fn(),
@@ -165,8 +197,11 @@ const settle = async () => {
   for (let attempt = 0; attempt < 30; attempt++) await new Promise((resolve) => setImmediate(resolve));
 };
 const key = (tile: { x: number; y: number }) => `${tile.x}/${tile.y}`;
-const ids = (collection: GeoJSON.FeatureCollection) =>
-  collection.features.map((feature) => (feature.properties as { id: string }).id).sort();
+const ids = (layer: Pick<OccLayer, 'cells'>) =>
+  layer
+    .cells()
+    .map((cell) => cell.properties.id)
+    .sort();
 
 /** Every layer a test makes, destroyed after it so none keeps loading into the next. */
 const layers: OccLayer[] = [];
@@ -287,13 +322,31 @@ describe('occurrence layer', () => {
     map.moveTo([-120, 40]);
     map.fire('moveend');
     await settle();
-    expect(asked).toEqual([]);
+    // Coarse tiles, loaded in case of a zoom out, are few and asked for whatever the world tile shows.
+    const fine = () => asked.filter((request) => request.z === 4);
+    expect(fine()).toEqual([]);
     map.moveTo([0, 0]);
     map.fire('moveend');
     await settle();
-    expect(asked.map(key)).toContain('8/7');
-    expect(asked.every((request) => Math.abs(request.x - 8) <= 1 && Math.abs(request.y - 7) <= 1)).toBe(true);
+    expect(fine().map(key)).toContain('8/7');
+    expect(fine().every((request) => Math.abs(request.x - 8) <= 1 && Math.abs(request.y - 7) <= 1)).toBe(true);
     expect(worldTilesAsked).toHaveLength(1);
+  });
+
+  it('asks for every tile when the world tile will not decode or is cut off', async () => {
+    const cutOff = () => new Response(new ReadableStream({ start: (stream) => stream.error(new Error('cut off')) }));
+    for (const broken of [() => new Uint8Array([0xff, 0xff, 0xff]).buffer, cutOff]) {
+      worldTile = broken;
+      const asked = network();
+      const map = fakeMap({ center: [120, 40] });
+      createOccLayer(map.map, callbacks({ taxonKeys: [5] }).o);
+      await settle();
+      asked.length = 0;
+      map.moveTo([-120, 40]);
+      map.fire('moveend');
+      await settle();
+      expect(asked.some((request) => request.z === 4)).toBe(true);
+    }
   });
 
   it('asks for no world tile with ad hoc filters, whose world tile places records too coarsely', async () => {
@@ -329,7 +382,7 @@ describe('occurrence layer', () => {
     const layer: OccLayer = createOccLayer(fakeMap().map, {
       ...o,
       onProgress: (done, total) => {
-        if (done && done === total) requestAnimationFrame(() => cellsSeen.push(layer.collection().features.length));
+        if (done && done === total) requestAnimationFrame(() => cellsSeen.push(layer.cells().length));
       },
     });
     await settle();
@@ -347,10 +400,13 @@ describe('occurrence layer', () => {
     expect(o.onLevel).toHaveBeenCalledWith(4);
     expect(key(asked[0]!)).toBe('8/8');
     // The view at zoom 4 spans a few tiles each way; the ring adds a tile on every side.
-    // Progress counts every tile fetched, view and ring.
-    expect(asked.length).toBeGreaterThan(1);
-    expect(o.onProgress).toHaveBeenNthCalledWith(1, 0, asked.length);
-    expect(o.onProgress).toHaveBeenLastCalledWith(asked.length, asked.length);
+    // Progress counts every tile fetched, view and ring, but not the coarser ones loaded in case you zoom out.
+    const counted = asked.filter((tile) => tile.z === 4).length;
+    expect(counted).toBeGreaterThan(1);
+    expect(asked.slice(counted).every((tile) => tile.z === 3)).toBe(true);
+    expect(asked.length).toBeGreaterThan(counted);
+    expect(o.onProgress).toHaveBeenNthCalledWith(1, 0, counted);
+    expect(o.onProgress).toHaveBeenLastCalledWith(counted, counted);
     expect(o.onCells).toHaveBeenCalled();
     // The new set is only the view's tiles (asked first); the ring follows as changes.
     const middleOf = (feature: GeoJSON.Feature<GeoJSON.Polygon>): [number, number] => {
@@ -360,13 +416,12 @@ describe('occurrence layer', () => {
         ring.reduce((sum, vertex) => sum + vertex[1]!, 0) / ring.length,
       ];
     };
-    const firstSet = o.onCells.mock.calls[0]![0].features;
-    expect(firstSet.length).toBeLessThan(new Set(asked.map(key)).size);
-    expect(firstSet.map((feature) => key(tileAt(middleOf(feature), 4))).sort()).toEqual(
-      asked.slice(0, firstSet.length).map(key).sort(),
-    );
-    const drawn = layer.collection().features;
-    expect(drawn.map((feature) => key(tileAt(middleOf(feature), 4))).sort()).toEqual(asked.map(key).sort());
+    const atLevel = asked.filter((tile) => tile.z === 4);
+    const [firstSet, level] = o.onCells.mock.calls[0]!;
+    expect(level).toBe(4);
+    expect(firstSet.length).toBeLessThan(atLevel.length);
+    const drawn = layer.cells();
+    expect(drawn.map((feature) => key(tileAt(middleOf(feature), 4))).sort()).toEqual(atLevel.map(key).sort());
     const cell = drawn[0]!;
     expect(layer.cellAt(middleOf(cell))).toBe(cell);
     expect(layer.cellAt([170, 0])).toBeUndefined();
@@ -413,17 +468,16 @@ describe('occurrence layer', () => {
     const empty = new Set<string>();
     const options = {
       ...callbacks().o,
-      isEmpty: (hex: { properties: { id: string } }) => empty.has(hex.properties.id),
+      emptyCheck: () => (empty.size ? (hex: { properties: { id: string } }) => empty.has(hex.properties.id) : null),
     };
     const layer = createOccLayer(map.map, options);
     await settle();
-    const cell = layer.collection().features[0]!;
+    const cell = layer.cells()[0]!;
     const id = (cell.properties as { id: string }).id;
     empty.add(id);
     layer.redraw();
     await settle();
-    expect(options.onChanges).toHaveBeenLastCalledWith([], [id]);
-    expect(ids(layer.collection())).not.toContain(id);
+    expect(ids(layer)).not.toContain(id);
     const ring = cell.geometry.coordinates[0]!;
     expect(
       layer.cellAt([
@@ -441,7 +495,7 @@ describe('occurrence layer', () => {
     expect(asked.map((tile) => `${tile.z}:${key(tile)}`)).toEqual(['0:0/0']);
   });
 
-  it('keeps the old cells up until the new view has loaded, then passes on only the changes', async () => {
+  it('keeps the old cells up until the new view has loaded, then tells of only the cells that are new', async () => {
     const held = gate();
     const asked = network((request) => (key(request) === '8/8' ? held.hold(request) : undefined));
     const map = fakeMap();
@@ -449,46 +503,22 @@ describe('occurrence layer', () => {
     const layer = createOccLayer(map.map, o);
     await settle();
     expect(o.onCells).not.toHaveBeenCalled();
+    expect(layer.cells()).toEqual([]);
     held.release();
     await settle();
     expect(o.onCells).toHaveBeenCalledOnce();
-    const before = new Set(ids(layer.collection()));
-    o.onChanges.mockClear();
+    const before = new Set(ids(layer));
+    o.onMoreCells.mockClear();
 
-    // Pan east by a tile (22.5° at level 4): new tiles' cells come in; the west's linger, still near the view.
+    // Pan east by a tile (22.5° at level 4): one more column of tiles, one cell each.
     map.moveTo([22.5, 0]);
     map.fire('moveend');
     await settle();
     expect(o.onCells).toHaveBeenCalledOnce();
-    const added = () => o.onChanges.mock.calls.flatMap(([add]) => add.map((hex) => hex.properties.id));
-    const removed = () => o.onChanges.mock.calls.flatMap(([, remove]) => remove);
-    expect(added().length).toBeGreaterThan(0);
-    expect(removed()).toEqual([]);
-    expect(added().some((id) => before.has(id))).toBe(false);
-
-    // Two more tiles east: the far west is now out of reach, and goes.
-    map.moveTo([67.5, 0]);
-    map.fire('moveend');
-    await settle();
-    expect(removed().length).toBeGreaterThan(0);
-    expect(removed().every((id) => before.has(id))).toBe(true);
-    expect(asked.filter((tile) => key(tile) === '8/8')).toHaveLength(1);
-  });
-
-  it('sends a burst of new cells a few hundred a frame', async () => {
-    // A ring tile (sent as changes, not in the new set) full of hexes: 30 × 30, far more than a frame's share.
-    const grid = Array.from({ length: 900 }, (_unused, index) => ({
-      ring: hexAt(100 + (index % 30) * 130, 100 + Math.floor(index / 30) * 130, 50),
-      total: 2,
-    }));
-    network((request) => (key(request) === '10/8' ? mvt(grid) : undefined));
-    const map = fakeMap();
-    const { o } = callbacks();
-    const layer = createOccLayer(map.map, o);
-    await settle();
-    const batches = o.onChanges.mock.calls.map(([add]) => add.length);
-    expect(Math.max(...batches)).toBeLessThanOrEqual(500);
-    expect(layer.collection().features.length).toBeGreaterThan(900);
+    const added = ids(layer).filter((id) => !before.has(id));
+    expect(added.length).toBeGreaterThan(0);
+    expect(o.onMoreCells.mock.calls.flatMap(([totals]) => totals)).toHaveLength(added.length);
+    expect(asked.filter((tile) => tile.z === 4 && key(tile) === '8/8')).toHaveLength(1);
   });
 
   it('updates a cell whose count changes when a better copy arrives', async () => {
@@ -505,19 +535,18 @@ describe('occurrence layer', () => {
     const layer = createOccLayer(map.map, o);
     await settle();
     expect(o.onCells).toHaveBeenCalledOnce();
-    const padded = layer.collection().features[0]!.properties as { id: string; total: number; home: boolean };
+    const padded = layer.cells()[0]!.properties as { id: string; total: number; home: boolean };
     expect(padded).toMatchObject({ total: 30, home: false });
     held.release();
     await settle();
-    expect(o.onChanges).toHaveBeenCalledWith(
-      [expect.objectContaining({ properties: expect.objectContaining({ total: 10 }) })],
-      [padded.id],
-    );
-    expect(layer.collection().features.map((feature) => (feature.properties as { total: number }).total)).toEqual([10]);
+    expect(ids(layer)).toEqual([padded.id]);
+    expect(layer.cells().map((feature) => (feature.properties as { total: number }).total)).toEqual([10]);
   });
 
   it('copes with failures: unreachable, throttled, rejected and empty tiles', async () => {
     const asked = network((request) => {
+      // The coarser tiles hold records, or the tiles inside them would be known to be empty.
+      if (request.z !== 4) return undefined;
       if (key(request) === '8/8') throw new TypeError('offline');
       if (key(request) === '7/8') return new Response(null, { status: 503 });
       if (key(request) === '8/7') return new Response(null, { status: 400 });
@@ -543,15 +572,21 @@ describe('occurrence layer', () => {
     ]);
   });
 
-  it('waits for the map to load', async () => {
+  it.each(['style.load', 'load'])('waits for the map’s style (%s), then plans its first view once', async (ready) => {
     const asked = network();
     const map = fakeMap({ loaded: false });
-    createOccLayer(map.map, callbacks().o);
+    const { o } = callbacks();
+    createOccLayer(map.map, o);
     await settle();
     expect(asked).toHaveLength(0);
-    map.fire('load');
+    map.fire(ready);
     await settle();
     expect(asked.length).toBeGreaterThan(0);
+
+    o.onProgress.mockClear();
+    map.fire('load');
+    map.fire('style.load');
+    expect(o.onProgress).not.toHaveBeenCalled();
   });
 
   it('loads at once on a loaded map whose repaint for the level leaves it busy', async () => {
@@ -595,17 +630,124 @@ describe('occurrence layer', () => {
     await settle();
     expect(count()).toBe(afterFirst);
 
-    // Zoomed to another level mid-drag: wait for the move to end.
-    now.mockReturnValue(1400);
-    map.moveTo([120, 0], 6);
+    map.fire('moveend');
+    await settle();
+    expect(count()).toBeGreaterThan(afterFirst);
+  });
+
+  it('changes level as a zoom passes into another, asking for its view alone until the zoom ends', async () => {
+    const asked = network();
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    const map = fakeMap({ zoom: 4 });
+    const { o } = callbacks();
+    const layer = createOccLayer(map.map, o);
+    await settle();
+    asked.length = 0;
+
+    // A hair past the edge: not yet, or resting there would flicker.
+    map.moveTo([0, 0], 5.01);
+    map.fire('move');
+    expect(o.onLevel).toHaveBeenLastCalledWith(4);
+
+    now.mockReturnValue(1100);
+    map.moveTo([0, 0], 6.1);
     map.fire('move');
     await settle();
-    expect(count()).toBe(afterFirst);
+    expect(o.onLevel).toHaveBeenLastCalledWith(6);
+    const passing = asked.length;
+    expect(passing).toBeGreaterThan(0);
+    expect(ids(layer).every((id) => id.startsWith('6:'))).toBe(true);
 
     map.fire('moveend');
     await settle();
+    expect(asked.length).toBeGreaterThan(passing);
+  });
+
+  it('loads for where a fast zoom out is heading, and settles on the level it ends at', async () => {
+    const asked = network();
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    const map = fakeMap({ zoom: 6.8 });
+    withStyle(map);
+    const { o } = callbacks();
+    const onShown = vi.fn();
+    createOccLayer(map.map, { ...o, onShown });
+    await settle();
+    map.fire('render');
+    expect(onShown).toHaveBeenCalled();
+    onShown.mockClear();
+    /** Moves the map to a zoom at a time, in ms. */
+    const zoomAt = (zoom: number, time: number) => {
+      now.mockReturnValue(time);
+      map.moveTo([0, 0], zoom);
+      map.fire('move');
+    };
+    zoomAt(6.8, 2000);
+    asked.length = 0;
+
+    // Eight zooms a second: two further out by the time tiles asked for now are drawn.
+    zoomAt(6, 2100);
+    expect(o.onLevel).toHaveBeenLastCalledWith(4);
+    await settle();
+    expect(asked.some((tile) => tile.z === 4)).toBe(true);
+    expect(asked.some((tile) => tile.z === 5)).toBe(false);
+
+    // Loaded, but too coarse for the view until it gets there.
+    map.fire('render');
+    expect(onShown).not.toHaveBeenCalled();
+
+    // A pause between a wheel's steps keeps the coarser level; stopping short of it goes back.
+    zoomAt(5.9, 2200);
+    expect(o.onLevel).toHaveBeenLastCalledWith(4);
+    await vi.waitFor(() => expect(o.onLevel).toHaveBeenLastCalledWith(5));
+    // A pause at a level that suits the view changes nothing.
+    o.onLevel.mockClear();
+    zoomAt(5.9, 2300);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(o.onLevel).not.toHaveBeenCalled();
+    map.fire('moveend');
+    expect(o.onLevel).not.toHaveBeenCalled();
+  });
+
+  it('passes through a level mid-flight only when its view is loaded', async () => {
+    const asked = network();
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    const map = fakeMap({ zoom: 5 });
+    const { o } = callbacks();
+    createOccLayer(map.map, o);
+    await settle();
+    // The level below is loaded in case of a zoom out; the one below that is not.
+    map.map.flyTo({ center: [0, 0], zoom: 5 });
+    await settle();
+    asked.length = 0;
+    map.moveTo([0, 0], 4.5);
+    map.fire('move');
+    expect(o.onLevel).toHaveBeenLastCalledWith(4);
+    now.mockReturnValue(1100);
+    map.moveTo([0, 0], 2.5);
+    map.fire('move');
+    await settle();
+    expect(o.onLevel).toHaveBeenLastCalledWith(4);
+    expect(asked).toEqual([]);
+
+    map.moveTo([0, 0], 5);
+    map.fire('moveend');
+    await settle();
+    expect(o.onLevel).toHaveBeenLastCalledWith(5);
+  });
+
+  it('re-plans at the new level when a zoom ends', async () => {
+    const asked = network(() => new ArrayBuffer(0));
+    const map = fakeMap();
+    const { o } = callbacks();
+    createOccLayer(map.map, o);
+    await settle();
+    map.moveTo([120, 0], 6);
+    map.fire('moveend');
+    await settle();
     expect(o.onLevel).toHaveBeenLastCalledWith(6);
-    expect(asked.at(-1)!.z).toBe(6);
+    // Then the level below, in case of a zoom out.
+    expect(asked.some((tile) => tile.z === 6)).toBe(true);
+    expect(asked.at(-1)!.z).toBe(5);
   });
 
   it('drops tiles of the old filters, at the level the new ones need', async () => {
@@ -618,7 +760,7 @@ describe('occurrence layer', () => {
     });
     const map = fakeMap({ zoom: 3 });
     const callbackSet = callbacks();
-    createOccLayer(map.map, callbackSet.o);
+    const layer = createOccLayer(map.map, callbackSet.o);
     await settle();
     const first = [...asked];
     expect(first.every((tile) => tile.z === 3 && !tile.adhoc)).toBe(true);
@@ -630,11 +772,13 @@ describe('occurrence layer', () => {
     expect(first.every((tile) => tile.signal.aborted)).toBe(true);
     expect(callbackSet.o.onLevel).toHaveBeenLastCalledWith(2);
     const next = asked.slice(first.length);
-    expect(next.every((tile) => tile.z === 2 && tile.adhoc)).toBe(true);
+    // Level 2, and the one below in case of a zoom out.
+    expect(next[0]!.z).toBe(2);
+    expect(next.every((tile) => tile.z <= 2 && tile.adhoc)).toBe(true);
     held.release();
     await settle();
     expect(callbackSet.o.onCells).toHaveBeenCalledOnce();
-    expect(ids(callbackSet.o.onCells.mock.calls[0]![0]).every((id) => id.startsWith('2:'))).toBe(true);
+    expect(ids(layer).every((id) => id.startsWith('2:'))).toBe(true);
   });
 
   it('drops tiles of the old level once a zoom ends, keeping a flight’s look-ahead', async () => {
@@ -643,7 +787,7 @@ describe('occurrence layer', () => {
     const asked = network((request) => (isHolding ? held.hold(request) : undefined));
     const map = fakeMap({ zoom: 3 });
     const callbackSet = callbacks();
-    createOccLayer(map.map, callbackSet.o);
+    const layer = createOccLayer(map.map, callbackSet.o);
     await settle();
     const first = [...asked];
     expect(first.every((tile) => tile.z === 3)).toBe(true);
@@ -661,7 +805,7 @@ describe('occurrence layer', () => {
     isHolding = false;
     held.release();
     await settle();
-    expect(ids(callbackSet.o.onCells.mock.calls.at(-1)![0]).every((id) => id.startsWith('4:'))).toBe(true);
+    expect(ids(layer).every((id) => id.startsWith('4:'))).toBe(true);
   });
 
   it('asks for each tile once, however often it is queued', async () => {
@@ -737,7 +881,7 @@ describe('occurrence layer', () => {
       const map = fakeMap({ center: [179.9, -5] });
       const layer = createOccLayer(map.map, callbacks().o);
       await settle();
-      const [cell] = layer.collection().features;
+      const [cell] = layer.cells();
       const lat = cell!.geometry.coordinates[0]!.reduce((sum, vertex) => sum + vertex[1]!, 0) / 7;
       const hit = layer.cellAt([at, lat]);
       layer.destroy();
@@ -849,14 +993,14 @@ describe('occurrence layer', () => {
     const { o } = callbacks({ taxonKey: 5 });
     const layer = createOccLayer(map.map, { ...o, baseline: () => ({ taxonKey: 212 }) });
     await settle();
-    const shares = layer.collection().features.map((feature) => (feature.properties as { share?: number }).share);
+    const shares = layer.cells().map((feature) => (feature.properties as { share?: number }).share);
     expect(shares.length).toBeGreaterThan(0);
     expect(new Set(shares)).toEqual(new Set([0.25]));
 
     isBaselineDown = true;
     const unloaded = createOccLayer(fakeMap({ center: [100, 40] }).map, { ...o, baseline: () => ({ taxonKey: 212 }) });
     await settle();
-    expect(unloaded.collection().features).toHaveLength(0);
+    expect(unloaded.cells()).toHaveLength(0);
   });
 
   it('loads the view and ring for what the map shows next last, uncounted, and keeps them loading when current', async () => {
@@ -893,7 +1037,8 @@ describe('occurrence layer', () => {
     const months: (string | null)[] = [];
     vi.stubGlobal('fetch', async (url: string) => {
       if (isWorldTile(url)) return new Response('refused', { status: 400 });
-      months.push(new URL(url).searchParams.get('month'));
+      // Only what is shown now also loads the coarser level, in case of a zoom out.
+      if (url.includes('/4/')) months.push(new URL(url).searchParams.get('month'));
       return new Response(mvt([{ ring: hexAt(2048, 2048), total: 2 }]));
     });
     const callbackSet = callbacks({ taxonKey: 5, months: [1] });
@@ -924,5 +1069,90 @@ describe('occurrence layer', () => {
     expect(asked).toHaveLength(before);
     expect([map.easeTo, map.flyTo].map((spy) => spy.mock.calls.length)).toEqual([1, 1]);
     expect([map.listening('move'), map.listening('moveend'), callbackSet.listeners.size]).toEqual([0, 0, 0]);
+  });
+
+  it('counts a cell on a tile’s edge as its home tile does, or as its neighbour does while that fails', async () => {
+    let isFailing = false;
+    network((request) => {
+      if (key(request) === '8/8') return mvt([{ ring: hexAt(-20, 2048), total: 50 }]);
+      if (key(request) !== '7/8') return new ArrayBuffer(0);
+      return isFailing ? new Response(null, { status: 503 }) : mvt([{ ring: hexAt(4076, 2048), total: 6 }]);
+    });
+    // Just inside tile 8/8, on the part of the cell that crosses into it.
+    const place: [number, number] = [0.2, -11.18];
+    const layer = createOccLayer(fakeMap({ loaded: false }).map, callbacks().o);
+    expect(layer.cellAt(place)).toBeUndefined();
+    isFailing = true;
+    expect((await layer.findCell(place, 4))!.properties.total).toBe(25);
+    isFailing = false;
+    expect((await layer.findCell(place, 4))!.properties.total).toBe(3);
+  });
+});
+
+describe('the map’s hex tiles', () => {
+  /** A layer whose hexes are on the map, and a way to read the cells of its tiles as MapLibre does. */
+  async function shownLayer(options: Partial<Parameters<typeof create>[1]> = {}, filter: TileFilter = {}) {
+    const fake = fakeMap();
+    const refreshTiles = withStyle(fake);
+    const onShown = vi.fn();
+    const layer = createOccLayer(fake.map, { ...callbacks(filter).o, onShown, ...options });
+    await settle();
+    const { url } = layer.tiles()!;
+    async function read(place: string) {
+      const { data, expires } = await answerHexTile({ url: url.replace('{z}/{x}/{y}', place) });
+      const tile = data.byteLength ? new VectorTile(new PbfReader(data)).layers[HEX_TILE_LAYER]! : { length: 0 };
+      const cells = Array.from(
+        { length: tile.length },
+        (_unused, index) => (tile as VectorTile['layers'][string]).feature(index).properties,
+      );
+      return { cells, isComplete: Date.parse(expires) - Date.now() > 60_000 };
+    }
+    return { ...fake, layer, onShown, refreshTiles, read };
+  }
+
+  it('builds each from the loaded tiles under it, and says once its set is up', async () => {
+    network();
+    const { fire, onShown, read } = await shownLayer();
+    expect(onShown).not.toHaveBeenCalled();
+    fire('sourcedata', { sourceId: 'occ-next' });
+    expect(onShown).toHaveBeenCalledOnce();
+    // Four grid tiles, each with a hex in its middle.
+    const { cells, isComplete } = await read('3/4/4');
+    expect(cells.map(({ total }) => total)).toEqual([9, 10, 9, 10]);
+    expect(isComplete).toBe(true);
+    // The far side of the world hasn't loaded, and its rows stop at the pole.
+    expect(await read('3/0/0')).toEqual({ cells: [], isComplete: false });
+  });
+
+  it('draws nothing from tiles far coarser than the grid', async () => {
+    network();
+    const { read } = await shownLayer({ heldLevel: () => 6 });
+    expect(await read('0/0/0')).toEqual({ cells: [], isComplete: true });
+  });
+
+  it('leaves out cells known to be empty', async () => {
+    network();
+    const emptyCheck = () => (hex: { properties: { total: number } }) => hex.properties.total === 9;
+    const { read } = await shownLayer({ emptyCheck });
+    for (const place of ['3/4/4', '3/4/4'])
+      expect((await read(place)).cells.map(({ total }) => total)).toEqual([10, 10]);
+  });
+
+  it('gives each cell its share of the baseline', async () => {
+    network();
+    const { read } = await shownLayer({ baseline: () => ({ taxonKey: 212 }) }, { taxonKey: 5 });
+    expect((await read('3/4/4')).cells.map(({ share }) => share)).toEqual([1, 1, 1, 1]);
+  });
+
+  it('forgets a tile the worker has let go, so it is loaded again', async () => {
+    const asked = network();
+    const { fire, read } = await shownLayer();
+    for (let index = 0; index < 1536; index++) storeHexes(`filler ${index}`, [], { x: 0, y: 0 }, 4);
+    expect(await read('3/4/4')).toEqual({ cells: [], isComplete: false });
+    asked.length = 0;
+    fire('moveend');
+    await settle();
+    expect(asked.map(key)).toContain('8/8');
+    expect((await read('3/4/4')).cells).toHaveLength(4);
   });
 });

@@ -4,8 +4,9 @@
  */
 import type { GeoJSONSource, Map as MlMap } from 'maplibre-gl';
 import { createOccLayer, type OccLayer, type OccLayerOptions, type TileSource } from './occLayer';
-import { SWITCH_ZOOM_PRECISION, zoomPastLevel, type Hex } from './occGrid';
-import { HEX_LAYER, paintHexLayer } from './style';
+import type { HexTile } from './hexTile';
+import { SWITCH_ZOOM_PRECISION, zoomPastLevel } from './occGrid';
+import { paintHexLayer, setHexesVisible, showOverlay } from './style';
 
 /** Migration's month: the records to load, and how they are coloured. */
 export interface HexFrame {
@@ -45,7 +46,6 @@ interface FrameState {
   map: MlMap;
   /** The month shown; set before the occurrence layer starts. */
   hexFrame: HexFrame | null;
-  level: number;
   /** The grid level held; undefined follows the view. */
   heldLevel: number | undefined;
   /** Where the map opened, whose hex size it keeps: it is flat, so moving up or down changes no size on screen. */
@@ -65,14 +65,14 @@ const sourceOf = (map: MlMap, id: string) => map.getSource(id) as GeoJSONSource 
 /** Colours the month's hexes; only called once a month is shown. */
 function paint(state: FrameState) {
   const { tiles, ...colouring } = state.hexFrame!;
-  paintHexLayer(state.map, { level: state.level, isShare: tiles.baseline !== null, ...colouring });
+  paintHexLayer(state.map, { isShare: tiles.baseline !== null, ...colouring });
 }
 
 /**
  * Tiles shared by the share card's preview and every hidden map that renders its image, so remaking the image after a
  * pan or a new setting fetches only the tiles none of them has loaded.
  */
-const shareTiles = new Map<string, Hex[]>();
+const shareTiles = new Map<string, HexTile>();
 
 /** The share card's map is small, so it draws a grid level finer than its zoom would give, for more hexes. */
 const SHARE_FINER_LEVELS = 1;
@@ -91,15 +91,9 @@ function occurrenceOptions(state: FrameState, isStill: boolean): OccLayerOptions
     heldLevel: () => state.heldLevel,
     latitude: state.latitude,
     finerLevels: SHARE_FINER_LEVELS,
-    onCells: (cells) => {
-      sourceOf(state.map, 'occ')?.setData(cells);
-      state.isDrawn = true;
-    },
-    onChanges: (add, remove) => void sourceOf(state.map, 'occ')?.updateData({ add, remove }),
-    onLevel: (level) => {
-      state.level = level;
-      paint(state);
-    },
+    onShown: () => (state.isDrawn = true),
+    // Its cells carry their level, and with it their bins.
+    onLevel: () => {},
     onProgress: (done, total) => (state.isLoading = done < total),
     // GBIF couldn't be reached: the frame draws what it has rather than waiting for tiles that won't come.
     onFailed: () => {
@@ -129,7 +123,6 @@ export function createFrameLayers(map: MlMap, { isStill = false } = {}): FrameLa
   const state: FrameState = {
     map,
     hexFrame: null,
-    level: 0,
     heldLevel: undefined,
     latitude: map.getCenter().lat,
     isLoading: false,
@@ -140,8 +133,8 @@ export function createFrameLayers(map: MlMap, { isStill = false } = {}): FrameLa
   return {
     show: (frame) => {
       // The style is a copy of the page's, whose hexes may be showing (or hidden) from another view.
-      if (map.getLayer(HEX_LAYER))
-        map.setLayoutProperty(HEX_LAYER, 'visibility', frame.kind === 'spread' ? 'none' : 'visible');
+      setHexesVisible(map, frame.kind !== 'spread');
+      showOverlay(map, 'spread', frame.kind === 'spread');
       if (frame.kind === 'spread') {
         sourceOf(map, 'spread')?.setData(frame.cells);
         return;

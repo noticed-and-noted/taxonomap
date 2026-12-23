@@ -105,7 +105,7 @@ The hexes are shaded on a log scale through 8 stops, `--ramp-0` to `--ramp-7`. T
 | Scientific names   | Source Serif 4 italic       | `.sci-name`                              | Every Latin binomial, everywhere                       |
 | Wordmark only      | Fraunces SemiBold, outlined | none (artwork, not a loaded font)        | The letters are drawn shapes; the font is never loaded |
 
-- Fonts are self-hosted through `@fontsource` packages. Don't add Google Fonts links. The sans and serif files are preloaded in `BaseLayout.astro`.
+- Fonts are self-hosted through `@fontsource` packages. Don't add Google Fonts links. The sans and serif files are preloaded in `BaseLayout.astro`, except the serif on the map page, where nothing at first uses it: it loads once the map has drawn (`useLazyPanels`).
 - Use sentence case for headings, buttons and labels.
 - Use `tabular-nums` wherever counts sit in columns or change live.
 

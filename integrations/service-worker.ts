@@ -56,12 +56,13 @@ function precacheOptions(outDir: string) {
     globDirectory: outDir,
     globPatterns: [
       ...(existsSync(`${outDir}/${OFFLINE_PAGE}`) ? [OFFLINE_PAGE] : []),
-      '_astro/*.{js,css}',
+      '_astro/*.{js,mjs,css}',
       '_astro/*-latin-*-normal*.woff2',
       'favicon.svg',
       'manifest.webmanifest',
     ],
-    globIgnores: ['_astro/*-latin-ext-*'],
+    // The introduced-range table is a quarter of the download, and only About and Analyse read it: they fetch it then.
+    globIgnores: ['_astro/*-latin-ext-*', '_astro/griis.*.js'],
     maximumFileSizeToCacheInBytes: MAX_PRECACHED_FILE_BYTES,
     // Astro hashes everything in _astro/, so the URL is the revision and the HTTP cache copy can be reused.
     // Manifest URLs have no leading slash.
