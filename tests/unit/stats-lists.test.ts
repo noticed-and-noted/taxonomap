@@ -10,10 +10,12 @@ import {
   yearsRecorded,
 } from '~/lib/stats/speciesLists';
 import { speciesFoundText } from '~/lib/stats/wording';
-import { facets, stubNetwork } from './helpers/network';
+import { facets, predicateOf, predicatesOf, searchFacets, stubNetwork } from './helpers/network';
 
 const ROBIN = 2492462;
 const CROW = 2482492;
+const FOX = 5219243;
+const OAK = 2878688;
 /** GRIIS lists the rabbit as introduced to Britain. */
 const RABBIT = 2436940;
 const THIS_YEAR = new Date().getFullYear();
@@ -30,81 +32,86 @@ const AROUND = ['POLYGON around', 'POLYGON beside'];
 afterEach(() => vi.unstubAllGlobals());
 
 describe('nearbySpecies', () => {
-  it('lists what the areas around hold and the place lacks', async () => {
-    const calls = stubNetwork((url) =>
-      url.searchParams.getAll('geometry').length > 1
-        ? facets(90, 'SPECIES_KEY', [
+  it('lists what the areas around hold often and the place lacks, from one request', async () => {
+    const calls = stubNetwork(() =>
+      searchFacets([
+        [
+          'speciesKey',
+          [
             [ROBIN, 60],
-            [CROW, 30],
-          ])
-        : facets(5, 'SPECIES_KEY', [[ROBIN, 5]]),
+            [CROW, 10],
+            [RABBIT, 9],
+          ],
+        ],
+        ['speciesKey', [[ROBIN, 5]]],
+      ]),
     );
-    expect(await nearbySpecies(newPlace(), AROUND, signal)).toEqual([{ key: CROW, records: 30 }]);
-    expect(calls[0]!.searchParams.get('facetMincount')).toBe('10');
-  });
-
-  it('asks nothing of the place when nothing is around it', async () => {
-    const calls = stubNetwork(() => ({ ...facets(0, 'SPECIES_KEY', []), facets: [] }));
-    expect(await nearbySpecies(newPlace(), ['POLYGON empty'], signal)).toEqual([]);
+    expect(await nearbySpecies(newPlace(), AROUND, signal)).toEqual([{ key: CROW, records: 10 }]);
     expect(calls).toHaveLength(1);
+    const variables = calls[0]!.searchParams.get('variables')!;
+    expect(AROUND.every((outline) => variables.includes(outline))).toBe(true);
   });
 
-  it('gives up on a place with too many species, a page at a time', async () => {
-    const calls = stubNetwork((url) => {
-      const offset = Number(url.searchParams.get('facetOffset') ?? 0);
-      return facets(
-        1,
-        'SPECIES_KEY',
-        // Each page starts with the last species of the one before, as GBIF's can when they tie.
-        Array.from({ length: 1000 }, (_unused, index) => [offset + index, 20]),
-      );
-    });
-    await expect(speciesNotSince(newPlace(), 2000, signal)).rejects.toThrow(TooManySpeciesError);
-    expect(calls).toHaveLength(11);
-    // GBIF refuses to start a page any further in.
-    expect(calls.at(-1)!.searchParams.get('facetOffset')).toBe('10000');
+  it('gives up on a place with too many species rather than compare part of them', async () => {
+    const tooMany = Array.from({ length: 200_000 }, (_unused, index): [number, number] => [index, 20]);
+    stubNetwork(() =>
+      searchFacets([
+        ['speciesKey', tooMany],
+        ['speciesKey', []],
+      ]),
+    );
+    await expect(nearbySpecies(newPlace(), AROUND, signal)).rejects.toThrow(TooManySpeciesError);
   });
 });
 
 describe('lists split at a year', () => {
-  const answer = (url: URL) =>
-    url.searchParams.get('year') === '1000,2016'
-      ? facets(20, 'SPECIES_KEY', [
+  const answer = () =>
+    searchFacets([
+      [
+        'speciesKey',
+        [
           [ROBIN, 12],
-          [RABBIT, 8],
-        ])
-      : facets(20, 'SPECIES_KEY', [
+          [RABBIT, 5],
+          [FOX, 4],
+        ],
+      ],
+      [
+        'speciesKey',
+        [
           [CROW, 11],
           [ROBIN, 9],
-        ]);
+          [OAK, 4],
+        ],
+      ],
+    ]);
 
   it('finds what was recorded before and not since, whatever dates are filtered to', async () => {
     const calls = stubNetwork(answer);
     const place = newPlace({ eventDate: '2020-01-01,*', year: [2020, 2021] });
-    expect(await speciesNotSince(place, 2016, signal)).toEqual([{ key: RABBIT, records: 8 }]);
-    expect(calls.map((url) => url.searchParams.get('year'))).toEqual(['1000,2016', `2017,${THIS_YEAR}`]);
-    expect(calls.some((url) => url.searchParams.has('eventDate'))).toBe(false);
-    expect(calls.map((url) => url.searchParams.get('facetMincount'))).toEqual(['5', null]);
+    expect(await speciesNotSince(place, 2016, signal)).toEqual([{ key: RABBIT, records: 5 }]);
+    expect(calls).toHaveLength(1);
+    const searches = predicatesOf(calls[0]!);
+    expect(searches.map(({ year }) => year)).toEqual([['1000,2016'], [`2017,${THIS_YEAR}`]]);
+    expect(searches.some((search) => 'eventDate' in search)).toBe(false);
   });
 
-  it('finds what is new since', async () => {
-    stubNetwork(answer);
-    expect(await speciesNewSince(newPlace(), 2016, signal)).toEqual([{ key: CROW, records: 11 }]);
-  });
-
-  it('skips a list no longer wanted', async () => {
+  it('finds what is new since, from the request the other list made', async () => {
     const calls = stubNetwork(answer);
-    await expect(speciesNewSince(newPlace(), 2016, AbortSignal.abort())).rejects.toThrow('aborted');
-    expect(calls).toHaveLength(0);
+    const place = newPlace();
+    const lists = [speciesNotSince(place, 2016, signal), speciesNewSince(place, 2016, signal)];
+    expect((await Promise.all(lists))[1]).toEqual([{ key: CROW, records: 11 }]);
+    expect(calls).toHaveLength(1);
   });
 });
 
 describe('threatenedSpecies', () => {
-  const answer = (country: string | undefined) => (url: URL) => {
-    if (url.searchParams.has('facet', 'country')) return facets(9, 'COUNTRY', country ? [[country, 9]] : []);
-    const category = url.searchParams.get('iucnRedListCategory');
-    return facets(9, 'SPECIES_KEY', category === 'EN' ? [[RABBIT, 65]] : category === 'VU' ? [[CROW, 2]] : []);
-  };
+  const answer = (country: string | undefined) => () =>
+    searchFacets([
+      ['countryCode', country ? [[country, 9]] : []],
+      ['speciesKey', []],
+      ['speciesKey', [[RABBIT, 65]]],
+      ['speciesKey', [[CROW, 2]]],
+    ]);
 
   it('lists the worst off first, without those introduced to the country', async () => {
     const calls = stubNetwork(answer('GB'));
@@ -112,7 +119,9 @@ describe('threatenedSpecies', () => {
       species: [{ key: CROW, records: 2, category: 'VU' }],
       country: 'GB',
     });
-    expect(calls[0]!.searchParams.getAll('basisOfRecord')).not.toContain('PRESERVED_SPECIMEN');
+    const searches = predicatesOf(calls[0]!);
+    expect(searches.map(({ iucnRedListCategory }) => iucnRedListCategory)).toEqual([undefined, ['CR'], ['EN'], ['VU']]);
+    expect(searches[1]!['basisOfRecord']).not.toContain('PRESERVED_SPECIMEN');
   });
 
   it('keeps every one at sea', async () => {
@@ -122,35 +131,49 @@ describe('threatenedSpecies', () => {
   });
 
   it('keeps to the filters’ own categories and kinds of record', async () => {
-    const calls = stubNetwork(answer('GB'));
-    await threatenedSpecies(newPlace({ iucn: ['VU', 'LC'], basisOfRecord: ['HUMAN_OBSERVATION'] }), signal);
-    expect(calls[0]!.searchParams.getAll('iucnRedListCategory')).toEqual(['VU']);
-    expect(calls[0]!.searchParams.getAll('basisOfRecord')).toEqual(['HUMAN_OBSERVATION']);
+    const calls = stubNetwork(() =>
+      searchFacets([
+        ['countryCode', []],
+        ['speciesKey', [[CROW, 2]]],
+      ]),
+    );
+    const place = newPlace({ iucn: ['VU', 'LC'], basisOfRecord: ['HUMAN_OBSERVATION'] });
+    expect((await threatenedSpecies(place, signal)).species).toEqual([{ key: CROW, records: 2, category: 'VU' }]);
+    const [, ...searches] = predicatesOf(calls[0]!);
+    expect(searches).toHaveLength(1);
+    expect(searches[0]).toMatchObject({ iucnRedListCategory: ['VU'], basisOfRecord: ['HUMAN_OBSERVATION'] });
   });
 
-  it('has none among specimens alone', async () => {
-    const calls = stubNetwork(answer('GB'));
-    const specimens = newPlace({ basisOfRecord: ['PRESERVED_SPECIMEN'] });
-    expect(await threatenedSpecies(specimens, signal)).toEqual({ species: [], country: undefined });
-    expect(calls).toHaveLength(0);
-  });
+  it.each<OccurrenceFilter>([{ basisOfRecord: ['PRESERVED_SPECIMEN'] }, { iucn: ['LC'] }])(
+    'has none, and asks for none, when the filters leave no such record: %o',
+    async (filter) => {
+      const calls = stubNetwork(answer('GB'));
+      expect(await threatenedSpecies(newPlace(filter), signal)).toEqual({ species: [], country: undefined });
+      expect(calls).toHaveLength(0);
+    },
+  );
 });
 
 describe('yearsRecorded', () => {
-  it('gives the first and last years', async () => {
-    stubNetwork(() =>
-      facets(9, 'YEAR', [
-        [2004, 5],
-        [1998, 3],
-        [2013, 1],
-      ]),
-    );
-    expect(await yearsRecorded(newPlace({ year: [2020, 2020] }), CROW, signal)).toEqual({ first: 1998, last: 2013 });
-  });
-
-  it('is null when no record has a year', async () => {
-    stubNetwork(() => ({ ...facets(9, 'YEAR', []), facets: [] }));
-    expect(await yearsRecorded(newPlace(), CROW, signal)).toBeNull();
+  it('gives each species’ first and last years from one request, leaving out one with no dates', async () => {
+    const years = [2004, 1998, 2013].map((key) => ({ key, count: 3 }));
+    const calls = stubNetwork(() => ({
+      data: {
+        occurrenceSearch: {
+          facet: {
+            speciesKey: [
+              { key: String(CROW), count: 9, occurrences: { facet: { year: years } } },
+              { key: String(ROBIN), count: 2, occurrences: { facet: { year: [] } } },
+            ],
+          },
+        },
+      },
+    }));
+    const found = await yearsRecorded(newPlace({ year: [2020, 2020] }), [CROW, ROBIN], signal);
+    expect(found).toEqual(new Map([[CROW, { first: 1998, last: 2013 }]]));
+    expect(calls).toHaveLength(1);
+    expect(predicateOf(calls[0]!)).toMatchObject({ speciesKey: [String(CROW), String(ROBIN)] });
+    expect(predicateOf(calls[0]!)).not.toHaveProperty('year');
   });
 });
 

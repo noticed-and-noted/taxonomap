@@ -118,9 +118,6 @@ export type FacetField =
 /** The most values GBIF returns per occurrence facet; a larger `facetLimit` is silently cut to this. */
 export const FACET_PAGE_SIZE = 1000;
 
-/** The furthest into an occurrence facet's values GBIF starts a page: it refuses a larger `facetOffset`. */
-export const GREATEST_FACET_OFFSET = 10_000;
-
 /** Aggregates via limit=0 + facets. One request regardless of facet count. */
 export async function occurrenceFacets(
   filter: OccurrenceFilter,
@@ -130,8 +127,6 @@ export async function occurrenceFacets(
     facetLimit?: number;
     /** Offset into facet values, for paging (applies to every facet). */
     facetOffset?: number;
-    /** Leaves out values with fewer records than this. */
-    facetLeast?: number | undefined;
     /** Counts each facet without its own field's filter (GBIF's `facetMultiselect`), so every option keeps a count. */
     multiselect?: boolean;
     signal?: AbortSignal;
@@ -145,7 +140,6 @@ export async function occurrenceFacets(
       facet: facets,
       facetLimit: options.facetLimit ?? 200,
       facetOffset: options.facetOffset || undefined,
-      facetMincount: options.facetLeast,
       facetMultiselect: options.multiselect || undefined,
     },
     { ttlMs: HOUR, ...(options.signal && { signal: options.signal }) },

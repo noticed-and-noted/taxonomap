@@ -1,10 +1,10 @@
 /** The first and last years each listed species was recorded in a place, looked up as its row shows. */
 import { onScopeDispose, shallowRef, watch, type Ref } from 'vue';
 import type { OccurrenceFilter } from '~/lib/gbif';
-import { yearsRecorded } from '~/lib/stats/speciesLists';
+import { yearsRecorded, type YearsRecorded } from '~/lib/stats/speciesLists';
 
 /** A species' years, or null when they can't be told. */
-type RowYears = Awaited<ReturnType<typeof yearsRecorded>>;
+type RowYears = YearsRecorded | null;
 
 /**
  * @param place The place listed.
@@ -19,12 +19,13 @@ export function useRowYears(
   let asked = new Set<number>();
   let controller = new AbortController();
 
-  /** Looks up one species, unless the place has changed since. */
-  async function lookUp(key: number, { signal }: AbortController) {
-    asked.add(key);
-    // The row still shows its species, only without the year.
-    const found = await yearsRecorded(place(), key, signal).catch(() => null);
-    if (!signal.aborted) years.value = new Map(years.value).set(key, found);
+  /** Looks up several species at once, unless the place has changed since. */
+  async function lookUp(unasked: readonly number[], { signal }: AbortController) {
+    for (const key of unasked) asked.add(key);
+    // The rows still show their species, only without the year.
+    const found = await yearsRecorded(place(), unasked, signal).catch(() => new Map<number, YearsRecorded>());
+    if (signal.aborted) return;
+    years.value = new Map([...years.value, ...unasked.map((key) => [key, found.get(key) ?? null] as const)]);
   }
 
   watch(
@@ -39,7 +40,8 @@ export function useRowYears(
   watch(
     [() => JSON.stringify(place()), keys],
     () => {
-      for (const key of keys()) if (!asked.has(key)) void lookUp(key, controller);
+      const unasked = keys().filter((key) => !asked.has(key));
+      if (unasked.length) void lookUp(unasked, controller);
     },
     { immediate: true },
   );
