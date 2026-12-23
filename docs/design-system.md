@@ -275,6 +275,10 @@ Spread is the same frame by year, its bars matching the map's settings.
 - The pinned tip opens below the cell in the map's top half and keeps clear of the sides. It closes on a click off it (which pins nothing new), a zoom or Escape. A new step (a click on its chart, the panel's controls or playing) keeps it open, its count shimmering until the step's arrives and its details following.
 - Below 768 px the details take the Analyse sheet's body, full width, under its title bar, without their own title bar (country and close), and View in Explore sits in the body under the sources rather than in a `--surface-2` foot: the sheet's subtitle gives where the cell was picked after the years ("2000–2026 · 52.50° N, 1.50° W") and its back button returns to the analysis rather than the picker. The sheet opens for them (and closes again with them if it was closed), and the map glides, at its zoom, to put the cell's outline in the middle of the map above the sheet when the sheet covers it. Panning and zooming keep them; a tap on another cell opens that one in their place, and a tap off the cells, the back button or sliding the sheet away closes them.
 
+## Richness prototype
+
+`/prototype/richness` is an experiment, not a pattern to copy. Its hexes use the viewer's ramp for richness or coverage, and their size for certainty: full for a well-recorded place, then 78%, 55% and, with too few records to judge, a 35% dot in `--text-subtle`. The legend names each size, so neither colour nor size stands alone.
+
 ## Share card
 
 ### The share button

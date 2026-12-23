@@ -61,7 +61,8 @@ function precacheOptions(outDir: string) {
       'favicon.svg',
       'manifest.webmanifest',
     ],
-    globIgnores: ['_astro/*-latin-ext-*'],
+    // The richness prototype's scripts too: no page links to it, so installs shouldn't carry them.
+    globIgnores: ['_astro/*-latin-ext-*', '_astro/{RichnessPrototype,richness.worker}*'],
     maximumFileSizeToCacheInBytes: MAX_PRECACHED_FILE_BYTES,
     // Astro hashes everything in _astro/, so the URL is the revision and the HTTP cache copy can be reused.
     // Manifest URLs have no leading slash.

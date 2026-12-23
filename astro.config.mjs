@@ -32,7 +32,7 @@ export default defineConfig({
   integrations: [
     vue(),
     sitemap({
-      filter: (page) => !/\/(offline|near|404)/.test(page),
+      filter: (page) => !/\/(offline|near|404|prototype)/.test(page),
     }),
     serviceWorker(),
   ],

@@ -1,0 +1,13 @@
+---
+/** A prototype of estimated richness on the map, open by its address alone: no page links to it. */
+import RichnessPrototype from '~/components/views/RichnessPrototype.vue';
+import BaseLayout from '~/layouts/BaseLayout.astro';
+---
+
+<BaseLayout
+  title="Bird richness prototype"
+  description="An experimental map of how many bird species live in each place, estimated live from GBIF records."
+  noindex
+>
+  <RichnessPrototype client:only="vue" />
+</BaseLayout>

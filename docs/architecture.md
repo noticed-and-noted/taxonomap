@@ -33,6 +33,7 @@ The build itself makes no external requests. `pnpm bake` fetches the data the bu
 | `/`                     | `index.astro`                | The map explorer: `AppShell` plus the `ExplorerOverlay` view          |
 | `/tree`                 | `tree.astro`                 | Tree of Life: `AppShell` with the map hidden, plus `TreeExplorer`     |
 | `/near`                 | `near.astro`                 | What's near you                                                       |
+| `/prototype/richness`   | `prototype/richness.astro`   | An experiment, linked from nowhere: bird richness worked out live     |
 | `/species/{key}/{slug}` | `species/[key]/[slug].astro` | The map with that species' About open (top `SPECIES_PRERENDER_COUNT`) |
 | `/data/*.json`          | `data/[snapshot].json.ts`, … | Baked snapshots the browser loads                                     |
 | `/og/species/{key}.png` | `og/species/[key].png.ts`    | Open Graph cards, drawn with satori at build                          |
@@ -126,6 +127,15 @@ Every base address can be overridden in `.env` (see `.env.example`). Adding a ho
 | `species-pages` | The data each pre-rendered species page is built from            |
 
 `years`, `names` and `tree` are also served to the browser as `/data/{name}.json` (`src/pages/data/[snapshot].json.ts`). The browser loads them with `loadSnapshot` in `src/lib/data/load.ts`, which resolves `null` when a snapshot is missing so the caller can ask GBIF live instead. A build with nothing baked still works, just slower.
+
+## The richness prototype
+
+`/prototype/richness` estimates how many bird species live in each hex, live as the filters change. It is separate from the map explorer: its own page, map island (`organisms/richness/RichnessMap.vue`) and plain refs rather than stores.
+
+- **Data**: `public/prototype/richness/*.bin`, records per H3 hex, species and month since 1990, packed as `monthlyCounts.ts` describes. They are counted from GBIF's 1 December 2026 snapshot, without absence records, records vaguer than 10 km and the hex at 0°, 0°. Resolutions 2 and 3 cover the world, 4 and 5 western Europe. The page loads a resolution when the zoom first needs it.
+- **Work**: each resolution has its own worker (`richness.worker.ts`), which counts the filter's records per species (`gridSession.ts`), then runs one-pass NEST over each hex and its 18 neighbours. `gridClient.ts` finishes the filter being worked out before asking for the newest, so dragging a slider keeps the map moving.
+- **Estimator**: `scripts/richness/one_pass.c`, built to `src/lib/richness/one_pass.wasm` by `scripts/richness/build.sh` (needs clang). Its header notes a known fault. The estimates are experimental.
+- **Drawing**: `lib/map/hexValueLayer.ts`, a MapLibre custom layer. It sends the shapes once and a small table of values per change. A hex shrinks as its estimate gets less certain.
 
 ## Offline and caching
 
