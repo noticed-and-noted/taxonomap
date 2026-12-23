@@ -127,6 +127,8 @@ export async function occurrenceFacets(
     facetLimit?: number;
     /** Offset into facet values, for paging (applies to every facet). */
     facetOffset?: number;
+    /** Leaves out values with fewer records than this. */
+    facetLeast?: number | undefined;
     /** Counts each facet without its own field's filter (GBIF's `facetMultiselect`), so every option keeps a count. */
     multiselect?: boolean;
     signal?: AbortSignal;
@@ -140,6 +142,7 @@ export async function occurrenceFacets(
       facet: facets,
       facetLimit: options.facetLimit ?? 200,
       facetOffset: options.facetOffset || undefined,
+      facetMincount: options.facetLeast,
       facetMultiselect: options.multiselect || undefined,
     },
     { ttlMs: HOUR, ...(options.signal && { signal: options.signal }) },

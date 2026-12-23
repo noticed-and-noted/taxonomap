@@ -90,6 +90,7 @@ import {
   $densityPeak,
   $gridLevel,
   $hexGeometry,
+  $ratedRing,
   type HexGeometry,
   $mapBounds,
   $mapLoad,
@@ -256,6 +257,9 @@ function fitColours(cells: GeoJSON.Feature[], known: number | null) {
   $densityPeak.set($fitsColours.get() ? densityPeak(totals, $gridLevel.get(), known) : null);
 }
 
+/** What the map outlines for the panel: the picked cell, its open record and the hexagon its stats rate. */
+const selectedData = () => selectedGeoJson($hexGeometry.get(), $recordPlace.get(), $ratedRing.get());
+
 /**
  * Push the current overlay data into a freshly loaded style. A style is built
  * from the stores, then loads asynchronously; a store change in between (near
@@ -265,7 +269,7 @@ function syncOverlays() {
   replaceHexes(occurrenceLayer?.collection() ?? EMPTY);
   // The grid level is set as the map starts, usually before its style has loaded.
   paintHexes();
-  setData('selected', selectedGeoJson($hexGeometry.get(), $recordPlace.get()));
+  setData('selected', selectedData());
   setData('near', nearData());
   drawSpread();
   sizeRecordPlace();
@@ -278,7 +282,7 @@ function styleFor() {
   return buildStyle($basemap.get(), theme(), readMapColors(), {
     hexes: occurrenceLayer?.collection() ?? EMPTY,
     level: $gridLevel.get(),
-    selected: selectedGeoJson($hexGeometry.get(), $recordPlace.get()),
+    selected: selectedData(),
     near: nearData(),
   });
 }
@@ -862,9 +866,7 @@ function listenToStores() {
       if (!sameView(view, { lng: center.lng, lat: center.lat, zoom: map.getZoom() }))
         map.jumpTo({ center: [view.lng, view.lat], zoom: view.zoom });
     }),
-    ...[$hexGeometry, $recordPlace].map((store) =>
-      store.listen(() => setData('selected', selectedGeoJson($hexGeometry.get(), $recordPlace.get()))),
-    ),
+    ...[$hexGeometry, $recordPlace, $ratedRing].map((store) => store.listen(() => setData('selected', selectedData()))),
     $selectedHex.listen((selected) => {
       if (!selected) $hexGeometry.set(null);
       else void restoreHex();

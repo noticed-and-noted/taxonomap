@@ -137,7 +137,19 @@ Every base address can be overridden in `.env` (see `.env.example`). Adding a ho
 
 CI's `richness` job bakes when the scripts change or GBIF has a newer snapshot, keeps the result in the Actions cache, and the deploy job adds it to the site. Its CI cache is the only copy; losing it costs a new bake. For a local build, put maps in `.cache/richness/site` (`python scripts/richness/count.py SNAPSHOT .cache/richness/counts`, then `bake.py`; it needs about 10 GB of memory) and `integrations/richness-data.ts` copies them in. Without them the page says it can't load them.
 
+The bake also writes each tile's main groups (birds, insects, plants and so on) together as `{tile}-main.bin`, and `index.json` gives their places in the group list. Those places shift from bake to bake, so find any other group with `findGroup`, by name, rank and the groups around it.
+
+`src/lib/richness/recording.ts` turns the maps into the Stats tab's "how well recorded": the species found as a share of the estimate, in four steps (80, 60 and 40%), held down where records are thin. The cut-offs are a first proposal, not tested. It must never return the estimate itself. The hexagon it rates goes to the map through `$ratedRing`.
+
 In the browser, `groupHexes.worker.ts` loads and unpacks the group's hexagons in view and works out their outlines, and `src/lib/map/hexValueLayer.ts` draws them on the graphics card. A hexagon's likely range comes from held-out tests against bird, plant and moth atlases: the true number fell within it 97% of the time in well-recorded places and 89% in thin ones.
+
+## The Stats tab
+
+`StatsPanel.vue` is `HexPanel`'s third tab. Its lists compare whole species counts for two areas or periods, which no single GBIF request can do: `src/lib/stats/speciesLists.ts` pages through them 1,000 species at a time, one request after another, as GBIF refuses many facet requests at once. A list loads when its section nears the screen (`useStat`), and gives up past 15,000 species. The first or last year on a row needs a request of its own (`useRowYears`), so only the rows on show are asked for.
+
+- **Nearby** asks for the six neighbouring cells, worked out from the cell's outline (`surroundings.ts`), as six polygons.
+- **Rare** leaves out specimens, fossils and living collections, and species GRIIS lists as introduced to the place's main country.
+- **Not recorded since** and **New here** drop the date filter, as they compare all years.
 
 ## Offline and caching
 

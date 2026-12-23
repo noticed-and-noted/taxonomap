@@ -156,13 +156,18 @@ const SPLITS: Record<string, [string | number, number][]> = {
   ],
 };
 
+/** The one threatened species, the song thrush; the rest are of least concern. */
+const THREATENED_KEY = 2490680;
+
 /** The species a search's filters select. */
 function speciesFor(params: URLSearchParams): Taxon[] {
   const taxa = params.getAll('taxonKey').map(Number);
   const species = params.getAll('speciesKey').map(Number);
   const classKey = params.get('classKey');
+  const categories = params.getAll('iucnRedListCategory');
   return SPECIES.filter(
     (candidate) =>
+      (!categories.length || categories.includes(candidate.key === THREATENED_KEY ? 'VU' : 'LC')) &&
       (!taxa.length || taxa.some((key) => isUnder(candidate, key))) &&
       (!species.length || species.includes(candidate.key)) &&
       (!classKey || isUnder(candidate, Number(classKey))),
@@ -185,8 +190,8 @@ function shareFor(params: URLSearchParams): number {
   return share;
 }
 
-function facet(field: string, counts: Map<string, number>, limit: number, offset: number) {
-  const rows = [...counts].filter(([, count]) => count > 0).sort((left, right) => right[1] - left[1]);
+function facet(field: string, counts: Map<string, number>, limit: number, offset: number, least = 1) {
+  const rows = [...counts].filter(([, count]) => count >= least).sort((left, right) => right[1] - left[1]);
   return {
     field: field.replace(/[A-Z]/g, (capital) => `_${capital}`).toUpperCase(),
     counts: rows.slice(offset, offset + limit).map(([name, count]) => ({ name, count })),
@@ -215,7 +220,13 @@ function occurrenceSearch(params: URLSearchParams) {
       else for (const [key, part] of SPLITS[field] ?? []) add(key, scaledRecords(taxon) * part);
     }
     for (const [key, rawCount] of counts) counts.set(key, Math.round(rawCount));
-    return facet(field, counts, Number(params.get(`${field}.facetLimit`) ?? facetLimit), offset);
+    return facet(
+      field,
+      counts,
+      Number(params.get(`${field}.facetLimit`) ?? facetLimit),
+      offset,
+      Number(params.get('facetMincount') ?? 1),
+    );
   });
   const recordOffset = Number(params.get('offset') ?? 0);
   const results = Array.from({ length: Math.min(limit, species.length * 3) }, (_unused, position) => {

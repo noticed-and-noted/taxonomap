@@ -34,6 +34,8 @@ export const RECORD_DOT_DIAMETER_PX = RECORD_DOT_RADIUS_PX * 2;
 const RECORD_DOT_STROKE_PX = 3;
 /** Marks the record's feature in the `selected` source, so its area isn't drawn as the cell outline. */
 const RECORD_PART = 'record';
+/** Marks the outline of the hexagon the Stats tab rates. */
+const RATED_PART = 'rated';
 const IS_RECORD_AREA: ExpressionSpecification = [
   'all',
   ['in', ['geometry-type'], ['literal', ['Polygon', 'MultiPolygon']]],
@@ -262,6 +264,17 @@ function recordLayers(accent: string, bg: string): LayerSpecification[] {
   ];
 }
 
+/** The outline of the hexagon the Stats tab rates: dashed, as the picked cell inside it has the solid line. */
+function ratedLayer(text: string): LayerSpecification {
+  return {
+    id: 'rated-line',
+    type: 'line',
+    source: 'selected',
+    filter: ['==', ['get', 'part'], RATED_PART],
+    paint: { 'line-color': text, 'line-width': 2, 'line-dasharray': [2, 1.5] },
+  };
+}
+
 /** The outline of the hex under the pointer. */
 export const HOVER_LAYER = 'hover-line';
 
@@ -269,11 +282,12 @@ export const HOVER_LAYER = 'hover-line';
 function topLayers({ accent, bg, text }: MapColors): LayerSpecification[] {
   return [
     { id: HOVER_LAYER, type: 'line', source: 'hover', paint: { 'line-color': text, 'line-width': 1.5 } },
+    ratedLayer(text),
     {
       id: 'selected-line',
       type: 'line',
       source: 'selected',
-      filter: ['all', ['==', ['geometry-type'], 'Polygon'], ['!=', ['get', 'part'], RECORD_PART]],
+      filter: ['all', ['==', ['geometry-type'], 'Polygon'], ['!', ['has', 'part']]],
       paint: { 'line-color': accent, 'line-width': 3 },
     },
     {
@@ -479,13 +493,23 @@ export function nearGeoJson(at: { lat: number; lng: number } | null, radiusKm: n
   };
 }
 
-/** Outline of the selected cell, and the place of the record expanded in its list (lib/map/recordPlace.ts). */
+/**
+ * Outline of the selected cell, the place of the record expanded in its list (lib/map/recordPlace.ts), and the hexagon
+ * its Stats tab rates.
+ */
 export function selectedGeoJson(
   geometry: HexGeometry | null,
   record: RecordPlace | null = null,
+  ratedRing: [number, number][] | null = null,
 ): GeoJSON.FeatureCollection {
-  if (!geometry && !record) return EMPTY;
+  if (!geometry && !record && !ratedRing) return EMPTY;
   const features: GeoJSON.Feature[] = [];
+  if (ratedRing)
+    features.push({
+      type: 'Feature',
+      properties: { part: RATED_PART },
+      geometry: { type: 'Polygon', coordinates: [ratedRing] },
+    });
   if (geometry)
     features.push({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [geometry.ring] } });
   // The area goes first so the dot draws over its edge.

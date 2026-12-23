@@ -54,6 +54,7 @@ describe('buildStyle', () => {
       'place_city',
       'place_country',
       'hover-line',
+      'rated-line',
       'selected-line',
       'near-area',
       'near-edge',
@@ -189,6 +190,13 @@ describe('map GeoJSON', () => {
 
   it('outlines the selected cell', () => {
     expect(selectedGeoJson(null)).toBe(EMPTY);
+    const ratedRing: [number, number][] = [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 0],
+    ];
+    expect(selectedGeoJson(null, null, ratedRing).features[0]!.properties).toEqual({ part: 'rated' });
   });
 
   it('marks the expanded record, with or without a selected cell', () => {

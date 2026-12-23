@@ -4,7 +4,7 @@
  */
 import { atom } from 'nanostores';
 import { RADIUS_STEPS_KM, roundLatLng, type RadiusKm } from '~/lib/gbif/params';
-import { $openRecord } from './explorer';
+import { $openRecord, RESULTS_TABS } from './explorer';
 import { codecs, urlAtom, type UrlCodec } from './url-sync';
 
 export type LatLng = { lat: number; lng: number } | null;
@@ -48,7 +48,7 @@ export const $nearAt = urlAtom(atCodec);
 export const $nearRadius = urlAtom(radiusCodec);
 /** Only species recorded in the current calendar month (any year). */
 export const $nearThisMonth = urlAtom(codecs.bool('month', { history: 'replace', scope: 'map' }));
-export const $nearTab = urlAtom(codecs.enumOf('tab', ['species', 'records'] as const, 'species', { scope: 'map' }));
+export const $nearTab = urlAtom(codecs.enumOf('tab', RESULTS_TABS, 'species', { scope: 'map' }));
 
 /** Set the location, rounding first (privacy rule). */
 export function setNearLocation(lat: number, lng: number): void {

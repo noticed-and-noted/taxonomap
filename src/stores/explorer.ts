@@ -158,8 +158,12 @@ export const $openRecord = urlAtom({
   parse: (raw) => (/^[1-9]\d*$/.test(raw) ? Number(raw) : undefined),
 });
 
-/** The cell panel's list, kept here so it survives the sidebar closing and opening again. */
-export const $hexTab = atom<'species' | 'records'>('species');
+/** The results panel's tabs, in order. */
+export const RESULTS_TABS = ['species', 'records', 'stats'] as const;
+export type ResultsTab = (typeof RESULTS_TABS)[number];
+
+/** The cell panel's tab, kept here so it survives the sidebar closing and opening again. */
+export const $hexTab = atom<ResultsTab>('species');
 export const $basemap = urlAtom(codecs.enumOf('base', BASEMAP_IDS, 'plain', { history: 'replace', scope: 'map' }));
 
 /** Clear the hex selection and anything that depends on it. */

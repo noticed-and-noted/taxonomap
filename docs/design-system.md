@@ -275,6 +275,14 @@ Spread is the same frame by year, its bars matching the map's settings.
 - The pinned tip opens below the cell in the map's top half and keeps clear of the sides. It closes on a click off it (which pins nothing new), a zoom or Escape. A new step (a click on its chart, the panel's controls or playing) keeps it open, its count shimmering until the step's arrives and its details following.
 - Below 768 px the details take the Analyse sheet's body, full width, under its title bar, without their own title bar (country and close), and View in Explore sits in the body under the sources rather than in a `--surface-2` foot: the sheet's subtitle gives where the cell was picked after the years ("2000–2026 · 52.50° N, 1.50° W") and its back button returns to the analysis rather than the picker. The sheet opens for them (and closes again with them if it was closed), and the map glides, at its zoom, to put the cell's outline in the middle of the map above the sheet when the sheet covers it. Panning and zooming keep them; a tap on another cell opens that one in their place, and a tap off the cells, the back button or sliding the sheet away closes them.
 
+## Stats tab
+
+- The third tab of the results panel (`StatsPanel.vue`, in Explore and Near me). Its sections scroll as one, in the order of what to do with them: how well recorded the cell is, Nearby, Not recorded since, Rare, New here, the charts by year and month, then the groups' table.
+- **How well recorded** (`RecordingScale.vue`) is a serif headline over four segments (`RecordingMeter.vue`, filled in `--ramp-4`, the rest `--surface-2` on `--border-strong`) with "Not well recorded" and "Well recorded" at the ends, and an Experimental `DotTag`. The words always say the step, as the segments are hidden from screen readers. Never print an estimated number of species or a percentage: they read as more certain than they are.
+- The rating is for an H3 hexagon, often larger than the cell. The text says which and how large, and the map draws it with a dashed `--text` line, thinner than the picked cell's solid accent one.
+- A species list (`StatsSpeciesList.vue`) shows three rows, then 20 more at a time, as the results panel's species rows with a detail in place of the bar and count ("510 records nearby", "last in 2013", a Red List pill). A line under it says what the list counts. Say "not recorded", never "gone" or "lost": often nobody has looked.
+- Not recorded since and New here share one year, a `ChoiceMenu` at each heading's right.
+
 ## Richness
 
 - The richness prototype (`RichnessExplorer.vue`) is a full-screen map with two 18rem cards on the left: the species group search and the Richness or Coverage switch at the top, the legend at the bottom.
