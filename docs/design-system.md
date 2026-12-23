@@ -279,18 +279,18 @@ Spread is the same frame by year, its bars matching the map's settings.
 
 ## Stats tab
 
-- The third tab of the results panel (`StatsPanel.vue`, in Explore and Near me). Its sections scroll as one, in the order of what to do with them: how well recorded the cell is, Nearby, Not recorded since, Rare, New here, the charts by year and month, then the groups' table.
+- The third tab of the results panel (`StatsPanel.vue`, in Explore and Near me). Its sections scroll as one, in this order: how well recorded the cell is, the charts by year and month, then the groups' table. The species lists are in Analyse (see Richness).
 - **How well recorded** (`RecordingScale.vue`, around `RecordingSummary.vue`) is a serif headline over four segments (`RecordingMeter.vue`, filled in `--ramp-4`, the rest `--surface-2` on `--border-strong`) with "Not well recorded" and "Well recorded" at the ends, and an Experimental `DotTag`. The words always say the step, as the segments are hidden from screen readers. Never print an estimated number of species or a percentage: they read as more certain than they are.
 - The rating is for an H3 hexagon, often larger than the cell. The text says which and how large, and the map draws it with a dashed `--text` line, thinner than the picked cell's solid accent one.
-- A species list (`StatsSpeciesList.vue`) shows three rows, then 20 more at a time, as the results panel's species rows with a detail in place of the bar and count ("510 records nearby", "last in 2013", a Red List pill). A line under it says what the list counts. Say "not recorded", never "gone" or "lost": often nobody has looked.
-- Not recorded since and New here share one year, a `ChoiceMenu` at each heading's right.
 
 ## Richness
 
 Analyse's Richness tab (`organisms/richness`). Never print an estimated number of species or a percentage: say the step and what was found.
 
 - **Panel** (`RichnessPanel.vue`): titled with the group ("Birds"). Under Analyse's tabs, a band with "Colour by", an `InfoTip` on how the maps are made and a `SegmentedControl` (How well recorded, Species), then "Hexagons, km" with another (Auto, 17, 45, 120, 317). Below it, the groups to pick from (`RichnessGroups.vue`: a search band and `ListRow`s, the mapped one in `--accent-soft` with an "On the map" `DotTag`), or a picked hexagon's details. The foot gives the records' dates and "Experimental."
-- **Picked hexagon** (`RichnessHexDetails.vue`): where it is and its width in the title bar, a stats strip (species found, records), the scale as in the Stats tab (`RecordingSummary.vue`), then the other groups there, each row mapping its group. The title bar's chevron changes the group.
+- **Picked hexagon** (`RichnessHexDetails.vue`): where it is and its width in the title bar, a stats strip (species found, records), the scale as in the Stats tab (`RecordingSummary.vue`), then the other groups there, each row mapping its group, then the species lists for the group mapped (`HexSpecies.vue`): Nearby, Not recorded since, Rare, New here. The title bar's chevron changes the group.
+- A species list (`HexSpeciesList.vue`) shows three rows, then 20 more at a time, as the results panel's species rows with a detail in place of the bar and count ("510 records nearby", "last in 2013", a Red List pill). A line under it says what the list counts. Say "not recorded", never "gone" or "lost": often nobody has looked.
+- Not recorded since and New here share one year, a `ChoiceMenu` at each heading's right.
 - **How well recorded** colours whole hexagons by step, in four stops of the viewer's ramp (1, 3, 5 and 7).
 - **Species** shades all seven stops from fewer to more likely species, fitted to the group and the hexagon size, not to what is in view, so they hold still as the map moves. A hexagon's size shows how well recorded it is: the less, the smaller.
 - Hexagons with too few records to tell are `--text-subtle` in both.

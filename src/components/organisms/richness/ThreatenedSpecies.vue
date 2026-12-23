@@ -7,7 +7,7 @@ import { compact, countryName, pluralise } from '~/lib/format';
 import type { OccurrenceFilter } from '~/lib/gbif';
 import { redListLabel } from '~/lib/species/about';
 import { threatenedSpecies, type ThreatenedCategory } from '~/lib/stats/speciesLists';
-import StatsSpeciesList from './StatsSpeciesList.vue';
+import HexSpeciesList from './HexSpeciesList.vue';
 
 const props = defineProps<{ area: OccurrenceFilter }>();
 
@@ -23,7 +23,7 @@ const labelOf = (category: ThreatenedCategory | undefined) => redListLabel(categ
 
 <template>
   <div ref="section">
-    <StatsSpeciesList
+    <HexSpeciesList
       title="Rare species"
       :species="value?.species"
       :error="error"
@@ -49,6 +49,6 @@ const labelOf = (category: ThreatenedCategory | undefined) => redListLabel(categ
         </template>
         Some planted or escaped ones can still appear.
       </template>
-    </StatsSpeciesList>
+    </HexSpeciesList>
   </div>
 </template>

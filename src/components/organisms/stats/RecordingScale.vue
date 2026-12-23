@@ -41,6 +41,7 @@ const title = computed(() =>
       >
         See it in Analyse
       </button>
+      <p class="mt-2">Analyse also lists the species that are rare, new or missing here.</p>
     </template>
   </RecordingSummary>
 </template>

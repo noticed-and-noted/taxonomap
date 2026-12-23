@@ -6,7 +6,7 @@ import { useStat } from '~/composables/useStat';
 import type { OccurrenceFilter } from '~/lib/gbif';
 import { speciesNotSince } from '~/lib/stats/speciesLists';
 import RowYear from './RowYear.vue';
-import StatsSpeciesList from './StatsSpeciesList.vue';
+import HexSpeciesList from './HexSpeciesList.vue';
 import YearMenu from './YearMenu.vue';
 
 const props = defineProps<{ area: OccurrenceFilter }>();
@@ -27,7 +27,7 @@ const years = useRowYears(
 
 <template>
   <div ref="section">
-    <StatsSpeciesList
+    <HexSpeciesList
       :title="`Not recorded since ${year}`"
       :species="value"
       :error="error"
@@ -40,8 +40,8 @@ const years = useRowYears(
       <template #detail="{ species }"><RowYear :years="years.get(species.key)" which="last" /></template>
       <template #note
         >Species with five or more records before then. No record since can mean that nobody looked, not that the
-        species has gone. Date filters don’t apply here.</template
+        species has gone.</template
       >
-    </StatsSpeciesList>
+    </HexSpeciesList>
   </div>
 </template>
