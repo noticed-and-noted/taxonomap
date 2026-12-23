@@ -271,6 +271,8 @@ class OccLayerController {
   #running = 0;
   #progress = { done: 0, total: 0, keys: new Set<string>() };
   #isDrawQueued = false;
+  /** The cells a burst is still being sent from, a frame's share at a time; null once sent, or out of date. */
+  #unsentCells: Map<string, Hex> | null = null;
   #lastMoveAt = 0;
   readonly #easeTo: MlMap['easeTo'];
   readonly #flyTo: MlMap['flyTo'];
@@ -418,15 +420,21 @@ class OccLayerController {
 
   /**
    * The loaded cells of these tiles, less any known to be empty. The ring is
-   * always merged in for its home counts.
+   * always merged in for its home counts, and its own cells left out unless
+   * its tiles were asked for.
    */
   #cellsOf(tiles: TileId[]): Map<string, Hex> {
     const { filter, level, ring } = this.#want;
     const hexesOf = (tile: TileId) => this.#cache.get(tileKey(filter, level, tile)) ?? [];
-    const isDrawn = new Set(tiles.flatMap(hexesOf).map((hex) => hex.properties.id));
-    const merged = mergeHexes([...tiles, ...ring].map(hexesOf));
+    const asked = new Set(tiles.map(tileCoordinateKey));
+    const countsOnly = ring.filter((tile) => !asked.has(tileCoordinateKey(tile)));
+    const merged = mergeHexes([...tiles, ...countsOnly].map(hexesOf));
+    if (countsOnly.length) {
+      const drawnIds = new Set(tiles.flatMap(hexesOf).map((hex) => hex.properties.id));
+      for (const id of merged.keys()) if (!drawnIds.has(id)) merged.delete(id);
+    }
     const { isEmpty } = this.#options;
-    for (const [id, hex] of merged) if (!isDrawn.has(id) || isEmpty?.(hex)) merged.delete(id);
+    if (isEmpty) for (const [id, hex] of merged) if (isEmpty(hex)) merged.delete(id);
     return merged;
   }
 
@@ -471,12 +479,12 @@ class OccLayerController {
   /**
    * Changes add the ring, so a pan reveals cells already drawn. Removals all
    * go at once (only ids); new and changed cells go up to MAX_CELLS_PER_FRAME
-   * at a time, view first.
+   * at a time, view first, from one merge of the tiles unless they change
+   * meanwhile.
    */
   #drawChanges() {
-    const { view, ring } = this.#want;
-    this.#drawnTiles = [...view, ...ring, ...this.#lingeringTiles()];
-    const wanted = this.#cellsOf(this.#drawnTiles);
+    const wanted = this.#unsentCells ?? this.#wantedCells();
+    this.#unsentCells = null;
     const remove = [...this.#cells.keys()].filter((id) => !wanted.has(id));
     for (const id of remove) this.#cells.delete(id);
     const add: Hex[] = [];
@@ -484,6 +492,7 @@ class OccLayerController {
       const had = this.#cells.get(id);
       if (had?.properties.total === hex.properties.total) continue;
       if (add.length === MAX_CELLS_PER_FRAME) {
+        this.#unsentCells = wanted;
         this.#drawSoon();
         break;
       }
@@ -492,6 +501,13 @@ class OccLayerController {
       this.#cells.set(id, hex);
     }
     if (add.length || remove.length) this.#options.onChanges(add, remove);
+  }
+
+  /** The cells to draw for the view: its tiles', the ring's and those lingering past it. */
+  #wantedCells(): Map<string, Hex> {
+    const { view, ring } = this.#want;
+    this.#drawnTiles = [...view, ...ring, ...this.#lingeringTiles()];
+    return this.#cellsOf(this.#drawnTiles);
   }
 
   /** Arrivals are drawn once a frame, so a burst becomes one change. */
@@ -611,6 +627,7 @@ class OccLayerController {
   /** Keeps a decoded tile, dropping the oldest beyond the cache size. */
   #remember(key: string, hexes: Hex[]) {
     this.#cache.set(key, hexes);
+    this.#unsentCells = null;
     if (this.#cache.size > CACHE_TILES) this.#cache.delete(this.#cache.keys().next().value!);
   }
 
@@ -636,6 +653,7 @@ class OccLayerController {
     const level = this.#level;
     const ring = this.#options.isStill ? [] : ringAround(view, level);
     this.#want = { filter: filterId, level, view, ring };
+    this.#unsentCells = null;
     const missing = (queue: Job[]) => queue.filter((job) => !this.#cache.has(job.key) && !this.#inflight.has(job.key));
     const first = [...this.#jobs(view, level), ...this.#ahead];
     const second = [...this.#jobs(ring, level), ...this.#later];
@@ -763,6 +781,7 @@ class OccLayerController {
   }
 
   redraw() {
+    this.#unsentCells = null;
     this.#drawSoon();
   }
 

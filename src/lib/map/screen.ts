@@ -70,11 +70,25 @@ export function viewBounds(map: Pick<MlMap, 'getCanvas' | 'getZoom' | 'unproject
   ];
 }
 
+/** Where to look for a drawn cell first, as shares of the canvas's width and height: the middle, then around it. */
+const CELL_PROBES = [0.5, 0.25, 0.75].flatMap((shareX) => [0.5, 0.25, 0.75].map((shareY) => [shareX, shareY] as const));
+
+/** Whether a cell of a layer is drawn at any of a few points, which costs far less than listing every cell in view. */
+function hasCellAtProbes(map: MlMap, layerId: string): boolean {
+  const { clientWidth, clientHeight } = map.getCanvas();
+  return CELL_PROBES.some(
+    ([shareX, shareY]) =>
+      map.queryRenderedFeatures([clientWidth * shareX, clientHeight * shareY], { layers: [layerId] }).length > 0,
+  );
+}
+
 /**
- * Whether any cell of a layer is drawn in view. A whole-canvas query can find nothing under the globe even with
+ * Whether any cell of a layer is drawn in view, asked each time the map settles (so after every hovered cell too): a
+ * few points answer for a map full of cells, and only a sparse one has all its cells listed. A whole-canvas query can find nothing under the globe even with
  * cells on screen (past the rim, or on a wide canvas the globe fills), so then look for a cell corner on screen.
  */
 export function hasCellInView(map: MlMap, layerId: string): boolean {
+  if (hasCellAtProbes(map, layerId)) return true;
   if (map.queryRenderedFeatures({ layers: [layerId] }).length) return true;
   const source = map.getLayer(layerId)!.source;
   return map.querySourceFeatures(source).some((feature) => {

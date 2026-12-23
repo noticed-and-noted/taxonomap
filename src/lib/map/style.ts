@@ -193,7 +193,8 @@ function overlaySources(data: OverlayData): StyleSpecification['sources'] {
       attribution: GBIF_ATTRIBUTION,
     },
     // Unsimplified: zoomed out, Spread's cells are a few pixels wide, and simplifying each on its own opens gaps between them.
-    spread: { type: 'geojson', data: EMPTY, attribution: GBIF_ATTRIBUTION, tolerance: 0 },
+    // Cell ids, as above, so a new year sends only what changed.
+    spread: { type: 'geojson', data: EMPTY, promoteId: 'id', attribution: GBIF_ATTRIBUTION, tolerance: 0 },
     hover: { type: 'geojson', data: EMPTY },
     selected: { type: 'geojson', data: data.selected },
     near: { type: 'geojson', data: data.near },

@@ -465,7 +465,7 @@ async function cellCounts(
 ): Promise<YearlyCounts> {
   // A view of only empty tiles has nothing to count, and no reason to fetch the world's tiles.
   if (!cells.length) return { before: new Map(), byYear: new Map() };
-  return hasYearCounts(cells) ? yearlyCounts(cells, range) : worldYearCounts(filter, cells, range, signal);
+  return hasYearCounts(cells) ? yearlyCounts(cells, range, signal) : worldYearCounts(filter, cells, range, signal);
 }
 
 /**
@@ -656,11 +656,18 @@ const yearCountsOf = (hex: Hex): Record<string, number> => hex.properties.years 
 /** Whether the tile gave its cells' records by year: GBIF leaves them out of a common taxon's tiles. */
 const hasYearCounts = (hexes: readonly Hex[]) => hexes.some((hex) => Object.keys(yearCountsOf(hex)).length);
 
-/** Each cell's records before the range and in each year of it, from the cells' records by year. */
-function yearlyCounts(hexes: readonly Hex[], [first, last]: readonly [number, number]): YearlyCounts {
+/**
+ * Each cell's records before the range and in each year of it, from the cells' records by year, giving the page its
+ * turns, as a widespread species has tens of thousands of cells.
+ */
+async function yearlyCounts(
+  hexes: readonly Hex[],
+  [first, last]: readonly [number, number],
+  signal: AbortSignal,
+): Promise<YearlyCounts> {
   const before = new Map<string, number>();
   const byYear = new Map(yearsFrom(first, last).map((year) => [year, new Map<string, number>()]));
-  for (const hex of hexes) {
+  const countCell = (hex: Hex) => {
     for (const [yearKey, count] of Object.entries(yearCountsOf(hex))) {
       const year = Number(yearKey);
       // Below MIN_YEAR is GBIF's "0" for records with no year, and dates too early to trust.
@@ -668,7 +675,8 @@ function yearlyCounts(hexes: readonly Hex[], [first, last]: readonly [number, nu
       const counts = year < first ? before : byYear.get(year)!;
       counts.set(hex.properties.id, (counts.get(hex.properties.id) ?? 0) + count);
     }
-  }
+  };
+  await mapYielding(hexes, countCell, signal);
   return { before, byYear };
 }
 
@@ -726,7 +734,9 @@ export async function loadSpreadSummary(
 ): Promise<SpreadSummary> {
   const world = await worldHexes(filter, signal);
   const isYearly = hasYearCounts(world);
-  const { before, byYear } = isYearly ? yearlyCounts(world, range) : await worldCountsByYear(filter, range, signal);
+  const { before, byYear } = await (isYearly
+    ? yearlyCounts(world, range, signal)
+    : worldCountsByYear(filter, range, signal));
   const hexes = new Map(world.map((hex) => [hex.properties.id, withoutYears(hex)]));
   const cells = {
     tiles: [],

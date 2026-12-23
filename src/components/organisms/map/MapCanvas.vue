@@ -33,6 +33,7 @@ import { createRecordFit } from '~/lib/map/recordFit';
 import { createLocateControl } from '~/lib/map/locateControl';
 import { sizeRecordLayers, zoomShowingArea } from '~/lib/map/recordZoom';
 import { hasCellInView, viewBounds } from '~/lib/map/screen';
+import { drawSpreadCells } from '~/lib/map/spreadSource';
 import {
   buildStyle,
   EMPTY,
@@ -225,7 +226,8 @@ function paintHexes(level = $gridLevel.get()) {
 
 /** Spread's cells in place of the occurrence hexes while Analyse's Spread view has them; the hexes otherwise. */
 function drawSpread(collection = $spreadMap.get()) {
-  setData('spread', collection ?? EMPTY);
+  const source = map?.getSource('spread') as GeoJSONSource | undefined;
+  if (source) drawSpreadCells(source, collection ?? EMPTY);
   if (map?.getLayer(HEX_LAYER)) map.setLayoutProperty(HEX_LAYER, 'visibility', collection ? 'none' : 'visible');
   // A new year or setting keeps a pinned Spread tip open, brought up to date.
   if (collection && tooltip.value?.pinned) refreshPinnedTip(tooltip.value);
