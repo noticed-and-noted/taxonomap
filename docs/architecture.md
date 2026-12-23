@@ -54,6 +54,14 @@ The hexes' cells don't pass through the page's main thread on their way to the m
 
 The grid level changes during a zoom, not only at its end, and a fast zoom out loads the level it is heading for straight away (`#levelToPassInto`), as each one it passes would be gone before it loaded. That is a guess, and may overshoot, so its hexes stay unseen until the view calls for cells that large (`levelInView` in `HexSourceOptions`): shown early, they flash at the wrong size. So that zooming out finds hexes waiting, the next coarser level's tiles over the view load last, after its ring; a flight passes only through levels whose view is loaded. A map that draws the hexes needs `HEX_MAP_OPTIONS`, or MapLibre goes on showing slices of tiles since built again. To clear the hex layer's filter pass `undefined`: MapLibre lays out every tile again on `null`, even with no filter set.
 
+### Globe or flat
+
+`$mapShape` (`src/stores/map-shape.ts`) says which the map is, a globe until the viewer picks flat, and `applyMapShape` (`src/lib/map/mapShape.ts`) puts it on the map as MapLibre's `globe` or `mercator` projection. Three things differ on the flat map, so allow for them in new map code:
+
+- A zoom is one size on screen at every latitude, where the globe's grows towards the poles. Ask `isMapFlat()` before adjusting a zoom with `zoomDrop` or measuring by the globe's radius (`camera.ts`); the hexes' grid level follows the equator's (`latitude` in `OccLayerOptions`).
+- The world repeats sideways, so a longitude read from the map can pass 180: `wrap()` it before storing it or looking up a cell.
+- For the same reason, find where a place falls on screen with `pointOf` (`screen.ts`), which takes the copy nearest the middle, not MapLibre's `project`.
+
 ### What a map frame draws
 
 Anything on the map is drawn again on every frame it moves, so the work is kept to what shows:
@@ -72,7 +80,7 @@ There are three kinds:
    - `history: 'push'` (the default) makes each change a back-button step. `'replace'` (the map view) is throttled and adds none.
    - `scope: 'map'` keys belong to `/`. Other pages leave them out of their URL but keep them, and put them back on the way to the map.
    - Defaults are left out of the URL.
-2. **Viewer preferences** (`ramp.ts`, `hex-opacity.ts`, `reading.ts`, `onboarding.ts`, `fit-search.ts`, `release-dot.ts` for the version whose release the viewer has seen). Saved in `localStorage`; wrap every read and write in `try`/`catch`, as the existing stores do.
+2. **Viewer preferences** (`ramp.ts`, `hex-opacity.ts`, `reading.ts`, `onboarding.ts`, `fit-search.ts`, `map-shape.ts` for a globe or flat map, `release-dot.ts` for the version whose release the viewer has seen). Saved in `localStorage`; wrap every read and write in `try`/`catch`, as the existing stores do.
 3. **Messages between islands** (`map-messages.ts`). Plain atoms one island publishes and another listens to: the selected hex's geometry, the map bounds, one-shot requests such as `$flyTo`.
 
 The explorer's URL state is in `src/stores/explorer.ts`, and the filter list built on it in `src/stores/filters.ts`.

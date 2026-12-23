@@ -5,8 +5,10 @@
 import type { Map as MlMap } from 'maplibre-gl';
 import { prefersReducedMotion } from '~/stores/reading';
 import type { FlyRequest } from '~/stores/map-messages';
+import { isMapFlat } from '~/stores/map-shape';
 import { coveredEdges, sheetCover } from './chrome';
 import { zoomDrop } from './occGrid';
+import { pointOf } from './screen';
 
 /** Breathing room between a fitted area and the map's edges, in px. */
 const FIT_PADDING = 60;
@@ -58,13 +60,21 @@ function flyToPoint(map: MlMap, request: PointRequest): void {
 export function easeToPoint(map: MlMap, lng: number, lat: number): void {
   // The sheet's full cover, not the capped share flights allow for: the point goes in the middle of what is left.
   const downPx = (coveredEdges(map).top - sheetCover()) / 2;
-  const zoom = Math.max(map.getZoom(), zoomReaching(downPx));
+  const isFlat = isMapFlat();
+  const zoom = isFlat ? map.getZoom() : Math.max(map.getZoom(), zoomReaching(downPx));
+  const centreLat = isFlat ? flatCentreLatPlacing(map, [lng, lat], downPx) : centreLatPlacing(lat, downPx, zoom);
   map.easeTo({
-    center: [lng, centreLatPlacing(lat, downPx, zoom)],
+    center: [lng, centreLat],
     ...(zoom > map.getZoom() && { zoom }),
     duration: prefersReducedMotion() ? 0 : EASE_DURATION_MS,
     essential: false,
   });
+}
+
+/** The centre latitude that puts a point a distance below the flat map's centre on screen (above, if negative). */
+function flatCentreLatPlacing(map: MlMap, place: [number, number], downPx: number): number {
+  const point = pointOf(map, place);
+  return map.unproject([point.x, point.y - downPx]).lat;
 }
 
 /**
@@ -87,10 +97,10 @@ function zoomReaching(offsetPx: number): number {
   return Math.log2((neededRadius * 2 * Math.PI) / TILE_SIZE_PX);
 }
 
-/** How far the clear part's middle sits from the map's, held near the globe's centre at that zoom. */
+/** How far the clear part's middle sits from the map's, held near the globe's centre at that zoom on the globe. */
 function clearCentreOffset(map: MlMap, zoom: number): [number, number] {
   const covered = coveredEdges(map);
-  const maxOffset = MAX_OFFSET_SHARE * globeRadiusPx(zoom);
+  const maxOffset = isMapFlat() ? Infinity : MAX_OFFSET_SHARE * globeRadiusPx(zoom);
   const clamp = (px: number) => Math.max(-maxOffset, Math.min(maxOffset, px));
   // An offset, not camera padding: MapLibre keeps padding after the move.
   return [clamp((covered.left - covered.right) / 2), clamp((covered.top - covered.bottom) / 2)];
@@ -130,9 +140,11 @@ export function flyToBounds(map: MlMap, request: BoundsRequest): void {
     flyToPoint(map, { kind: 'point', lng, lat, zoom: map.getZoom() });
     return;
   }
-  // The globe draws at its centre's scale: keep the size that fits the box, wherever the centre is.
+  // The globe draws at its centre's scale: keep the size that fits the box, wherever the centre is. The flat map draws
+  // the box the same size from any centre.
   const boxLat = Array.isArray(camera.center) ? camera.center[1] : camera.center.lat;
+  const rescale = isMapFlat() ? 0 : zoomDrop(boxLat) - zoomDrop(lat);
   // Below the least zoom MapLibre's globe flights near a pole can stall or land elsewhere.
-  const zoom = Math.max(map.getMinZoom(), camera.zoom + zoomDrop(boxLat) - zoomDrop(lat));
+  const zoom = Math.max(map.getMinZoom(), camera.zoom + rescale);
   flyToPoint(map, { kind: 'point', lng, lat, zoom });
 }

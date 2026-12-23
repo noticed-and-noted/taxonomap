@@ -1,6 +1,7 @@
 /** The map's settings: colours, basemap and theme. */
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { BRITAIN_VIEW, mapWithCells } from './map';
 
 const rampStop = (page: Page) => page.evaluate(() => document.documentElement.style.getPropertyValue('--ramp-1'));
 
@@ -28,6 +29,25 @@ test('map colours and going to search results are saved in the browser and the b
   await page.getByRole('button', { name: 'Satellite', exact: true }).click();
   await expect(page).toHaveURL(/base=satellite/);
   await satelliteTile;
+});
+
+test('the map switches between globe and flat, on its button and in Settings, and is saved in the browser', async ({
+  page,
+}) => {
+  await page.goto(`/?taxon=212&${BRITAIN_VIEW}`);
+  await mapWithCells(page);
+  await page.getByRole('button', { name: 'Switch to flat map' }).click();
+  // The same place stays in view, its cells drawn on the flat map.
+  await mapWithCells(page);
+  await page.reload();
+  const toGlobe = page.getByRole('button', { name: 'Switch to globe' });
+  await expect(toGlobe).toBeVisible();
+  await mapWithCells(page);
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.getByRole('radio', { name: 'Flat' })).toBeChecked();
+  await page.getByText('Globe', { exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Switch to flat map' })).toBeVisible();
+  await expect(page).toHaveURL(/view=-1\.50%2C52\.50/);
 });
 
 test('a basemap picked while the map is still loading is the one it shows', async ({ page }) => {

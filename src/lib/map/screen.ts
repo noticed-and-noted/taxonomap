@@ -37,10 +37,20 @@ export function viewOf(map: MlMap): MapView {
   );
 }
 
+/** The longitude's copy nearest the map's centre: the flat map repeats sideways, and shows that copy first. */
+export function nearestLng(map: Pick<MlMap, 'getCenter'>, lng: number): number {
+  return lng + 360 * Math.round((map.getCenter().lng - lng) / 360);
+}
+
+/** Where a place falls on the canvas, in px: the copy of it nearest the middle, on the flat map. */
+export function pointOf(map: Pick<MlMap, 'getCenter' | 'project'>, [lng, lat]: LngLat) {
+  return map.project([nearestLng(map, lng), lat]);
+}
+
 /** Whether a place is on the canvas and on the globe's near side. */
 export function isOnScreen(map: MlMap, [lng, lat]: LngLat): boolean {
   const canvas = map.getCanvas();
-  const point = map.project([lng, lat]);
+  const point = pointOf(map, [lng, lat]);
   if (point.x < 0 || point.y < 0 || point.x > canvas.clientWidth || point.y > canvas.clientHeight) return false;
   return isOnNearSide(map, [lng, lat]);
 }
