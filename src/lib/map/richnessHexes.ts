@@ -176,6 +176,17 @@ function createDrawing(map: MlMap, options: RichnessHexesOptions) {
   return { show, recolour, redraw, clear, hexAt, outline: outlines.outline };
 }
 
+/** Reports how the map is getting on, or the last status again once the map has moved: how wide the hexagons are changes. */
+function createReporter(map: MlMap, options: RichnessHexesOptions) {
+  let status: RichnessMapState['status'] = 'loading';
+
+  return (next = status) => {
+    status = next;
+    const level = levelOf(map, options.size());
+    options.onState({ status, level, widthKm: hexWidthKm(level, map.getCenter().lat) });
+  };
+}
+
 /** Starts drawing on a map, whose style must have Spread's layer: these go just under it. */
 export function createRichnessHexes(map: MlMap, options: RichnessHexesOptions): RichnessHexes {
   const { show, recolour, redraw, clear, hexAt, outline } = createDrawing(map, options);
@@ -183,13 +194,7 @@ export function createRichnessHexes(map: MlMap, options: RichnessHexesOptions): 
   let client: GroupClient | undefined;
   let isStopped = false;
 
-  let status: RichnessMapState['status'] = 'loading';
-
-  function report(next = status) {
-    status = next;
-    const level = levelOf(map, options.size());
-    options.onState({ status, level, widthKm: hexWidthKm(level, map.getCenter().lat) });
-  }
+  const report = createReporter(map, options);
 
   function open({ index, table }: GroupCatalogue): GroupClient {
     const worker = new Worker(new URL('../richness/groupHexes.worker.ts', import.meta.url), { type: 'module' });
@@ -218,7 +223,6 @@ export function createRichnessHexes(map: MlMap, options: RichnessHexesOptions): 
       return;
     }
     recolour();
-    // Moving north or south changes how wide they are.
     report();
   }
 

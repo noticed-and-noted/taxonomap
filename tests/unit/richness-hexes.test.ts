@@ -6,12 +6,12 @@ import { INDEX, packFile } from './helpers/group-maps';
 
 const HEX = { place: 5, richness: 40, found: 30, records: 0, coverage: 201, firmness: 3 };
 const BARE = { ...HEX, place: 8, richness: 0, found: 2, firmness: 0 };
-const VIEW: GroupView = { group: 3, level: 4, tiles: [12, 13, 14] };
+const VIEW: GroupView = { group: 3, level: 5, tiles: [12, 13, 14] };
 
 function serve(status = 200) {
   const files: Record<string, Buffer> = {
-    '/richness/v1/4/12-0.bin': packFile({ 3: [HEX] }),
-    '/richness/v1/4/13-0.bin': packFile({ 0: [HEX], 3: [HEX, BARE] }),
+    '/richness/v1/5/12-0.bin': packFile({ 3: [HEX] }),
+    '/richness/v1/5/13-0.bin': packFile({ 0: [HEX], 3: [HEX, BARE] }),
   };
   vi.stubGlobal('fetch', async (path: string) => new Response(Uint8Array.from(files[path]!), { status }));
 }
@@ -22,7 +22,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe('loadGroupHexes', () => {
   it('joins the hexes of every tile that has the group', async () => {
     const { places, shapes, values, found } = await loadGroupHexes(INDEX, VIEW);
-    expect([...places]).toEqual([12 * 2401 + 5, 13 * 2401 + 5, 13 * 2401 + 8]);
+    expect([...places]).toEqual([12 * 2900 + 5, 13 * 2900 + 5, 13 * 2900 + 8]);
     expect([...found]).toEqual([30, 30, 2]);
     expect([...values.slice(4)]).toEqual([40, 3, 1, 0, -1, 0, 1, 0]);
     expect(new Set(shapes.owners)).toEqual(new Set([0, 1, 2]));

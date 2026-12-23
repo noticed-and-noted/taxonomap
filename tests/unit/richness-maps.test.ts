@@ -1,8 +1,5 @@
 /** Finding and reading the baked richness maps. */
-import { cellToChildren, getRes0Cells, latLngToCell } from 'h3-js';
-import { fileOf, loadGroups, readHexes, tileStart } from '~/lib/richness/groupMaps';
-import { cellAt } from '~/lib/richness/hexPlaces';
-import { tilesIn } from '~/lib/richness/viewTiles';
+import { fileOf, loadGroups, readHexes } from '~/lib/richness/groupMaps';
 import { GROUPS, INDEX, packFile } from './helpers/group-maps';
 
 const HEX = { place: 5, richness: 40, found: 30, records: 60, coverage: 181, firmness: 3 };
@@ -15,18 +12,6 @@ function serve(files: Record<string, unknown>) {
 }
 
 afterEach(() => vi.unstubAllGlobals());
-
-describe('cellAt', () => {
-  it('counts through every cell in H3’s order', () => {
-    const cells = getRes0Cells()
-      .sort()
-      .flatMap((base) => cellToChildren(base, 2));
-    const places = cells.map((cell) => Number((BigInt(`0x${cell}`) >> 45n) & 127n) * 49);
-    const digits = cells.map((cell) => Number((BigInt(`0x${cell}`) >> 39n) & 63n));
-    const expected = places.map((place, index) => place + (digits[index]! >> 3) * 7 + (digits[index]! & 7));
-    expect(expected.map((place) => cellAt(place, 2))).toEqual(cells);
-  });
-});
 
 describe('loadGroups', () => {
   it('loads the files and the groups', async () => {
@@ -42,29 +27,6 @@ describe('loadGroups', () => {
   });
 });
 
-describe('tilesIn', () => {
-  const around = { west: -1, south: 51, east: 1, north: 52 };
-
-  it('is the whole world for large hexes', () => {
-    expect(tilesIn(around, 3)).toEqual([0]);
-  });
-
-  it('is the base cells in view for small ones', () => {
-    const london = Number((BigInt(`0x${latLngToCell(51.5, 0, 0)}`) >> 45n) & 127n);
-    expect(tilesIn(around, 5)).toEqual([london]);
-    expect(tilesIn({ west: -20, south: 30, east: 40, north: 70 }, 4).length).toBeGreaterThan(4);
-  });
-
-  it('crosses the antimeridian the short way', () => {
-    const wrapped = tilesIn({ west: 175, south: -20, east: -175, north: -10 }, 4);
-    expect(wrapped.length).toBeLessThan(5);
-  });
-});
-
-it('starts a tile after the ones before it', () => {
-  expect(tileStart(3, 4)).toBe(3 * 2401);
-});
-
 describe('fileOf', () => {
   it('names the last file that starts at or before the group', () => {
     expect(fileOf(INDEX, 2, 0, 2)).toBe('/richness/v1/2/0-0.bin');
@@ -72,8 +34,8 @@ describe('fileOf', () => {
   });
 
   it('is undefined where the tile has no such group', () => {
-    expect(fileOf(INDEX, 4, 12, 2)).toBeUndefined();
-    expect(fileOf(INDEX, 4, 99, 2)).toBeUndefined();
+    expect(fileOf(INDEX, 5, 12, 2)).toBeUndefined();
+    expect(fileOf(INDEX, 5, 99, 2)).toBeUndefined();
   });
 });
 

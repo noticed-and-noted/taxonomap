@@ -113,16 +113,23 @@ jobs:
 
   richness:
     name: Bake richness maps
-    # The maps of /prototype/richness, from GBIF's monthly snapshot. A push or pull request bakes only when no maps were
-    # made with its scripts, which takes about 25 minutes; the daily run bakes when there is a newer snapshot.
+    # The maps of Analyse's Richness tab, from GBIF's monthly snapshot. A push or pull request bakes only when no maps
+    # were made with its scripts, here or uploaded from someone's machine; the daily run bakes when there is a newer
+    # snapshot.
     # Only the deploy waits for it, and goes ahead with older maps if it fails.
     if: github.event.schedule != '0 4 * * 1'
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    permissions:
+      # Only to see the draft release with uploaded maps, which GitHub hides from read-only tokens.
+      contents: write
     outputs:
       scripts: ${{ steps.wanted.outputs.scripts }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          # Keeps the token away from the packages the bake installs.
+          persist-credentials: false
       - id: wanted
         run: |
           echo "scripts=$(cat scripts/richness/*.{py,c,txt} | sha256sum | cut -c1-6)" >> "$GITHUB_OUTPUT"
@@ -134,10 +141,26 @@ jobs:
           path: .cache/richness/site
           key: richness-${{ steps.wanted.outputs.scripts }}-${{ steps.wanted.outputs.snapshot }}
           restore-keys: richness-${{ steps.wanted.outputs.scripts }}-
+      # If this fails, the maps are baked here instead.
+      - id: uploaded
+        if: steps.maps.outputs.cache-matched-key == ''
+        continue-on-error: true
+        run: .github/scripts/import-richness.sh .cache/richness/site >> "$GITHUB_OUTPUT"
+        env:
+          SCRIPTS: ${{ steps.wanted.outputs.scripts }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Saved under their own snapshot, so the daily run still sees when GBIF has a newer one.
+      - if: steps.uploaded.outputs.snapshot
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/richness/site
+          key: richness-${{ steps.wanted.outputs.scripts }}-${{ steps.uploaded.outputs.snapshot }}
       - id: decide
         if: >-
-          steps.maps.outputs.cache-matched-key == '' ||
-          (github.event_name == 'schedule' && steps.maps.outputs.cache-hit != 'true')
+          (steps.maps.outputs.cache-matched-key == '' && !steps.uploaded.outputs.snapshot) ||
+          (github.event_name == 'schedule' && steps.maps.outputs.cache-hit != 'true' &&
+          steps.uploaded.outputs.snapshot != steps.wanted.outputs.snapshot)
         run: |
           rm -rf .cache/richness
           echo 'bake=true' >> "$GITHUB_OUTPUT"

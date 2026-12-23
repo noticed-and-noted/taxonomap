@@ -22,11 +22,11 @@ const drawing = {
   outline: vi.fn(),
   stop: vi.fn(),
 };
-const CELL = '831f8dfffffffff';
+const CELL = { place: 5, level: 4 } as const;
 const mocks = vi.hoisted(() => ({ create: vi.fn(), isMissing: false }));
 vi.mock('~/lib/map/richnessHexes', () => {
   if (mocks.isMissing) throw new Error('offline');
-  return { createRichnessHexes: mocks.create, richnessCell: () => CELL };
+  return { createRichnessHexes: mocks.create, richnessHexAt: () => CELL };
 });
 
 const { drawRichness } = await import('~/components/organisms/map/drawRichness');
@@ -124,8 +124,8 @@ it('follows the map, the group and the colours, until stopped', async () => {
   expect([options.group(), options.colour(), options.opacity()]).toEqual(['Aves.class.Animalia', 'species', 0.4]);
   expect(options.size()).toBe('5');
   expect(options.bareColour()).toBe('#93a79b');
-  options.onState({ status: 'empty', level: 3 });
-  expect($richnessMap.get()).toEqual({ status: 'empty', level: 3 });
+  options.onState({ status: 'empty', level: 3, widthKm: 120 });
+  expect($richnessMap.get()).toEqual({ status: 'empty', level: 3, widthKm: 120 });
 
   richness.stop();
   expect(off).toHaveBeenCalledTimes(2);

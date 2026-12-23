@@ -4,7 +4,7 @@ import { expect, test } from './fixtures';
 import { BRITAIN_VIEW } from './map';
 
 const RICHNESS = `/?analyse=1&atab=richness&${BRITAIN_VIEW}`;
-const HEXAGON = `${RICHNESS}&rh=-1.5000,52.5000,4`;
+const HEXAGON = `${RICHNESS}&rh=-1.5000,52.5000,5`;
 
 const legendOf = (page: Page) => page.getByTestId('richness-legend');
 const panelOf = (page: Page) => page.getByRole('tabpanel', { name: 'Richness' });
@@ -22,7 +22,7 @@ test('maps how well recorded any group is, and what was found in a hexagon', asy
   await page.getByRole('tab', { name: 'Richness' }).click();
   await expect(page).toHaveURL(/atab=richness/);
   await expect(page.getByRole('heading', { name: 'All life' })).toBeVisible();
-  await expect(legendOf(page)).toContainText('All life, 45 km hexagons');
+  await expect(legendOf(page)).toContainText('All life, 30 km hexagons');
 
   const panel = panelOf(page);
   await panel.getByRole('searchbox', { name: 'Search species groups' }).fill('bird');
@@ -43,7 +43,7 @@ test('maps how well recorded any group is, and what was found in a hexagon', asy
   await expect(panel.getByRole('list', { name: 'Species groups' })).toBeVisible();
 });
 
-test('maps hexagons at the pole', async ({ page }) => {
+test('maps hexagons at the grid’s northern end', async ({ page }) => {
   await page.goto('/?analyse=1&atab=richness&view=0.00,85.00,1.0');
   await expect(legendOf(page)).toContainText('Well recorded');
   await pickMiddle(page);
@@ -62,22 +62,22 @@ test('colours the map by species with no numbers', async ({ page }) => {
 
 test('changes the size of the hexagons', async ({ page }) => {
   await page.goto(RICHNESS);
-  await expect(legendOf(page)).toContainText('All life, 45 km hexagons');
-  const sizes = panelOf(page).getByRole('group', { name: 'Hexagon width' });
-  await sizes.getByText('120', { exact: true }).click();
+  await expect(legendOf(page)).toContainText('All life, 30 km hexagons');
+  const sizes = panelOf(page).getByRole('group', { name: 'Hexagon size' });
+  await sizes.getByText('L', { exact: true }).click();
   await expect(page).toHaveURL(/rs=3/);
   await expect(legendOf(page)).toContainText('All life, 120 km hexagons');
-  await sizes.getByText('17', { exact: true }).click();
-  await expect(legendOf(page)).toContainText('All life, 17 km hexagons');
+  await sizes.getByText('XS', { exact: true }).click();
+  await expect(legendOf(page)).toContainText('All life, 15 km hexagons');
   await sizes.getByText('Auto', { exact: true }).click();
   await expect(page).not.toHaveURL(/rs=/);
-  await expect(legendOf(page)).toContainText('All life, 45 km hexagons');
+  await expect(legendOf(page)).toContainText('All life, 30 km hexagons');
 });
 
 test('says to zoom in for hexagons too small to draw', async ({ page }) => {
-  await page.goto('/?analyse=1&atab=richness&rs=5&view=-1.50,52.50,3.5');
-  await expect(legendOf(page)).toContainText('All life, 45 km hexagons');
-  await expect(legendOf(page)).toContainText('Zoom in for 17 km hexagons');
+  await page.goto('/?analyse=1&atab=richness&rs=6&view=-1.50,52.50,3.5');
+  await expect(legendOf(page)).toContainText('All life, 30 km hexagons');
+  await expect(legendOf(page)).toContainText('Zoom in for extra small hexagons');
 });
 
 test('each tab keeps its own picks', async ({ page }) => {
@@ -86,7 +86,7 @@ test('each tab keeps its own picks', async ({ page }) => {
   await expect(page).not.toHaveURL(/rh=|atab=/);
   await expect(page.getByRole('list', { name: 'Species' })).toBeVisible();
   await page.getByRole('tab', { name: 'Richness' }).click();
-  await expect(page).toHaveURL(/rh=-1\.5%2C52\.5%2C4/);
+  await expect(page).toHaveURL(/rh=-1\.5%2C52\.5%2C5/);
   await page.getByRole('button', { name: 'Change species group' }).click();
   await expect(panelOf(page).getByRole('list', { name: 'Species groups' })).toBeVisible();
   await page.getByRole('button', { name: 'Back to the hexagon' }).click();
