@@ -110,14 +110,16 @@ const equalCells = computed(() =>
       </table>
     </div>
     <div class="-mt-3 flex items-start gap-1 text-xs leading-relaxed text-subtle">
-      <p>
+      <p v-if="isLoaded && !equal">
+        These areas can’t be compared in equal records: fewer than two have any, or one has too many species to load.
+      </p>
+      <p v-else>
         More records find more species, so compare the last row: the species expected in the same number of records from
         each area.
       </p>
       <InfoTip label="How it is worked out" align-end>
         The species expected in a random draw as large as the least recorded area’s records (rarefaction). It evens out
-        how many records there are, not who recorded them or what they looked for, so read it as a guide. It is left out
-        for areas with very many species.
+        how many records there are, not who recorded them or what they looked for, so read it as a guide.
       </InfoTip>
     </div>
 

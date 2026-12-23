@@ -11,9 +11,10 @@ import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import ChoiceMenu from '~/components/molecules/ChoiceMenu.vue';
 import { useLatestLoad } from '~/composables/useLatestLoad';
 import { speciesOverlap, type SpeciesOverlap } from '~/lib/areas/compare';
-import { MAX_COMPARED_SPECIES, type AreaSpecies } from '~/lib/areas/data';
+import type { AreaSpecies } from '~/lib/areas/data';
 import { namedSpecies } from '~/lib/areas/names';
 import { compact, full, percent } from '~/lib/format';
+import { MAX_FACET_SPECIES } from '~/lib/gbif';
 import type { SpeciesRow } from '~/lib/species/groups';
 import { aboutPath } from '~/lib/species/links';
 import { $areas, $selectedAreaIndex } from '~/stores/areas';
@@ -93,12 +94,12 @@ watch(
     <p class="px-2 text-sm text-muted" role="status">
       <template v-if="overlap">
         {{ firstName }} and {{ secondName }} share {{ full(overlap.both.length) }} species,
-        {{ percent(overlap.similarity) }} of all those recorded in either.
+        {{ percent(overlap.similarity) }} of {{ isCutShort ? 'those compared' : 'all those recorded in either' }}.
       </template>
       <SkeletonBlock v-else height="1rem" width="80%" label="Comparing species" />
     </p>
     <p v-if="isCutShort" class="mt-1 px-2 text-xs text-subtle">
-      Compared on each area’s {{ full(MAX_COMPARED_SPECIES) }} most recorded species.
+      Compared on each area’s {{ full(MAX_FACET_SPECIES) }} most recorded species.
     </p>
 
     <PanelTabs v-model="part" class="mt-2" :tabs="tabs" label="Species in" id-prefix="overlap" />

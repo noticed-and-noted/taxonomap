@@ -3,8 +3,8 @@ import { equalDraw, speciesOverlap } from '~/lib/areas/compare';
 import { areaFilter, loadAreaSpecies, loadAreaSummary } from '~/lib/areas/data';
 import { namedSpecies } from '~/lib/areas/names';
 import { rarefy } from '~/lib/areas/rarefy';
-import { FACET_PAGE_SIZE } from '~/lib/gbif';
-import { facets, isGraphql, nums, predicateOf, stubNetwork } from './helpers/network';
+import { MAX_FACET_SPECIES } from '~/lib/gbif';
+import { isGraphql, predicateOf, predicatesOf, searchFacets, stubNetwork } from './helpers/network';
 
 const SHAPE = {
   kind: 'polygon',
@@ -85,29 +85,45 @@ describe('loadAreaSummary', () => {
 });
 
 describe('loadAreaSpecies', () => {
-  const page = (size: number, offset: number) =>
-    facets(
-      1,
-      'SPECIES_KEY',
-      Array.from({ length: size }, (_unused, index) => [offset + index, 1]),
-    );
+  const speciesFacet = (size: number) =>
+    searchFacets([['speciesKey', Array.from({ length: size }, (_unused, index) => [index + 1, size - index])]]);
 
-  it('reads pages until one comes back short', async () => {
-    const calls = stubNetwork((url) => {
-      const offset = nums(url, 'facetOffset')[0] ?? 0;
-      return page(offset ? 3 : FACET_PAGE_SIZE, offset);
-    });
-    const species = await loadAreaSpecies({ taxonKey: 101 }, new AbortController().signal);
+  it('reads every species in one request, past the 5,000 REST would page through', async () => {
+    const calls = stubNetwork(() => speciesFacet(12_000));
+    const species = await loadAreaSpecies(areaFilter(SHAPE, { taxonKeys: [101] }), new AbortController().signal);
     expect(species.isWhole).toBe(true);
-    expect(species.counts).toHaveLength(FACET_PAGE_SIZE + 3);
-    expect(calls).toHaveLength(2);
+    expect(species.counts).toHaveLength(12_000);
+    expect(species.counts[0]).toEqual({ name: '1', count: 12_000 });
+    expect(calls).toHaveLength(1);
+    expect(predicatesOf(calls[0]!)[0]).toMatchObject({ occurrenceStatus: ['PRESENT'], taxonKey: ['101'] });
   });
 
-  it('stops at its limit, saying the list is not whole, and copes with no facet', async () => {
-    stubNetwork((url) => page(FACET_PAGE_SIZE, nums(url, 'facetOffset')[0] ?? 0));
-    expect(await loadAreaSpecies({ taxonKey: 102 })).toMatchObject({ isWhole: false });
-    stubNetwork(() => ({ count: 0, results: [], facets: [] }));
-    expect(await loadAreaSpecies({ taxonKey: 103 })).toEqual({ counts: [], isWhole: true });
+  it('says when an answer is full, so may lack some', async () => {
+    stubNetwork(() => speciesFacet(MAX_FACET_SPECIES));
+    expect((await loadAreaSpecies({ taxonKey: 102 })).isWhole).toBe(false);
+  });
+
+  it('compares areas of many species on all of them', async () => {
+    // Species 1 to 7,500 in one area and 5,001 to 17,000 in the other, each recorded twice.
+    const area = (from: number, size: number): [string, [number, number][]][] => [
+      ['speciesKey', Array.from({ length: size }, (_unused, index) => [from + index, 2])],
+    ];
+    const answers = [searchFacets(area(1, 7500)), searchFacets(area(5001, 12_000))];
+    stubNetwork(() => answers.shift());
+    const first = await loadAreaSpecies({ taxonKey: 103 });
+    const second = await loadAreaSpecies({ taxonKey: 104 });
+    const overlap = speciesOverlap(first.counts, second.counts);
+    expect([overlap.onlyFirst, overlap.both, overlap.onlySecond].map((part) => part.length)).toEqual([
+      5000, 2500, 9500,
+    ]);
+    expect(overlap.similarity).toBeCloseTo(2500 / 17_000, 10);
+
+    const equal = equalDraw([first, second])!;
+    expect(equal.draw).toBe(15_000);
+    // Of the second area's 24,000 records, a draw misses both of a species' two with this chance.
+    const missed = (9000 / 24_000) * (8999 / 23_999);
+    expect(equal.species[0]).toBe(7500);
+    expect(equal.species[1]).toBeCloseTo(12_000 * (1 - missed), 3);
   });
 });
 
