@@ -302,7 +302,7 @@ class OccLayerController {
     // A filter can switch between density and adhoc tiles, which can change the level.
     this.#stopListeningToFilter = options.listenFilter(this.#onMoveEnd);
     if (isLoaded) this.#planView();
-    else map.once('load', this.#onLoad);
+    else this.#planOnceReady();
   }
 
   #size() {
@@ -672,7 +672,24 @@ class OccLayerController {
     if (!isSameView) this.#plan(view);
   };
 
-  readonly #onLoad = () => this.#planView();
+  /**
+   * Plans the first view as soon as the style is in, rather than waiting for the basemap's own tiles too ('load').
+   * A map whose style was already in only has 'load' to come.
+   */
+  #planOnceReady() {
+    this.#map.once('style.load', this.#onReady);
+    this.#map.once('load', this.#onReady);
+  }
+
+  readonly #onReady = () => {
+    this.#stopWaiting();
+    this.#planView();
+  };
+
+  #stopWaiting() {
+    this.#map.off('style.load', this.#onReady);
+    this.#map.off('load', this.#onReady);
+  }
 
   readonly #onMoveEnd = () => {
     this.#ahead = [];
@@ -757,7 +774,7 @@ class OccLayerController {
     this.#worldLoads.abort();
     this.#map.easeTo = this.#easeTo;
     this.#map.flyTo = this.#flyTo;
-    this.#map.off('load', this.#onLoad);
+    this.#stopWaiting();
     this.#map.off('move', this.#onMove);
     this.#map.off('moveend', this.#onMoveEnd);
     this.#stopListeningToFilter();

@@ -13,9 +13,6 @@ import BasemapMenu from '~/components/organisms/settings/BasemapMenu.vue';
 import ResponsivePanel from '~/components/molecules/ResponsivePanel.vue';
 import QuietIconButton from '~/components/molecules/QuietIconButton.vue';
 import ShareButton from '~/components/molecules/ShareButton.vue';
-import AboutPanel from '~/components/organisms/about/AboutPanel.vue';
-import AnalysePanel from '~/components/organisms/analyse/AnalysePanel.vue';
-import HexPanel from '~/components/organisms/cell/HexPanel.vue';
 import FilterGroup from '~/components/organisms/filters/FilterGroup.vue';
 import FilterRail from '~/components/organisms/filters/FilterRail.vue';
 import FilterCard from '~/components/organisms/filters/FilterCard.vue';
@@ -25,12 +22,9 @@ import FilterSheetTabs from '~/components/organisms/filters/FilterSheetTabs.vue'
 import MapLegend from '~/components/organisms/map/MapLegend.vue';
 import SpreadLegend from '~/components/organisms/map/SpreadLegend.vue';
 import MapProgress from '~/components/organisms/map/MapProgress.vue';
-import NearExplorer from '~/components/organisms/near/NearExplorer.vue';
-import AnalyseTour from '~/components/organisms/onboarding/AnalyseTour.vue';
-import OnboardingTour from '~/components/organisms/onboarding/OnboardingTour.vue';
-import ShareCard from '~/components/organisms/share/ShareCard.vue';
 import ModeSwitcher from '~/components/organisms/site/ModeSwitcher.vue';
 import { useLatestLoad } from '~/composables/useLatestLoad';
+import { useLazyPanels } from '~/composables/useLazyPanels';
 import { LANDSCAPE_PHONE_QUERY, NO_RAIL_QUERY, SHEET_QUERY } from '~/lib/breakpoints';
 import { $activeFilterCount, type FilterGroupId } from '~/lib/filter-groups';
 import { roundedArea, compact, coordinates } from '~/lib/format';
@@ -59,6 +53,17 @@ import { $analyseTourSeen, $tourSeen } from '~/stores/onboarding';
 import { $locateFailure, flyToLocation } from '~/stores/fly-to-location';
 import { $shareOpen } from '~/stores/share';
 import { $taxa } from '~/stores/taxon';
+
+/** What only shows once asked for: left out of the first download, then fetched as soon as the map has drawn. */
+const { AboutPanel, AnalysePanel, AnalyseTour, HexPanel, NearExplorer, OnboardingTour, ShareCard } = useLazyPanels({
+  AboutPanel: () => import('~/components/organisms/about/AboutPanel.vue'),
+  AnalysePanel: () => import('~/components/organisms/analyse/AnalysePanel.vue'),
+  AnalyseTour: () => import('~/components/organisms/onboarding/AnalyseTour.vue'),
+  HexPanel: () => import('~/components/organisms/cell/HexPanel.vue'),
+  NearExplorer: () => import('~/components/organisms/near/NearExplorer.vue'),
+  OnboardingTour: () => import('~/components/organisms/onboarding/OnboardingTour.vue'),
+  ShareCard: () => import('~/components/organisms/share/ShareCard.vue'),
+});
 
 const panel = useStore($panel);
 const tourSeen = useStore($tourSeen);

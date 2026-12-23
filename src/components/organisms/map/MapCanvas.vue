@@ -8,6 +8,9 @@
  * (overlay, omnibox, panel) drive it without importing it.
  */
 import 'maplibre-gl/dist/maplibre-gl.css';
+// MapLibre derives its worker URL from import.meta.url, which breaks once
+// bundled; ship the self-contained worker as an asset instead.
+import mapWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { useStore } from '@nanostores/vue';
 import type { GeoJSONSource, Map as MlMap, MapMouseEvent } from 'maplibre-gl';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
@@ -25,6 +28,7 @@ import { easeToPoint, flyMap, flyToBounds } from '~/lib/map/camera';
 import { createOccLayer, type OccLayer, type OccLayerOptions } from '~/lib/map/occLayer';
 import { readMapColors } from '~/lib/map/mapColors';
 import { PIN_CURSOR } from '~/lib/map/pinCursors';
+import { warmHexDecoder } from '~/lib/map/hexDecoder';
 import { createRecordFit } from '~/lib/map/recordFit';
 import { createLocateControl } from '~/lib/map/locateControl';
 import { sizeRecordLayers, zoomShowingArea } from '~/lib/map/recordZoom';
@@ -710,13 +714,8 @@ const PAUSED_PIXEL_RATIO = 1;
 
 /** Loads MapLibre and points it at the bundled worker. */
 async function loadMapLibre(): Promise<MapLibre> {
-  const [maplibre, worker] = await Promise.all([
-    import('maplibre-gl'),
-    // MapLibre derives its worker URL from import.meta.url, which breaks once
-    // bundled; ship the self-contained worker as an asset instead.
-    import('maplibre-gl/dist/maplibre-gl-worker.mjs?url'),
-  ]);
-  maplibre.setWorkerUrl(worker.default);
+  const maplibre = await import('maplibre-gl');
+  maplibre.setWorkerUrl(mapWorkerUrl);
   return maplibre;
 }
 
@@ -977,11 +976,11 @@ onMounted(async () => {
     $mapLoad.set({ loading: false, done: 0, total: 0 });
     return;
   }
-  const maplibre = await loadMapLibre();
-  if (!container.value) return;
-  const view = $mapView.get();
+  warmHexDecoder();
   const styleChoice = currentStyleChoice();
-  const style = await styleFor();
+  // The basemap's style is another download, so it starts beside MapLibre's rather than after it.
+  const [maplibre, style] = await Promise.all([loadMapLibre(), styleFor()]);
+  const view = $mapView.get();
   const element = container.value;
   if (!element) return;
   map = new maplibre.Map({

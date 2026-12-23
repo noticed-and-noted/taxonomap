@@ -40,6 +40,11 @@ function decoder(): Worker | undefined {
   return worker;
 }
 
+/** Starts the worker loading before any tile needs it, so the first tiles don't wait for it. */
+export function warmHexDecoder(): void {
+  decoder();
+}
+
 /**
  * Decode a GBIF density tile (MVT bytes) to hexes, off the main thread when it can.
  * @param data The tile's bytes; handed to the worker, so unusable afterwards.

@@ -543,15 +543,21 @@ describe('occurrence layer', () => {
     ]);
   });
 
-  it('waits for the map to load', async () => {
+  it.each(['style.load', 'load'])('waits for the map’s style (%s), then plans its first view once', async (ready) => {
     const asked = network();
     const map = fakeMap({ loaded: false });
-    createOccLayer(map.map, callbacks().o);
+    const { o } = callbacks();
+    createOccLayer(map.map, o);
     await settle();
     expect(asked).toHaveLength(0);
-    map.fire('load');
+    map.fire(ready);
     await settle();
     expect(asked.length).toBeGreaterThan(0);
+
+    o.onProgress.mockClear();
+    map.fire('load');
+    map.fire('style.load');
+    expect(o.onProgress).not.toHaveBeenCalled();
   });
 
   it('loads at once on a loaded map whose repaint for the level leaves it busy', async () => {

@@ -81,6 +81,16 @@ describe('decodeOffThread', () => {
     expect(made[0]!.sent[0]!.transfer).toEqual([bytes]);
   });
 
+  it('uses the worker warmed up before the first tile', async () => {
+    const { module } = await loadWorker();
+    const made = fakeWorkers(module.decodeRequest);
+    const { decodeOffThread, warmHexDecoder } = await import('~/lib/map/hexDecoder');
+    warmHexDecoder();
+    expect(made).toHaveLength(1);
+    await decodeOffThread(tileBytes(), TILE, LEVEL);
+    expect(made).toHaveLength(1);
+  });
+
   it('fails what a broken worker held, then decodes on the main thread', async () => {
     const made = fakeWorkers(() => null);
     const { decodeOffThread } = await import('~/lib/map/hexDecoder');

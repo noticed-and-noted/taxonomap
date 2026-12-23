@@ -19,7 +19,7 @@ The build itself makes no external requests. `pnpm bake` fetches the data the bu
 | `src/composables` | Vue composables (`use*.ts`) shared by several components                               |
 | `src/lib`         | Framework-free logic, one folder per concern: `gbif`, `inat`, `map`, `photos`, `bake`… |
 | `src/styles`      | Design tokens and global CSS                                                           |
-| `integrations`    | Astro integrations (the service worker)                                                |
+| `integrations`    | Astro integrations (the module preloads and the service worker)                        |
 | `functions`       | Cloudflare Pages Functions (the photo proxy for the share image)                       |
 | `scripts`         | Command-line scripts (`pnpm bake`, `pnpm ioc-names`)                                   |
 | `tests/unit`      | Vitest tests for everything in `src/**/*.ts`                                           |
@@ -130,6 +130,16 @@ Every base address can be overridden in `.env` (see `.env.example`). Adding a ho
 ## Offline and caching
 
 `integrations/service-worker.ts` writes `dist/sw.js` with Workbox after the build. Its comment lists the strategy for each kind of request (GBIF JSON, tiles, images, basemaps, pages, baked data). A new host that should work offline needs a rule there.
+
+## Loading order
+
+The map page starts its downloads together rather than one after another, then leaves what isn't needed yet until the map has drawn:
+
+- `integrations/module-preloads.ts` lists every script a page's islands import in its `<head>` after the build, with MapLibre and its worker last, at low priority, where the map shows.
+- `MapHeadStart.astro` preloads the basemap's style and, when the URL has no query, the opening hex tiles (`firstTileUrls` in `src/lib/map/firstRequests.ts`). Their URLs must match the map's own requests exactly, or they download twice.
+- The occurrence layer asks for its first tiles once the style is in, without waiting for the basemap's tiles.
+- Panels, tours and the share card load through `useLazyPanels`: when first shown, or once the map has drawn (`afterMapDrawn` in `src/lib/after-map.ts`), whichever comes first. Import a new panel of the map page that way, not statically.
+- On a first visit the service worker, whose install downloads the whole app, registers after the map has drawn too.
 
 ## Components
 

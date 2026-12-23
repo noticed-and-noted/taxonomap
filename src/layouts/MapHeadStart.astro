@@ -1,0 +1,25 @@
+---
+/**
+ * Starts the map's first downloads as the page's HTML arrives: the basemap style for the saved theme and, when the
+ * URL asks for no other view or filters, the opening hex tiles. They are the same requests the map makes later, which
+ * then finds them loaded. Goes in the map page's <head>, after the theme script.
+ */
+import { plainStyleUrl } from '~/lib/basemaps';
+import { firstTileUrls } from '~/lib/map/firstRequests';
+
+const styleUrls = { dark: plainStyleUrl('dark'), light: plainStyleUrl('light') };
+const tileUrls = firstTileUrls();
+---
+
+<script is:inline define:vars={{ styleUrls, tileUrls }}>
+  const preload = (url) => {
+    const link = document.createElement('link');
+    Object.assign(link, { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href: url });
+    document.head.append(link);
+  };
+  // A page the router swaps in finds the map already running (or hidden until now, with its scripts loaded).
+  if (document.readyState === 'loading') {
+    preload(styleUrls[document.documentElement.dataset.theme]);
+    if (!location.search) tileUrls.forEach(preload);
+  }
+</script>
