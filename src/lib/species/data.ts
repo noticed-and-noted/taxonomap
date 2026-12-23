@@ -81,6 +81,8 @@ export interface SpeciesData {
 /** Optional common-name lookup (build: baked index; browser: loaded index). */
 /** Finds a common name by taxon key (e.g. from the baked name index). */
 export type CommonNameLookup = (key: number) => string | null | undefined;
+/** The lookup, or a promise of one still loading. */
+export type CommonNameSource = CommonNameLookup | Promise<CommonNameLookup>;
 
 const HIGHER: [keyof NameUsage, keyof NameUsage, Rank][] = [
   ['kingdomKey', 'kingdom', 'KINGDOM'],
@@ -115,7 +117,7 @@ export function speciesSlug(usage: Pick<NameUsage, 'canonicalName' | 'scientific
 }
 
 /** The most-recorded other species of the same genus, with common names where known (the baked index first). */
-async function siblingsOf(usage: NameUsage, commonName: CommonNameLookup): Promise<SiblingSpecies[]> {
+async function siblingsOf(usage: NameUsage, commonNames: CommonNameSource): Promise<SiblingSpecies[]> {
   if (!usage.genusKey) return [];
   const facets = await namedOccurrenceFacets({ taxonKey: usage.genusKey }, ['speciesKey'], { facetLimit: 12 });
   const top = facets.facets.speciesKey
@@ -124,6 +126,7 @@ async function siblingsOf(usage: NameUsage, commonName: CommonNameLookup): Promi
     )
     .slice(0, SIBLING_LIMIT);
   if (!top.length) return [];
+  const commonName = await commonNames;
   // The baked index (iNaturalist's names) misses many species, so fall back to their GBIF vernacular names;
   // the similar-species cards swap in iNaturalist's from the photo lookup they make anyway.
   return Promise.all(
@@ -160,28 +163,42 @@ function distributionOf(usage: NameUsage): Promise<IntroducedRange | null> {
   return introducedRange(usage.key);
 }
 
+/** The taxon's other scientific names, or none when GBIF fails. */
+async function synonymsOf(key: number): Promise<string[]> {
+  const synonyms = await getSynonyms(key, SYNONYM_LIMIT).catch(() => ({ results: [] }));
+  return [...new Set(synonyms.results.map((synonym) => synonym.scientificName))].slice(0, SYNONYM_LIMIT);
+}
+
+/** The taxon's record count, and its records by year, month, country and dataset. */
+function figuresOf(key: number) {
+  return namedOccurrenceFacets({ taxonKey: key }, ['year', 'month', 'country', 'datasetKey'], {
+    limits: { year: 700, month: MONTHS_IN_YEAR, country: 10, datasetKey: 5 },
+  });
+}
+
 /** A dataset facet value with its title ("Unnamed dataset" when GBIF has none). */
 function datasetTitle(facet: NamedFacetCount) {
   return { key: facet.name, title: facet.label ?? 'Unnamed dataset', count: facet.count };
 }
 
 /**
- * Everything a species page shows, from GBIF.
+ * Everything a species page shows, from GBIF. What needs only the key is asked for at once, not after the taxon.
  * @param key GBIF species key.
- * @param commonName Looks up the common name to show ahead of GBIF's (the baked name index, which holds iNaturalist's).
+ * @param commonNames Looks up the common name to show ahead of GBIF's (the baked name index, which holds iNaturalist's),
+ *   or a promise of it, so a lookup still loading holds back only the names.
  * @throws GbifNotFoundError when GBIF has no such taxon.
  */
-export async function loadSpeciesData(key: number, commonName: CommonNameLookup = () => null): Promise<SpeciesData> {
-  const usage = await getSpecies(key);
-  const [vernaculars, synonyms, facets, siblings, redList, distribution] = await Promise.all([
+export async function loadSpeciesData(key: number, commonNames: CommonNameSource = () => null): Promise<SpeciesData> {
+  const usageLoad = getSpecies(key);
+  const [usage, commonName, vernaculars, synonyms, facets, siblings, redList, distribution] = await Promise.all([
+    usageLoad,
+    commonNames,
     getVernacularNames(key).catch(() => ({ results: [] })),
-    getSynonyms(key, SYNONYM_LIMIT).catch(() => ({ results: [] })),
-    namedOccurrenceFacets({ taxonKey: key }, ['year', 'month', 'country', 'datasetKey'], {
-      limits: { year: 700, month: MONTHS_IN_YEAR, country: 10, datasetKey: 5 },
-    }),
-    siblingsOf(usage, commonName).catch(() => []),
-    redListOf(usage),
-    distributionOf(usage).catch(() => null),
+    synonymsOf(key),
+    figuresOf(key),
+    usageLoad.then((loaded) => siblingsOf(loaded, commonNames).catch(() => [])),
+    usageLoad.then(redListOf),
+    usageLoad.then((loaded) => distributionOf(loaded).catch(() => null)),
   ]);
 
   const common = commonName(key) ?? englishName(vernaculars.results, key) ?? undefined;
@@ -198,7 +215,7 @@ export async function loadSpeciesData(key: number, commonName: CommonNameLookup 
     ...(distribution && { distribution }),
     classification: classificationOf(usage),
     vernacular: groupByLanguage(vernaculars.results),
-    synonyms: [...new Set(synonyms.results.map((synonym) => synonym.scientificName))].slice(0, SYNONYM_LIMIT),
+    synonyms,
     count: facets.count,
     years: facets.facets.year
       .map((facet) => [Number(facet.name), facet.count] as [number, number])

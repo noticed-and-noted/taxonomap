@@ -206,7 +206,16 @@ onBeforeUnmount(() => $recordPlace.set(null));
 const broken = ref(new Set<string>());
 /** Photo URLs that have loaded at some size, so their skeletons can go. */
 const loaded = ref(new Set<string>());
-const photos = (occurrence: Occurrence) => usableImages(occurrence).filter((photo) => !broken.value.has(photo.url));
+/** Each record's usable photos, worked out once: the same objects every time, so a row only re-renders when its own change. */
+const recordImages = new WeakMap<Occurrence, UsableImage[]>();
+function imagesOf(occurrence: Occurrence): UsableImage[] {
+  const known = recordImages.get(occurrence);
+  if (known) return known;
+  const images = usableImages(occurrence);
+  recordImages.set(occurrence, images);
+  return images;
+}
+const photos = (occurrence: Occurrence) => imagesOf(occurrence).filter((photo) => !broken.value.has(photo.url));
 const firstPhoto = (occurrence: Occurrence): UsableImage | undefined => photos(occurrence)[0];
 const isPhotoLoaded = (occurrence: Occurrence) => loaded.value.has(firstPhoto(occurrence)?.url ?? '');
 const markBroken = (photo: UsableImage) => (broken.value = new Set(broken.value).add(photo.url));

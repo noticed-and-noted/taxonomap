@@ -13,10 +13,6 @@ import BasemapMenu from '~/components/organisms/settings/BasemapMenu.vue';
 import ResponsivePanel from '~/components/molecules/ResponsivePanel.vue';
 import QuietIconButton from '~/components/molecules/QuietIconButton.vue';
 import ShareButton from '~/components/molecules/ShareButton.vue';
-import AboutPanel from '~/components/organisms/about/AboutPanel.vue';
-import AnalysePanel from '~/components/organisms/analyse/AnalysePanel.vue';
-import AreasExplorer from '~/components/organisms/areas/AreasExplorer.vue';
-import HexPanel from '~/components/organisms/cell/HexPanel.vue';
 import FilterGroup from '~/components/organisms/filters/FilterGroup.vue';
 import FilterRail from '~/components/organisms/filters/FilterRail.vue';
 import FilterCard from '~/components/organisms/filters/FilterCard.vue';
@@ -25,15 +21,13 @@ import FilterSheetSettings from '~/components/organisms/filters/FilterSheetSetti
 import FilterSheetTabs from '~/components/organisms/filters/FilterSheetTabs.vue';
 import MapLegend from '~/components/organisms/map/MapLegend.vue';
 import SpreadLegend from '~/components/organisms/map/SpreadLegend.vue';
+import RichnessLegend from '~/components/organisms/richness/RichnessLegend.vue';
 import MapProgress from '~/components/organisms/map/MapProgress.vue';
-import NearExplorer from '~/components/organisms/near/NearExplorer.vue';
-import AnalyseTour from '~/components/organisms/onboarding/AnalyseTour.vue';
-import OnboardingTour from '~/components/organisms/onboarding/OnboardingTour.vue';
-import ShareCard from '~/components/organisms/share/ShareCard.vue';
 import ModeSwitcher from '~/components/organisms/site/ModeSwitcher.vue';
 import { useLatestLoad } from '~/composables/useLatestLoad';
+import { useLazyPanels } from '~/composables/useLazyPanels';
 import { LANDSCAPE_PHONE_QUERY, NO_RAIL_QUERY, SHEET_QUERY } from '~/lib/breakpoints';
-import { $activeFilterCount, type FilterGroupId } from '~/lib/filter-groups';
+import { $activeFilterCount, $visibleFilterGroups, type FilterGroupId } from '~/lib/filter-groups';
 import { roundedArea, compact, coordinates } from '~/lib/format';
 import { occurrenceCount } from '~/lib/gbif';
 import { MODE_OPTIONS } from '~/lib/map-modes';
@@ -53,14 +47,28 @@ import {
 import { $areaCountFailed, $areas, $areasPanelOpen, $areaTotal } from '~/stores/areas';
 import { clearHexSelection, $panel, $selectedHex, $taxonKey, type Panel } from '~/stores/explorer';
 import { $occurrenceFilter, clearFilters } from '~/stores/filters';
+import { $richnessDrawsMap } from '~/stores/map-filter';
 import { $spreadHeatShowing, $spreadMap } from '~/stores/spread';
 import { $hexGeometry, $mapUnsupported, $railOpen, $viewCheck } from '~/stores/map-messages';
-import { $analysePanelOpen, $mode, ANALYSE_FILTER_GROUPS, settleModeLink } from '~/stores/mode';
+import { $analysePanelOpen, $mode, settleModeLink } from '~/stores/mode';
 import { $nearAt, $nearCountFailed, $nearMode, $nearPanelOpen, $nearTotal } from '~/stores/near';
 import { $analyseTourSeen, $tourSeen } from '~/stores/onboarding';
 import { $locateFailure, flyToLocation } from '~/stores/fly-to-location';
 import { $shareOpen } from '~/stores/share';
 import { $taxa } from '~/stores/taxon';
+
+/** What only shows once asked for: left out of the first download, then fetched as soon as the map has drawn. */
+const { AboutPanel, AnalysePanel, AnalyseTour, AreasExplorer, HexPanel, NearExplorer, OnboardingTour, ShareCard } =
+  useLazyPanels({
+    AboutPanel: () => import('~/components/organisms/about/AboutPanel.vue'),
+    AnalysePanel: () => import('~/components/organisms/analyse/AnalysePanel.vue'),
+    AnalyseTour: () => import('~/components/organisms/onboarding/AnalyseTour.vue'),
+    AreasExplorer: () => import('~/components/organisms/areas/AreasExplorer.vue'),
+    HexPanel: () => import('~/components/organisms/cell/HexPanel.vue'),
+    NearExplorer: () => import('~/components/organisms/near/NearExplorer.vue'),
+    OnboardingTour: () => import('~/components/organisms/onboarding/OnboardingTour.vue'),
+    ShareCard: () => import('~/components/organisms/share/ShareCard.vue'),
+  });
 
 const panel = useStore($panel);
 const tourSeen = useStore($tourSeen);
@@ -104,6 +112,7 @@ const mode = useStore($mode);
 const isExplore = computed(() => mode.value === 'explore');
 const isAnalyse = computed(() => mode.value === 'analyse');
 const isAreas = computed(() => mode.value === 'areas');
+const isRichness = useStore($richnessDrawsMap);
 
 const allResultsOpen = computed(() => panel.value === 'results');
 const resultsOpen = computed(
@@ -198,12 +207,13 @@ const currentMode = computed(() => MODE_OPTIONS.find((option) => option.value ==
 const exploreTotal = ref<number | null>(null);
 const { run: runExploreTotal, cancel: cancelExploreTotal, error: exploreError } = useLatestLoad();
 watch(
-  [filter, isExplore],
-  ([currentFilter, isExploring]) => {
+  // By content: the store hands out an equal filter afresh as the page settles, which would cancel the count and ask again.
+  [() => JSON.stringify(filter.value), isExplore],
+  ([, isExploring]) => {
     exploreTotal.value = null;
     if (!isExploring) return cancelExploreTotal();
     void runExploreTotal(async (signal) => {
-      const total = await occurrenceCount(currentFilter, signal);
+      const total = await occurrenceCount(filter.value, signal);
       if (!signal.aborted) exploreTotal.value = total;
     });
   },
@@ -283,10 +293,10 @@ function showFilters() {
 /** The phone Filters button: opens the sheet, or closes it back to what it opened over. */
 function openFilters() {
   if (filtersOpen.value) return closeFilters();
-  // Analyse offers only some groups; open on one it has.
-  const isTabOffered =
-    filterTab.value === 'settings' || !isAnalyse.value || ANALYSE_FILTER_GROUPS.includes(filterTab.value);
-  if (!isTabOffered) filterTab.value = 'where';
+  // Analyse offers only some groups, or none; open on one it has, or the map settings.
+  const groups = $visibleFilterGroups.get().map(({ id }) => id);
+  const isTabOffered = filterTab.value === 'settings' || groups.includes(filterTab.value);
+  if (!isTabOffered) filterTab.value = groups.includes('where') ? 'where' : 'settings';
   showFilters();
 }
 
@@ -344,7 +354,7 @@ onBeforeUnmount(() => {
     <AnalysePanel v-if="isAnalyse" />
     <AreasExplorer v-if="isAreas" />
     <OnboardingTour v-if="!tourSeen && isExplore && !mapUnsupported" />
-    <AnalyseTour v-if="!analyseTourSeen && isAnalyse && !mapUnsupported" />
+    <AnalyseTour v-if="!analyseTourSeen && isAnalyse && !isRichness && !mapUnsupported" />
     <ShareCard v-if="shareOpen && !mapUnsupported" />
     <div
       class="top-bar pointer-events-none absolute left-3 right-3 top-3 flex items-start justify-between gap-2 *:pointer-events-auto"
@@ -462,8 +472,9 @@ onBeforeUnmount(() => {
           <path :d="dockHidden ? 'm9 6 6 6-6 6' : 'm15 6-6 6 6 6'" />
         </svg>
       </button>
+      <RichnessLegend v-if="isRichness" class="w-full max-w-60" />
       <!-- Spread by first record colours cells new or existing, not by density. -->
-      <MapLegend v-if="!spreadMap || isSpreadHeat" class="w-full max-w-60" data-tour="legend" />
+      <MapLegend v-else-if="!spreadMap || isSpreadHeat" class="w-full max-w-60" data-tour="legend" />
       <SpreadLegend v-else class="w-full max-w-60" />
     </div>
 

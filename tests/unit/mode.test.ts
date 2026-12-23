@@ -145,7 +145,7 @@ describe('map mode', () => {
       [1, 1],
       [0, 0],
     ];
-    exploreAnalyseCell({ ring, wkt: 'POLYGON((0 0,1 0,1 1,0 0))', tileTotal: 1 }, [0.5, 0.5, 3]);
+    exploreAnalyseCell({ ring, wkt: 'POLYGON((0 0,1 0,1 1,0 0))', level: 5, tileTotal: 1 }, [0.5, 0.5, 3]);
     expect(loaded.$maxUncertainty.get()).toBe(1000);
   });
 
@@ -210,12 +210,25 @@ describe('map mode', () => {
       [1, 1],
       [0, 0],
     ];
-    const geometry = { ring, wkt: 'POLYGON((0 0,1 0,1 1,0 0))', tileTotal: 12 };
+    const geometry = { ring, wkt: 'POLYGON((0 0,1 0,1 1,0 0))', level: 5, tileTotal: 12 };
     exploreAnalyseCell(geometry, [0.5, 0.5, 3]);
     expect(loaded.$mode.get()).toBe('explore');
     expect(loaded.$taxonKeys.get()).toEqual([9515886]);
     expect(loaded.$months.get()).toEqual([5]);
     expect(loaded.$citizenScience.get()).toBe(false);
     expect(loaded.$panel.get()).toBe('hex');
+  });
+
+  it('offers no filters on Analyse’s Richness tab', async () => {
+    const loaded = await loadModeStores('?analyse=1&atab=richness');
+    expect(loaded.$visibleFilterGroups.get()).toEqual([]);
+  });
+
+  it('a link to one Analyse tab drops the other’s choices', async () => {
+    const loaded = await loadModeStores('?analyse=1&atab=richness&ak=5&rg=Aves.class.Animalia');
+    loaded.settleModeLink();
+    expect(loaded.$analyseTaxon.get()).toBeNull();
+    const { $richnessGroup } = await import('~/stores/richness');
+    expect($richnessGroup.get()).toBe('Aves.class.Animalia');
   });
 });

@@ -1,5 +1,6 @@
 /**
- * Analyse mode's choices, in the URL so an analysis can be shared: the species (`ak`), the view (`av`, Migration or
+ * Analyse mode's choices, in the URL so an analysis can be shared: the tab (`atab`), Richness (whose own choices are in
+ * richness.ts) or Time series. Time series has the species (`ak`), the view (`av`, Migration or
  * Spread), the years included (`ayr`, its own range, apart from the When filter), Migration's month (`am`) and
  * Spread's year (`ay`).
  */
@@ -9,7 +10,11 @@ import { MIN_RECORDS } from '~/lib/analyse/spread';
 import { PLAYBACK_SPEED_NAMES } from '~/lib/analyse/timeline';
 import { $fitOnSearch } from './fit-search';
 import { flyToRecords } from './fly-to-taxa';
+import { $richnessColour, $richnessGroup, $richnessHex, $richnessPicking, $richnessSize } from './richness';
 import { codecs, urlAtom, type UrlCodec } from './url-sync';
+
+export const ANALYSE_TABS = ['richness', 'series'] as const;
+export type AnalyseTab = (typeof ANALYSE_TABS)[number];
 
 export const ANALYSE_VIEWS = ['migration', 'spread'] as const;
 export type AnalyseView = (typeof ANALYSE_VIEWS)[number];
@@ -87,6 +92,9 @@ const yearCodec: UrlCodec<number | null> = {
   serialize: (year) => String(year),
 };
 
+/** Which of Analyse's tabs is open. Links from before there were tabs name none, and mean Time series. */
+export const $analyseTab = urlAtom(codecs.enumOf('atab', ANALYSE_TABS, 'series', { scope: 'map' }));
+
 /** The species being analysed, by GBIF key; null shows the picker. */
 export const $analyseTaxon = urlAtom(
   // GBIF's keys start at 1: anything else in a link is no taxon at all.
@@ -150,37 +158,81 @@ function choice<T>(store: WritableAtom<T>, cleared: T): AnalyseChoice {
   };
 }
 
-/** Every Analyse choice in the URL, with the value that leaves it out. */
+/** Each tab's choices in the URL, with the value that leaves each out. */
+const TAB_CHOICES: Record<AnalyseTab, readonly AnalyseChoice[]> = {
+  richness: [
+    choice($richnessGroup, null),
+    choice($richnessColour, 'recorded'),
+    choice($richnessSize, 'auto'),
+    choice($richnessHex, null),
+  ],
+  series: [
+    choice($analyseTaxon, null),
+    choice($analyseView, 'migration'),
+    choice($analyseYears, null),
+    choice($analyseMonth, monthCodec.default),
+    choice($analyseYear, null),
+    choice($spreadHeat, false),
+    choice($spreadYearOnly, false),
+    choice($analyseMeasure, 'none'),
+    choice($analysePlayback, 'normal'),
+    choice($analyseMinRecords, MIN_RECORDS),
+  ],
+};
+
+/** Every Analyse choice in the URL. */
 const ANALYSE_CHOICES: readonly AnalyseChoice[] = [
-  choice($analyseTaxon, null),
-  choice($analyseView, 'migration'),
-  choice($analyseYears, null),
-  choice($analyseMonth, monthCodec.default),
-  choice($analyseYear, null),
-  choice($spreadHeat, false),
-  choice($spreadYearOnly, false),
-  choice($analyseMeasure, 'none'),
-  choice($analysePlayback, 'normal'),
-  choice($analyseMinRecords, MIN_RECORDS),
+  choice<AnalyseTab>($analyseTab, 'series'),
+  ...TAB_CHOICES.richness,
+  ...TAB_CHOICES.series,
 ];
+
+const keep = (choices: readonly AnalyseChoice[]) => choices.map((analyseChoice) => analyseChoice.get());
+
+function restore(choices: readonly AnalyseChoice[], kept: AnalyseChoices): void {
+  choices.forEach((analyseChoice, index) => analyseChoice.set(kept[index]));
+}
+
+/** Each tab's choices as it was last left this visit. */
+const leftTabs: Partial<Record<AnalyseTab, AnalyseChoices>> = {};
+
+/** Drops the choices of every tab but the open one. */
+export function clearOtherTabs(): void {
+  for (const tab of ANALYSE_TABS) if (tab !== $analyseTab.get()) TAB_CHOICES[tab].forEach(({ reset }) => reset());
+}
+
+/**
+ * Opens a tab, in one history step. The other's choices leave the URL, and with them the map, and come back as they
+ * were when it is opened again.
+ */
+export function showAnalyseTab(tab: AnalyseTab): void {
+  const open = $analyseTab.get();
+  if (tab === open) return;
+  leftTabs[open] = keep(TAB_CHOICES[open]);
+  $richnessPicking.set(false);
+  $analyseTab.set(tab);
+  clearOtherTabs();
+  if (leftTabs[tab]) restore(TAB_CHOICES[tab], leftTabs[tab]);
+}
 
 /** Analyse's choices at one moment, to put back later with `restoreAnalyse`. */
 export type AnalyseChoices = readonly unknown[];
 
 /** Analyse's choices as they are now. */
 export function keepAnalyse(): AnalyseChoices {
-  return ANALYSE_CHOICES.map((analyseChoice) => analyseChoice.get());
+  return keep(ANALYSE_CHOICES);
 }
 
 /** Puts back choices `keepAnalyse` kept. */
 export function restoreAnalyse(choices: AnalyseChoices): void {
-  ANALYSE_CHOICES.forEach((analyseChoice, index) => analyseChoice.set(choices[index]));
+  restore(ANALYSE_CHOICES, choices);
 }
 
 /** Drops Analyse's choices, so leaving it leaves nothing of it in the URL. */
 export function resetAnalyse(): void {
   for (const analyseChoice of ANALYSE_CHOICES) analyseChoice.reset();
   $analyseGroup.set(null);
+  $richnessPicking.set(false);
 }
 
 /** Whether Analyse's timeline is playing: only then does the map load Migration's next months ahead. */

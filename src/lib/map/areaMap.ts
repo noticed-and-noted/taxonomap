@@ -17,6 +17,7 @@ import {
   selectArea,
   undoDraft,
 } from '~/stores/areas';
+import { pointOf } from './screen';
 import type { AreaPart } from './style';
 
 /** How near a corner, in px, a click must be to finish on it: room for a fingertip. */
@@ -69,8 +70,8 @@ export function areaAt(areas: readonly MapArea[], place: LngLat): number {
 /** Whether a click is on the first or last corner of a polygon that can be finished. */
 function isOnEndCorner(map: MlMap, draft: Draft, point: ScreenPoint): boolean {
   if (draft.tool !== 'polygon' || !draftShape(draft)) return false;
-  return [draft.places[0]!, draft.places.at(-1)!].some(([lng, lat]) => {
-    const corner = map.project([lng, lat]);
+  return [draft.places[0]!, draft.places.at(-1)!].some((place) => {
+    const corner = pointOf(map, place);
     return Math.hypot(corner.x - point.x, corner.y - point.y) <= FINISH_DISTANCE_PX;
   });
 }

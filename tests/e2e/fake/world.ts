@@ -156,13 +156,18 @@ const SPLITS: Record<string, [string | number, number][]> = {
   ],
 };
 
+/** The one threatened species, the song thrush; the rest are of least concern. */
+const THREATENED_KEY = 2490680;
+
 /** The species a search's filters select. */
 function speciesFor(params: URLSearchParams): Taxon[] {
   const taxa = params.getAll('taxonKey').map(Number);
   const species = params.getAll('speciesKey').map(Number);
   const classKey = params.get('classKey');
+  const categories = params.getAll('iucnRedListCategory');
   return SPECIES.filter(
     (candidate) =>
+      (!categories.length || categories.includes(candidate.key === THREATENED_KEY ? 'VU' : 'LC')) &&
       (!taxa.length || taxa.some((key) => isUnder(candidate, key))) &&
       (!species.length || species.includes(candidate.key)) &&
       (!classKey || isUnder(candidate, Number(classKey))),
@@ -271,7 +276,7 @@ function recordFromKey(key: number) {
   return fakeRecord(taxon, round, round);
 }
 
-interface PredicatePart {
+export interface PredicatePart {
   type: string;
   key?: string;
   value?: string;
@@ -281,7 +286,7 @@ interface PredicatePart {
 }
 
 /** REST query parameters for a GraphQL predicate (the reverse of the app's toPredicate). */
-function predicateParams(predicate: PredicatePart, params = new URLSearchParams()): URLSearchParams {
+export function predicateParams(predicate: PredicatePart, params = new URLSearchParams()): URLSearchParams {
   if (predicate.type === 'within') params.append('geometry', predicate.geometry!);
   else if (predicate.type === 'equals') params.set(predicate.key!, predicate.value!);
   else if (predicate.type === 'in') for (const value of predicate.values!) params.append(predicate.key!, value);
@@ -302,7 +307,8 @@ function facetLabel(field: string, key: string) {
 /**
  * GBIF's GraphQL API, answered by the REST fake: facet counts with names
  * (namedOccurrenceFacets), a taxon facet with each value's first records
- * (firstRecordsByTaxon), or each country's records by year (countryYearCounts).
+ * (firstRecordsByTaxon), or each country's or species'
+ * records by year (countryYearCounts, speciesYearCounts).
  */
 /** Publishing organisations, biggest first, for the How filter's publisher search. */
 const PUBLISHERS = [
@@ -341,7 +347,7 @@ function search(query: string, predicate: PredicatePart) {
     size: Number(size),
   }));
   const perTaxon = /documents\(size: (\d+)\) \{ results/.exec(query)?.[1];
-  // A facet nested in each bucket (countryYearCounts: each country's records by year).
+  // A facet nested in each bucket (countryYearCounts and speciesYearCounts: each one's records by year).
   const nested = /occurrences \{ facet \{ (\w+)\(size: (\d+)\)/.exec(query);
   const facet: Record<string, unknown[]> = {};
   for (const { field, size } of fields) {

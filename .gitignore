@@ -12,3 +12,6 @@ test-results/
 coverage/
 # Local cube bakes: parquet output, logs and DuckDB extensions.
 pipeline/
+
+# Python
+__pycache__/

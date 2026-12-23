@@ -2,7 +2,9 @@
 import type { Map as MlMap } from 'maplibre-gl';
 import type { OccLayerOptions } from '~/lib/map/occLayer';
 import { createFrameLayers, type HexFrame } from '~/lib/map/frameLayers';
-import { EMPTY, fillColor, HEX_LAYER, paintHexLayer, shareFillColor } from '~/lib/map/style';
+import { EMPTY, HEX_SLOTS, hexFillColor, paintHexLayer, shareFillColor, SPREAD_LAYER } from '~/lib/map/style';
+
+const [{ layer: HEX_LAYER }, { layer: NEXT_HEX_LAYER }] = HEX_SLOTS;
 
 const occ = vi.hoisted(() => ({
   options: null as OccLayerOptions | null,
@@ -10,6 +12,9 @@ const occ = vi.hoisted(() => ({
   destroy: vi.fn(),
   cellAt: vi.fn(),
 }));
+
+const shape = vi.hoisted(() => ({ isFlat: false }));
+vi.mock('~/stores/map-shape', () => ({ isMapFlat: () => shape.isFlat }));
 
 vi.mock('~/lib/map/occLayer', () => ({
   createOccLayer: (_map: unknown, options: OccLayerOptions) => {
@@ -19,15 +24,15 @@ vi.mock('~/lib/map/occLayer', () => ({
   },
 }));
 
-/** A stand-in map with the occurrence and spread sources and the hex layer. */
+/** A stand-in map with the spread source and both hex layers, the first of them shown. */
 function fakeMap(hasHexLayer = true, centre = { lng: 0, lat: 0 }) {
   const sources = {
-    occ: { setData: vi.fn(), updateData: vi.fn() },
     spread: { setData: vi.fn() },
   };
   const map = {
     getSource: (id: keyof typeof sources) => sources[id],
     getLayer: () => (hasHexLayer ? {} : undefined),
+    getPaintProperty: (id: string) => (id === HEX_LAYER ? 0.7 : 0),
     setPaintProperty: vi.fn(),
     setLayoutProperty: vi.fn(),
     setFilter: vi.fn(),
@@ -49,40 +54,45 @@ const APRIL: HexFrame = {
 beforeEach(() => {
   occ.options = null;
   occ.made = 0;
+  shape.isFlat = false;
   occ.destroy.mockClear();
 });
 
 describe('paintHexLayer', () => {
-  it("colours counts on the level's bins, scaled, and hides hexes below the minimum", () => {
+  it("colours counts on their level's bins, scaled, and hides hexes below the minimum", () => {
     const { map, mlMap } = fakeMap();
-    paintHexLayer(mlMap, { level: 4, isShare: false, recordScale: 2, peak: null, minRecords: 3 });
-    expect(map.setPaintProperty).toHaveBeenCalledWith(HEX_LAYER, 'fill-color', fillColor(4, 2));
+    paintHexLayer(mlMap, { isShare: false, recordScale: 2, peak: null, minRecords: 3 });
+    expect(map.setPaintProperty).toHaveBeenCalledWith(HEX_LAYER, 'fill-color', hexFillColor(2));
     expect(map.setFilter).toHaveBeenCalledWith(HEX_LAYER, ['>=', ['get', 'total'], 3]);
+    // The next set of hexes, loading unseen, is drawn the same way.
+    expect(map.setPaintProperty).toHaveBeenCalledWith(NEXT_HEX_LAYER, 'fill-color', hexFillColor(2));
+    expect(map.setFilter).toHaveBeenCalledWith(NEXT_HEX_LAYER, ['>=', ['get', 'total'], 3]);
   });
 
   it('colours plain counts unscaled when no scale is given', () => {
     const { map, mlMap } = fakeMap();
-    paintHexLayer(mlMap, { level: 4, isShare: false, recordScale: null, peak: null, minRecords: null });
-    expect(map.setPaintProperty).toHaveBeenCalledWith(HEX_LAYER, 'fill-color', fillColor(4));
+    paintHexLayer(mlMap, { isShare: false, recordScale: null, peak: null, minRecords: null });
+    expect(map.setPaintProperty).toHaveBeenCalledWith(HEX_LAYER, 'fill-color', hexFillColor());
   });
 
   it('fits the bins to a density peak', () => {
     const { map, mlMap } = fakeMap();
-    paintHexLayer(mlMap, { level: 4, isShare: false, recordScale: null, peak: 1_000, minRecords: null });
-    expect(map.setPaintProperty).toHaveBeenCalledWith(HEX_LAYER, 'fill-color', fillColor(4, 1, 1_000));
-    expect(fillColor(4, 1, 1_000)).not.toEqual(fillColor(4));
+    paintHexLayer(mlMap, { isShare: false, recordScale: null, peak: 1_000, minRecords: null });
+    expect(map.setPaintProperty).toHaveBeenCalledWith(HEX_LAYER, 'fill-color', hexFillColor(1, 1_000));
+    expect(hexFillColor(1, 1_000)).not.toEqual(hexFillColor());
   });
 
   it('colours shares on their own bins and draws every hex with no minimum', () => {
     const { map, mlMap } = fakeMap();
-    paintHexLayer(mlMap, { level: 4, isShare: true, recordScale: null, peak: null, minRecords: null });
+    paintHexLayer(mlMap, { isShare: true, recordScale: null, peak: null, minRecords: null });
     expect(map.setPaintProperty).toHaveBeenCalledWith(HEX_LAYER, 'fill-color', shareFillColor());
-    expect(map.setFilter).toHaveBeenCalledWith(HEX_LAYER, null);
+    // Not null, on which MapLibre lays out every tile again.
+    expect(map.setFilter).toHaveBeenCalledWith(HEX_LAYER, undefined);
   });
 
   it('does nothing on a style without the hex layer', () => {
     const { map, mlMap } = fakeMap(false);
-    paintHexLayer(mlMap, { level: 4, isShare: false, recordScale: null, peak: null, minRecords: null });
+    paintHexLayer(mlMap, { isShare: false, recordScale: null, peak: null, minRecords: null });
     expect(map.setPaintProperty).not.toHaveBeenCalled();
   });
 });
@@ -99,9 +109,16 @@ describe('createFrameLayers', () => {
     const { map, mlMap } = fakeMap();
     const layers = createFrameLayers(mlMap);
     layers.show({ kind: 'spread', cells: EMPTY });
-    expect(map.setLayoutProperty).toHaveBeenLastCalledWith(HEX_LAYER, 'visibility', 'none');
+    expect(map.setLayoutProperty.mock.calls).toEqual([
+      [HEX_LAYER, 'visibility', 'none'],
+      [SPREAD_LAYER, 'visibility', 'visible'],
+    ]);
+    map.setLayoutProperty.mockClear();
     layers.show(APRIL);
-    expect(map.setLayoutProperty).toHaveBeenLastCalledWith(HEX_LAYER, 'visibility', 'visible');
+    expect(map.setLayoutProperty.mock.calls).toEqual([
+      [HEX_LAYER, 'visibility', 'visible'],
+      [SPREAD_LAYER, 'visibility', 'none'],
+    ]);
   });
 
   it("draws a Spread frame's cells on a style without the hex layer", () => {
@@ -112,7 +129,7 @@ describe('createFrameLayers', () => {
   });
 
   it("loads a month's hexes in a layer of the hidden map's own, reused for the next month", () => {
-    const { map, sources, mlMap } = fakeMap();
+    const { map, mlMap } = fakeMap();
     const layers = createFrameLayers(mlMap);
     expect(layers.gridLevel()).toBe(0);
     layers.show(APRIL);
@@ -120,14 +137,12 @@ describe('createFrameLayers', () => {
     const options = occ.options!;
     expect(options.filter()).toEqual(APRIL.tiles.filter);
     expect(options.baseline!()).toBeNull();
-    expect(map.setPaintProperty).toHaveBeenCalledWith(HEX_LAYER, 'fill-color', fillColor(0, 2));
+    expect(map.setPaintProperty).toHaveBeenCalledWith(HEX_LAYER, 'fill-color', hexFillColor(2));
 
+    // The last level's hexes stay up until the new ones land, so a new level recolours nothing.
+    map.setPaintProperty.mockClear();
     options.onLevel(3);
-    expect(map.setPaintProperty).toHaveBeenLastCalledWith(HEX_LAYER, 'fill-color', fillColor(3, 2));
-    options.onCells(EMPTY as GeoJSON.FeatureCollection<GeoJSON.Polygon>);
-    expect(sources.occ.setData).toHaveBeenCalledWith(EMPTY);
-    options.onChanges([], ['gone']);
-    expect(sources.occ.updateData).toHaveBeenCalledWith({ add: [], remove: ['gone'] });
+    expect(map.setPaintProperty).not.toHaveBeenCalled();
 
     const onChange = vi.fn();
     const stopListening = options.listenFilter(onChange);
@@ -136,7 +151,7 @@ describe('createFrameLayers', () => {
     expect(occ.made).toBe(1);
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(options.filter()).toEqual(may.tiles.filter);
-    expect(map.setPaintProperty).toHaveBeenLastCalledWith(HEX_LAYER, 'fill-color', shareFillColor());
+    expect(map.setPaintProperty).toHaveBeenCalledWith(HEX_LAYER, 'fill-color', shareFillColor());
     stopListening();
   });
 
@@ -166,7 +181,13 @@ describe('createFrameLayers', () => {
     const layers = createFrameLayers(fakeMap(true, centre).mlMap);
     centre.lat = 70;
     layers.show(APRIL);
-    expect(occ.options!.latitude).toBe(51);
+    expect(occ.options!.latitude!()).toBe(51);
+  });
+
+  it('sizes the hexes as at the equator when the page map is flat, as its own are', () => {
+    shape.isFlat = true;
+    createFrameLayers(fakeMap(true, { lng: 0, lat: 51 }).mlMap).show(APRIL);
+    expect(occ.options!.latitude!()).toBe(0);
   });
 
   it("finds the zoom nearest the map's for a grid level, the map's own when it is there already", () => {
@@ -185,7 +206,7 @@ describe('createFrameLayers', () => {
     occ.options!.onProgress(0, 0);
     // Every tile cached: nothing to load, but the old month is still up until the new one is drawn.
     expect(layers.isLoading()).toBe(true);
-    occ.options!.onCells(EMPTY as GeoJSON.FeatureCollection<GeoJSON.Polygon>);
+    occ.options!.onShown!();
     expect(layers.isLoading()).toBe(false);
   });
 

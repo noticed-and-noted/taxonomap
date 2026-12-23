@@ -18,7 +18,7 @@ const square = (name: string, size: number): MapArea => ({
 });
 
 /** A flat map, a hundred pixels to the degree. */
-function flatMap() {
+function flatMap(centreLng: number) {
   const canvas = document.createElement('canvas');
   document.body.append(canvas);
   canvas.tabIndex = 0;
@@ -26,16 +26,17 @@ function flatMap() {
   const map = {
     getCanvas: () => canvas,
     doubleClickZoom,
+    getCenter: () => ({ lng: centreLng, lat: 0 }),
     project: ([lng, lat]: [number, number]) => ({ x: lng * 100, y: lat * 100 }),
   } as unknown as MlMap;
   return { map, canvas, doubleClickZoom };
 }
 
-async function setUp() {
+async function setUp(centreLng = 0) {
   await openAddress('/?areas=1');
   const stores = await import('~/stores/areas');
   const { createAreaDrawing, areaAt, areasGeoJson } = await import('~/lib/map/areaMap');
-  const fake = flatMap();
+  const fake = flatMap(centreLng);
   const show = vi.fn<(data: GeoJSON.FeatureCollection) => void>();
   const onDrawing = vi.fn();
   const drawing = createAreaDrawing(fake.map, show, onDrawing);
@@ -69,6 +70,23 @@ it('draws a polygon, finishing on a click by its first or last corner', async ()
   expect(onDrawing).toHaveBeenLastCalledWith(false);
   expect(doubleClickZoom.enable).toHaveBeenCalled();
   expect(show.mock.lastCall![0].features).toMatchObject([{ properties: { part: 'area', isSelected: true } }]);
+});
+
+it('finishes on a corner over the 180° line, drawn as its copy nearest the middle', async () => {
+  const { stores, drawing, click } = await setUp(-179);
+  stores.startDraft('polygon');
+  click(179, 0);
+  click(-179, 0);
+  click(-179, 1);
+  // The first corner shows at -181, in the copy of the world the map is centred on.
+  drawing.pick({ x: -18_100, y: 0 }, [179, 0]);
+  expect(stores.$areas.get()[0]!.shape).toMatchObject({
+    corners: [
+      [179, 0],
+      [181, 0],
+      [181, 1],
+    ],
+  });
 });
 
 it('takes a click by a corner of a circle as its edge', async () => {

@@ -139,6 +139,11 @@ export function coordinates(lng: number, lat: number): string {
 
 const areaFmt = new Intl.NumberFormat('en', { maximumSignificantDigits: 2 });
 
+/** A width to two significant figures: "16 km", "130 km". */
+export function roundedKm(km: number): string {
+  return `${areaFmt.format(km)} km`;
+}
+
 /** An area to two significant figures: "1,200 km²", "0.38 km²". */
 export function roundedArea(km2: number): string {
   return `${areaFmt.format(km2)} km²`;

@@ -2,6 +2,7 @@
 import ExplorerOverlay from '~/components/views/ExplorerOverlay.vue';
 import AppShell from '~/layouts/AppShell.astro';
 import BaseLayout from '~/layouts/BaseLayout.astro';
+import MapHeadStart from '~/layouts/MapHeadStart.astro';
 import { MAP_HEADING, MAP_HEADING_ID, MAP_TITLE } from '~/lib/map-page';
 
 // Tells search engines what the app is; the Organization lives on taxonomap.com.
@@ -25,8 +26,9 @@ const STRUCTURED_DATA = {
 };
 ---
 
-<BaseLayout title={MAP_TITLE} description="The Taxonomap application">
+<BaseLayout title={MAP_TITLE} description="The Taxonomap application" hasSerifPreload={false}>
   <script slot="head" type="application/ld+json" set:html={JSON.stringify(STRUCTURED_DATA).replace(/</g, '\\u003c')} />
+  <MapHeadStart slot="head" />
   <AppShell map="full" search="map">
     <h1 id={MAP_HEADING_ID} class="sr-only">
       {MAP_HEADING}

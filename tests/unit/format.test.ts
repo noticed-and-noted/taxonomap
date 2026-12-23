@@ -1,6 +1,7 @@
 import {
   monthsLabel,
   roundedArea,
+  roundedKm,
   compact,
   coordinates,
   countryName,
@@ -61,6 +62,7 @@ describe('format', () => {
   it('rounds areas to two significant figures', () => {
     expect(roundedArea(1234.5)).toBe('1,200 km²');
     expect(roundedArea(0.3842)).toBe('0.38 km²');
+    expect(roundedKm(15.52)).toBe('16 km');
   });
 
   it('measures a ring on the sphere, whichever way it winds', () => {

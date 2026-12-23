@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * One species in the results list: its photo (which enlarges), names, a bar against the most
- * recorded and its count. The rest of the row links to the species' About.
+ * recorded and its count (or the `detail` slot in their place). The rest of the row links to the species' About.
  */
 import { computed } from 'vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
@@ -63,13 +63,15 @@ const barWidth = computed(() => `${Math.max(MIN_BAR_SHARE, props.records / props
           <span v-else class="block truncate text-sm">{{ name }}</span>
           <span v-if="scientificName" class="sci-name block truncate text-xs text-subtle">{{ scientificName }}</span>
         </span>
-        <!-- Phones give the bar's room to the names. -->
-        <span class="h-1 w-9 shrink-0 overflow-hidden rounded-full bg-surface-3 max-sm:hidden" aria-hidden="true">
-          <span class="block h-full rounded-full bg-[var(--ramp-4)]" :style="{ width: barWidth }"></span>
-        </span>
-        <span class="w-[2.75rem] shrink-0 text-right text-sm text-muted tabular-nums">
-          {{ compact(records) }}<span class="sr-only"> records</span>
-        </span>
+        <slot name="detail">
+          <!-- Phones give the bar's room to the names. -->
+          <span class="h-1 w-9 shrink-0 overflow-hidden rounded-full bg-surface-3 max-sm:hidden" aria-hidden="true">
+            <span class="block h-full rounded-full bg-[var(--ramp-4)]" :style="{ width: barWidth }"></span>
+          </span>
+          <span class="w-[2.75rem] shrink-0 text-right text-sm text-muted tabular-nums">
+            {{ compact(records) }}<span class="sr-only"> records</span>
+          </span>
+        </slot>
       </a>
     </div>
   </li>

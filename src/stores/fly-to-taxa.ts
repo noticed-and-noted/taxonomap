@@ -8,6 +8,7 @@ import { recordsView, type NearestRecords } from '~/lib/map/taxonView';
 import { $mapView, $taxonKeys, DEFAULT_VIEW } from './explorer';
 import { $occurrenceFilter } from './filters';
 import { $flyTo } from './map-messages';
+import { isMapFlat } from './map-shape';
 import { $fitOnSearch } from './fit-search';
 import { $nearMode } from './near';
 import { linkParams } from './url-sync';
@@ -45,7 +46,7 @@ export function flyToLinkedTaxa() {
 }
 
 /**
- * Turn the globe to the nearest records, zoomed out to the whole globe so they're seen in context; when they are the
+ * Move the map to the nearest records, zoomed out to the whole globe (or flat map) so they're seen in context; when they are the
  * only ones (all in one place), there is no context to see, so zoom in on them as a search pick does.
  */
 export function flyToNearest({ extent: [west, south, east, north], isOnlyPlace }: NearestRecords) {
@@ -53,6 +54,10 @@ export function flyToNearest({ extent: [west, south, east, north], isOnlyPlace }
   const lat = (south + north) / 2;
   if (isOnlyPlace) {
     $flyTo.set({ kind: 'point', lng: (west + east) / 2, lat, zoom: Math.max(view.zoom, TAXON_MAX_ZOOM) });
+    return;
+  }
+  if (isMapFlat()) {
+    $flyTo.set({ kind: 'point', lng: (west + east) / 2, lat, zoom: Math.min(view.zoom, DEFAULT_VIEW.zoom) });
     return;
   }
   // Compare globe sizes, not zooms: MapLibre lowers the zoom away from the equator to keep the globe's size.

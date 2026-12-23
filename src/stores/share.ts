@@ -41,6 +41,7 @@ import { EMPTY } from '~/lib/map/style';
 import {
   $analyseGroup,
   $analysePlayback,
+  $analyseTab,
   $analyseTaxon,
   $analyseView,
   $analyseYears,
@@ -271,12 +272,17 @@ function analyseTitle(speciesKey: number, taxon: TaxonInfo | null): TitleWords {
   return taxon ? taxonTitle(taxon) : { title: `Species ${speciesKey}` };
 }
 
-/** Why there is no view to share yet, in words: Near me needs an area, and Analyse a species, first; null when there is. */
-export const $shareBlockedReason = computed([$mode, $nearAt, $analyseTaxon], (mode, area, speciesKey) => {
-  if (mode === 'near' && area === null) return 'Choose an area to share this view';
-  if (mode === 'analyse' && speciesKey === null) return 'Choose a species to share this view';
-  return null;
-});
+/** Why there is no view to share yet, in words: Near me needs an area, and Analyse a species, first, and
+ * the share image can't draw the richness maps; null when there is. */
+export const $shareBlockedReason = computed(
+  [$mode, $nearAt, $analyseTab, $analyseTaxon],
+  (mode, area, tab, speciesKey) => {
+    if (mode === 'near' && area === null) return 'Choose an area to share this view';
+    if (mode === 'analyse' && tab === 'richness') return 'Richness maps can’t be shared as an image yet';
+    if (mode === 'analyse' && speciesKey === null) return 'Choose a species to share this view';
+    return null;
+  },
+);
 
 /** Whether the image is a GIF: Analyse with a species, whose timeline it plays. */
 export const $shareMakesGif = computed(

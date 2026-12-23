@@ -1,6 +1,7 @@
 /**
  * Everything About shows on one taxon. The Wikipedia intro loads alongside the data, and the photos, sounds and
- * name meanings after it, as they need its rank and name; each shows as it lands, and a failed one is just left out.
+ * name meanings as soon as the taxon's rank and name are in, not after its counts; each shows as it lands, and a
+ * failed one is just left out.
  */
 import { ref, shallowRef } from 'vue';
 import type { UsableImage } from '~/lib/gbif';
@@ -9,9 +10,12 @@ import { taxonPhotos } from '~/lib/photos/taxon-photos';
 import { taxonSounds } from '~/lib/photos/taxon-sounds';
 import { isAnimal, type SpeciesData } from '~/lib/species/data';
 import { nameMeaning, type NamePart } from '~/lib/species/etymology';
-import { loadLiveIntro, loadLiveSpecies } from '~/lib/species/live';
+import { loadLiveIntro, loadLiveSpecies, loadLiveTaxon, type LiveTaxon } from '~/lib/species/live';
 import type { WikipediaIntro } from '~/lib/species/wikipedia';
 import { useLatestLoad } from './useLatestLoad';
+
+/** The photos About shows at once. That many are shown without waiting for the rest, which only add to the lightbox. */
+export const ABOUT_PHOTOS_SHOWN = 5;
 
 /**
  * Loads a taxon at once.
@@ -34,30 +38,39 @@ export function useAboutSpecies(taxonKey: number) {
     isIntroLoading.value = false;
   }
 
-  async function loadPhotos({ rank }: SpeciesData, signal: AbortSignal) {
-    const found = await taxonPhotos({ key: taxonKey, rank }, { signal }).catch(() => []);
+  async function loadPhotos({ rank }: LiveTaxon, signal: AbortSignal) {
+    const onPhotos = (found: UsableImage[]) => {
+      if (!signal.aborted && found.length >= ABOUT_PHOTOS_SHOWN) photos.value = found;
+    };
+    const found = await taxonPhotos({ key: taxonKey, rank }, { signal, onPhotos }).catch(() => []);
     if (!signal.aborted) photos.value = found;
   }
 
-  async function loadSounds({ rank, classification }: SpeciesData, signal: AbortSignal) {
+  async function loadSounds({ rank, classification }: LiveTaxon, signal: AbortSignal) {
     const found = isAnimal(classification) ? await taxonSounds({ key: taxonKey, rank }, signal).catch(() => []) : [];
     if (!signal.aborted) sounds.value = found;
   }
 
-  async function loadNameParts({ canonicalName }: SpeciesData, signal: AbortSignal) {
+  async function loadNameParts({ canonicalName }: LiveTaxon, signal: AbortSignal) {
     const found = await nameMeaning(canonicalName).catch(() => null);
     if (!signal.aborted) nameParts.value = found;
+  }
+
+  async function loadExtras(signal: AbortSignal) {
+    // A taxon that fails to load fails the data too, which says so.
+    const taxon = await loadLiveTaxon(taxonKey).catch(() => null);
+    if (!taxon || signal.aborted) return;
+    void loadPhotos(taxon, signal);
+    void loadSounds(taxon, signal);
+    void loadNameParts(taxon, signal);
   }
 
   function reload() {
     void run(async (signal) => {
       void loadIntro(signal);
+      void loadExtras(signal);
       const loaded = await loadLiveSpecies(taxonKey);
-      if (signal.aborted) return;
-      data.value = loaded;
-      void loadPhotos(loaded, signal);
-      void loadSounds(loaded, signal);
-      void loadNameParts(loaded, signal);
+      if (!signal.aborted) data.value = loaded;
     });
   }
 

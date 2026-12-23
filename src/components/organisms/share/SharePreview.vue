@@ -432,7 +432,7 @@ function outlineHex() {
 /** Gives the preview the basemap and theme picked, its data and framing as they are. */
 async function restyle(map: MlMap) {
   const { basemap, themeName } = props;
-  const noData = { hexes: EMPTY, level: 0, selected: EMPTY, near: EMPTY };
+  const noData = { hexes: null, selected: EMPTY, near: EMPTY };
   const style = await buildStyle(basemap, themeName, readMapColors(themeName), noData);
   // Another was picked, or the card closed, while the style loaded.
   if (isUnmounted || basemap !== props.basemap || themeName !== props.themeName) return;

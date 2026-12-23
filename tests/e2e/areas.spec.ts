@@ -96,6 +96,40 @@ test('draws with the keyboard alone', async ({ page }) => {
   await expect(drawBar(page)).toBeHidden();
 });
 
+test('draws and picks areas on the flat map, on either side of the antimeridian', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('map-shape', 'flat'));
+  const outlines: string[] = [];
+  page.on('request', (request) => outlines.push(...(decodeURIComponent(request.url()).match(/MULTIPOLYGON/) ?? [])));
+  await page.goto('/?areas=1&view=179.90,52.00,5.0');
+  await expect(page.getByRole('button', { name: 'Switch to globe' })).toBeVisible();
+  const { x, y, width, height } = (await page.locator('.maplibregl-canvas').boundingBox())!;
+  const centre: PagePoint = { x: x + width / 2, y: y + height / 2 };
+  await panel(page)
+    .getByRole('button', { name: /^Draw a rectangle/ })
+    .click();
+  await clickNear(page, centre, -160, -60);
+  await clickNear(page, centre, 60, 80);
+  await expect(panel(page).getByRole('heading', { name: 'Area A' })).toBeVisible();
+  await expect(panel(page).getByRole('img', { name: /^Records by month/ })).toBeVisible();
+  // GBIF takes a shape over the line as its two halves.
+  expect(outlines.length).toBeGreaterThan(0);
+
+  await panel(page).getByRole('button', { name: 'Add area' }).click();
+  await panel(page)
+    .getByRole('button', { name: /^Draw a circle/ })
+    .click();
+  await clickNear(page, centre, -300, 0);
+  await clickNear(page, centre, -260, 0);
+  await expect(panel(page).getByRole('heading', { name: 'Area B' })).toBeVisible();
+  // Each side of the line is the same area, on the flat map and the globe.
+  await clickNear(page, centre, -120, 0);
+  await expect(panel(page).getByRole('heading', { name: 'Area A' })).toBeVisible();
+  await clickNear(page, centre, -290, 0);
+  await expect(panel(page).getByRole('heading', { name: 'Area B' })).toBeVisible();
+  await clickNear(page, centre, 40, 0);
+  await expect(panel(page).getByRole('heading', { name: 'Area A' })).toBeVisible();
+});
+
 test('compares areas from a file, renames and removes them, and saves them', async ({ page }) => {
   await page.goto(`/?areas=1&${BRITAIN_VIEW}`);
   await openFile(page, [square('Exe estuary', -3.5, 50.6), square('Dart valley', -3.9, 50.4)]);

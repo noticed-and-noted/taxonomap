@@ -11,6 +11,7 @@
  *  - Basemaps:   CacheFirst, 30 days, 1500 entries (OpenFreeMap, EOX)
  *  - Pages:      NetworkOnly; the offline page whenever the network fails
  *  - Baked data: StaleWhileRevalidate (/data/*.json, on demand)
+ *  - Richness:   CacheFirst, 30 days, 60 files (/richness, on demand); its index NetworkFirst
  *  - Precached:  the offline page and what it needs (JS/CSS, Latin font subsets)
  */
 import { existsSync } from 'node:fs';
@@ -56,12 +57,18 @@ function precacheOptions(outDir: string) {
     globDirectory: outDir,
     globPatterns: [
       ...(existsSync(`${outDir}/${OFFLINE_PAGE}`) ? [OFFLINE_PAGE] : []),
-      '_astro/*.{js,css}',
+      '_astro/*.{js,mjs,css}',
       '_astro/*-latin-*-normal*.woff2',
       'favicon.svg',
       'manifest.webmanifest',
     ],
-    globIgnores: ['_astro/*-latin-ext-*'],
+    // The introduced-range table is a quarter of the download, and only About and Analyse read it: they fetch it then.
+    // The richness maps' scripts, which bring the hexagon grid's library, load when first used too.
+    globIgnores: [
+      '_astro/*-latin-ext-*',
+      '_astro/griis.*.js',
+      '_astro/{richnessHexes,groupHexes.worker,hexRing,recording}*',
+    ],
     maximumFileSizeToCacheInBytes: MAX_PRECACHED_FILE_BYTES,
     // Astro hashes everything in _astro/, so the URL is the revision and the HTTP cache copy can be reused.
     // Manifest URLs have no leading slash.
@@ -79,6 +86,22 @@ function ownContentRules(): RuntimeCaching {
       urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/data/'),
       handler: 'StaleWhileRevalidate',
       options: { cacheName: 'baked-data', expiration: { maxEntries: 20, maxAgeSeconds: 7 * SECONDS_PER_DAY } },
+    },
+    {
+      // Richness maps: each bake has a folder of its own, so its files never change.
+      urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/richness\/[^/]+\//.test(url.pathname),
+      handler: 'CacheFirst',
+      options: {
+        cacheName: 'richness-maps',
+        expiration: { maxEntries: 60, maxAgeSeconds: 30 * SECONDS_PER_DAY, purgeOnQuotaError: true },
+        cacheableResponse: { statuses: [200] },
+      },
+    },
+    {
+      // Which bake is current: asked for each time, and the last answer offline.
+      urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname === '/richness/index.json',
+      handler: 'NetworkFirst',
+      options: { cacheName: 'richness-index', cacheableResponse: { statuses: [200] } },
     },
     {
       // Pages: never a saved copy; offline, every page is the offline page.

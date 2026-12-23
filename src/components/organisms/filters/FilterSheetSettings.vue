@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The map's settings in sections, as macOS settings are: Appearance (basemap on phones, theme, text size, map colours,
+ * The map's settings in sections, as macOS settings are: Appearance (basemap on phones, map shape, theme, text size, map colours,
  * opacity and render scale), Reading, Search and Getting started. Shown in the rail's Settings flyout, whose foot
  * carries the version, and the phone sheet's Map tab, which lists it last.
  */
@@ -11,6 +11,7 @@ import ListSection from '~/components/atoms/ListSection.vue';
 import BasemapSwitcher from '~/components/organisms/settings/BasemapSwitcher.vue';
 import HexOpacitySetting from '~/components/organisms/settings/HexOpacitySetting.vue';
 import MapSettings from '~/components/organisms/settings/MapSettings.vue';
+import MapShapeSetting from '~/components/organisms/settings/MapShapeSetting.vue';
 import OnboardingSettings from '~/components/organisms/settings/OnboardingSettings.vue';
 import ReadingToggles from '~/components/organisms/settings/ReadingToggles.vue';
 import RenderScaleSetting from '~/components/organisms/settings/RenderScaleSetting.vue';
@@ -32,6 +33,8 @@ const uniqueId = useId();
       <div class="sm:hidden">
         <FieldRow label="Basemap"><BasemapSwitcher /></FieldRow>
       </div>
+      <!-- Phones have no room for the map's own button. -->
+      <MapShapeSetting />
       <!-- Phones have no theme toggle in the header, so Settings holds it, at every width. -->
       <FieldRow label="Theme"><ThemePicker /></FieldRow>
       <TextSizeSetting />

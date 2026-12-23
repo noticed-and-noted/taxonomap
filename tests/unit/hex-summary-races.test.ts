@@ -5,6 +5,8 @@ import type { SpeciesRow } from '~/lib/species/groups';
 
 const calls = vi.hoisted(() => ({
   facets: [] as ((value: unknown) => void)[],
+  /** The year trend's two counts, asked for alongside each cell's facets. */
+  yearCounts: [] as ((value: unknown) => void)[],
   topSpecies: [] as ((value: unknown) => void)[],
   topSpeciesFilters: [] as unknown[],
 }));
@@ -20,7 +22,8 @@ const rowsOf = (key: number): SpeciesRow[] => [{ key, scientificName: `Species $
 
 vi.mock('~/lib/gbif', async (original) => ({
   ...(await original<typeof import('~/lib/gbif')>()),
-  namedOccurrenceFacets: () => new Promise((resolve) => calls.facets.push(resolve)),
+  namedOccurrenceFacets: ({ year }: { year?: unknown }) =>
+    new Promise((resolve) => (year ? calls.yearCounts : calls.facets).push(resolve)),
   searchOccurrencesByDate: async () => ({ results: [] }),
 }));
 
@@ -35,12 +38,13 @@ vi.mock('~/lib/species/groups', () => ({
 vi.mock('~/lib/data/load', () => ({ loadSnapshot: async () => null }));
 vi.mock('~/lib/data/name-index', () => ({ loadNameIndex: async () => null }));
 
-const CELL = { ring: [] as [number, number][], wkt: 'POLYGON((0 0,1 0,1 1,0 0))', tileTotal: 9 };
+const CELL = { ring: [] as [number, number][], wkt: 'POLYGON((0 0,1 0,1 1,0 0))', level: 5, tileTotal: 9 };
 const OTHER_CELL = { ...CELL, wkt: 'POLYGON((5 5,6 5,6 6,5 5))' };
 
 async function setup() {
   vi.resetModules();
   calls.facets = [];
+  calls.yearCounts = [];
   calls.topSpecies = [];
   calls.topSpeciesFilters = [];
   const explorer = { ...(await import('~/stores/explorer')), ...(await import('~/stores/map-messages')) };
@@ -120,8 +124,8 @@ describe('useHexSummary races', () => {
     expect(summary.speciesTotal.value).toBeNull();
     calls.topSpecies[0]!(rowsOf(1));
     await vi.waitFor(() => expect(summary.species.value).toHaveLength(1));
-    calls.facets[1]!(FACETS);
-    calls.facets[2]!(FACETS);
+    calls.yearCounts[0]!(FACETS);
+    calls.yearCounts[1]!(FACETS);
     await vi.waitFor(() =>
       expect(summary.recent.value).toMatchObject({ newest: null, trend: { records: 0, species: 0 } }),
     );
@@ -137,13 +141,12 @@ describe('useHexSummary races', () => {
     const { explorer, summary, stop } = await setup();
     explorer.$hexGeometry.set(CELL);
     await vi.waitFor(() => expect(calls.facets).toHaveLength(1));
-    calls.facets[0]!(FACETS);
-    // The year's trend asks for two counts.
-    await vi.waitFor(() => expect(calls.facets).toHaveLength(3));
+    // Asked for alongside the cell's facets, which haven't landed yet.
+    await vi.waitFor(() => expect(calls.yearCounts).toHaveLength(2));
     explorer.$hexGeometry.set(OTHER_CELL);
     await nextTick();
-    calls.facets[1]!(FACETS);
-    calls.facets[2]!(FACETS);
+    calls.yearCounts[0]!(FACETS);
+    calls.yearCounts[1]!(FACETS);
     await settle();
     expect(summary.recent.value).toBeUndefined();
     stop();

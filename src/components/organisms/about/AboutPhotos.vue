@@ -8,6 +8,7 @@ import { computed, ref } from 'vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import ThumbImage from '~/components/atoms/ThumbImage.vue';
 import PhotoLightbox from '~/components/organisms/photos/PhotoLightbox.vue';
+import { ABOUT_PHOTOS_SHOWN } from '~/composables/useAboutSpecies';
 import type { UsableImage } from '~/lib/gbif';
 
 const props = defineProps<{
@@ -16,9 +17,7 @@ const props = defineProps<{
   name: string;
 }>();
 
-const PHOTOS_SHOWN = 5;
-
-const shown = computed(() => props.photos?.slice(0, PHOTOS_SHOWN) ?? []);
+const shown = computed(() => props.photos?.slice(0, ABOUT_PHOTOS_SHOWN) ?? []);
 const moreCount = computed(() => (props.photos?.length ?? 0) - shown.value.length);
 
 const lightbox = ref<InstanceType<typeof PhotoLightbox>>();
@@ -28,13 +27,13 @@ const lightbox = ref<InstanceType<typeof PhotoLightbox>>();
   <div
     v-if="!photos"
     class="about-photos count-5 shrink-0"
-    :style="{ '--count': PHOTOS_SHOWN }"
+    :style="{ '--count': ABOUT_PHOTOS_SHOWN }"
     role="status"
     aria-label="Loading photos"
   >
     <!-- No inline size, so the layouts below set it. -->
     <SkeletonBlock
-      v-for="(_, index) in PHOTOS_SHOWN"
+      v-for="(_, index) in ABOUT_PHOTOS_SHOWN"
       :key="index"
       class="photo"
       :style="{ '--index': index }"

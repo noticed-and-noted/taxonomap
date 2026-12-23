@@ -111,6 +111,77 @@ jobs:
           path: .cache/baked
           key: baked-${{ github.run_id }}
 
+  richness:
+    name: Bake richness maps
+    # The maps of Analyse's Richness tab, from GBIF's monthly snapshot. A push or pull request bakes only when no maps
+    # were made with its scripts, here or uploaded from someone's machine; the daily run bakes when there is a newer
+    # snapshot.
+    # Only the deploy waits for it, and goes ahead with older maps if it fails.
+    if: github.event.schedule != '0 4 * * 1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      # Only to see the draft release with uploaded maps, which GitHub hides from read-only tokens.
+      contents: write
+    outputs:
+      scripts: ${{ steps.wanted.outputs.scripts }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # Keeps the token away from the packages the bake installs.
+          persist-credentials: false
+      - id: wanted
+        run: |
+          echo "scripts=$(cat scripts/richness/*.{py,c,txt} | sha256sum | cut -c1-6)" >> "$GITHUB_OUTPUT"
+          echo "snapshot=$(python3 scripts/richness/snapshot.py)" >> "$GITHUB_OUTPUT"
+      # Fetched in full, not just looked up: GitHub deletes a cache that goes a week unread.
+      - uses: actions/cache/restore@v4
+        id: maps
+        with:
+          path: .cache/richness/site
+          key: richness-${{ steps.wanted.outputs.scripts }}-${{ steps.wanted.outputs.snapshot }}
+          restore-keys: richness-${{ steps.wanted.outputs.scripts }}-
+      # If this fails, the maps are baked here instead.
+      - id: uploaded
+        if: steps.maps.outputs.cache-matched-key == ''
+        continue-on-error: true
+        run: .github/scripts/import-richness.sh .cache/richness/site >> "$GITHUB_OUTPUT"
+        env:
+          SCRIPTS: ${{ steps.wanted.outputs.scripts }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Saved under their own snapshot, so the daily run still sees when GBIF has a newer one.
+      - if: steps.uploaded.outputs.snapshot
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/richness/site
+          key: richness-${{ steps.wanted.outputs.scripts }}-${{ steps.uploaded.outputs.snapshot }}
+      - id: decide
+        if: >-
+          (steps.maps.outputs.cache-matched-key == '' && !steps.uploaded.outputs.snapshot) ||
+          (github.event_name == 'schedule' && steps.maps.outputs.cache-hit != 'true' &&
+          steps.uploaded.outputs.snapshot != steps.wanted.outputs.snapshot)
+        run: |
+          rm -rf .cache/richness
+          echo 'bake=true' >> "$GITHUB_OUTPUT"
+      - if: steps.decide.outputs.bake
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - if: steps.decide.outputs.bake
+        run: |
+          pip install --requirement scripts/richness/requirements.txt
+          python scripts/richness/count.py "$SNAPSHOT" .cache/richness/counts
+          python scripts/richness/bake.py .cache/richness/counts .cache/richness/site "$SNAPSHOT" "$SNAPSHOT-$SCRIPTS"
+        env:
+          SCRIPTS: ${{ steps.wanted.outputs.scripts }}
+          SNAPSHOT: ${{ steps.wanted.outputs.snapshot }}
+      - if: steps.decide.outputs.bake
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/richness/site
+          key: richness-${{ steps.wanted.outputs.scripts }}-${{ steps.wanted.outputs.snapshot }}
+
   build:
     name: Build
     # Waits for a manual bake so the deploy uses its data; bake is skipped on every other run.
@@ -245,7 +316,7 @@ jobs:
 
   deploy:
     name: Deploy to Cloudflare Pages
-    needs: build
+    needs: [build, richness]
     # A skipped bake upstream would skip this job under the default success() check.
     # Pull requests deploy a preview; those from forks are skipped, as they get no secrets.
     if: >-
@@ -270,6 +341,16 @@ jobs:
         with:
           name: dist
           path: dist
+      # Hundreds of megabytes, so they join here rather than pass through the build. The newest maps stand in for ones
+      # this commit's scripts couldn't make.
+      - uses: actions/cache/restore@v4
+        with:
+          path: .cache/richness/site
+          key: richness-none
+          restore-keys: |
+            richness-${{ needs.richness.outputs.scripts || 'none' }}-
+            richness-
+      - run: if [ -d .cache/richness/site ]; then mv .cache/richness/site dist/richness; fi
       - uses: cloudflare/wrangler-action@v3
         id: pages
         with:
