@@ -2,7 +2,7 @@
 import type { Map as MlMap } from 'maplibre-gl';
 import type { OccLayerOptions } from '~/lib/map/occLayer';
 import { createFrameLayers, type HexFrame } from '~/lib/map/frameLayers';
-import { EMPTY, fillColor, HEX_LAYER, paintHexLayer, shareFillColor } from '~/lib/map/style';
+import { EMPTY, HEX_LAYER, hexFillColor, paintHexLayer, shareFillColor } from '~/lib/map/style';
 
 const occ = vi.hoisted(() => ({
   options: null as OccLayerOptions | null,
@@ -53,36 +53,36 @@ beforeEach(() => {
 });
 
 describe('paintHexLayer', () => {
-  it("colours counts on the level's bins, scaled, and hides hexes below the minimum", () => {
+  it("colours counts on their level's bins, scaled, and hides hexes below the minimum", () => {
     const { map, mlMap } = fakeMap();
-    paintHexLayer(mlMap, { level: 4, isShare: false, recordScale: 2, peak: null, minRecords: 3 });
-    expect(map.setPaintProperty).toHaveBeenCalledWith(HEX_LAYER, 'fill-color', fillColor(4, 2));
+    paintHexLayer(mlMap, { isShare: false, recordScale: 2, peak: null, minRecords: 3 });
+    expect(map.setPaintProperty).toHaveBeenCalledWith(HEX_LAYER, 'fill-color', hexFillColor(2));
     expect(map.setFilter).toHaveBeenCalledWith(HEX_LAYER, ['>=', ['get', 'total'], 3]);
   });
 
   it('colours plain counts unscaled when no scale is given', () => {
     const { map, mlMap } = fakeMap();
-    paintHexLayer(mlMap, { level: 4, isShare: false, recordScale: null, peak: null, minRecords: null });
-    expect(map.setPaintProperty).toHaveBeenCalledWith(HEX_LAYER, 'fill-color', fillColor(4));
+    paintHexLayer(mlMap, { isShare: false, recordScale: null, peak: null, minRecords: null });
+    expect(map.setPaintProperty).toHaveBeenCalledWith(HEX_LAYER, 'fill-color', hexFillColor());
   });
 
   it('fits the bins to a density peak', () => {
     const { map, mlMap } = fakeMap();
-    paintHexLayer(mlMap, { level: 4, isShare: false, recordScale: null, peak: 1_000, minRecords: null });
-    expect(map.setPaintProperty).toHaveBeenCalledWith(HEX_LAYER, 'fill-color', fillColor(4, 1, 1_000));
-    expect(fillColor(4, 1, 1_000)).not.toEqual(fillColor(4));
+    paintHexLayer(mlMap, { isShare: false, recordScale: null, peak: 1_000, minRecords: null });
+    expect(map.setPaintProperty).toHaveBeenCalledWith(HEX_LAYER, 'fill-color', hexFillColor(1, 1_000));
+    expect(hexFillColor(1, 1_000)).not.toEqual(hexFillColor());
   });
 
   it('colours shares on their own bins and draws every hex with no minimum', () => {
     const { map, mlMap } = fakeMap();
-    paintHexLayer(mlMap, { level: 4, isShare: true, recordScale: null, peak: null, minRecords: null });
+    paintHexLayer(mlMap, { isShare: true, recordScale: null, peak: null, minRecords: null });
     expect(map.setPaintProperty).toHaveBeenCalledWith(HEX_LAYER, 'fill-color', shareFillColor());
     expect(map.setFilter).toHaveBeenCalledWith(HEX_LAYER, null);
   });
 
   it('does nothing on a style without the hex layer', () => {
     const { map, mlMap } = fakeMap(false);
-    paintHexLayer(mlMap, { level: 4, isShare: false, recordScale: null, peak: null, minRecords: null });
+    paintHexLayer(mlMap, { isShare: false, recordScale: null, peak: null, minRecords: null });
     expect(map.setPaintProperty).not.toHaveBeenCalled();
   });
 });
@@ -120,10 +120,12 @@ describe('createFrameLayers', () => {
     const options = occ.options!;
     expect(options.filter()).toEqual(APRIL.tiles.filter);
     expect(options.baseline!()).toBeNull();
-    expect(map.setPaintProperty).toHaveBeenCalledWith(HEX_LAYER, 'fill-color', fillColor(0, 2));
+    expect(map.setPaintProperty).toHaveBeenCalledWith(HEX_LAYER, 'fill-color', hexFillColor(2));
 
+    // The last level's hexes stay up until the new ones land, so a new level recolours nothing.
+    map.setPaintProperty.mockClear();
     options.onLevel(3);
-    expect(map.setPaintProperty).toHaveBeenLastCalledWith(HEX_LAYER, 'fill-color', fillColor(3, 2));
+    expect(map.setPaintProperty).not.toHaveBeenCalled();
     options.onCells(EMPTY as GeoJSON.FeatureCollection<GeoJSON.Polygon>);
     expect(sources.occ.setData).toHaveBeenCalledWith(EMPTY);
     options.onChanges([], ['gone']);

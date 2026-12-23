@@ -40,7 +40,7 @@ function hexAt([lng, lat]: LngLat, total: number): Hex {
   ];
   return {
     type: 'Feature',
-    properties: { id: `${lng},${lat}`, total, home: true },
+    properties: { id: `${lng},${lat}`, level: 4, total, home: true },
     geometry: { type: 'Polygon', coordinates: [ring] },
   };
 }
