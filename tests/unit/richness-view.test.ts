@@ -1,10 +1,25 @@
 /** What the richness map shows for a zoom, a group and a colouring. */
-import { coloursFor, hexLevelAt, speciesBins, stepColours } from '~/lib/richness/view';
+import { coloursFor, hexLevelAt, pickedLevel, speciesBins, stepColours, type RichnessSize } from '~/lib/richness/view';
 
 const RAMP = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
 
-it('draws finer hexes closer in', () => {
-  expect([1, 3, 5, 7].map((zoom) => hexLevelAt(48.8, zoom))).toEqual([2, 3, 4, 5]);
+describe('hexLevelAt', () => {
+  const levelsAt = (size: RichnessSize) => [1, 3, 5, 7].map((zoom) => hexLevelAt(48.8, zoom, size));
+
+  it('draws finer hexes closer in, left to itself', () => {
+    expect(levelsAt('auto')).toEqual([2, 3, 4, 5]);
+  });
+
+  it('keeps to the size picked, or the next one up that can be seen', () => {
+    expect(levelsAt('2')).toEqual([2, 2, 2, 2]);
+    expect(levelsAt('4')).toEqual([2, 3, 4, 4]);
+    expect(hexLevelAt(48.8, 5, 'auto')).toBe(4);
+    expect(hexLevelAt(48.8, 5, '5')).toBe(5);
+  });
+});
+
+it('knows the resolution of a picked size', () => {
+  expect([pickedLevel('auto'), pickedLevel('5')]).toEqual([undefined, 5]);
 });
 
 describe('speciesBins', () => {

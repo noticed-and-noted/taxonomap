@@ -10,17 +10,34 @@ export type RichnessColour = (typeof RICHNESS_COLOURS)[number];
 /** How wide each resolution's hexes are, on average. */
 export const HEX_WIDTH_KM: Record<HexLevel, number> = { 2: 317, 3: 120, 4: 45, 5: 17 };
 
-/** Hexes are drawn at least this wide. */
+/** The hex sizes a viewer can pick, as H3 resolutions: one that follows the zoom, then the finest first. */
+export const RICHNESS_SIZES = ['auto', '5', '4', '3', '2'] as const;
+export type RichnessSize = (typeof RICHNESS_SIZES)[number];
+
+/** Hexes that follow the zoom are drawn at least this wide. */
 const LEAST_PIXELS = 14;
+/** Hexes of a size the viewer picked can be this narrow. Any less, and there are too many to load and draw smoothly. */
+const LEAST_PICKED_PIXELS = 8;
 /** A pixel at zoom 0 on the equator. */
 const KM_PER_PIXEL = 78.27;
 const FINEST_FIRST: readonly HexLevel[] = [5, 4, 3];
 
-/** The finest resolution whose hexes are wide enough on screen. */
-export function hexLevelAt(lat: number, zoom: number): HexLevel {
+/** The resolution a picked size stands for; none for the one that follows the zoom. */
+export function pickedLevel(size: RichnessSize): HexLevel | undefined {
+  return size === 'auto' ? undefined : (Number(size) as HexLevel);
+}
+
+/**
+ * The finest resolution whose hexes are wide enough on screen, and no finer than the size picked.
+ * @param size The viewer's pick. Zoomed too far out for it, the hexes are the next size up that fits.
+ */
+export function hexLevelAt(lat: number, zoom: number, size: RichnessSize): HexLevel {
+  const finest = pickedLevel(size);
+  const leastPixels = finest ? LEAST_PICKED_PIXELS : LEAST_PIXELS;
   // The globe is drawn at its true size, so a zoom shows more detail away from the equator than on a flat map.
   const kmPerPixel = (KM_PER_PIXEL * Math.cos((lat * Math.PI) / 180)) / 2 ** zoom;
-  return FINEST_FIRST.find((level) => HEX_WIDTH_KM[level] / kmPerPixel >= LEAST_PIXELS) ?? 2;
+  const isDrawable = (level: HexLevel) => HEX_WIDTH_KM[level] / kmPerPixel >= leastPixels;
+  return FINEST_FIRST.find((level) => level <= (finest ?? level) && isDrawable(level)) ?? 2;
 }
 
 /** A hex holds about this many times the species of one a resolution finer. */

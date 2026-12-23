@@ -53,12 +53,13 @@ describe('Analyse’s tabs', () => {
     expect(stores.$analyseTaxon.get()).toBeNull();
     expect(stores.$richnessDrawsMap.get()).toBe(true);
     stores.pickRichnessGroup('Aves.class.Animalia');
+    stores.$richnessSize.set('5');
     stores.showAnalyseTab('richness');
     stores.showAnalyseTab('series');
     expect(stores.$analyseTaxon.get()).toBe(5);
-    expect(stores.$richnessGroup.get()).toBeNull();
+    expect([stores.$richnessGroup.get(), stores.$richnessSize.get()]).toEqual([null, 'auto']);
     stores.showAnalyseTab('richness');
-    expect(stores.$richnessGroup.get()).toBe('Aves.class.Animalia');
+    expect([stores.$richnessGroup.get(), stores.$richnessSize.get()]).toEqual(['Aves.class.Animalia', '5']);
   });
 
   it('come back as they were after a visit to Explore', async () => {

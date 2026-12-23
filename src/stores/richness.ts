@@ -1,11 +1,11 @@
 /**
- * Analyse's Richness tab: which group's map to draw (`rg`, as `groupRef` names it), what colours it (`rc`) and the
- * hexagon picked (`rh`), all in the URL, and how the map is getting on.
+ * Analyse's Richness tab: which group's map to draw (`rg`, as `groupRef` names it), what colours it (`rc`), the size
+ * of its hexagons (`rs`) and the one picked (`rh`), all in the URL, and how the map is getting on.
  */
 import { atom } from 'nanostores';
 import type { RichnessMapState } from '~/lib/map/richnessHexes';
 import type { HexLevel } from '~/lib/richness/groupMaps';
-import { RICHNESS_COLOURS } from '~/lib/richness/view';
+import { RICHNESS_COLOURS, RICHNESS_SIZES } from '~/lib/richness/view';
 import { codecs, urlAtom, type UrlCodec } from './url-sync';
 
 /** A picked hexagon: a point in it, and its H3 resolution. */
@@ -35,6 +35,8 @@ export const $richnessGroup = urlAtom(
 export const $richnessColour = urlAtom(
   codecs.enumOf('rc', RICHNESS_COLOURS, 'recorded', { scope: 'map', history: 'replace' }),
 );
+/** The hexagons' size; `auto` follows the zoom. */
+export const $richnessSize = urlAtom(codecs.enumOf('rs', RICHNESS_SIZES, 'auto', { scope: 'map', history: 'replace' }));
 export const $richnessHex = urlAtom(pointCodec);
 
 /** Whether the panel lists the groups to pick from while a hexagon is picked, in place of its details. */
