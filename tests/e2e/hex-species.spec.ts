@@ -1,7 +1,7 @@
 /** The species lists of a hexagon picked in Analyse's Richness tab. */
 import type { Locator, Page } from '@playwright/test';
 import { expectNoViolations } from './axe';
-import { answer } from './fake/world';
+import { answer, predicateParams, type PredicatePart } from './fake/world';
 import { expect, test } from './fixtures';
 import { BRITAIN_VIEW } from './map';
 
@@ -19,14 +19,53 @@ function speciesToHide(params: URLSearchParams): string[] {
   return params.getAll('geometry').length === 1 ? [FOX] : [];
 }
 
-/** The fake world holds the same species everywhere and in every year; this takes some away. */
-async function varySpecies(page: Page) {
-  await page.route('**/v1/occurrence/search?*facet=speciesKey*', async (route) => {
+/** A species' count, as GraphQL sends it. */
+interface SpeciesBucket {
+  key: string;
+  count: number;
+}
+
+/** A GraphQL answer to several searches, one under each alias (`search_0`, with its filter in `predicate_0`). */
+interface SearchesAnswer {
+  data: Record<string, { facet: { speciesKey?: SpeciesBucket[] } }>;
+}
+
+/** The filters of a GraphQL request's searches, as REST parameters, by the alias of each search. */
+function searchesOf(url: URL): Map<string, URLSearchParams> {
+  const variables = JSON.parse(url.searchParams.get('variables')!) as Record<string, PredicatePart>;
+  return new Map(
+    Object.entries(variables).map(([name, predicate]) => [
+      name.replace('predicate', 'search'),
+      predicateParams(predicate),
+    ]),
+  );
+}
+
+/** Whether a URL is a request for the lists' species counts. */
+const isSpeciesCounts = (url: URL) =>
+  url.pathname === '/graphql' && /^query Facets\(\$predicate_0.*speciesKey/.test(url.searchParams.get('query')!);
+
+/** Changes the fake world's species counts: `change` is given each search's filters and its species. */
+async function changeSpecies(
+  page: Page,
+  change: (params: URLSearchParams, species: SpeciesBucket[]) => SpeciesBucket[],
+) {
+  await page.route(isSpeciesCounts, async (route) => {
     const url = new URL(route.request().url());
-    const hidden = speciesToHide(url.searchParams);
-    const body = JSON.parse(String(answer(url)!.body)) as { facets: { counts: { name: string }[] }[] };
-    for (const facet of body.facets) facet.counts = facet.counts.filter(({ name }) => !hidden.includes(name));
+    const body = JSON.parse(String(answer(url)!.body)) as SearchesAnswer;
+    for (const [alias, params] of searchesOf(url)) {
+      const { facet } = body.data[alias]!;
+      if (facet.speciesKey) facet.speciesKey = change(params, facet.speciesKey);
+    }
     await route.fulfill({ json: body });
+  });
+}
+
+/** The fake world holds the same species everywhere and in every year; this takes some away. */
+function varySpecies(page: Page) {
+  return changeSpecies(page, (params, species) => {
+    const hidden = speciesToHide(params);
+    return species.filter(({ key }) => !hidden.includes(key));
   });
 }
 
@@ -75,18 +114,14 @@ const LONG_LIST = 45;
 const FIRST_MADE_UP_KEY = 900_000_001;
 
 /** Adds enough species to the hexagons around the picked one for a list that scrolls. */
-async function addSpeciesNearby(page: Page) {
-  await page.route('**/v1/occurrence/search?*facet=speciesKey*', async (route) => {
-    const url = new URL(route.request().url());
-    const body = JSON.parse(String(answer(url)!.body)) as { facets: { counts: { name: string; count: number }[] }[] };
-    const isAround = url.searchParams.getAll('geometry').length > 1;
-    const madeUp = Array.from({ length: isAround ? LONG_LIST : 0 }, (_unused, index) => ({
-      name: String(FIRST_MADE_UP_KEY + index),
-      count: 1000 - index,
-    }));
-    for (const facet of body.facets) facet.counts.push(...madeUp);
-    await route.fulfill({ json: body });
-  });
+function addSpeciesNearby(page: Page) {
+  const madeUp = Array.from({ length: LONG_LIST }, (_unused, index) => ({
+    key: String(FIRST_MADE_UP_KEY + index),
+    count: 1000 - index,
+  }));
+  return changeSpecies(page, (params, species) =>
+    params.getAll('geometry').length > 1 ? [...species, ...madeUp] : species,
+  );
 }
 
 test('a long list scrolls in its own box, adding rows without growing', { tag: '@mobile' }, async ({ page }) => {
@@ -110,13 +145,14 @@ test('a long list scrolls in its own box, adding rows without growing', { tag: '
 
 test('the lists hold only the group mapped', async ({ page }) => {
   await varySpecies(page);
-  const asked = page.waitForRequest((request) => /facet=speciesKey/.test(request.url()));
+  const asked = page.waitForRequest((request) => isSpeciesCounts(new URL(request.url())));
   await page.goto(`${HEXAGON}&${BIRDS}`);
   const panel = panelOf(page);
   await scrollToLists(panel);
   // The end of the panel can be past the first list, which loads only once it shows.
   await panel.getByRole('heading', { name: 'Nearby, not recorded here' }).scrollIntoViewIfNeeded();
-  expect(new URL((await asked).url()).searchParams.getAll('taxonKey')).toEqual(['212']);
+  const searches = searchesOf(new URL((await asked).url()));
+  expect([...searches.values()].map((params) => params.getAll('taxonKey'))).toEqual([['212'], ['212']]);
   // The only species missing here is a fox.
   await expect(panel.getByText(/^Every species recorded often in the hexagons around/)).toBeVisible();
 });

@@ -7,6 +7,7 @@ import {
   BACKBONE_DATASET_KEY,
   circleToWkt,
   configureHttp,
+  facetsBySearches,
   findImages,
   getOccurrence,
   getOrganization,
@@ -18,6 +19,7 @@ import {
   occurrenceFacets,
   occurrenceTileTemplate,
   searchVernacular,
+  speciesYearCounts,
   suggestSpecies,
   thumbnailUrl,
 } from '~/lib/gbif';
@@ -197,6 +199,26 @@ describe('occurrences', () => {
       facetLimit: 10,
     });
     expect(result.facets['speciesKey']?.length).toBeGreaterThan(0);
+  });
+
+  it('every species of an area at once, past REST’s 1,000 a page, for several searches', async () => {
+    const geometry = circleToWkt(51.507, -0.128, 10);
+    const species = { filter: { geometry }, field: 'speciesKey', size: 200_000 } as const;
+    const [all, threatened, countries] = await facetsBySearches([
+      species,
+      { ...species, filter: { geometry, iucn: ['VU'] } },
+      { ...species, field: 'country', size: 1 },
+    ]);
+    expect(all!.length).toBeGreaterThan(1000);
+    expect(threatened!.length).toBeGreaterThan(0);
+    expect(threatened!.length).toBeLessThan(all!.length);
+    expect(countries![0]?.name).toBe('GB');
+  });
+
+  it('several species’ records by year', async () => {
+    const counts = await speciesYearCounts([ROBIN, SPARROW], { geometry: circleToWkt(51.507, -0.128, 10) });
+    expect(counts.get(ROBIN)?.years.get(2020)).toBeGreaterThan(0);
+    expect(counts.get(SPARROW)?.years.size).toBeGreaterThan(1);
   });
 
   it('images with media[] and licences', async () => {

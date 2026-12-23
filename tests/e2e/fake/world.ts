@@ -190,8 +190,8 @@ function shareFor(params: URLSearchParams): number {
   return share;
 }
 
-function facet(field: string, counts: Map<string, number>, limit: number, offset: number, least = 1) {
-  const rows = [...counts].filter(([, count]) => count >= least).sort((left, right) => right[1] - left[1]);
+function facet(field: string, counts: Map<string, number>, limit: number, offset: number) {
+  const rows = [...counts].filter(([, count]) => count > 0).sort((left, right) => right[1] - left[1]);
   return {
     field: field.replace(/[A-Z]/g, (capital) => `_${capital}`).toUpperCase(),
     counts: rows.slice(offset, offset + limit).map(([name, count]) => ({ name, count })),
@@ -220,13 +220,7 @@ function occurrenceSearch(params: URLSearchParams) {
       else for (const [key, part] of SPLITS[field] ?? []) add(key, scaledRecords(taxon) * part);
     }
     for (const [key, rawCount] of counts) counts.set(key, Math.round(rawCount));
-    return facet(
-      field,
-      counts,
-      Number(params.get(`${field}.facetLimit`) ?? facetLimit),
-      offset,
-      Number(params.get('facetMincount') ?? 1),
-    );
+    return facet(field, counts, Number(params.get(`${field}.facetLimit`) ?? facetLimit), offset);
   });
   const recordOffset = Number(params.get('offset') ?? 0);
   const results = Array.from({ length: Math.min(limit, species.length * 3) }, (_unused, position) => {
@@ -282,7 +276,7 @@ function recordFromKey(key: number) {
   return fakeRecord(taxon, round, round);
 }
 
-interface PredicatePart {
+export interface PredicatePart {
   type: string;
   key?: string;
   value?: string;
@@ -292,7 +286,7 @@ interface PredicatePart {
 }
 
 /** REST query parameters for a GraphQL predicate (the reverse of the app's toPredicate). */
-function predicateParams(predicate: PredicatePart, params = new URLSearchParams()): URLSearchParams {
+export function predicateParams(predicate: PredicatePart, params = new URLSearchParams()): URLSearchParams {
   if (predicate.type === 'within') params.append('geometry', predicate.geometry!);
   else if (predicate.type === 'equals') params.set(predicate.key!, predicate.value!);
   else if (predicate.type === 'in') for (const value of predicate.values!) params.append(predicate.key!, value);
@@ -313,7 +307,8 @@ function facetLabel(field: string, key: string) {
 /**
  * GBIF's GraphQL API, answered by the REST fake: facet counts with names
  * (namedOccurrenceFacets), a taxon facet with each value's first records
- * (firstRecordsByTaxon), or each country's records by year (countryYearCounts).
+ * (firstRecordsByTaxon), or each country's or species'
+ * records by year (countryYearCounts, speciesYearCounts).
  */
 /** Publishing organisations, biggest first, for the How filter's publisher search. */
 const PUBLISHERS = [
@@ -352,7 +347,7 @@ function search(query: string, predicate: PredicatePart) {
     size: Number(size),
   }));
   const perTaxon = /documents\(size: (\d+)\) \{ results/.exec(query)?.[1];
-  // A facet nested in each bucket (countryYearCounts: each country's records by year).
+  // A facet nested in each bucket (countryYearCounts and speciesYearCounts: each one's records by year).
   const nested = /occurrences \{ facet \{ (\w+)\(size: (\d+)\)/.exec(query);
   const facet: Record<string, unknown[]> = {};
   for (const { field, size } of fields) {
