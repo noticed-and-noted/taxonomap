@@ -1,6 +1,5 @@
 /** How well recorded a place is, from packed maps. */
 import type { NameUsage } from '~/lib/gbif';
-import { ringAreaKm2 } from '~/lib/map/ringArea';
 import type { HexLevel } from '~/lib/richness/groupMaps';
 import { hexAt, tileOf, tileSize } from '~/lib/richness/hexGrid';
 import { findGroup, recordingAround, recordingIn } from '~/lib/richness/recording';
@@ -59,7 +58,6 @@ describe('recordingAround', () => {
     expect(recording.groups).toMatchObject([{ group: 3, title: 'Birds', found: 45, step: 4 }]);
     expect(recording.overall.records).toBe(101);
     expect(recording.hex).toMatchObject({ level: 5, point: LONDON });
-    expect(recording.hex.areaKm2).toBeCloseTo(ringAreaKm2(recording.hex.ring));
     expect(recording.hex.ring[0]).toEqual(recording.hex.ring.at(-1));
   });
 

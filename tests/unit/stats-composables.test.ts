@@ -171,7 +171,7 @@ describe('useRecording', () => {
     [0, 0],
   ];
   const CELL = { ring: RING, wkt: 'one', level: 5, tileTotal: 1 };
-  const found = { hex: { ring: RING, areaKm2: 253, level: 5 }, overall: {}, groups: [] };
+  const found = { hex: { ring: RING, level: 5 }, overall: {}, groups: [] };
 
   it('dashes the hexagon rated on the map for a finer cell, until it is done with', async () => {
     mocks.recordingAround.mockResolvedValue(found);
