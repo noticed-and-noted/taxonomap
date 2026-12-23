@@ -18,6 +18,17 @@ export const FIRST_HEXAGON_STEP = 3;
 /** From a hexagon's centre to the middle of a side, for a corner 1 away. */
 const HALF_WIDTH = Math.cos(Math.PI / 6);
 
+/** The way over the ground from one place in Mercator units to another. Mercator's own directions bend near a pole. */
+const BEARING = `const float TURN = ${(2 * Math.PI).toFixed(6)};
+
+vec2 bearing(vec2 from, vec2 to) {
+  float eastward = (to.x - from.x) * TURN;
+  vec2 northing = (0.5 - vec2(from.y, to.y)) * TURN;
+  vec2 sines = tanh(northing);
+  vec2 cosines = 1.0 / cosh(northing);
+  return normalize(vec2(cosines.y * sin(eastward), cosines.x * sines.y - sines.x * cosines.y * cos(eastward)));
+}`;
+
 /**
  * Places each corner between its hex's centre and edge, by how well recorded the hex is, then a pixel further out, to
  * leave room for the fragment shader to smooth the edge. Corners shrink on screen, as near a pole the way between two
@@ -42,6 +53,8 @@ out float reach;
 // The place in a hexagon whose corners are all 1 from the middle.
 out vec2 around;
 
+${BEARING}
+
 const float SIZES[${STEP_SIZES.length}] = float[](${STEP_SIZES.map((size) => size.toFixed(2)).join()});
 
 void main() {
@@ -60,7 +73,7 @@ void main() {
   vec4 corner = mix(gl_Position, projectTile(place.xy), size);
   vec2 pixels = (corner.xy / corner.w - gl_Position.xy / gl_Position.w) * screen * 0.5;
   reach = 1.0 + 1.0 / max(length(pixels), 1.0);
-  around = normalize(place.xy - place.zw) * reach;
+  around = bearing(place.zw, place.xy) * reach;
   gl_Position = mix(gl_Position, corner, reach);
 }`;
 }

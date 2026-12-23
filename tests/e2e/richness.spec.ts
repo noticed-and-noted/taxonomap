@@ -43,6 +43,13 @@ test('maps how well recorded any group is, and what was found in a hexagon', asy
   await expect(panel.getByRole('list', { name: 'Species groups' })).toBeVisible();
 });
 
+test('maps hexagons at the pole', async ({ page }) => {
+  await page.goto('/?analyse=1&atab=richness&lat=85&lng=0&z=0');
+  await expect(legendOf(page)).toContainText('Well recorded');
+  await pickMiddle(page);
+  await expect(panelOf(page).getByText('240 species found so far. A few more are likely.')).toBeVisible();
+});
+
 test('colours the map by species with no numbers', async ({ page }) => {
   await page.goto(RICHNESS);
   await expect(legendOf(page)).toContainText('Not well recorded');

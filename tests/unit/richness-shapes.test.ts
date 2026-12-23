@@ -1,6 +1,6 @@
 /** The richness hexes' outlines. */
 import { latLngToCell } from 'h3-js';
-import { shapesOf } from '~/lib/richness/hexShapes';
+import { outlineOf, shapesOf } from '~/lib/richness/hexShapes';
 
 const LEVEL = 3;
 const LONDON = latLngToCell(51.5, 0, LEVEL);
@@ -15,6 +15,17 @@ describe('shapesOf', () => {
     expect([...triangles.slice(15, 18)]).toEqual([0, 6, 1]);
     expect(triangles).toHaveLength(36);
     expect(corners.slice(0, 2)).toEqual(corners.slice(2, 4));
+  });
+
+  it.each([90, -90])('keeps the true shape of the hex over the pole at %i°', (pole) => {
+    const { corners } = outlineOf(latLngToCell(pole, 0, LEVEL));
+    // Hexagons 120 km wide have no corner further from their middle than this.
+    const mostDegrees = 1.5;
+    for (const [, mercatorY] of corners) {
+      const lat = (Math.atan(Math.sinh((1 - 2 * mercatorY) * Math.PI)) * 180) / Math.PI;
+      expect(Math.abs(pole - lat)).toBeLessThan(mostDegrees);
+      expect(Math.abs(pole - lat)).toBeGreaterThan(0);
+    }
   });
 
   it('keeps a hex across the antimeridian in one piece', () => {
