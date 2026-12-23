@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   ask: vi.fn(),
   stopWorker: vi.fn(),
   setLook: vi.fn(),
+  setOutlines: vi.fn(),
   listener: undefined as GroupListener | undefined,
 }));
 vi.mock('~/lib/richness/catalogue', async (original) => ({
@@ -29,8 +30,12 @@ vi.mock('~/lib/map/hexValueLayer', async (original) => ({
   ...(await original<typeof import('~/lib/map/hexValueLayer')>()),
   createHexValueLayer: (id: string) => ({ id, setValues: vi.fn(), setLook: mocks.setLook }),
 }));
+vi.mock('~/lib/map/hexOutlineLayer', () => ({
+  createHexOutlineLayer: (id: string) => ({ id, setOutlines: mocks.setOutlines }),
+}));
 
-const { createRichnessHexes, RICHNESS_LAYER, richnessRing } = await import('~/lib/map/richnessHexes');
+const { createRichnessHexes, RICHNESS_LAYER, RICHNESS_OUTLINE_LAYER, richnessCell } =
+  await import('~/lib/map/richnessHexes');
 
 const LONDON = { lng: -0.12, lat: 51.5 };
 const CELL = latLngToCell(LONDON.lat, LONDON.lng, 4);
@@ -41,13 +46,20 @@ const HEXES = {
   found: Uint32Array.of(120),
 };
 
+/** The page's own layers these sit with, or look like. */
+const STYLE_LAYERS = ['spread-fill', 'hover-line', 'selected-line'];
+
 function fakeMap(hasStyle = true) {
-  const layers = new Set(hasStyle ? ['spread-fill'] : []);
+  const layers = new Set(hasStyle ? STYLE_LAYERS : []);
   const map = {
     getCenter: () => LONDON,
     getZoom: () => 5,
     getBounds: () => ({ getWest: () => -1, getSouth: () => 51, getEast: () => 1, getNorth: () => 52 }),
     getLayer: (id: string) => layers.has(id) || undefined,
+    getPaintProperty: (id: string, name: string) => {
+      if (name === 'line-width') return 2;
+      return id === 'hover-line' ? '#ffffff' : '#ff0000';
+    },
     addLayer: vi.fn(({ id }: { id: string }) => layers.add(id)),
     removeLayer: vi.fn((id: string) => layers.delete(id)),
   };
@@ -92,8 +104,8 @@ it('loads the group in view, draws it under Spread’s cells and says what is at
   expect(onState).toHaveBeenLastCalledWith({ status: 'ready', level: 4 });
   expect(addLayer).toHaveBeenCalledWith(expect.objectContaining({ id: RICHNESS_LAYER }), 'spread-fill');
   expect(mocks.setLook).toHaveBeenCalledWith(expect.objectContaining({ isByStep: true }));
-  const ring = richnessRing(LONDON.lng, LONDON.lat, 4);
-  expect(hexes.hexAt(LONDON.lng, LONDON.lat)).toEqual({ cell: CELL, level: 4, ring, found: 120, step: 4 });
+  expect(richnessCell(LONDON.lng, LONDON.lat, 4)).toBe(CELL);
+  expect(hexes.hexAt(LONDON.lng, LONDON.lat)).toEqual({ cell: CELL, level: 4, found: 120, step: 4 });
   expect(hexes.hexAt(100, 0)).toBeUndefined();
 });
 
@@ -121,11 +133,30 @@ it('waits for the map’s style, and draws again after a new one', async () => {
   await hexes.refresh();
   answer();
   expect(addLayer).not.toHaveBeenCalled();
-  layers.add('spread-fill');
+  STYLE_LAYERS.forEach((id) => layers.add(id));
   hexes.redraw();
   hexes.redraw();
-  expect(addLayer).toHaveBeenCalledTimes(2);
-  expect([...layers]).toEqual(['spread-fill', RICHNESS_LAYER]);
+  expect(addLayer).toHaveBeenCalledTimes(4);
+  expect([...layers]).toEqual([...STYLE_LAYERS, RICHNESS_LAYER, RICHNESS_OUTLINE_LAYER]);
+});
+
+it('outlines the hexagon under the pointer and the picked one in the colours of the map’s own outlines', async () => {
+  const { hexes, answer } = setUp();
+  hexes.outline('picked', CELL);
+  await hexes.refresh();
+  answer();
+  const picked = expect.objectContaining({ colour: [1, 0, 0], width: 2 }) as object;
+  expect(mocks.setOutlines).toHaveBeenLastCalledWith([picked]);
+  hexes.outline('hover', CELL);
+  const hovered = expect.objectContaining({ colour: [1, 1, 1] }) as object;
+  expect(mocks.setOutlines).toHaveBeenLastCalledWith([hovered, picked]);
+
+  mocks.setOutlines.mockClear();
+  hexes.outline('hover', CELL);
+  expect(mocks.setOutlines).not.toHaveBeenCalled();
+  hexes.outline('hover', null);
+  hexes.outline('hover', null);
+  expect(mocks.setOutlines).toHaveBeenCalledExactlyOnceWith([picked]);
 });
 
 it('says when there is nothing in view, or it can’t be loaded', async () => {
@@ -146,7 +177,7 @@ it('takes the hexagons off the map when stopped, even while loading', async () =
   answer();
   hexes.stop();
   expect(mocks.stopWorker).toHaveBeenCalled();
-  expect([...layers]).toEqual(['spread-fill']);
+  expect([...layers]).toEqual(STYLE_LAYERS);
 
   const other = setUp();
   mocks.ask.mockClear();

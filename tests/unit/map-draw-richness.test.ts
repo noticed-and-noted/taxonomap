@@ -9,18 +9,24 @@ import {
   $richnessColour,
   $richnessGroup,
   $richnessMap,
-  $richnessRing,
   $richnessSize,
   pickRichnessHex,
   retryRichness,
 } from '~/stores/richness';
 
-const drawing = { refresh: vi.fn(), redraw: vi.fn(), recolour: vi.fn(), hexAt: vi.fn(), stop: vi.fn() };
-const RING = [[0, 0]];
+const drawing = {
+  refresh: vi.fn(),
+  redraw: vi.fn(),
+  recolour: vi.fn(),
+  hexAt: vi.fn(),
+  outline: vi.fn(),
+  stop: vi.fn(),
+};
+const CELL = '831f8dfffffffff';
 const mocks = vi.hoisted(() => ({ create: vi.fn(), isMissing: false }));
 vi.mock('~/lib/map/richnessHexes', () => {
   if (mocks.isMissing) throw new Error('offline');
-  return { createRichnessHexes: mocks.create, richnessRing: () => RING };
+  return { createRichnessHexes: mocks.create, richnessCell: () => CELL };
 });
 
 const { drawRichness } = await import('~/components/organisms/map/drawRichness');
@@ -71,16 +77,20 @@ it('draws while the tab is open, with the picked hexagon outlined', async () => 
   const richness = drawRichness(map);
   expect(richness.hexAt(0, 0)).toBeUndefined();
   pickRichnessHex([0, 51, 4]);
-  expect($richnessRing.get()).toBeNull();
   await open();
   expect(drawing.refresh).toHaveBeenCalledOnce();
-  expect($richnessRing.get()).toBe(RING);
+  expect(drawing.outline).toHaveBeenLastCalledWith('picked', CELL);
+  pickRichnessHex(null);
+  expect(drawing.outline).toHaveBeenLastCalledWith('picked', null);
+  richness.outlineHover(CELL);
+  expect(drawing.outline).toHaveBeenLastCalledWith('hover', CELL);
   richness.hexAt(1, 2);
   expect(drawing.hexAt).toHaveBeenCalledWith(1, 2);
 
   $analyseTab.set('series');
   expect(drawing.stop).toHaveBeenCalledOnce();
-  expect($richnessRing.get()).toBeNull();
+  richness.outlineHover(CELL);
+  expect(drawing.outline).toHaveBeenCalledTimes(3);
   richness.stop();
 });
 

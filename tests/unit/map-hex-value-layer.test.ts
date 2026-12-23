@@ -1,6 +1,7 @@
 /** The layer that draws hexes from a table of values, against a stand-in for WebGL. */
-import type { CustomRenderMethodInput, Map as MlMap } from 'maplibre-gl';
+import type { Map as MlMap } from 'maplibre-gl';
 import { createHexValueLayer, parseHexColour, type HexLook } from '~/lib/map/hexValueLayer';
+import { fakeGl, renderInput as input } from './helpers/webgl';
 
 const SHAPES = {
   corners: new Float32Array(12),
@@ -14,31 +15,6 @@ const LOOK: HexLook = {
   opacity: 0.5,
   isByStep: true,
 };
-
-/** Constants read as their own names; functions are counted, and answer like WebGL's when it works. */
-function fakeGl(doesCompile = true) {
-  const calls: Record<string, unknown[][]> = {};
-  const answers: Record<string, unknown> = { getShaderParameter: doesCompile, getShaderInfoLog: 'line 1' };
-  const gl = new Proxy(
-    {},
-    {
-      get: (_target, name: string) => {
-        if (/^[A-Z0-9_]+$/.test(name)) return name;
-        return (...args: unknown[]) => {
-          (calls[name] ??= []).push(args);
-          return answers[name] ?? { name };
-        };
-      },
-    },
-  );
-  return { gl: gl as WebGL2RenderingContext, calls };
-}
-
-const input = (variantName: string) =>
-  ({
-    shaderData: { variantName, vertexShaderPrelude: '// prelude', define: '#define GLOBE' },
-    defaultProjectionData: { tileMercatorCoords: [0, 0, 1, 1], clippingPlane: [0, 0, 0, 0] },
-  }) as unknown as CustomRenderMethodInput;
 
 function addLayer(doesCompile = true) {
   const { gl, calls } = fakeGl(doesCompile);

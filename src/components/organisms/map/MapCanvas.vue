@@ -75,7 +75,7 @@ import {
   $mapUpcoming,
   $richnessDrawsMap,
 } from '~/stores/map-filter';
-import { $richnessMap, $richnessRing, pickRichnessHex } from '~/stores/richness';
+import { $richnessMap, pickRichnessHex } from '~/stores/richness';
 import { $migrationMinRecords, $migrationRecordScale } from '~/stores/migration';
 import {
   $spreadCells,
@@ -271,10 +271,9 @@ function fitColours(totals: number[], level: number, known: number | null) {
   $densityPeak.set($fitsColours.get() ? densityPeak(totals, level, known) : null);
 }
 
-/** What the map outlines for the panel: the picked cell, its open record and the hexagon its stats rate; or Richness's hexagon. */
+/** What the map outlines for the panel: the picked cell, its open record and the hexagon its stats rate; nothing on Richness, which outlines its own. */
 function selectedData() {
-  const ring = $richnessRing.get();
-  if (ring) return selectedGeoJson({ ring });
+  if ($richnessDrawsMap.get()) return EMPTY;
   return selectedGeoJson($hexGeometry.get(), $recordPlace.get(), $ratedRing.get());
 }
 
@@ -432,6 +431,7 @@ function clearHover() {
   // Asked on every pointer move off the cells: an outline already gone needs no new draw.
   if (isHoverOutlined) setData('hover', EMPTY);
   isHoverOutlined = false;
+  richness?.outlineHover(null);
 }
 
 /** Analyse's sheet closed the pinned cell's details (its back button, or sliding away). */
@@ -585,7 +585,7 @@ function showRichnessTip(point: ScreenPoint) {
     clearHover();
     return;
   }
-  outlineHover(hex.cell, { type: 'Polygon', coordinates: [hex.ring] });
+  richness!.outlineHover(hex.cell);
   const text = speciesCountText(hex.found);
   tooltip.value = { x: point.x, y: point.y, wkt: hex.cell, text, detail: RECORDING_LABELS[hex.step] };
 }
@@ -941,7 +941,7 @@ function listenToStores() {
       if (!sameView(view, { lng: center.lng, lat: center.lat, zoom: map.getZoom() }))
         map.jumpTo({ center: [view.lng, view.lat], zoom: view.zoom });
     }),
-    ...[$hexGeometry, $recordPlace, $ratedRing, $richnessRing].map((store) =>
+    ...[$hexGeometry, $recordPlace, $ratedRing, $richnessDrawsMap].map((store) =>
       store.listen(() => setData('selected', selectedData())),
     ),
     $selectedHex.listen((selected) => {

@@ -1,5 +1,5 @@
 /** Small richness maps for the journeys: a patch of hexes in the middle of the first view and another around
- * London, where journeys pick a cell, at every hex size. */
+ * London, where journeys pick a cell, and one over the North Pole, at every hex size. */
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { getBaseCellNumber, gridDisk, latLngToCell } from 'h3-js';
@@ -9,6 +9,7 @@ import { GROUPS, INDEX, packFile, type PackedHex } from '../../unit/helpers/grou
 const CENTRES = [
   [48, 5],
   [51.5, -0.12],
+  [90, 0],
 ] as const;
 const RINGS = 6;
 const LEVELS = [2, 3, 4, 5];

@@ -42,9 +42,6 @@ export const $richnessHex = urlAtom(pointCodec);
 /** Whether the panel lists the groups to pick from while a hexagon is picked, in place of its details. */
 export const $richnessPicking = atom(false);
 
-/** The picked hexagon's outline, lng/lat, published by the map. */
-export const $richnessRing = atom<[number, number][] | null>(null);
-
 /** How the map is getting on, published by it. */
 export const $richnessMap = atom<RichnessMapState>({ status: 'loading', level: 2 });
 
