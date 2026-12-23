@@ -27,6 +27,12 @@ const snapshotMonth = computed(() =>
   new Date(data.value?.index.snapshot ?? 0).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }),
 );
 
+/** Shows a picked group. Leaving the box closes its list, which would cover the group's name. */
+function pick({ key }: Suggestion) {
+  group.value = Number(key);
+  (document.activeElement as HTMLElement | null)?.blur();
+}
+
 async function search(text: string): Promise<Suggestion[]> {
   if (!data.value) return [];
   const found = searchGroups(data.value.table, data.value.names, text);
@@ -74,7 +80,7 @@ onMounted(async () => {
           :selected="[]"
           :max="1"
           :search="search"
-          @pick="group = Number($event.key)"
+          @pick="pick"
         />
         <p v-if="chosen" data-testid="richness-group">
           {{ chosen.title }}

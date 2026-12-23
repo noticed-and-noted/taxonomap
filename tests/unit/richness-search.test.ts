@@ -6,7 +6,10 @@ import { GROUPS } from './helpers/group-maps';
 const node = { k: 1, o: 1, s: 1 };
 const TREE = {
   nodes: [
-    { ...node, n: 'Strigiformes', r: 'O', c: 'owls' },
+    // Ranked differently here, as Squamata is.
+    { ...node, n: 'Strigiformes', r: 'C', c: 'owls' },
+    // Shares its name with a genus.
+    { ...node, n: 'Parus', r: 'O', c: 'something else' },
     { ...node, n: 'Animalia', r: 'K' },
   ],
 } as TreeSnapshot;

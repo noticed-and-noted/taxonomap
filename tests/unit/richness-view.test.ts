@@ -34,8 +34,8 @@ describe('readingLines', () => {
 
   it('gives the estimate and its range', () => {
     expect(readingLines(reading)).toEqual([
-      'About 212 species likely',
-      'Probably between 188 and 303',
+      'About 210 species likely',
+      'Probably between 190 and 300',
       '180 recorded, in about 6.5M records',
       'Coverage 93%',
     ]);
@@ -46,6 +46,13 @@ describe('readingLines', () => {
       'At least 180 species likely',
       '180 recorded, in about 6.5M records',
     ]);
+  });
+
+  it('never rounds an estimate below the species found, or coverage up to all', () => {
+    const lines = readingLines({ ...reading, richness: 184, found: 183, coverage: 0.998 });
+    expect(lines[0]).toBe('About 183 species likely');
+    expect(lines.at(-1)).toBe('Coverage over 99%');
+    expect(readingLines({ ...reading, coverage: 1 }).at(-1)).toBe('Coverage 100%');
   });
 
   it('gives no estimate or coverage from too few records', () => {

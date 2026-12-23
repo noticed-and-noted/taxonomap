@@ -70,11 +70,16 @@ const NINETY_PERCENT = 1.645;
 /** How far estimates of the unseen species miss, on a log scale, in the atlas tests: see docs/architecture.md. */
 const UNSEEN_SPREAD = 0.8;
 
+/** Rounds an estimate to two figures, as it is no surer than that, but never below the species found. */
+function roughly(species: number, found: number): number {
+  return Math.max(found, tidy(species));
+}
+
 /** The range the true number should fall in about nine times in ten. */
 export function likelyRange(richness: number, found: number): [number, number] {
   const unseen = Math.max(0, richness - found);
   const factor = Math.exp(NINETY_PERCENT * Math.sqrt(UNSEEN_SPREAD ** 2 + 1 / Math.max(unseen, 1)));
-  return [Math.round(found + unseen / factor), Math.round(found + unseen * factor)];
+  return [roughly(found + unseen / factor, found), roughly(found + unseen * factor, found)];
 }
 
 const count = (value: number) => value.toLocaleString('en');
@@ -83,9 +88,17 @@ function estimateLines({ richness, firmness, found }: HexReading): string[] {
   if (richness < 0) return ['Too few records to estimate'];
   const [low, high] = likelyRange(richness, found);
   return [
-    `${firmness === FIRMNESS.firm ? 'About' : 'At least'} ${count(richness)} species likely`,
+    `${firmness === FIRMNESS.firm ? 'About' : 'At least'} ${count(roughly(richness, found))} species likely`,
     ...(low < high ? [`Probably between ${count(low)} and ${count(high)}`] : []),
   ];
+}
+
+/** Just short of all of them is not all of them. */
+const NEARLY_ALL = 0.995;
+
+function coverageLine(coverage: number): string {
+  const isNearlyAll = coverage >= NEARLY_ALL && coverage < 1;
+  return `Coverage ${isNearlyAll ? 'over 99' : Math.round(coverage * 100)}%`;
 }
 
 /** What a hex's tip says, a line each. */
@@ -94,6 +107,6 @@ export function readingLines(reading: HexReading): string[] {
   return [
     ...estimateLines(reading),
     `${count(found)} recorded, in about ${compact(records)} records`,
-    ...(coverage < 0 ? [] : [`Coverage ${Math.round(coverage * 100)}%`]),
+    ...(coverage < 0 ? [] : [coverageLine(coverage)]),
   ];
 }
