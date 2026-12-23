@@ -195,6 +195,16 @@ describe('screen', () => {
       expect(sparse).toHaveBeenLastCalledWith({ layers: ['occ-fill'] });
     });
 
+    it('looks through a source without layers of its own, as Spread’s has none', () => {
+      const querySourceFeatures = vi.fn(() => [polygon([[0, 0]])]);
+      const spread = Object.assign({}, withCells([], []), {
+        getLayer: () => ({ source: 'spread' }),
+        querySourceFeatures,
+      }) as unknown as MlMap;
+      expect(hasCellInView(spread, 'spread-fill')).toBe(true);
+      expect(querySourceFeatures).toHaveBeenCalledWith('spread', undefined);
+    });
+
     it('trusts a rendered cell', () => {
       expect(hasCellInView(withCells([{}], []), 'occ-fill')).toBe(true);
     });

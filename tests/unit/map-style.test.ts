@@ -191,6 +191,11 @@ describe('buildStyle', () => {
     expect(style.sources['occ']).toMatchObject({ type: 'vector', tiles: [HEXES.url], maxzoom: 5 });
     expect(style.sources['selected']).toEqual({ type: 'geojson', data: selected });
   });
+
+  it('starts with empty hex tiles, which no map answers for, before there are any hexes', async () => {
+    const style = await buildStyle('plain', 'dark', COLORS, { ...DATA, hexes: null }, async () => null);
+    expect(style.sources['occ']).toEqual(style.sources['occ-next']);
+  });
 });
 
 describe('fillColor', () => {

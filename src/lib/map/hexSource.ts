@@ -162,16 +162,17 @@ export class HexSource {
 
   /** Shows the loaded set in place of the last one, both changes in the same frame. */
   readonly #swap = () => {
-    if (!this.#loading) return;
-    const { set, slot, timer } = this.#loading;
+    // Called only while a set loads: both its timer and the events it waits for go with it.
+    const { set, slot, timer } = this.#loading!;
     const map = this.#map;
     const last = shownHexSlot(map);
     clearTimeout(timer);
     this.#loading = null;
+    // Another style is being put in, whose own `style.load` asks again.
     if (!last || !map.getLayer(slot.layer)) return;
     map.setPaintProperty(slot.layer, 'fill-opacity', map.getPaintProperty(last.layer, 'fill-opacity'));
     // Spread may have come up, or gone, while it loaded.
-    map.setLayoutProperty(slot.layer, 'visibility', map.getLayoutProperty(last.layer, 'visibility') ?? 'visible');
+    map.setLayoutProperty(slot.layer, 'visibility', map.getLayoutProperty(last.layer, 'visibility'));
     map.setPaintProperty(last.layer, 'fill-opacity', 0);
     map.setLayoutProperty(last.layer, 'visibility', 'none');
     this.#shown = set;
@@ -207,7 +208,7 @@ function unseenCopy(map: MlMap, shown: HexSlot, slot: HexSlot): AddLayerObject {
   return hexLayer(slot, {
     color: map.getPaintProperty(shown.layer, 'fill-color'),
     opacity: 0,
-    visibility: map.getLayoutProperty(shown.layer, 'visibility') ?? 'visible',
+    visibility: map.getLayoutProperty(shown.layer, 'visibility')!,
     ...(filter && { filter }),
   });
 }

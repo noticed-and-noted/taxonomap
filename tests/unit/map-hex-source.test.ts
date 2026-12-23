@@ -127,6 +127,23 @@ describe('HexSource', () => {
     expect(visibilityOf(layers, FIRST.layer)).toBe('none');
   });
 
+  it('has nothing to drop when the set shown is asked for again', () => {
+    const { layers, hexes, finishLoading } = setUp();
+    hexes.show(COARSE);
+    finishLoading(SECOND.source);
+    hexes.show(COARSE);
+    expect(visibilityOf(layers, SECOND.layer)).toBe('visible');
+  });
+
+  it('leaves the map alone when its style goes while a set loads', () => {
+    const { map, layers, hexes, onSettled } = setUp();
+    hexes.show(COARSE);
+    map.removeLayer(SECOND.layer);
+    vi.advanceTimersByTime(1000);
+    expect(layers.get(FIRST.layer)!.paint['fill-opacity']).toBe(OPACITY);
+    expect(onSettled).not.toHaveBeenCalled();
+  });
+
   it('stays hidden when Spread’s cells came up while a set loaded', () => {
     const { map, layers, hexes, finishLoading } = setUp();
     hexes.show(COARSE);

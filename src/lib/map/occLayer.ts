@@ -440,14 +440,14 @@ class OccLayerController {
   async #buildTile(set: HexSet, zoom: number, tile: TileId): Promise<BuiltTile> {
     const across = 2 ** (set.level - zoom);
     if (across > MAX_TILES_ACROSS) return { bytes: new ArrayBuffer(0), isComplete: true };
-    const source = this.#sources.get(set.filter);
+    const source = this.#sources.get(set.filter)!;
     const places = gridTilesUnder(tile, across, set.level);
     const loaded = places.flatMap((place) => {
       const hexes = this.#hexesOf(set, place.tile);
       return hexes?.size ? [{ ...place, hexes }] : [];
     });
     const isWhole = places.every((place) => place.isAround || this.#hexesOf(set, place.tile));
-    if (!source || !loaded.length) return { bytes: new ArrayBuffer(0), isComplete: isWhole };
+    if (!loaded.length) return { bytes: new ArrayBuffer(0), isComplete: isWhole };
     const parts = loaded.map((place): TilePart => ({
       key: storeKey(source.filter, set.level, place.tile),
       baselineKey: source.baseline && storeKey(source.baseline, set.level, place.tile),

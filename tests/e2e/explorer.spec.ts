@@ -125,7 +125,7 @@ test('a live result in the What picker keeps its height when its name arrives', 
   await expect(robin).toBeVisible();
   await expect(page.locator('.picker-options .skeleton')).toHaveCount(0);
   // Measured while the flyout may still be sliding in, a height can be out by a rounding error of its position.
-  expect(await heightOf(robin)).toBeCloseTo(rowHeight, 2);
+  expect(await heightOf(robin)).toBeCloseTo(rowHeight!, 2);
 });
 
 test(

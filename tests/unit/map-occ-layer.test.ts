@@ -4,9 +4,13 @@
  * reacts to drags, flights, filter changes and failures. MapLibre is
  * replaced by a flat Web Mercator map with the same methods.
  */
+import { VectorTile } from '@mapbox/vector-tile';
 import type { Map as MlMap } from 'maplibre-gl';
+import { PbfReader } from 'pbf';
 import { $gbifStale, type TileFilter } from '~/lib/gbif';
-import { tileAt } from '~/lib/map/occGrid';
+import { HEX_TILE_LAYER, tileAt } from '~/lib/map/occGrid';
+import { answerHexTile } from '~/lib/map/hexSource';
+import { storeHexes } from '~/lib/map/hexTileEncoder';
 import { createOccLayer as create, type OccLayer } from '~/lib/map/occLayer';
 import { WORLD_CELLS_ACROSS } from '~/lib/map/worldCells';
 import { hexAt, mvt } from './helpers/tiles';
@@ -19,7 +23,7 @@ const LAT_LIMIT = 85.0511;
 function fakeMap(options: { zoom?: number; center?: [number, number]; loaded?: boolean } = {}) {
   let zoom = options.zoom ?? 4;
   let center = options.center ?? [0, 0];
-  const handlers = new Map<string, Set<() => void>>();
+  const handlers = new Map<string, Set<(event?: unknown) => void>>();
   /** Handlers added with `once`, which `off` takes away too, as MapLibre's does. */
   const firesOnce = new Set<() => void>();
   const size = () => 512 * 2 ** zoom;
@@ -72,14 +76,38 @@ function fakeMap(options: { zoom?: number; center?: [number, number]; loaded?: b
       center = target;
       zoom = nextZoom;
     },
-    fire(eventName: string) {
+    fire(eventName: string, event?: unknown) {
       for (const handler of [...(handlers.get(eventName) ?? [])]) {
         if (firesOnce.has(handler)) map.off(eventName, handler);
-        handler();
+        handler(event);
       }
     },
     listening: (eventName: string) => handlers.get(eventName)?.size ?? 0,
   };
+}
+
+/** Gives a fake map a style with the first hex slot, whose other slot's tiles load at once. */
+function withStyle(fake: ReturnType<typeof fakeMap>) {
+  const refreshTiles = vi.fn();
+  const slots = new Map<string, Record<string, unknown>>([
+    ['occ-fill', { 'fill-opacity': 0.7, visibility: 'visible' }],
+  ]);
+  Object.assign(fake.map, {
+    refreshTiles,
+    getLayer: (id: string) => slots.get(id),
+    getSource: () => undefined,
+    getFilter: () => undefined,
+    addSource: () => {},
+    addLayer: ({ id, paint, layout }: { id: string; paint: object; layout: object }) =>
+      slots.set(id, { ...paint, ...layout }),
+    removeLayer: (id: string) => slots.delete(id),
+    getPaintProperty: (id: string, name: string) => slots.get(id)![name],
+    setPaintProperty: (id: string, name: string, value: unknown) => (slots.get(id)![name] = value),
+    getLayoutProperty: (id: string, name: string) => slots.get(id)![name],
+    setLayoutProperty: (id: string, name: string, value: unknown) => (slots.get(id)![name] = value),
+    isSourceLoaded: () => true,
+  });
+  return refreshTiles;
 }
 
 /** Layer callbacks, with a filter that can be changed. */
@@ -979,5 +1007,90 @@ describe('occurrence layer', () => {
     expect(asked).toHaveLength(before);
     expect([map.easeTo, map.flyTo].map((spy) => spy.mock.calls.length)).toEqual([1, 1]);
     expect([map.listening('move'), map.listening('moveend'), callbackSet.listeners.size]).toEqual([0, 0, 0]);
+  });
+
+  it('counts a cell on a tile’s edge as its home tile does, or as its neighbour does while that fails', async () => {
+    let isFailing = false;
+    network((request) => {
+      if (key(request) === '8/8') return mvt([{ ring: hexAt(-20, 2048), total: 50 }]);
+      if (key(request) !== '7/8') return new ArrayBuffer(0);
+      return isFailing ? new Response(null, { status: 503 }) : mvt([{ ring: hexAt(4076, 2048), total: 6 }]);
+    });
+    // Just inside tile 8/8, on the part of the cell that crosses into it.
+    const place: [number, number] = [0.2, -11.18];
+    const layer = createOccLayer(fakeMap({ loaded: false }).map, callbacks().o);
+    expect(layer.cellAt(place)).toBeUndefined();
+    isFailing = true;
+    expect((await layer.findCell(place, 4))!.properties.total).toBe(25);
+    isFailing = false;
+    expect((await layer.findCell(place, 4))!.properties.total).toBe(3);
+  });
+});
+
+describe('the map’s hex tiles', () => {
+  /** A layer whose hexes are on the map, and a way to read the cells of its tiles as MapLibre does. */
+  async function shownLayer(options: Partial<Parameters<typeof create>[1]> = {}, filter: TileFilter = {}) {
+    const fake = fakeMap();
+    const refreshTiles = withStyle(fake);
+    const onShown = vi.fn();
+    const layer = createOccLayer(fake.map, { ...callbacks(filter).o, onShown, ...options });
+    await settle();
+    const { url } = layer.tiles()!;
+    async function read(place: string) {
+      const { data, expires } = await answerHexTile({ url: url.replace('{z}/{x}/{y}', place) });
+      const tile = data.byteLength ? new VectorTile(new PbfReader(data)).layers[HEX_TILE_LAYER]! : { length: 0 };
+      const cells = Array.from(
+        { length: tile.length },
+        (_unused, index) => (tile as VectorTile['layers'][string]).feature(index).properties,
+      );
+      return { cells, isComplete: Date.parse(expires) - Date.now() > 60_000 };
+    }
+    return { ...fake, layer, onShown, refreshTiles, read };
+  }
+
+  it('builds each from the loaded tiles under it, and says once its set is up', async () => {
+    network();
+    const { fire, onShown, read } = await shownLayer();
+    expect(onShown).not.toHaveBeenCalled();
+    fire('sourcedata', { sourceId: 'occ-next' });
+    expect(onShown).toHaveBeenCalledOnce();
+    // Four grid tiles, each with a hex in its middle.
+    const { cells, isComplete } = await read('3/4/4');
+    expect(cells.map(({ total }) => total)).toEqual([9, 10, 9, 10]);
+    expect(isComplete).toBe(true);
+    // The far side of the world hasn't loaded, and its rows stop at the pole.
+    expect(await read('3/0/0')).toEqual({ cells: [], isComplete: false });
+  });
+
+  it('draws nothing from tiles far coarser than the grid', async () => {
+    network();
+    const { read } = await shownLayer({ heldLevel: () => 6 });
+    expect(await read('0/0/0')).toEqual({ cells: [], isComplete: true });
+  });
+
+  it('leaves out cells known to be empty', async () => {
+    network();
+    const emptyCheck = () => (hex: { properties: { total: number } }) => hex.properties.total === 9;
+    const { read } = await shownLayer({ emptyCheck });
+    for (const place of ['3/4/4', '3/4/4'])
+      expect((await read(place)).cells.map(({ total }) => total)).toEqual([10, 10]);
+  });
+
+  it('gives each cell its share of the baseline', async () => {
+    network();
+    const { read } = await shownLayer({ baseline: () => ({ taxonKey: 212 }) }, { taxonKey: 5 });
+    expect((await read('3/4/4')).cells.map(({ share }) => share)).toEqual([1, 1, 1, 1]);
+  });
+
+  it('forgets a tile the worker has let go, so it is loaded again', async () => {
+    const asked = network();
+    const { fire, read } = await shownLayer();
+    for (let index = 0; index < 1536; index++) storeHexes(`filler ${index}`, [], { x: 0, y: 0 }, 4);
+    expect(await read('3/4/4')).toEqual({ cells: [], isComplete: false });
+    asked.length = 0;
+    fire('moveend');
+    await settle();
+    expect(asked.map(key)).toContain('8/8');
+    expect((await read('3/4/4')).cells).toHaveLength(4);
   });
 });

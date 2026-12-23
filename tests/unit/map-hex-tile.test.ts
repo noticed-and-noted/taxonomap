@@ -130,6 +130,33 @@ describe('encodeHexTile', () => {
     expect(cells).toMatchObject([{ share: 0.25 }, { share: 1 }]);
   });
 
+  it('takes the higher count of a cell while its home tile is not in', () => {
+    const south = { x: TILE.x, y: TILE.y + 1 };
+    // One cell just past the west edge, on the corner of two tiles: neither is its home.
+    const upper = hexesAt([{ ring: hexAt(-20, TILE_EXTENT - 20), total: 3 }]);
+    const lower = hexesAt([{ ring: hexAt(-20, -20), total: 9 }], south);
+    expect(lower[0]!.properties.id).toBe(upper[0]!.properties.id);
+    storeHexes('upper', upper, TILE, LEVEL);
+    storeHexes('lower', lower, south, LEVEL);
+    const parts = [partOf('upper'), partOf('lower', 0, 1)];
+    expect(built({ parts }).cells).toMatchObject([{ total: 9 }]);
+    expect(built({ parts: parts.toReversed() }).cells).toMatchObject([{ total: 9 }]);
+  });
+
+  it('counts a cell with no records, here or in the baseline, as all of it', () => {
+    storeHexes('none', hexesAt([{ ring: hexAt(2048, 2048), total: 0 }]), TILE, LEVEL);
+    expect(built({ parts: [partOf('none', 0, 0, 'none')] }).cells).toMatchObject([{ share: 1 }]);
+  });
+
+  it('lets the tile used longest ago go once it holds too many', () => {
+    const hexes = hexesAt([{ ring: hexAt(2048, 2048), total: 5 }]);
+    storeHexes('used again', hexes, TILE, LEVEL);
+    storeHexes('left alone', hexes, TILE, LEVEL);
+    built({ parts: [partOf('used again')] });
+    for (let index = 0; index < 1535; index++) storeHexes(`filler ${index}`, [], TILE, LEVEL);
+    expect(built({ parts: [partOf('used again'), partOf('left alone')] }).missing).toEqual(['left alone']);
+  });
+
   it('says which tiles it no longer has, and draws nothing for them', () => {
     expect(built({ parts: [partOf('never stored')] })).toEqual({ cells: [], missing: ['never stored'] });
     storeHexes('lone', hexesAt([{ ring: hexAt(2048, 2048), total: 5 }]), TILE, LEVEL);
