@@ -91,13 +91,6 @@ export class HexTile {
     return [...this.#packed.totals].filter((_total, index) => this.#packed.homes[index]);
   }
 
-  /** The centre of each cell whose centre is in the tile: the mean of its corners. */
-  homeCentres(): LngLat[] {
-    const centres: LngLat[] = [];
-    for (let index = 0; index < this.size; index++) if (this.#packed.homes[index]) centres.push(this.#centre(index));
-    return centres;
-  }
-
   /** Every cell as a hex. */
   hexes(): Hex[] {
     return Array.from({ length: this.size }, (_unused, index) => this.#hexAt(index));
@@ -121,19 +114,6 @@ export class HexTile {
   #idList(): string[] {
     this.#ids ??= this.size ? this.#packed.ids.split(ID_SEPARATOR) : [];
     return this.#ids;
-  }
-
-  #centre(index: number): LngLat {
-    const { starts, corners } = this.#packed;
-    // The ring's last point repeats its first.
-    const end = starts[index + 1]! - 2;
-    let [lng, lat] = [0, 0];
-    for (let at = starts[index]!; at < end; at += 2) {
-      lng += corners[at]!;
-      lat += corners[at + 1]!;
-    }
-    const count = (end - starts[index]!) / 2;
-    return [lng / count, lat / count];
   }
 
   /** Whether a point is in a cell: crossings of its sides, tested only once the point is in its box. */

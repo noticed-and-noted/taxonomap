@@ -10,6 +10,11 @@ import { HEX_TILE_LAYER, tilePosition, type Hex, type LngLat, type TileId } from
 
 /** Units across a vector tile: MapLibre's own, as one tile can hold several grid tiles' cells. */
 const EXTENT = 8192;
+/**
+ * How far past a map tile's edges a cell is still put in, in tile units: 8 px on a 512 px tile. One that only just
+ * misses the tile can still cover part of its edge pixels, which showed as a hairline gap.
+ */
+const EDGE_MARGIN = 128;
 /** MVT's geometry type for polygons. */
 const POLYGON = 3;
 /** Decoded tiles kept, the least recently used going first: more than the page keeps, so it rarely asks for a lost one. */
@@ -97,7 +102,7 @@ interface PlacedCell {
   ring: { x: number; y: number }[];
 }
 
-/** A cell's corners on the map tile, closed; null when no part of it is on the tile. */
+/** A cell's corners on the map tile, closed; null when it is clear of the tile. */
 function placedRing(corners: Float32Array, part: TilePart, scale: number): PlacedCell['ring'] | null {
   const ring: PlacedCell['ring'] = [];
   let [west, east, north, south] = [Infinity, -Infinity, Infinity, -Infinity];
@@ -110,7 +115,8 @@ function placedRing(corners: Float32Array, part: TilePart, scale: number): Place
     south = Math.max(south, down);
     ring.push({ x: across, y: down });
   }
-  if (east < 0 || west > EXTENT || south < 0 || north > EXTENT) return null;
+  const far = EXTENT + EDGE_MARGIN;
+  if (east < -EDGE_MARGIN || west > far || south < -EDGE_MARGIN || north > far) return null;
   ring.push(ring[0]!);
   return ring;
 }

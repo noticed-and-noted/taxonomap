@@ -332,6 +332,22 @@ describe('occurrence layer', () => {
     expect(worldTilesAsked).toHaveLength(1);
   });
 
+  it('asks for every tile when the world tile will not decode or is cut off', async () => {
+    const cutOff = () => new Response(new ReadableStream({ start: (stream) => stream.error(new Error('cut off')) }));
+    for (const broken of [() => new Uint8Array([0xff, 0xff, 0xff]).buffer, cutOff]) {
+      worldTile = broken;
+      const asked = network();
+      const map = fakeMap({ center: [120, 40] });
+      createOccLayer(map.map, callbacks({ taxonKeys: [5] }).o);
+      await settle();
+      asked.length = 0;
+      map.moveTo([-120, 40]);
+      map.fire('moveend');
+      await settle();
+      expect(asked.some((request) => request.z === 4)).toBe(true);
+    }
+  });
+
   it('asks for no world tile with ad hoc filters, whose world tile places records too coarsely', async () => {
     worldTile = () => mvt([{ ring: hexAt(2049, 2047, 2048 / WORLD_CELLS_ACROSS), total: 5 }]);
     const asked = network();

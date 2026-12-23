@@ -14,6 +14,13 @@ import type { TileId } from './occGrid';
 /** The protocol of the hexes' tile URLs, to register with MapLibre's `addProtocol` beside `answerHexTile`. */
 export const HEX_PROTOCOL = 'hexes';
 
+/**
+ * What a map drawing the hexes needs among its options. Past a source's finest zoom MapLibre slices its tiles smaller,
+ * and keeps each slice by URL: a tile built again as more cells came in went on showing slices of its first build. Kept
+ * whole at every zoom (22 is as far as a map goes), tiles always show their latest build, and there are fewer to draw.
+ */
+export const HEX_MAP_OPTIONS = { zoomLevelsToOverscale: 22 } as const;
+
 /** One filter's hexes at one grid level. */
 export interface HexSet {
   filter: string;
@@ -26,6 +33,11 @@ export interface BuiltTile {
   isComplete: boolean;
 }
 
+/** A tile of the map's own, which shows one or more grid tiles. */
+interface DrawnTile extends TileId {
+  z: number;
+}
+
 export interface HexSourceOptions {
   /** Builds one of a set's tiles: `zoom` is at most the set's level. */
   build: (set: HexSet, zoom: number, tile: TileId) => Promise<BuiltTile>;
@@ -36,7 +48,10 @@ export interface HexSourceOptions {
 /** A tile built before all its cells were in is asked for again after this long, if nothing refreshes it sooner. */
 const INCOMPLETE_TILE_MS = 2000;
 const COMPLETE_TILE_MS = 24 * 3600 * 1000;
-/** A set still loading after this long is shown as it is: a fling can keep bringing new tiles into view. */
+/**
+ * A coarser set, or another filter's, still loading after this long is shown as it is, so long as it has some cells: a
+ * zoom out keeps bringing new tiles into view. The set shown covers the view of a finer one, which is shown only whole.
+ */
 const MAX_LOAD_MS = 1000;
 /** How many zooms above a grid level the map may draw its cells from: near the poles its tiles are that much larger. */
 const MAX_ZOOMS_ABOVE = 5;
@@ -62,7 +77,11 @@ export class HexSource {
   readonly #id = nextSourceId++;
   readonly #sets: HexSet[] = [];
   #shown: HexSet | null = null;
-  #loading: { set: HexSet; slot: HexSlot; timer: ReturnType<typeof setTimeout> } | null = null;
+  /** Tiles being built or on their way to the map, by `buildKey`, whether more of their cells have come in since, and
+   * whether they have any. */
+  readonly #underWay = new Map<string, { isOutdated: boolean; hasCells: boolean }>();
+  /** The set loading unseen, and whether any of its cells are on the map yet. */
+  #loading: { set: HexSet; slot: HexSlot; timer: ReturnType<typeof setTimeout>; hasCells: boolean } | null = null;
 
   constructor(map: MlMap, options: HexSourceOptions) {
     this.#map = map;
@@ -83,9 +102,14 @@ export class HexSource {
     return this.#shown === this.#known(set);
   }
 
-  build(setId: number, zoom: number, tile: TileId): Promise<BuiltTile> | undefined {
-    const set = this.#sets[setId];
-    return set && this.#options.build(set, zoom, tile);
+  build(setId: number, zoom: number, tile: TileId): Promise<BuiltTile> {
+    const set = this.#sets[setId]!;
+    const underWay = { isOutdated: false, hasCells: false };
+    this.#underWay.set(buildKey(set, { ...tile, z: zoom }), underWay);
+    return this.#options.build(set, zoom, tile).then((built) => {
+      underWay.hasCells = built.bytes.byteLength > 0;
+      return built;
+    });
   }
 
   /**
@@ -110,7 +134,12 @@ export class HexSource {
     const shownSlot = this.#shown === set ? shownHexSlot(this.#map) : null;
     const slot = shownSlot ?? (this.#loading?.set === set ? this.#loading.slot : null);
     if (!slot || !tiles.length) return;
-    this.#map.refreshTiles(slot.source, drawnTilesOver(tiles, set.level));
+    const drawnTiles = drawnTilesOver(tiles, set.level);
+    for (const tile of drawnTiles) {
+      const underWay = this.#underWay.get(buildKey(set, tile));
+      if (underWay) underWay.isOutdated = true;
+    }
+    this.#map.refreshTiles(slot.source, drawnTiles);
   }
 
   destroy(): void {
@@ -140,7 +169,7 @@ export class HexSource {
     this.#empty(slot);
     map.addSource(slot.source, hexSourceSpec(this.#tilesOf(set)));
     map.addLayer(unseenCopy(map, shownSlot, slot), SPREAD_LAYER);
-    this.#loading = { set, slot, timer: setTimeout(this.#swap, MAX_LOAD_MS) };
+    this.#loading = { set, slot, timer: setTimeout(this.#onLate, MAX_LOAD_MS), hasCells: false };
   }
 
   /** Clears a slot, freeing its tiles. */
@@ -156,8 +185,31 @@ export class HexSource {
     this.#loading = null;
   }
 
-  readonly #onSourceData = ({ sourceId }: MapSourceDataEvent) => {
+  readonly #onSourceData = ({ sourceId, coord }: MapSourceDataEvent) => {
+    if (coord) this.#onTileIn(sourceId, coord.canonical);
     if (sourceId === this.#loading?.slot.source && this.#map.isSourceLoaded(sourceId)) this.#swap();
+  };
+
+  /** `refreshTiles` passes over a tile still loading, so one whose cells came in meanwhile is built again once it's in. */
+  #onTileIn(sourceId: string, { x, y, z }: DrawnTile) {
+    const loading = sourceId === this.#loading?.slot.source ? this.#loading : null;
+    const set = loading?.set ?? this.#shown;
+    if (!set) return;
+    const key = buildKey(set, { x, y, z });
+    const underWay = this.#underWay.get(key);
+    this.#underWay.delete(key);
+    if (loading && underWay?.hasCells) loading.hasCells = true;
+    if (underWay?.isOutdated) this.#map.refreshTiles(sourceId, [{ x, y, z }]);
+  }
+
+  /** The set loading has taken long: shows it if that beats what is shown, else gives it as long again. */
+  readonly #onLate = () => {
+    const { set, slot, hasCells } = this.#loading!;
+    // Another style is being put in, whose own `style.load` asks again.
+    if (!this.#map.getLayer(slot.layer)) return;
+    const isFiner = this.#shown?.filter === set.filter && this.#shown.level < set.level;
+    if ((hasCells && !isFiner) || this.#map.isSourceLoaded(slot.source)) this.#swap();
+    else this.#loading!.timer = setTimeout(this.#onLate, MAX_LOAD_MS);
   };
 
   /** Shows the loaded set in place of the last one, both changes in the same frame. */
@@ -165,11 +217,9 @@ export class HexSource {
     // Called only while a set loads: both its timer and the events it waits for go with it.
     const { set, slot, timer } = this.#loading!;
     const map = this.#map;
-    const last = shownHexSlot(map);
+    const last = shownHexSlot(map)!;
     clearTimeout(timer);
     this.#loading = null;
-    // Another style is being put in, whose own `style.load` asks again.
-    if (!last || !map.getLayer(slot.layer)) return;
     map.setPaintProperty(slot.layer, 'fill-opacity', map.getPaintProperty(last.layer, 'fill-opacity'));
     // Spread may have come up, or gone, while it loaded.
     map.setLayoutProperty(slot.layer, 'visibility', map.getLayoutProperty(last.layer, 'visibility'));
@@ -190,9 +240,12 @@ export class HexSource {
   };
 }
 
+/** Names a tile of a set. */
+const buildKey = (set: HexSet, { x, y, z }: DrawnTile) => `${set.filter}|${set.level}|${z}/${x}/${y}`;
+
 /** The map tiles, at each zoom they may be drawn from, that show grid tiles or cells crossing their edges. */
-function drawnTilesOver(tiles: readonly TileId[], level: number): { x: number; y: number; z: number }[] {
-  const drawn = new Map<string, { x: number; y: number; z: number }>();
+function drawnTilesOver(tiles: readonly TileId[], level: number): DrawnTile[] {
+  const drawn = new Map<string, DrawnTile>();
   for (const tile of tiles) {
     for (let above = 0; above <= Math.min(level, MAX_ZOOMS_ABOVE); above++) {
       const drawnTile = { x: tile.x >> above, y: tile.y >> above, z: level - above };

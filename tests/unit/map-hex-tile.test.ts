@@ -3,7 +3,7 @@ import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { HexTile } from '~/lib/map/hexTile';
 import { encodeHexTile, storeHexes, type EncodeOrder, type TilePart } from '~/lib/map/hexTileEncoder';
-import { HEX_TILE_LAYER, hexesOf, type Hex, type LngLat, type TileId } from '~/lib/map/occGrid';
+import { HEX_TILE_LAYER, hexCentre, hexesOf, type Hex, type LngLat, type TileId } from '~/lib/map/occGrid';
 import { hexAt, mvt, TILE_EXTENT, type Px } from './helpers/tiles';
 
 const LEVEL = 4;
@@ -46,17 +46,15 @@ describe('HexTile', () => {
     expect(tile.hexes()[0]).toBe(tile.hexes()[0]);
   });
 
-  it('counts and places only the cells whose centre is in the tile', () => {
+  it('counts only the cells whose centre is in the tile', () => {
     expect(tile.homeTotals()).toEqual([8]);
-    const [centre] = tile.homeCentres();
-    expect(centre![0]).toBeCloseTo(11.25, 1);
     expect(tile.homeCell(hexes[0]!.properties.id)).toEqual(hexes[0]);
     expect(tile.homeCell(hexes[1]!.properties.id)).toBeUndefined();
     expect(tile.homeCell('none')).toBeUndefined();
   });
 
   it('finds the cell at a place, from either side of the antimeridian', () => {
-    const [lng, lat] = tile.homeCentres()[0]!;
+    const [lng, lat] = hexCentre(hexes[0]!);
     expect(tile.cellAt([lng, lat])).toEqual(hexes[0]);
     expect(tile.cellAt([lng - 360, lat])).toEqual(hexes[0]);
     expect(tile.cellAt([lng + 5, lat])).toBeUndefined();
@@ -128,6 +126,15 @@ describe('encodeHexTile', () => {
     storeHexes('group', hexesAt([{ ring: rings[0]!, total: 20 }]), TILE, LEVEL);
     const { cells } = built({ parts: [partOf('species', 0, 0, 'group')] });
     expect(cells).toMatchObject([{ share: 0.25 }, { share: 1 }]);
+  });
+
+  it('puts in a cell that only just misses the tile, whose edge pixels it can still cover', () => {
+    // A hex 200 units across in GBIF's units, its near corner this far short of the west edge.
+    const cellAt = (gap: number) => hexesAt([{ ring: hexAt(-100 - gap, 2048), total: 2 }]);
+    storeHexes('just past', cellAt(20), TILE, LEVEL);
+    storeHexes('well past', cellAt(120), TILE, LEVEL);
+    expect(built({ parts: [partOf('just past')] }).cells).toHaveLength(1);
+    expect(built({ parts: [partOf('well past')] }).cells).toEqual([]);
   });
 
   it('takes the higher count of a cell while its home tile is not in', () => {

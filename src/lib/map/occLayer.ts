@@ -30,7 +30,7 @@ import {
   occurrenceTileTemplate,
   type TileFilter,
 } from '~/lib/gbif';
-import { decodeTile, encodeOffThread } from './hexDecoder';
+import { decodeTile, encodeOffThread, decodeWorldTile } from './hexDecoder';
 import { HexSource, type BuiltTile, type HexSet } from './hexSource';
 import { HexTile } from './hexTile';
 import type { TilePart } from './hexTileEncoder';
@@ -52,13 +52,7 @@ import {
 } from './occGrid';
 import { viewOf, type MapView } from './screen';
 import type { HexTiles } from './style';
-import {
-  mayHoldRecords,
-  recordedCells,
-  WORLD_CELLS_ACROSS,
-  WORLD_CHECK_MIN_LEVEL,
-  type RecordedCells,
-} from './worldCells';
+import { mayHoldRecords, WORLD_CELLS_ACROSS, WORLD_CHECK_MIN_LEVEL, type RecordedCells } from './worldCells';
 
 /** The zoom-0 tile covering the whole world. */
 const WORLD_TILE: TileId = { x: 0, y: 0 };
@@ -190,6 +184,16 @@ interface Job {
 /** Cache key of a tile for a filter and grid level. */
 const tileKey = (filterId: string, level: number, tile: TileId) => `${filterId}|${level}|${tile.x}/${tile.y}`;
 
+/** Where filters' records are, by the tile cache of the layers that share them (the share card's do). */
+const worldCellsByCache = new WeakMap<Map<string, HexTile>, Map<string, RecordedCells>>();
+
+/** The world cells kept beside a tile cache. */
+function worldCellsBeside(cache: Map<string, HexTile>): Map<string, RecordedCells> {
+  const kept = worldCellsByCache.get(cache) ?? new Map<string, RecordedCells>();
+  worldCellsByCache.set(cache, kept);
+  return kept;
+}
+
 /** The key a tile's hexes are kept under on the hex worker. */
 const storeKey = (filter: TileFilter, level: number, tile: TileId) => hexTileUrl(filter, HEX_PER_TILE, level, tile);
 
@@ -236,8 +240,8 @@ class OccLayerController {
   readonly #options: OccLayerOptions;
   #level: number;
   readonly #cache: Map<string, HexTile>;
-  /** Where each filter's records are, from its world tile, by the world tile's cache key. */
-  readonly #worldCells = new Map<string, RecordedCells>();
+  /** Where each filter's records are, from its world tile, by the key its world tile is asked for under. */
+  readonly #worldCells: Map<string, RecordedCells>;
   /** World tiles asked for, loaded or not, so each is asked for once. */
   readonly #worldAsked = new Set<string>();
   /** Stops the world tiles' loads when the layer is destroyed. */
@@ -276,6 +280,7 @@ class OccLayerController {
     this.#map = map;
     this.#options = options;
     this.#cache = options.tileCache ?? new Map();
+    this.#worldCells = worldCellsBeside(this.#cache);
     this.#level = this.#levelFor(map.getZoom(), map.getCenter().lat);
     this.#want = { filter: '', level: this.#level, view: [], ring: [] };
     this.#source = new HexSource(map, {
@@ -392,9 +397,16 @@ class OccLayerController {
     tile: TileId,
     level: number,
     signal: AbortSignal,
-    hexPerTile = HEX_PER_TILE,
   ): Promise<HexTile | undefined> {
-    const url = hexTileUrl(filter, hexPerTile, level, tile);
+    const url = storeKey(filter, level, tile);
+    const data = await this.#fetchBytes(url, signal);
+    if (!data?.byteLength) return data && HexTile.of([], level);
+    // A tile that would not decode is left unloaded, and asked for again next plan.
+    return decodeTile(data, tile, level, url).catch(() => undefined);
+  }
+
+  /** A tile's bytes, none for one with no records; undefined if it fails. */
+  async #fetchBytes(url: string, signal: AbortSignal): Promise<ArrayBuffer | undefined> {
     countRequest('tile');
     let response: Response;
     try {
@@ -404,17 +416,13 @@ class OccLayerController {
       this.#options.onFailed();
       return undefined;
     }
-    if (await isEmptyTile(response)) return HexTile.of([], level);
+    if (await isEmptyTile(response)) return new ArrayBuffer(0);
     if (!response.ok) {
       if (response.status === 429 || response.status >= 500) $gbifStale.set(true);
       return undefined;
     }
-    try {
-      return await decodeTile(await response.arrayBuffer(), tile, level, hexPerTile === HEX_PER_TILE ? url : null);
-    } catch {
-      // Cancelled mid-body (a zoom or new filters), or a tile that would not decode: left unloaded, asked for again next plan.
-      return undefined;
-    }
+    // It fails if cancelled mid-body (by a zoom or new filters): left unloaded, asked for again next plan.
+    return response.arrayBuffer().catch(() => undefined);
   }
 
   /** A set's loaded hexes in a tile; undefined while it isn't in. */
@@ -595,13 +603,6 @@ class OccLayerController {
     const worldKey = `${this.#filterKey({ filter, baseline: null })}|world`;
     const known = this.#worldCells.get(worldKey);
     if (known) return known;
-    // Another layer sharing the tile cache (the share card's) may have loaded it.
-    const worldHexes = this.#cache.get(worldKey);
-    if (worldHexes) {
-      const cells = recordedCells(worldHexes.homeCentres());
-      this.#worldCells.set(worldKey, cells);
-      return cells;
-    }
     if (!this.#worldAsked.has(worldKey)) void this.#loadWorldTile(worldKey, filter);
     this.#worldAsked.add(worldKey);
     return undefined;
@@ -610,10 +611,11 @@ class OccLayerController {
   /** Loads the records' world tile, then plans the view again without the tiles it shows are empty. */
   async #loadWorldTile(worldKey: string, filter: TileFilter) {
     const signal = this.#worldLoads.signal;
-    const worldHexes = await this.#fetchHexes(filter, WORLD_TILE, 0, signal, WORLD_CELLS_ACROSS);
+    const data = await this.#fetchBytes(hexTileUrl(filter, WORLD_CELLS_ACROSS, 0, WORLD_TILE), signal);
+    const cells = data && (await decodeWorldTile(data).catch(() => undefined));
     // Failed or stopped: every tile is asked for, as before, and the world tile isn't asked for again.
-    if (!worldHexes || signal.aborted) return;
-    this.#remember(worldKey, worldHexes);
+    if (!cells || signal.aborted) return;
+    this.#worldCells.set(worldKey, cells);
     this.#planView();
   }
 

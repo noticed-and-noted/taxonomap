@@ -29,7 +29,7 @@ import { easeToPoint, flyMap, flyToBounds } from '~/lib/map/camera';
 import { createOccLayer, type OccLayer, type OccLayerOptions } from '~/lib/map/occLayer';
 import { readMapColors } from '~/lib/map/mapColors';
 import { PIN_CURSOR } from '~/lib/map/pinCursors';
-import { answerHexTile, HEX_PROTOCOL } from '~/lib/map/hexSource';
+import { answerHexTile, HEX_MAP_OPTIONS, HEX_PROTOCOL } from '~/lib/map/hexSource';
 import { warmHexDecoder } from '~/lib/map/hexDecoder';
 import { createRecordFit } from '~/lib/map/recordFit';
 import { createLocateControl } from '~/lib/map/locateControl';
@@ -995,6 +995,7 @@ onMounted(async () => {
     center: [view.lng, view.lat],
     zoom: view.zoom,
     minZoom: MIN_ZOOM,
+    ...HEX_MAP_OPTIONS,
     attributionControl: { compact: true },
     maxPitch: 0,
     dragRotate: false,

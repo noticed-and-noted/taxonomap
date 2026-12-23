@@ -1,7 +1,7 @@
 /** Trading the map's two sets of hexes: the next loads unseen, then takes the last one's place in one go. */
 import type { Map as MlMap } from 'maplibre-gl';
 import { answerHexTile, HexSource, type HexSet } from '~/lib/map/hexSource';
-import { HEX_SLOTS, hexSourceSpec, setHexesVisible, shownHexSlot } from '~/lib/map/style';
+import { HEX_SLOTS, hexSourceSpec, setHexesVisible, shownHexSlot, type HexSlot } from '~/lib/map/style';
 
 const [FIRST, SECOND] = HEX_SLOTS;
 const OPACITY = 0.7;
@@ -52,11 +52,15 @@ function fakeMap() {
     });
     handlers.get('style.load')?.({});
   }
+  /** Tells of a tile of a source coming in, as MapLibre does, while others are on their way. */
+  function tileIn(sourceId: string, canonical: { x: number; y: number; z: number }) {
+    handlers.get('sourcedata')?.({ sourceId, coord: { canonical } });
+  }
   function finishLoading(sourceId: string) {
     loaded.add(sourceId);
     handlers.get('sourcedata')?.({ sourceId });
   }
-  return { map, sources, layers, handlers, refreshTiles, loadStyle, finishLoading };
+  return { map, sources, layers, handlers, refreshTiles, loadStyle, finishLoading, tileIn };
 }
 
 /** A hex source on a fake map. */
@@ -97,11 +101,59 @@ describe('HexSource', () => {
     expect(onSettled).toHaveBeenCalledOnce();
   });
 
-  it('shows a set still loading after a second as it is', () => {
-    const { hexes } = setUp();
+  /** Has MapLibre ask for a tile of the set being loaded, and take it in. */
+  async function loadTile({ hexes, tileIn }: ReturnType<typeof setUp>, setId: number, slot: HexSlot = SECOND) {
+    await hexes.build(setId, 3, { x: 1, y: 2 });
+    tileIn(slot.source, { x: 1, y: 2, z: 3 });
+  }
+
+  it('shows a set still loading after a second as it is, once it has any cells', async () => {
+    const setup = setUp();
+    const { hexes, build } = setup;
     hexes.show(COARSE);
+    build.mockResolvedValueOnce({ bytes: new ArrayBuffer(0), isComplete: false });
+    await loadTile(setup, 0);
+    vi.advanceTimersByTime(1000);
+    expect(hexes.isShown(COARSE)).toBe(false);
+    await loadTile(setup, 0);
     vi.advanceTimersByTime(1000);
     expect(hexes.isShown(COARSE)).toBe(true);
+  });
+
+  it('shows a finer set only whole, as the one shown covers its view', async () => {
+    const setup = setUp();
+    const { hexes, finishLoading } = setup;
+    hexes.show(COARSE);
+    finishLoading(SECOND.source);
+    hexes.show(FINE);
+    await loadTile(setup, 1, FIRST);
+    vi.advanceTimersByTime(3000);
+    expect(hexes.isShown(FINE)).toBe(false);
+    finishLoading(FIRST.source);
+    expect(hexes.isShown(FINE)).toBe(true);
+  });
+
+  it('shows a set whose last tile left the view, which MapLibre doesn’t tell of', () => {
+    const { map, hexes } = setUp();
+    hexes.show(COARSE);
+    map.isSourceLoaded = () => true;
+    vi.advanceTimersByTime(1000);
+    expect(hexes.isShown(COARSE)).toBe(true);
+  });
+
+  it('builds a tile again once it is in when more of its cells came while it was on its way', async () => {
+    const { hexes, finishLoading, refreshTiles, tileIn } = setUp();
+    const tile = { x: 2, y: 3, z: 3 };
+    tileIn(FIRST.source, tile);
+    hexes.show(COARSE);
+    finishLoading(SECOND.source);
+    await hexes.build(0, 3, tile);
+    hexes.refresh(COARSE, [{ x: 4, y: 6 }]);
+    refreshTiles.mockClear();
+    tileIn(SECOND.source, tile);
+    expect(refreshTiles).toHaveBeenCalledExactlyOnceWith(SECOND.source, [tile]);
+    tileIn(SECOND.source, tile);
+    expect(refreshTiles).toHaveBeenCalledOnce();
   });
 
   it('lets a set that is loading take its place before the next one', () => {

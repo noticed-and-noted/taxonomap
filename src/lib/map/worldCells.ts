@@ -2,7 +2,8 @@
  * Where in the world a filter has records, from one zoom-0 tile of about 90 km cells, so the map can skip the finer
  * tiles that hold none (an ocean, a continent a species never reached) without asking GBIF for each.
  */
-import { HEX_PER_TILE, tilePosition, type LngLat, type TileId } from './occGrid';
+import type { VectorTile } from '@mapbox/vector-tile';
+import { HEX_PER_TILE, homeOffset, type TileId } from './occGrid';
 
 /** The world tile's cells across the world: as many as Spread's level-4 grid, about 90 km at the equator. */
 export const WORLD_CELLS_ACROSS = HEX_PER_TILE * 2 ** 4;
@@ -17,20 +18,26 @@ const MARGIN_CELLS = 2;
 /** Below this level a tile spans hundreds of world cells and there are few tiles to skip, so all are asked for. */
 export const WORLD_CHECK_MIN_LEVEL = 4;
 
-/** The world cells holding records, by `row * WORLD_CELLS_ACROSS + column`. */
-export type RecordedCells = ReadonlySet<number>;
+/** The world cells, 1 for each holding records, by `row * WORLD_CELLS_ACROSS + column`. */
+export type RecordedCells = Uint8Array<ArrayBuffer>;
 
 /**
- * The world cells the hexes of a zoom-0 tile fall in.
- * @param centres The centres of its hexes, less the copies past the antimeridian (`HexTile.homeCentres`).
+ * The world cells the hexes of a zoom-0 tile fall in, read straight from the tile: a common filter's holds a hundred
+ * thousand or more, and decoding each as a hex kept the worker from the tiles in view for a second or two.
+ * @param tile The decoded tile; its copies of cells past the antimeridian are left out.
  */
-export function recordedCells(centres: readonly LngLat[]): RecordedCells {
-  const cells = new Set<number>();
-  for (const centre of centres) {
-    const { x, y } = tilePosition(centre, 0);
-    const column = Math.floor(x * WORLD_CELLS_ACROSS);
-    const row = Math.floor(y * WORLD_CELLS_ACROSS);
-    cells.add(row * WORLD_CELLS_ACROSS + column);
+export function recordedCells(tile: VectorTile): RecordedCells {
+  const cells = new Uint8Array(WORLD_CELLS_ACROSS ** 2);
+  for (const layer of Object.values(tile.layers)) {
+    // In units of a world cell, a hex's offset is the cell its centre is in.
+    const cellUnits = layer.extent / WORLD_CELLS_ACROSS;
+    for (let index = 0; index < layer.length; index++) {
+      const ring = layer.feature(index).loadGeometry()[0];
+      if (!ring) continue;
+      const [column, row] = homeOffset(ring, cellUnits);
+      const isInWorld = Math.min(column, row) >= 0 && Math.max(column, row) < WORLD_CELLS_ACROSS;
+      if (isInWorld) cells[row * WORLD_CELLS_ACROSS + column] = 1;
+    }
   }
   return cells;
 }
@@ -46,7 +53,7 @@ export function mayHoldRecords(cells: RecordedCells, level: number, tile: TileId
   for (let row = firstRow; row <= lastRow; row++) {
     for (let column = firstColumn; column <= lastColumn; column++) {
       const wrapped = ((column % WORLD_CELLS_ACROSS) + WORLD_CELLS_ACROSS) % WORLD_CELLS_ACROSS;
-      if (cells.has(row * WORLD_CELLS_ACROSS + wrapped)) return true;
+      if (cells[row * WORLD_CELLS_ACROSS + wrapped]) return true;
     }
   }
   return false;

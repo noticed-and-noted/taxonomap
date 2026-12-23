@@ -6,6 +6,7 @@
  */
 import type { Map as MlMap, MapOptions } from 'maplibre-gl';
 import { createFrameLayers, type FrameLayers, type MapFrame } from './frameLayers';
+import { HEX_MAP_OPTIONS } from './hexSource';
 import { HOVER_LAYER } from './style';
 
 /** How long to wait for the map to finish drawing before giving up. */
@@ -73,6 +74,7 @@ function styleFor(framing: FramingMap) {
 
 /** A still map that draws each frame at once and keeps them to be copied. */
 const HIDDEN_MAP_OPTIONS = {
+  ...HEX_MAP_OPTIONS,
   interactive: false,
   attributionControl: false,
   renderWorldCopies: true,

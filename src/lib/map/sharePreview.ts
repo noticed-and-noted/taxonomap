@@ -11,6 +11,7 @@ import type {
   VisibilitySpecification,
 } from 'maplibre-gl';
 import type { Theme } from '~/lib/basemaps';
+import { HEX_MAP_OPTIONS } from './hexSource';
 import { boundsOf } from './recordFit';
 import type { RecordPlace } from './recordPlace';
 import { HEX_SLOTS, OVERLAY_SOURCES, SPREAD_LAYER, spreadFillColor } from './style';
@@ -86,6 +87,7 @@ export function previewMapOptions(
     pitchWithRotate: false,
     touchPitch: false,
     maxPitch: 0,
+    ...HEX_MAP_OPTIONS,
   };
 }
 

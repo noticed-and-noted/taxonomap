@@ -4,8 +4,9 @@
  */
 import { HexTile } from './hexTile';
 import type { EncodedTile, EncodeOrder } from './hexTileEncoder';
-import type { DecodeRequest, EncodeRequest, WorkerResponse } from './hexWorker';
+import type { DecodeRequest, EncodeRequest, WorkerResponse, WorldRequest } from './hexWorker';
 import { decodeHexes, type DecodeOptions, type Hex, type TileId } from './occGrid';
+import type { RecordedCells } from './worldCells';
 
 interface Pending {
   resolve: (response: WorkerResponse) => void;
@@ -20,7 +21,7 @@ const pending = new Map<number, Pending>();
 function onAnswer({ data }: MessageEvent<WorkerResponse>) {
   const waiting = pending.get(data.id);
   pending.delete(data.id);
-  if (data.hexes || data.packed || data.encoded) waiting?.resolve(data);
+  if (data.hexes || data.packed || data.encoded || data.recorded) waiting?.resolve(data);
   else waiting?.reject(new Error('Tile did not decode'));
 }
 
@@ -49,7 +50,7 @@ export function warmHexDecoder(): void {
 /** Sends a request to the worker and resolves its answer. */
 function ask(
   target: Worker,
-  request: Omit<DecodeRequest, 'id'> | Omit<EncodeRequest, 'id'>,
+  request: Omit<DecodeRequest, 'id'> | Omit<EncodeRequest, 'id'> | Omit<WorldRequest, 'id'>,
   transfer: Transferable[] = [],
 ): Promise<WorkerResponse> {
   const id = nextId++;
@@ -84,19 +85,30 @@ export async function decodeOffThread(
  * nothing to receive and keep.
  * @param storeKey Keeps the hexes on the worker under this key, for `encodeOffThread` to build map tiles from.
  */
-export async function decodeTile(
-  data: ArrayBuffer,
-  tile: TileId,
-  level: number,
-  storeKey: string | null,
-): Promise<HexTile> {
+export async function decodeTile(data: ArrayBuffer, tile: TileId, level: number, storeKey: string): Promise<HexTile> {
   const target = decoder();
   if (target) {
     return new HexTile((await ask(target, { data, tile, level, isPacked: true, storeKey }, [data])).packed!);
   }
   const hexes = await decodeHexes(data, tile, level);
-  if (storeKey) (await import('./hexTileEncoder')).storeHexes(storeKey, hexes, tile, level);
+  (await import('./hexTileEncoder')).storeHexes(storeKey, hexes, tile, level);
   return HexTile.of(hexes, level);
+}
+
+/**
+ * Reads where a filter has records from its whole-world tile (worldCells.ts), off the main thread when it can.
+ * @param world The tile's bytes; handed to the worker, so unusable afterwards.
+ * @throws When the bytes do not decode as a tile.
+ */
+export async function decodeWorldTile(world: ArrayBuffer): Promise<RecordedCells> {
+  const target = decoder();
+  if (target) return (await ask(target, { world }, [world])).recorded!;
+  const [{ VectorTile }, { PbfReader }, { recordedCells }] = await Promise.all([
+    import('@mapbox/vector-tile'),
+    import('pbf'),
+    import('./worldCells'),
+  ]);
+  return recordedCells(new VectorTile(new PbfReader(world)));
 }
 
 /**
