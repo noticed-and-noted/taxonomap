@@ -1,37 +1,27 @@
 /**
- * How well recorded a place is, from the baked richness maps: the species found in the hexagon around it as a share of
+ * How well recorded a place is, from the baked richness maps: the species found in its hexagon as a share of
  * the species likely to live there. The app shows the step a hexagon falls on and the species found, and never the
  * estimate itself, which would claim more than it knows.
  */
-import { cellArea, getBaseCellNumber, latLngToCell, UNITS } from 'h3-js';
 import { getSpecies, type NameUsage } from '~/lib/gbif';
+import { ringAreaKm2 } from '~/lib/map/ringArea';
 import { loadCatalogue } from './catalogue';
 import {
   fileOf,
   loadIndex,
   mainFileOf,
   readHexes,
-  tileOf,
-  tileStart,
   type GroupIndex,
   type GroupTable,
   type HexLevel,
 } from './groupMaps';
 import { nameOf } from './groupSearch';
-import { placeOf } from './hexPlaces';
-import { ringNear } from './hexRing';
+import { hexAt, ringAt } from './hexGrid';
 import { RECORDING_STEPS, recordingStep, type RecordingStep } from './steps';
-import { HEX_WIDTH_KM } from './view';
 
-/** Each hex size's mean area, smallest first. */
-const HEX_SIZES: readonly { level: HexLevel; areaKm2: number }[] = [
-  { level: 5, areaKm2: 253 },
-  { level: 4, areaKm2: 1_770 },
-  { level: 3, areaKm2: 12_393 },
-  { level: 2, areaKm2: 86_801 },
-];
-/** The largest cell still rated, as a multiple of the largest hexagon: past it, the hexagon says little about the cell. */
-const MOST_CELL_SHARE = 2;
+/** Explore's cells are on the maps' own grid, whose levels are these. */
+const COARSEST_LEVEL = 2;
+const FINEST_LEVEL = 6;
 
 const ALL_LIFE = 'Life';
 /** English names for the main groups, in the order `bake.py` lists them. */
@@ -67,13 +57,12 @@ export interface RatedHex {
   /** Outer ring, lng/lat, closed. */
   ring: [number, number][];
   areaKm2: number;
-  widthKm: number;
   level: HexLevel;
   /** The point it was found by, lng/lat. */
   point: readonly [lng: number, lat: number];
 }
 
-/** How well recorded a cell's surroundings are. */
+/** How well recorded a hexagon is. */
 export interface Recording {
   hex: RatedHex;
   /** All life, or the one group asked for. */
@@ -90,11 +79,12 @@ interface HexPlace {
   place: number;
 }
 
-/** The hexagon to rate a cell by: the smallest at least as large as the cell, or undefined for a cell too large for any. */
-function hexSizeFor(cellAreaKm2: number) {
-  const largest = HEX_SIZES.at(-1)!;
-  const fits = HEX_SIZES.find(({ areaKm2 }) => areaKm2 >= cellAreaKm2);
-  return fits ?? (cellAreaKm2 <= largest.areaKm2 * MOST_CELL_SHARE ? largest : undefined);
+/**
+ * The level of the hexagon that rates a cell: the cell's own, or the finest mapped for a finer cell.
+ * @returns Undefined for a cell larger than any mapped.
+ */
+function ratedLevel(cellLevel: number): HexLevel | undefined {
+  return cellLevel < COARSEST_LEVEL ? undefined : (Math.min(cellLevel, FINEST_LEVEL) as HexLevel);
 }
 
 async function fetchFile(path: string, signal: AbortSignal): Promise<ArrayBuffer> {
@@ -183,38 +173,31 @@ async function rateTaxon(
 }
 
 /** The hexagon at a point, with its longitude on the point's own copy of the world. */
-function hexagonAt([lng, lat]: readonly [number, number], level: HexLevel): { hex: RatedHex; hexPlace: HexPlace } {
-  const cell = latLngToCell(lat, lng, level);
-  const tile = tileOf(getBaseCellNumber(cell), level);
+function hexagonAt(point: readonly [number, number], level: HexLevel): { hex: RatedHex; hexPlace: HexPlace } {
+  const ring = ringAt(point, level);
   return {
-    hex: {
-      ring: ringNear(cell, lng),
-      areaKm2: cellArea(cell, UNITS.km2),
-      widthKm: HEX_WIDTH_KM[level],
-      level,
-      point: [lng, lat],
-    },
-    hexPlace: { level, tile, place: placeOf(cell, level) - tileStart(tile, level) },
+    hex: { ring, areaKm2: ringAreaKm2(ring), level, point },
+    hexPlace: { level, ...hexAt(point, level) },
   };
 }
 
 /**
- * How well recorded the hexagon around a map cell is.
+ * How well recorded one of Explore's cells is, or the hexagon around one finer than the maps go.
  * @param centre The cell's centre, lng/lat; its longitude may be on another copy of the world.
- * @param cellAreaKm2 The cell's area, which picks the hexagon's size.
+ * @param cellLevel The cell's grid level (occGrid.ts).
  * @param taxonKey One group to rate, or undefined for all life and each main group.
  * @returns Null when there is no rating to give: the cell is too large, or the taxon isn't a mapped group.
  * @throws Error when the maps can't be loaded.
  */
 export async function recordingAround(
-  [lng, lat]: readonly [number, number],
-  cellAreaKm2: number,
+  centre: readonly [number, number],
+  cellLevel: number,
   taxonKey: number | undefined,
   signal: AbortSignal,
 ): Promise<Recording | null> {
-  const size = hexSizeFor(cellAreaKm2);
-  if (!size) return null;
-  const { hex, hexPlace } = hexagonAt([lng, lat], size.level);
+  const level = ratedLevel(cellLevel);
+  if (level === undefined) return null;
+  const { hex, hexPlace } = hexagonAt(centre, level);
   const index = await loadIndex();
   signal.throwIfAborted();
   const ratings =

@@ -281,7 +281,7 @@ Spread is the same frame by year, its bars matching the map's settings.
 
 - The third tab of the results panel (`StatsPanel.vue`, in Explore and Near me). Its sections scroll as one, in this order: how well recorded the cell is, the charts by year and month, then the groups' table. The species lists are in Analyse (see Richness).
 - **How well recorded** (`RecordingScale.vue`, around `RecordingSummary.vue`) is a serif headline over four segments (`RecordingMeter.vue`, filled in `--ramp-4`, the rest `--surface-2` on `--border-strong`) with "Not well recorded" and "Well recorded" at the ends, and an Experimental `DotTag`. The words always say the step, as the segments are hidden from screen readers. Never print an estimated number of species or a percentage: they read as more certain than they are.
-- The rating is for an H3 hexagon, often larger than the cell. The text says which and how large, and the map draws it with a dashed `--text` line, thinner than the picked cell's solid accent one.
+- The rating is for the picked cell itself. Only a cell finer than the maps go is rated by the hexagon around it: the text says so and how large it is, and the map draws it with a dashed `--text` line, thinner than the picked cell's solid accent one.
 
 ## Richness
 

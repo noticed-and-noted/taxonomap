@@ -144,7 +144,7 @@ describe('map mode', () => {
       [1, 1],
       [0, 0],
     ];
-    exploreAnalyseCell({ ring, wkt: 'POLYGON((0 0,1 0,1 1,0 0))', tileTotal: 1 }, [0.5, 0.5, 3]);
+    exploreAnalyseCell({ ring, wkt: 'POLYGON((0 0,1 0,1 1,0 0))', level: 5, tileTotal: 1 }, [0.5, 0.5, 3]);
     expect(loaded.$maxUncertainty.get()).toBe(1000);
   });
 
@@ -209,7 +209,7 @@ describe('map mode', () => {
       [1, 1],
       [0, 0],
     ];
-    const geometry = { ring, wkt: 'POLYGON((0 0,1 0,1 1,0 0))', tileTotal: 12 };
+    const geometry = { ring, wkt: 'POLYGON((0 0,1 0,1 1,0 0))', level: 5, tileTotal: 12 };
     exploreAnalyseCell(geometry, [0.5, 0.5, 3]);
     expect(loaded.$mode.get()).toBe('explore');
     expect(loaded.$taxonKeys.get()).toEqual([9515886]);

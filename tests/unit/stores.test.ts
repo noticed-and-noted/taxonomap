@@ -60,7 +60,7 @@ describe('explorer URL state', () => {
 
   it('clears the cell and its panel together', async () => {
     const loaded = await stores('?hex=1,2&panel=hex');
-    loaded.$hexGeometry.set({ ring: [], wkt: '', tileTotal: 1 });
+    loaded.$hexGeometry.set({ ring: [], wkt: '', level: 5, tileTotal: 1 });
     loaded.clearHexSelection();
     expect([loaded.$selectedHex.get(), loaded.$hexGeometry.get()]).toEqual([null, null]);
     expect(loaded.$panel.get()).toBe('none');

@@ -38,7 +38,7 @@ vi.mock('~/lib/species/groups', () => ({
 vi.mock('~/lib/data/load', () => ({ loadSnapshot: async () => null }));
 vi.mock('~/lib/data/name-index', () => ({ loadNameIndex: async () => null }));
 
-const CELL = { ring: [] as [number, number][], wkt: 'POLYGON((0 0,1 0,1 1,0 0))', tileTotal: 9 };
+const CELL = { ring: [] as [number, number][], wkt: 'POLYGON((0 0,1 0,1 1,0 0))', level: 5, tileTotal: 9 };
 const OTHER_CELL = { ...CELL, wkt: 'POLYGON((5 5,6 5,6 6,5 5))' };
 
 async function setup() {

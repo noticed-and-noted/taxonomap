@@ -1,7 +1,6 @@
-/** How well recorded the picked cell's surroundings are, and the hexagon that is for, which the map dashes. */
+/** How well recorded the picked cell is. For a cell finer than the maps go, the map dashes the hexagon rated instead. */
 import { onScopeDispose, shallowRef, watch, type DeepReadonly } from 'vue';
 import type { Recording } from '~/lib/richness/recording';
-import { ringAreaKm2 } from '~/lib/map/ringArea';
 import { ringCentre } from '~/lib/map/occGrid';
 import { $ratedRing, type HexGeometry } from '~/stores/map-messages';
 import { useLatestLoad } from './useLatestLoad';
@@ -26,13 +25,13 @@ export function useRecording(cell: () => DeepReadonly<HexGeometry> | null, taxon
       return;
     }
     await run(async (signal) => {
-      // Loaded on first use: it brings the hexagon grid's library with it.
+      // Loaded on first use, as only this tab and Analyse need it.
       const { recordingAround } = await import('~/lib/richness/recording');
-      const { ring } = geometry;
-      const found = await recordingAround(ringCentre(ring), ringAreaKm2(ring), keys[0], signal);
+      const { ring, level } = geometry;
+      const found = await recordingAround(ringCentre(ring), level, keys[0], signal);
       if (signal.aborted) return;
       recording.value = found;
-      $ratedRing.set(found?.hex.ring ?? null);
+      $ratedRing.set(found && found.hex.level !== level ? found.hex.ring : null);
     });
   }
 

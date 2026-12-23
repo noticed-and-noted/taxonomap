@@ -1,7 +1,7 @@
 <script setup lang="ts">
-/** How well recorded the picked cell's surroundings are, which hexagon that is for, and a way to its map in Analyse. */
+/** How well recorded the picked cell is, or the hexagon around a very small one, and a way to its map in Analyse. */
 import { computed } from 'vue';
-import { full, roundedArea } from '~/lib/format';
+import { roundedArea } from '~/lib/format';
 import type { UiErrorKind } from '~/lib/gbif';
 import type { Recording } from '~/lib/richness/recording';
 import RecordingSummary from './RecordingSummary.vue';
@@ -11,8 +11,8 @@ const props = defineProps<{
   recording: Recording | undefined;
   /** How many taxa What is set to: with one, the rating is for that group. */
   taxonCount: number;
-  /** The picked cell's area. */
-  cellAreaKm2: number;
+  /** The picked cell's grid level: finer than the hexagon rated when the maps don't go that fine. */
+  cellLevel: number;
   error: UiErrorKind | null;
 }>();
 const emit = defineEmits<{ retry: []; analyse: [] }>();
@@ -29,10 +29,13 @@ const title = computed(() =>
   <RecordingSummary :title="title" :rating="recording?.overall" :error="error" @retry="emit('retry')">
     <template v-if="recording">
       <p>
-        For the {{ full(recording.hex.widthKm) }} km hexagon dashed on the map ({{
-          roundedArea(recording.hex.areaKm2)
-        }}), not the {{ roundedArea(cellAreaKm2) }} cell. It covers all records since 1990, whatever dates or sources
-        you filter by. Checked against surveys of birds, plants and moths only.
+        <template v-if="recording.hex.level === cellLevel">For the cell you picked.</template>
+        <template v-else>
+          For the {{ roundedArea(recording.hex.areaKm2) }} hexagon dashed on the map, as the cell you picked is too
+          small to rate.
+        </template>
+        It covers all records since 1990, whatever dates or sources you filter by. Checked against surveys of birds,
+        plants and moths only.
       </p>
       <button
         type="button"

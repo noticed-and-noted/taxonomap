@@ -12,7 +12,7 @@ test('a picked cell shows how well recorded it is, and its records over time', {
   const panel = page.getByRole('tabpanel', { name: 'Stats' });
   await expect(panel.getByText('Well recorded', { exact: true }).first()).toBeVisible();
   await expect(panel.getByText('240 species found so far. A few more are likely.')).toBeVisible();
-  await expect(panel.getByText(/km hexagon dashed on the map/)).toBeVisible();
+  await expect(panel.getByText(/For the cell you picked/)).toBeVisible();
 
   await expect(panel.getByRole('heading', { name: /^Nearby|^Not recorded since|^Rare|^New here/ })).toHaveCount(0);
   await panel.getByRole('region', { name: 'Records over time' }).scrollIntoViewIfNeeded();
