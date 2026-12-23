@@ -573,7 +573,7 @@ test('the header search steps with the arrows, switches to places and back, and 
     .getByRole('option', { name: /^European Robin/i })
     .first()
     .hover();
-  await page.getByRole('button', { name: 'Filter on map' }).click();
+  await page.getByRole('button', { name: 'Explore', exact: true }).click();
   await expect(page).toHaveURL(/taxon=2492462/);
   // Ctrl+Enter opens the highlighted result's About instead.
   await box.fill('common blackbird');

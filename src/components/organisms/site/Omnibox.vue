@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /**
  * Header search (client:idle). What a species or group pick does depends on
- * the page (`mode`): on the map it adds it to the What filter's taxa (records
- * of any are shown); on the tree it moves the tree there (the filter is left
- * alone); on other pages it opens that result's About page. Species: see
+ * the page (`mode`): on the map it opens in the mode you are in (Explore's What filter, or what
+ * Analyse shows); on the tree it moves the tree there (the filter is left
+ * alone); on other pages it opens that result's About page. The preview's
+ * "Open in" choices send it anywhere else (useTaxonOpenings). Species: see
  * useNameSearch. Places: once you switch to them, typing stays on places,
  * searched as you type (usePlaceSearch), until you switch back to species.
  * The first result is highlighted until you arrow, so Enter picks it. The
@@ -23,21 +24,22 @@ import { useNameSearch } from '~/composables/useNameSearch';
 import { useOmniboxGoTo } from '~/composables/useOmniboxGoTo';
 import { usePlaceSearch } from '~/composables/usePlaceSearch';
 import { useSearchShortcut } from '~/composables/useSearchShortcut';
+import { useTaxonOpenings } from '~/composables/useTaxonOpenings';
 import { loadNameIndex } from '~/lib/data/name-index';
 import { TREE_PATH, type DestinationId } from '~/lib/destinations';
 import { pluralise } from '~/lib/format';
 import { sortByRank, type NameHit } from '~/lib/gbif';
 import type { Place } from '~/lib/geocode';
+import type { OpeningId } from '~/lib/openings';
+import { richnessGroupOf } from '~/lib/richness/groupOfTaxon';
 import { aboutPath } from '~/lib/species/links';
-import { $openAboutKey, openAbout as openAboutPanel } from '~/stores/about';
+import { openAbout as openAboutPanel } from '~/stores/about';
 import { showMapDestination } from '~/stores/destination';
 import { viewParam } from '~/stores/explorer';
-import { $occurrenceFilter } from '~/stores/filters';
 import { $flyTo } from '~/stores/map-messages';
-import { flyToRecords, shouldFitTaxa } from '~/stores/fly-to-taxa';
 import { exitNearMode } from '~/stores/near';
+import { showTaxonOnMap } from '~/stores/open-taxon';
 import { loadRecentSearches, rememberPlace, rememberTaxon } from '~/stores/recent-searches';
-import { replaceTaxa, taxonFromHit } from '~/stores/taxon';
 import { $treeFocus } from '~/stores/tree';
 import { hrefWith } from '~/stores/url-sync';
 import OmniboxHintBar from './OmniboxHintBar.vue';
@@ -161,6 +163,8 @@ const previewHit = computed<NameHit | null>(() => {
   return option?.kind === 'taxon' ? option.hit : null;
 });
 
+const { openings, hasNoRichness, mainOpening } = useTaxonOpenings(previewHit, props.mode);
+
 /** Every rank has an About, in the map's side panel. */
 const aboutHref = (hit: NameHit) => aboutPath(hit.key);
 
@@ -168,7 +172,7 @@ const aboutHref = (hit: NameHit) => aboutPath(hit.key);
 const enterLabel = computed(() => {
   const option = options.value[active.value];
   if (option?.kind === 'destination') return 'Go';
-  if (option?.kind === 'taxon') return selectLabel() ?? 'About';
+  if (option?.kind === 'taxon') return openings.value[0]!.action;
   if (option?.kind === 'place') return 'Go to place';
   if (option?.kind === 'species-search') return 'Search species';
   return 'Search places';
@@ -187,21 +191,6 @@ function finishPick() {
   resetSearch();
   close();
   input.value?.blur();
-}
-
-/** Opens a result's About: in place on the map, going to the map first from other pages. */
-function openAbout(hit: NameHit) {
-  const href = aboutHref(hit);
-  rememberTaxon(hit);
-  finishPick();
-  if (props.mode === 'map') openAboutPanel(hit.key);
-  else void navigate(href);
-}
-
-/** The preview's own link to About has been followed. */
-function onAboutFollowed() {
-  if (previewHit.value) rememberTaxon(previewHit.value);
-  close();
 }
 
 /** Typing searches species, or places once switched to them. */
@@ -260,38 +249,40 @@ function showSpecies() {
   search(query.value);
 }
 
-/** Picking a result in place, per page; none where a pick opens its About page. */
-const SELECT_ACTIONS: Partial<Record<SearchMode, { label: string; caption: string; icon: 'globe' | 'tree' }>> = {
-  map: { label: 'Filter on map', caption: 'Filter', icon: 'globe' },
-  tree: { label: 'Show in tree', caption: 'Tree', icon: 'tree' },
-};
-
-/** Label for picking a result in place; undefined where a pick opens its About page. */
-function selectLabel(): string | undefined {
-  return SELECT_ACTIONS[props.mode]?.label;
+/** Goes to where a result opens: in place on this page, or by a link to the other. */
+function followOpening(hit: NameHit, id: OpeningId, richnessGroup: string | null) {
+  const isOnMap = props.mode === 'map';
+  if (id === 'about') {
+    if (isOnMap) openAboutPanel(hit.key);
+    else void navigate(aboutHref(hit));
+  } else if (id === 'tree') {
+    if (props.mode === 'tree') $treeFocus.set(hit.key);
+    else void navigate(`${TREE_PATH}?focus=${hit.key}`);
+  } else {
+    showTaxonOnMap(hit, { destination: id, richnessGroup, isOnMap });
+    // Without its view, the link has the map go to the taxon's records.
+    if (!isOnMap) void navigate(hrefWith('/', id === 'explore' ? { view: null } : {}));
+  }
 }
 
-/** Applies a species or group pick as the page's mode says (see SearchMode). */
-async function pickTaxon(hit: NameHit) {
-  if (props.mode === 'about') {
-    openAbout(hit);
+/** Opens a result somewhere. Explore stands in for Richness when that has no map of it. */
+async function openIn(hit: NameHit, id: OpeningId) {
+  const typed = query.value;
+  const richnessGroup = id === 'richness' ? await richnessGroupOf(hit).catch(() => null) : null;
+  if (query.value !== typed) return;
+  rememberTaxon(hit);
+  finishPick();
+  followOpening(hit, id === 'richness' && !richnessGroup ? 'explore' : id, richnessGroup);
+}
+
+/** One of the preview's choices was picked; About is a link and goes there itself. */
+function onOpeningPicked(hit: NameHit, id: OpeningId) {
+  if (id !== 'about') {
+    void openIn(hit, id);
     return;
   }
   rememberTaxon(hit);
-  finishPick();
-  // The tree browses on its own; only "View on map" there touches the filter.
-  if (props.mode === 'tree') {
-    $treeFocus.set(hit.key);
-    return;
-  }
-  // With About open, the pick is the next thing to read about.
-  if ($openAboutKey.get() !== null) {
-    openAboutPanel(hit.key);
-    return;
-  }
-  replaceTaxa(taxonFromHit(hit));
-  // Just the picked taxon's records, under the other filters.
-  if (shouldFitTaxa()) void flyToRecords({ ...$occurrenceFilter.get(), taxonKeys: [hit.key] });
+  close();
 }
 
 /** Shows a place on the map, going to the map first from other pages. */
@@ -326,7 +317,7 @@ function goTo(id: DestinationId) {
 function choose(option: Option | undefined) {
   if (!option) return;
   if (option.kind === 'destination') goTo(option.destination.id);
-  else if (option.kind === 'taxon') void pickTaxon(option.hit);
+  else if (option.kind === 'taxon') void openIn(option.hit, mainOpening(option.hit));
   else if (option.kind === 'place') pickPlace(option.place);
   else if (option.kind === 'place-search') showPlaces();
   else showSpecies();
@@ -359,7 +350,7 @@ async function onEnter(event: KeyboardEvent) {
   if (!inPlaces.value) await settle();
   if (query.value !== typed) return;
   const option = options.value[active.value];
-  if (isModified && previewHit.value) openAbout(previewHit.value);
+  if (isModified && previewHit.value) void openIn(previewHit.value, 'about');
   else if (option) choose(option);
   // Nothing to pick yet (still loading, or no matches): look for a place now.
   else if (inPlaces.value) flushPlaces();
@@ -556,7 +547,7 @@ onMounted(() => {
         <OmniboxHintBar
           v-if="options.length && !isIdle"
           :enter-label="enterLabel"
-          :can-open-about="!!previewHit && !!selectLabel()"
+          :can-open-about="!!previewHit && openings[0]?.id !== 'about'"
           :switch-label="isSwitchHighlighted ? undefined : inPlaces ? 'Species' : 'Places'"
         />
       </div>
@@ -565,10 +556,9 @@ onMounted(() => {
         class="preview-panel"
         :hit="previewHit"
         :href="aboutHref(previewHit)"
-        :about-label="'About'"
-        :select="SELECT_ACTIONS[mode]"
-        @select="pickTaxon(previewHit)"
-        @about="onAboutFollowed"
+        :openings="openings"
+        :has-no-richness="hasNoRichness"
+        @open="onOpeningPicked(previewHit, $event)"
       />
     </div>
     <p class="sr-only" aria-live="polite">
@@ -630,6 +620,8 @@ onMounted(() => {
   .preview-panel {
     flex: none;
     width: 13rem;
+    overflow-y: auto; /* a short window can't fit every choice */
+    overscroll-behavior: contain;
     border-top: 0;
     border-left: 1px solid var(--border);
   }

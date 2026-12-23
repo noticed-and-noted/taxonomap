@@ -324,7 +324,7 @@ test('the header search moves the tree to a group, and a selected group without 
     .getByRole('option', { name: /Corvidae/i })
     .first()
     .hover();
-  await page.getByRole('button', { name: 'Show in tree' }).click();
+  await page.getByRole('button', { name: 'Tree of Life', exact: true }).click();
   await expect(page).toHaveURL(/focus=5235/);
   await page.goto('/tree?focus=729');
   await expect(page.getByRole('complementary', { name: 'Details' })).toContainText('Perching Birds');

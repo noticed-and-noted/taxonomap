@@ -94,3 +94,44 @@ test('rank tags line up at the right edge, each after its record count', async (
   };
   expect(await rightOf(row)).toBeCloseTo(await rightOf(genus), 0);
 });
+
+const openIn = (page: Page, name: string) =>
+  page.getByRole('group', { name: 'Open in' }).getByRole('button', { name, exact: true });
+
+/** Searches for some text and waits for a result's preview. */
+async function preview(page: Page, text: string, name: RegExp) {
+  await searchBox(page).fill(text);
+  await expect(page.getByRole('region', { name })).toBeVisible();
+}
+
+test('a result opens in any mode, from any other', { tag: '@mobile' }, async ({ page }) => {
+  await page.goto('/');
+  await preview(page, 'erithacus rubecula', /^Preview: European Robin/);
+  await openIn(page, 'Time series').click();
+  await expect(page).toHaveURL(/ak=2492462&analyse=1/);
+  await preview(page, 'aves', /^Preview: Birds/);
+  await openIn(page, 'Richness').click();
+  await expect(page).toHaveURL(/atab=richness&rg=Aves\.class\./);
+  await preview(page, 'erithacus rubecula', /^Preview: European Robin/);
+  await expect(openIn(page, 'Richness')).toHaveCount(0);
+  await openIn(page, 'Tree of Life').click();
+  await expect(page).toHaveURL(/\/tree\/\?focus=2492462/);
+  await preview(page, 'erithacus rubecula', /^Preview: European Robin/);
+  await openIn(page, 'Explore').click();
+  await expect(page).toHaveURL(/\/\?(.*&)?taxon=2492462/);
+  await expect(page).not.toHaveURL(/analyse/);
+});
+
+test('Enter opens a result in the mode you are in', async ({ page }) => {
+  await page.goto('/?analyse=1');
+  await preview(page, 'erithacus rubecula', /^Preview: European Robin/);
+  await searchBox(page).press('Enter');
+  await expect(page).toHaveURL(/ak=2492462&analyse=1/);
+  await expect(page).not.toHaveURL(/taxon=/);
+});
+
+test('a group Richness has no map of can’t open there', async ({ page }) => {
+  await page.goto('/');
+  await preview(page, 'erithacus', /^Preview: /);
+  await expect(openIn(page, 'Richness')).toHaveAttribute('aria-disabled', 'true');
+});
