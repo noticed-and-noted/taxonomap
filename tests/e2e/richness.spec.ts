@@ -44,7 +44,7 @@ test('maps how well recorded any group is, and what was found in a hexagon', asy
 });
 
 test('maps hexagons at the pole', async ({ page }) => {
-  await page.goto('/?analyse=1&atab=richness&lat=85&lng=0&z=0');
+  await page.goto('/?analyse=1&atab=richness&view=0.00,85.00,1.0');
   await expect(legendOf(page)).toContainText('Well recorded');
   await pickMiddle(page);
   await expect(panelOf(page).getByText('240 species found so far. A few more are likely.')).toBeVisible();
