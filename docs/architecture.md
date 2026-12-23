@@ -177,7 +177,7 @@ Analyse's Richness tab maps a group (`src/stores/richness.ts`: the group `?rg=`,
 
 ## The Stats tab
 
-`StatsPanel.vue` is `HexPanel`'s third tab: how well recorded the picked cell's surroundings are (`useRecording`), the place's records by year and month, and how well each main group is recorded.
+`StatsPanel.vue` is `HexPanel`'s third tab: how well recorded the picked cell is, or for one finer than the maps go the level 6 hexagon around it, which the map dashes (`useRecording`), the place's records by year and month, and how well each main group is recorded.
 
 ## A hexagon's species lists
 

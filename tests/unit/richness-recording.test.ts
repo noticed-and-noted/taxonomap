@@ -95,6 +95,11 @@ describe('recordingAround', () => {
   });
 });
 
+it('has no rating past the grid’s ends', async () => {
+  expect(await recordingAround([0, 89], 5, undefined, signal)).toBeNull();
+  await expect(recordingIn([0, 89], 5, { group: 0, title: 'All life' }, signal)).rejects.toThrow('no hexagon');
+});
+
 describe('recordingIn', () => {
   const maps = { '/richness/index.json': index, [`/richness/v1/5/${TILE}-main.bin`]: MAIN };
 
