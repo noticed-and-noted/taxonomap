@@ -363,7 +363,7 @@ describe('occurrence layer', () => {
   it('keeps one grid level at every latitude when given one to follow', async () => {
     network();
     const { o } = callbacks();
-    const layer = createOccLayer(fakeMap().map, { ...o, latitude: 0 });
+    const layer = createOccLayer(fakeMap().map, { ...o, latitude: () => 0 });
     await settle();
     expect([layer.levelAt(5.2, 0), layer.levelAt(5.2, 60)]).toEqual([5, 5]);
   });

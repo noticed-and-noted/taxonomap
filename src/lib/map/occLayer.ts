@@ -123,8 +123,8 @@ export interface OccLayerOptions {
   onProgress: (done: number, total: number) => void;
   /** A grid level to draw whatever the view; undefined follows the view. */
   heldLevel?: () => number | undefined;
-  /** The latitude the grid level follows wherever the map is centred (a flat map's); left out, the map's own. */
-  latitude?: number;
+  /** The latitude the grid level follows wherever the map is centred (a flat map's); undefined follows the map's own. */
+  latitude?: () => number | undefined;
   /** Grid levels finer than the view would pick (the share card's small map, so it shows more hexes). */
   finerLevels?: number;
   /** The layer's hexes aren't shown (Spread draws its own cells): it loads nothing until they are. */
@@ -329,7 +329,7 @@ class OccLayerController {
   }
 
   levelAt(zoom: number, lat: number) {
-    const viewLevel = gridLevel(zoom, this.#options.latitude ?? lat, ...this.#size());
+    const viewLevel = gridLevel(zoom, this.#options.latitude?.() ?? lat, ...this.#size());
     const hexLevel = Math.min(MAX_LEVEL, viewLevel + (this.#options.finerLevels ?? 0));
     return needsAdhoc(this.#options.filter()) ? adhocLevel(hexLevel) : hexLevel;
   }

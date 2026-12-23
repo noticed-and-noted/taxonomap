@@ -6,6 +6,8 @@ import { zoomDrop } from '~/lib/map/occGrid';
 
 const motion = vi.hoisted(() => ({ isReduced: false }));
 vi.mock('~/stores/reading', () => ({ prefersReducedMotion: () => motion.isReduced }));
+const shape = vi.hoisted(() => ({ isFlat: false }));
+vi.mock('~/stores/map-shape', () => ({ isMapFlat: () => shape.isFlat }));
 
 const WIDTH = 1000;
 const HEIGHT = 800;
@@ -39,6 +41,7 @@ function showHeader() {
 afterEach(() => {
   document.body.replaceChildren();
   motion.isReduced = false;
+  shape.isFlat = false;
 });
 
 describe('easeToPoint', () => {
@@ -164,5 +167,41 @@ describe('flyToBounds with a centre', () => {
       flyToBounds(asMap(map), { kind: 'bounds', bbox: BOX, centre: [2, 10] });
       expect(map.flyTo).toHaveBeenCalledWith(expect.objectContaining({ center: [2, 10], zoom: 3 }));
     }
+  });
+});
+
+describe('on the flat map', () => {
+  /** The stand-in map with 10 px to a degree, centred on 0,0. */
+  const flatMap = (camera?: Parameters<typeof fakeMap>[0]) => ({
+    ...fakeMap(camera),
+    getZoom: () => 1,
+    getCenter: () => ({ lng: 0, lat: 0 }),
+    project: ([lng, lat]: [number, number]) => ({ x: lng * 10, y: -lat * 10 }),
+    unproject: ([pixelX, pixelY]: [number, number]) => ({ lng: pixelX / 10, lat: -pixelY / 10 }),
+  });
+
+  beforeEach(() => (shape.isFlat = true));
+
+  it('glides to a point clear of the header at any zoom, with no globe to outgrow', () => {
+    showHeader();
+    const map = flatMap();
+    easeToPoint(asMap(map), 2, 48);
+    expect(map.easeTo).toHaveBeenCalledWith({ center: [2, 51], duration: 600, essential: false });
+  });
+
+  it('flies to a point the full way clear of the chrome', () => {
+    const panel = document.createElement('div');
+    panel.className = 'side-panel';
+    panel.getBoundingClientRect = () => new DOMRect(WIDTH - 500, 0, 500, HEIGHT);
+    document.body.append(panel);
+    const map = flatMap();
+    flyMap(asMap(map), { kind: 'point', lng: 2, lat: 48, zoom: 1 });
+    expect(map.flyTo).toHaveBeenCalledWith(expect.objectContaining({ offset: [-250, 0] }));
+  });
+
+  it('keeps the zoom that fits a box, wherever it is centred', () => {
+    const map = flatMap({ center: [0, 50], zoom: 4 });
+    flyToBounds(asMap(map), { kind: 'bounds', bbox: BOX, centre: [2, 10] });
+    expect(map.flyTo).toHaveBeenCalledWith(expect.objectContaining({ zoom: 4 }));
   });
 });

@@ -3,7 +3,7 @@
  * south, where its tiles end, and these meet the edges hexValueLayer.ts draws exactly.
  */
 import type { CustomLayerInterface, Map as MlMap } from 'maplibre-gl';
-import { createPrograms, resetDrawing } from './hexPrograms';
+import { createPrograms, drawInEachWorld, resetDrawing } from './hexPrograms';
 import type { Rgb } from './hexValueLayer';
 
 const FLOAT_BYTES = 4;
@@ -156,7 +156,7 @@ export function createHexOutlineLayer(id: string): HexOutlineLayer {
       const program = programFor(gl, input);
       resetDrawing(gl);
       gl.bindVertexArray(buffers.vertices);
-      drawOutlines(gl, program, outlines, map.getPixelRatio());
+      drawInEachWorld({ map, gl, program }, input, () => drawOutlines(gl, program, outlines, map.getPixelRatio()));
       gl.bindVertexArray(null);
     },
     setOutlines(next) {

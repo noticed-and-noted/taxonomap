@@ -11,6 +11,7 @@ import type { HexLevel } from '~/lib/richness/groupMaps';
 import { hexAt as gridHexAt, hexWidthKm, outlineOf, tilesIn, type GridHex } from '~/lib/richness/hexGrid';
 import type { RecordingStep } from '~/lib/richness/steps';
 import { coloursFor, hexLevelAt, speciesBins, type RichnessColour, type RichnessSize } from '~/lib/richness/view';
+import { isMapFlat } from '~/stores/map-shape';
 import { createHexOutlineLayer } from './hexOutlineLayer';
 import { createHexValueLayer, parseHexColour, type HexValueLayer } from './hexValueLayer';
 import { HOVER_LAYER, occOpacity, SELECTED_LAYER, SPREAD_LAYER } from './style';
@@ -81,7 +82,9 @@ export function richnessHexAt(lng: number, lat: number, level: HexLevel): GridHe
 
 function levelOf(map: MlMap, size: RichnessSize): HexLevel {
   const { clientWidth: width, clientHeight: height } = map.getCanvas();
-  return hexLevelAt({ lat: map.getCenter().lat, zoom: map.getZoom(), width, height }, size);
+  // The flat map's hexagons are one size on screen at every latitude, the equator's.
+  const lat = isMapFlat() ? 0 : map.getCenter().lat;
+  return hexLevelAt({ lat, zoom: map.getZoom(), width, height }, size);
 }
 
 function viewOf(map: MlMap, group: number, size: RichnessSize): GroupView {

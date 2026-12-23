@@ -1,5 +1,5 @@
 /** Small richness maps for the journeys: a patch of hexes in the middle of the first view and another around
- * London, where journeys pick a cell, and one at the grid's northern end, at every hex size. */
+ * London, where journeys pick a cell, one at the grid's northern end and one across the antimeridian, at every hex size. */
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { HEX_LEVELS, type HexLevel } from '../../../src/lib/richness/groupMaps.ts';
@@ -10,6 +10,7 @@ const CENTRES = [
   [5, 48],
   [-0.12, 51.5],
   [0, 84.5],
+  [180, 52.5],
 ] as const;
 const RINGS = 6;
 const ALL_LIFE = 0;

@@ -5,6 +5,7 @@ import type { GroupListener } from '~/lib/richness/groupClient';
 import type { GroupView } from '~/lib/richness/groupHexes';
 import { hexAt, hexWidthKm, type GridHex } from '~/lib/richness/hexGrid';
 import type { RichnessSize } from '~/lib/richness/view';
+import { setMapShape } from '~/stores/map-shape';
 import { GROUPS, INDEX } from './helpers/group-maps';
 
 const mocks = vi.hoisted(() => ({
@@ -49,11 +50,11 @@ const HEXES = {
 /** The page's own layers these sit with, or look like. */
 const STYLE_LAYERS = ['spread-fill', 'hover-line', 'selected-line'];
 
-function fakeMap(hasStyle = true) {
+function fakeMap(hasStyle: boolean, zoom: number) {
   const layers = new Set(hasStyle ? STYLE_LAYERS : []);
   const map = {
     getCenter: () => LONDON,
-    getZoom: () => 5,
+    getZoom: () => zoom,
     getCanvas: () => ({ clientWidth: 1200, clientHeight: 800 }),
     getBounds: () => ({ getWest: () => -1, getSouth: () => 51, getEast: () => 1, getNorth: () => 52 }),
     getLayer: (id: string) => layers.has(id) || undefined,
@@ -67,8 +68,8 @@ function fakeMap(hasStyle = true) {
   return { map: map as unknown as MlMap, layers, addLayer: map.addLayer };
 }
 
-function setUp(hasStyle = true, size: RichnessSize = 'auto') {
-  const { map, layers, addLayer } = fakeMap(hasStyle);
+function setUp(hasStyle = true, size: RichnessSize = 'auto', zoom = 5) {
+  const { map, layers, addLayer } = fakeMap(hasStyle, zoom);
   const onState = vi.fn();
   const hexes = createRichnessHexes(map, {
     group: () => 'Aves.class.Animalia',
@@ -117,6 +118,18 @@ it('loads and reports the size picked', async () => {
   await hexes.refresh();
   expect(mocks.ask).toHaveBeenCalledWith(expect.objectContaining({ level: 2 }));
   expect(onState).toHaveBeenLastCalledWith({ status: 'loading', level: 2, widthKm: hexWidthKm(2, LONDON.lat) });
+});
+
+it('sizes hexagons by the zoom alone on the flat map', async () => {
+  const BETWEEN_LEVELS = 5.5;
+  const levelAsked = async () => {
+    await setUp(true, 'auto', BETWEEN_LEVELS).hexes.refresh();
+    return (mocks.ask.mock.lastCall![0] as GroupView).level;
+  };
+  expect(await levelAsked()).toBe(6);
+  setMapShape('flat');
+  expect(await levelAsked()).toBe(5);
+  setMapShape('globe');
 });
 
 it('only recolours when the view needs nothing new, and says how wide the hexagons now are', async () => {

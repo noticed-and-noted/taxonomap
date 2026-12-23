@@ -1,5 +1,5 @@
 /** The graphics programs of our own map layers: compiled once for each projection MapLibre draws with. */
-import type { CustomRenderMethodInput } from 'maplibre-gl';
+import type { CustomRenderMethodInput, Map as MlMap } from 'maplibre-gl';
 
 /** A layer's shaders. The vertex shader is built around MapLibre's projection code, which has `projectTile`. */
 export interface LayerShaders {
@@ -57,6 +57,42 @@ export function createPrograms({ vertex, fragment }: LayerShaders) {
     setProjection(gl, program, input.defaultProjectionData);
     return program;
   };
+}
+
+/** How far, in degrees, a hexagon can reach past the antimeridian: the coarsest are 3.6 degrees wide. */
+const REACH_PAST_EDGE = 4;
+
+/** Which copies of the world are in view, 0 the one from -180 to 180. The globe has just that one. */
+function worldsInView(map: MlMap): number[] {
+  if (!map.getRenderWorldCopies()) return [0];
+  const bounds = map.getBounds();
+  const worldOf = (lng: number) => Math.floor((lng + 180) / 360);
+  const first = worldOf(bounds.getWest() - REACH_PAST_EDGE);
+  const last = worldOf(bounds.getEast() + REACH_PAST_EDGE);
+  return Array.from({ length: last - first + 1 }, (_world, index) => first + index);
+}
+
+/** The projection moved so many worlds east: a world is one Mercator unit across, the matrix's first column. */
+function movedEast(matrix: ArrayLike<number>, worlds: number): Float32Array {
+  const moved = Float64Array.from(matrix);
+  for (let row = 0; row < 4; row++) moved[12 + row]! += worlds * moved[row]!;
+  return Float32Array.from(moved);
+}
+
+/**
+ * Draws once for each copy of the world in view, as MapLibre draws our own layers in one copy only.
+ * @param program In use, from `createPrograms`.
+ */
+export function drawInEachWorld(
+  { map, gl, program }: { map: MlMap; gl: WebGL2RenderingContext; program: WebGLProgram },
+  input: CustomRenderMethodInput,
+  draw: () => void,
+): void {
+  const matrixAt = gl.getUniformLocation(program, 'u_projection_matrix');
+  for (const world of worldsInView(map)) {
+    gl.uniformMatrix4fv(matrixAt, false, movedEast(input.defaultProjectionData.mainMatrix, world));
+    draw();
+  }
 }
 
 /** Blends over the map, whatever the last layer left set. */

@@ -13,6 +13,9 @@ const occ = vi.hoisted(() => ({
   cellAt: vi.fn(),
 }));
 
+const shape = vi.hoisted(() => ({ isFlat: false }));
+vi.mock('~/stores/map-shape', () => ({ isMapFlat: () => shape.isFlat }));
+
 vi.mock('~/lib/map/occLayer', () => ({
   createOccLayer: (_map: unknown, options: OccLayerOptions) => {
     occ.options = options;
@@ -51,6 +54,7 @@ const APRIL: HexFrame = {
 beforeEach(() => {
   occ.options = null;
   occ.made = 0;
+  shape.isFlat = false;
   occ.destroy.mockClear();
 });
 
@@ -177,7 +181,13 @@ describe('createFrameLayers', () => {
     const layers = createFrameLayers(fakeMap(true, centre).mlMap);
     centre.lat = 70;
     layers.show(APRIL);
-    expect(occ.options!.latitude).toBe(51);
+    expect(occ.options!.latitude!()).toBe(51);
+  });
+
+  it('sizes the hexes as at the equator when the page map is flat, as its own are', () => {
+    shape.isFlat = true;
+    createFrameLayers(fakeMap(true, { lng: 0, lat: 51 }).mlMap).show(APRIL);
+    expect(occ.options!.latitude!()).toBe(0);
   });
 
   it("finds the zoom nearest the map's for a grid level, the map's own when it is there already", () => {

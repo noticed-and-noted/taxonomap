@@ -4,7 +4,7 @@
  */
 import type { CustomLayerInterface, Map as MlMap } from 'maplibre-gl';
 import type { HexShapes } from '~/lib/richness/hexShapes';
-import { createPrograms, resetDrawing } from './hexPrograms';
+import { createPrograms, drawInEachWorld, resetDrawing } from './hexPrograms';
 import { FRAGMENT_SHADER, TABLE_WIDTH, vertexShader } from './hexValueShaders';
 
 const VALUES = 4;
@@ -120,8 +120,7 @@ function freeBuffers(gl: WebGL2RenderingContext, { vertices, shapes, table }: He
  * @param id The layer's id in the style.
  */
 export function createHexValueLayer(id: string, shapes: HexShapes): HexValueLayer {
-  let map: MlMap | undefined;
-  let context: { gl: WebGL2RenderingContext; buffers: HexBuffers } | undefined;
+  let context: { map: MlMap; gl: WebGL2RenderingContext; buffers: HexBuffers } | undefined;
   let values: Float32Array | undefined;
   let look: HexLook | undefined;
 
@@ -129,12 +128,11 @@ export function createHexValueLayer(id: string, shapes: HexShapes): HexValueLaye
     id,
     type: 'custom',
     renderingMode: '2d',
-    onAdd(owner, anyGl) {
+    onAdd(map, anyGl) {
       const gl = anyGl as WebGL2RenderingContext;
-      map = owner;
       const cornerCount = shapes.triangles.length;
       const buffers = { ...sendShapes(gl, shapes), table: gl.createTexture(), cornerCount };
-      context = { gl, buffers };
+      context = { map, gl, buffers };
       if (values) sendTable(gl, buffers.table, values);
     },
     onRemove() {
@@ -143,19 +141,19 @@ export function createHexValueLayer(id: string, shapes: HexShapes): HexValueLaye
     },
     render(_gl, input) {
       if (!context || !values || !look) return;
-      const { gl, buffers } = context;
+      const { map, gl, buffers } = context;
       const program = programFor(gl, input);
       setLookUniforms(gl, program, look);
-      drawHexes(gl, buffers);
+      drawInEachWorld({ map, gl, program }, input, () => drawHexes(gl, buffers));
     },
     setValues(next) {
       values = next;
       if (context) sendTable(context.gl, context.buffers.table, next);
-      map?.triggerRepaint();
+      context?.map.triggerRepaint();
     },
     setLook(next) {
       look = next;
-      map?.triggerRepaint();
+      context?.map.triggerRepaint();
     },
   };
 }

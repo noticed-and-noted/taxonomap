@@ -149,3 +149,16 @@ test('says so when the maps can’t be loaded, and tries again', async ({ page }
   await expect(panelOf(page).getByRole('list', { name: 'Species groups' })).toBeVisible();
   await expect(legendOf(page)).toContainText('Well recorded');
 });
+
+test('maps and picks hexagons on the flat map, on either side of the antimeridian', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('map-shape', 'flat'));
+  await page.goto('/?analyse=1&atab=richness&view=179.90,52.50,5.0');
+  await expect(legendOf(page)).toContainText('Well recorded');
+  await pickMiddle(page);
+  await expect(panelOf(page).getByText('240 species found so far. A few more are likely.')).toBeVisible();
+
+  const { x, y, width, height } = (await page.locator('.maplibregl-canvas').boundingBox())!;
+  const PAST_ANTIMERIDIAN_PX = 40;
+  await page.mouse.click(x + width / 2 + PAST_ANTIMERIDIAN_PX, y + height / 2);
+  await expect(page).toHaveURL(/rh=-17\d/);
+});
