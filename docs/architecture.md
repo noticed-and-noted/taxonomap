@@ -155,7 +155,19 @@ The app holds, for any species group, how many species have been found in each h
 2. `bake.py` adds those up for each level (399, 199, 100, 50 and 25 km wide at the equator, and narrower towards the poles) and maps every group from all life down to genus that has six species in some hexagon: about 17,900 groups. `group_map.c` works out coverage (Chao and Jost 2012) and `one_pass.c` richness, from a hexagon and the 18 around it.
 3. The result is about 2,100 files and 380 MB. Each file holds a run of groups; from level 5 up, for one of 272 tiles. `index.json` lists the first group in each file, so the page works out which one it needs: `src/lib/richness/groupMaps.ts` reads what `bake.py` writes, and a change to one needs the other changed, and `FORMAT` raised.
 
-CI's `richness` job bakes when the scripts change or GBIF has a newer snapshot, keeps the result in the Actions cache, and the deploy job adds it to the site. Its CI cache is the only copy; losing it costs a new bake. For a local build, put maps in `.cache/richness/site` (`python scripts/richness/count.py SNAPSHOT .cache/richness/counts`, then `bake.py`; it needs about 10 GB of memory) and `integrations/richness-data.ts` copies them in. Without them the Richness tab and the Stats tab's scale say they can't load.
+CI's `richness` job bakes when the scripts change or GBIF has a newer snapshot, keeps the result in the Actions cache, and the deploy job adds it to the site. Its CI cache is the only copy; losing it costs a new bake, unless the maps were uploaded.
+
+Maps baked on your own machine can spare CI its first bake with new scripts. Upload them before pushing the scripts, as a draft release, which only people with write access can see:
+
+```sh
+SCRIPTS=$(cat scripts/richness/*.{py,c,txt} | shasum -a 256 | cut -c1-6)   # The version bake.py was given ends in this.
+COPYFILE_DISABLE=1 tar -cf richness.tar -C .cache/richness/site .
+gh release create "richness-$SCRIPTS" richness.tar --draft --title "Richness maps $SCRIPTS" --notes "Read by CI's richness job."
+```
+
+When its cache has no maps from those scripts, the `richness` job takes the upload (`.github/scripts/import-richness.sh`) and keeps it in the cache. Later snapshots are baked in CI as usual. Leave the draft unpublished: only drafts are read. It can be deleted once `main` has deployed with its maps.
+
+For a local build, put maps in `.cache/richness/site` (`python scripts/richness/count.py SNAPSHOT .cache/richness/counts`, then `bake.py`; it needs about 10 GB of memory) and `integrations/richness-data.ts` copies them in. Without them the Richness tab and the Stats tab's scale say they can't load.
 
 The bake also writes each tile's main groups (birds, insects, plants and so on) together as `{tile}-main.bin`, and `index.json` gives their places in the group list. Those places shift from bake to bake, so find any other group with `findGroup`, by name, rank and the groups around it.
 
