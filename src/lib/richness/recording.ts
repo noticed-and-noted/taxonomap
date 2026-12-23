@@ -6,15 +6,7 @@
 import { getSpecies, type NameUsage } from '~/lib/gbif';
 import { ringAreaKm2 } from '~/lib/map/ringArea';
 import { loadCatalogue } from './catalogue';
-import {
-  fileOf,
-  loadIndex,
-  mainFileOf,
-  readHexes,
-  type GroupIndex,
-  type GroupTable,
-  type HexLevel,
-} from './groupMaps';
+import { fileOf, loadIndex, mainFileOf, readHexes, type GroupIndex, type GroupTable, type HexLevel } from './groupMaps';
 import { nameOf } from './groupSearch';
 import { hexAt, ringAt } from './hexGrid';
 import { RECORDING_STEPS, recordingStep, type RecordingStep } from './steps';
