@@ -619,8 +619,9 @@ class OccLayerController {
   async #loadWorldTile(worldKey: string, filter: TileFilter) {
     const signal = this.#worldLoads.signal;
     const data = await this.#fetchBytes(hexTileUrl(filter, WORLD_CELLS_ACROSS, 0, WORLD_TILE), signal);
-    const cells = data && (await decodeWorldTile(data).catch(() => undefined));
     // Failed or stopped: every tile is asked for, as before, and the world tile isn't asked for again.
+    if (!data) return;
+    const cells = await decodeWorldTile(data).catch(() => undefined);
     if (!cells || signal.aborted) return;
     this.#worldCells.set(worldKey, cells);
     this.#planView();
