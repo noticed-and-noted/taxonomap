@@ -35,6 +35,7 @@ function fakeMap(options: { zoom?: number; center?: [number, number]; loaded?: b
     getCanvas: () => ({ clientWidth: WIDTH, clientHeight: HEIGHT }),
     getZoom: () => zoom,
     getCenter: () => ({ lng: center[0], lat: center[1] }),
+    getProjection: () => ({ type: 'mercator' }),
     project(coord: unknown) {
       const [worldX, worldY] = world(lngLat(coord));
       const [centreX, centreY] = world(center);
@@ -167,8 +168,11 @@ const settle = async () => {
   for (let attempt = 0; attempt < 30; attempt++) await new Promise((resolve) => setImmediate(resolve));
 };
 const key = (tile: { x: number; y: number }) => `${tile.x}/${tile.y}`;
-const ids = (collection: GeoJSON.FeatureCollection) =>
-  collection.features.map((feature) => (feature.properties as { id: string }).id).sort();
+const ids = (layer: Pick<OccLayer, 'cells'>) =>
+  layer
+    .cells()
+    .map((cell) => cell.properties.id)
+    .sort();
 
 /** Every layer a test makes, destroyed after it so none keeps loading into the next. */
 const layers: OccLayer[] = [];
@@ -289,12 +293,14 @@ describe('occurrence layer', () => {
     map.moveTo([-120, 40]);
     map.fire('moveend');
     await settle();
-    expect(asked).toEqual([]);
+    // Coarse tiles, loaded in case of a zoom out, are few and asked for whatever the world tile shows.
+    const fine = () => asked.filter((request) => request.z === 4);
+    expect(fine()).toEqual([]);
     map.moveTo([0, 0]);
     map.fire('moveend');
     await settle();
-    expect(asked.map(key)).toContain('8/7');
-    expect(asked.every((request) => Math.abs(request.x - 8) <= 1 && Math.abs(request.y - 7) <= 1)).toBe(true);
+    expect(fine().map(key)).toContain('8/7');
+    expect(fine().every((request) => Math.abs(request.x - 8) <= 1 && Math.abs(request.y - 7) <= 1)).toBe(true);
     expect(worldTilesAsked).toHaveLength(1);
   });
 
@@ -494,6 +500,8 @@ describe('occurrence layer', () => {
 
   it('copes with failures: unreachable, throttled, rejected and empty tiles', async () => {
     const asked = network((request) => {
+      // The coarser tiles hold records, or the tiles inside them would be known to be empty.
+      if (request.z !== 4) return undefined;
       if (key(request) === '8/8') throw new TypeError('offline');
       if (key(request) === '7/8') return new Response(null, { status: 503 });
       if (key(request) === '8/7') return new Response(null, { status: 400 });
@@ -647,7 +655,9 @@ describe('occurrence layer', () => {
     map.fire('moveend');
     await settle();
     expect(o.onLevel).toHaveBeenLastCalledWith(6);
-    expect(asked.at(-1)!.z).toBe(6);
+    // Then the level below, in case of a zoom out.
+    expect(asked.some((tile) => tile.z === 6)).toBe(true);
+    expect(asked.at(-1)!.z).toBe(5);
   });
 
   it('drops tiles of the old filters, at the level the new ones need', async () => {
@@ -660,7 +670,7 @@ describe('occurrence layer', () => {
     });
     const map = fakeMap({ zoom: 3 });
     const callbackSet = callbacks();
-    createOccLayer(map.map, callbackSet.o);
+    const layer = createOccLayer(map.map, callbackSet.o);
     await settle();
     const first = [...asked];
     expect(first.every((tile) => tile.z === 3 && !tile.adhoc)).toBe(true);
@@ -672,7 +682,9 @@ describe('occurrence layer', () => {
     expect(first.every((tile) => tile.signal.aborted)).toBe(true);
     expect(callbackSet.o.onLevel).toHaveBeenLastCalledWith(2);
     const next = asked.slice(first.length);
-    expect(next.every((tile) => tile.z === 2 && tile.adhoc)).toBe(true);
+    // Level 2, and the one below in case of a zoom out.
+    expect(next[0]!.z).toBe(2);
+    expect(next.every((tile) => tile.z <= 2 && tile.adhoc)).toBe(true);
     held.release();
     await settle();
     expect(callbackSet.o.onCells).toHaveBeenCalledOnce();
@@ -685,7 +697,7 @@ describe('occurrence layer', () => {
     const asked = network((request) => (isHolding ? held.hold(request) : undefined));
     const map = fakeMap({ zoom: 3 });
     const callbackSet = callbacks();
-    createOccLayer(map.map, callbackSet.o);
+    const layer = createOccLayer(map.map, callbackSet.o);
     await settle();
     const first = [...asked];
     expect(first.every((tile) => tile.z === 3)).toBe(true);
@@ -935,7 +947,8 @@ describe('occurrence layer', () => {
     const months: (string | null)[] = [];
     vi.stubGlobal('fetch', async (url: string) => {
       if (isWorldTile(url)) return new Response('refused', { status: 400 });
-      months.push(new URL(url).searchParams.get('month'));
+      // Only what is shown now also loads the coarser level, in case of a zoom out.
+      if (url.includes('/4/')) months.push(new URL(url).searchParams.get('month'));
       return new Response(mvt([{ ring: hexAt(2048, 2048), total: 2 }]));
     });
     const callbackSet = callbacks({ taxonKey: 5, months: [1] });

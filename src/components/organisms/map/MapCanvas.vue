@@ -20,6 +20,7 @@ import { compact, MONTHS, pluralise } from '~/lib/format';
 import type { OccurrenceFilter } from '~/lib/gbif';
 import { createHoverCounter, hasKnownEmpty, knownCount } from '~/lib/map/cellCounts';
 import { busiestInView, coveredEdges, ringBox } from '~/lib/map/chrome';
+import { globeFillsFromZoom } from '~/lib/map/globeView';
 import { keepGlobeTilesOnWrapJumps } from '~/lib/map/globeWrap';
 import { hexCentre, zoomPastLevel, type Hex } from '~/lib/map/occGrid';
 import { spreadLevel } from '~/lib/analyse/spread';
@@ -36,7 +37,9 @@ import { sizeRecordLayers, zoomShowingArea } from '~/lib/map/recordZoom';
 import { hasCellInView, viewBounds } from '~/lib/map/screen';
 import { drawSpreadCells } from '~/lib/map/spreadSource';
 import {
+  atmosphereBlend,
   buildStyle,
+  drawOverlay,
   EMPTY,
   geometryOf,
   nearGeoJson,
@@ -45,6 +48,7 @@ import {
   selectedGeoJson,
   setHexesVisible,
   shownHexSlot,
+  showOverlay,
   SPREAD_LAYER,
   spreadFillColor,
 } from '~/lib/map/style';
@@ -201,8 +205,14 @@ const theme = (): 'dark' | 'light' => (document.documentElement.dataset['theme']
 const nearData = () => nearGeoJson($mapMode.get() === 'pin' ? $nearAt.get() : null, $nearRadius.get());
 
 /** Replace a GeoJSON source's data, if the style has that source yet. */
-function setData(source: string, data: GeoJSON.GeoJSON) {
-  (map?.getSource(source) as GeoJSONSource | undefined)?.setData(data);
+function setData(source: string, data: GeoJSON.FeatureCollection) {
+  if (map) drawOverlay(map, source, data);
+}
+
+/** Turns the globe's rim glow off for the zooms where the rim is outside this size of canvas. */
+function trimAtmosphere() {
+  if (!map?.getLayer(SPREAD_LAYER) || !map.getCanvas().clientHeight) return;
+  map.setSky({ ...map.getSky(), 'atmosphere-blend': atmosphereBlend(globeFillsFromZoom(map)) });
 }
 
 /** Below this the grid drops to level 0, whose single tile wraps onto itself and GBIF's cells overlap at the antimeridian. */
@@ -231,6 +241,7 @@ function drawSpread(collection = $spreadMap.get()) {
   const source = map?.getSource('spread') as GeoJSONSource | undefined;
   if (source) drawSpreadCells(source, collection ?? EMPTY);
   if (map) setHexesVisible(map, !collection);
+  if (map) showOverlay(map, 'spread', Boolean(collection));
   // A new year or setting keeps a pinned Spread tip open, brought up to date.
   if (collection && tooltip.value?.pinned) refreshPinnedTip(tooltip.value);
   else clearHover();
@@ -262,6 +273,7 @@ function syncOverlays() {
   setData('near', nearData());
   drawSpread();
   sizeRecordPlace();
+  trimAtmosphere();
 }
 
 /** The viewer's choices a style is built from, as one comparable value. */
@@ -302,7 +314,7 @@ function selectAt(point: ScreenPoint, lngLat: LngLatPoint) {
     return;
   }
   $hexGeometry.set(geometry);
-  $selectedHex.set(hexPoint(lngLat.lng, lngLat.lat));
+  $selectedHex.set(hexPoint(lngLat.lng, lngLat.lat, feature.properties.level));
   $panel.set('hex');
 }
 
@@ -338,7 +350,7 @@ function findBusiestHex(shouldSelect: boolean) {
   if (hex && geometry && shouldSelect) {
     const [lng, lat] = hexCentre(hex);
     $hexGeometry.set(geometry);
-    $selectedHex.set(hexPoint(lng, lat));
+    $selectedHex.set(hexPoint(lng, lat, hex.properties.level));
   }
   $busiestHexBox.set(pointedBox());
 }
@@ -393,12 +405,17 @@ function spreadChange(delta: number | null | undefined): CellChange | null {
   return { delta: delta ?? null, since: String($spreadYear.get() - 1) };
 }
 
+/** Whether a cell is outlined under the pointer. */
+let isHoverOutlined = false;
+
 function clearHover() {
   hoverCounter.cancel();
   spreadCellCounter.cancel();
   changeCounter.cancel();
   tooltip.value = null;
-  setData('hover', EMPTY);
+  // Asked on every pointer move off the cells: an outline already gone needs no new draw.
+  if (isHoverOutlined) setData('hover', EMPTY);
+  isHoverOutlined = false;
 }
 
 /** Analyse's sheet closed the pinned cell's details (its back button, or sliding away). */
@@ -486,6 +503,7 @@ function onMove(event: { point: ScreenPoint }) {
 /** Outlines the hovered cell, keyed by `key` so moving within the same cell skips resending it to the map worker. */
 function outlineHover(key: string, geometry: GeoJSON.Geometry) {
   if (tooltip.value?.wkt === key) return;
+  isHoverOutlined = true;
   setData('hover', { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry }] });
 }
 
@@ -631,7 +649,7 @@ function exploreTarget(tip: CellTip, point: ScreenPoint, lngLat: LngLatPoint): E
   const hex = isSpread ? $spreadCells.get()?.hexes.get(tip.wkt) : hexAt(point);
   const geometry = hex && geometryOf(hex);
   if (!geometry) return null;
-  const level = isSpread ? $spreadLevel.get() : $gridLevel.get();
+  const level = isSpread ? $spreadLevel.get() : hex.properties.level;
   return { geometry, point: hexPoint(lngLat.lng, lngLat.lat, level) };
 }
 
@@ -799,6 +817,7 @@ function listenToMap() {
   map.on('idle', publishEmpty);
   map.on('move', followBusiestHex);
   map.on('resize', followBusiestHex);
+  map.on('resize', trimAtmosphere);
   map.on('mousemove', onMove);
   map.on('mouseout', onMouseOut);
   map.on('dragstart', clearUnlessInSheet);

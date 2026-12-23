@@ -170,6 +170,8 @@ export class HexSource {
     this.#loading = null;
     if (!last || !map.getLayer(slot.layer)) return;
     map.setPaintProperty(slot.layer, 'fill-opacity', map.getPaintProperty(last.layer, 'fill-opacity'));
+    // Spread may have come up, or gone, while it loaded.
+    map.setLayoutProperty(slot.layer, 'visibility', map.getLayoutProperty(last.layer, 'visibility') ?? 'visible');
     map.setPaintProperty(last.layer, 'fill-opacity', 0);
     map.setLayoutProperty(last.layer, 'visibility', 'none');
     this.#shown = set;

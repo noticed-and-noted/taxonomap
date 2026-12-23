@@ -40,6 +40,13 @@ describe('Spread on the map', () => {
     expect((await loadSpreadStores('?ay=20x4')).$analyseYear.get()).toBeNull();
   });
 
+  it('starts the years at the first cell of a species with more cells than a function takes arguments', async () => {
+    const stores = await loadSpreadStores('?analyse=1&ak=1&av=spread&ayr=2000-2010');
+    const firstYears = new Map([...Array(700_000).keys()].map((index) => [`cell-${index}`, 2004]));
+    stores.$spreadSummary.set({ cells: { ...cells, firstYears }, recordTiles: [], hasYearCounts: true });
+    expect(stores.$spreadRange.get()).toEqual([2004, 2010]);
+  });
+
   it('draws the cells only in Analyse, in Spread, once loaded', async () => {
     const stores = await loadSpreadStores('?analyse=1&ak=1&av=spread&ay=2005');
     // Nothing, not the occurrence hexes, while the cells load.

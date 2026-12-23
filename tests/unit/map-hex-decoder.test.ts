@@ -3,25 +3,44 @@
  * side that sends it tiles, falls back without workers, and recovers when the
  * worker breaks. The worker is replaced by one that answers in-process.
  */
-import type { DecodeRequest } from '~/lib/map/hexWorker';
-import { decodeHexes } from '~/lib/map/occGrid';
+import type { DecodeRequest, EncodeRequest } from '~/lib/map/hexWorker';
+import { VectorTile } from '@mapbox/vector-tile';
+import { PbfReader } from 'pbf';
+import { HexTile, type PackedHexes } from '~/lib/map/hexTile';
+import type { EncodedTile, EncodeOrder } from '~/lib/map/hexTileEncoder';
+import { decodeHexes, HEX_TILE_LAYER } from '~/lib/map/occGrid';
 import { hexAt, mvt } from './helpers/tiles';
 
 const TILE = { x: 1, y: 1 };
 const LEVEL = 1;
 const tileBytes = () => mvt([{ ring: hexAt(2048, 2048), total: 8 }]);
+/** GBIF counts each record twice in its hex tiles. */
+const RECORDS = 4;
+const PART = { key: 'kept', baselineKey: null, dx: 0, dy: 0 };
+const ORDER: EncodeOrder = { zoom: LEVEL, tile: TILE, level: LEVEL, parts: [PART], hiddenIds: [] };
+
+/** The properties of the cells in a built map tile. */
+function cellsIn(bytes: ArrayBuffer) {
+  const layer = new VectorTile(new PbfReader(bytes)).layers[HEX_TILE_LAYER]!;
+  return Array.from({ length: layer.length }, (_unused, index) => layer.feature(index).properties);
+}
+
 const garbage = () => new Uint8Array([0xff, 0xff, 0xff]).buffer;
 
 /** Loads the worker module with a fake worker global, returning what it posted. */
 async function loadWorker() {
   const posted: unknown[] = [];
-  let listener: ((event: MessageEvent<DecodeRequest>) => void) | undefined;
+  let listener: ((event: MessageEvent<DecodeRequest | EncodeRequest>) => void) | undefined;
   vi.stubGlobal('self', {
     addEventListener: (_type: string, handler: typeof listener) => (listener = handler),
     postMessage: (message: unknown) => posted.push(message),
   });
   const module = await import('~/lib/map/hexWorker');
-  return { module, posted, send: (request: DecodeRequest) => listener!({ data: request } as MessageEvent) };
+  return {
+    module,
+    posted,
+    send: (request: DecodeRequest | EncodeRequest) => listener!({ data: request } as MessageEvent),
+  };
 }
 
 /** A Worker stand-in that answers in-process on the next tick (not at all when `decode` gives null), recording what it was sent. */
@@ -58,6 +77,16 @@ describe('hex worker', () => {
     send({ id: 3, data: garbage(), tile: TILE, level: LEVEL });
     const expected = await decodeHexes(tileBytes(), TILE, LEVEL);
     expect(posted).toEqual([{ id: 1, hexes: expected }, { id: 2, hexes: [] }, { id: 3 }]);
+  });
+
+  it('keeps a tile’s hexes to build map tiles from', async () => {
+    const { posted, send } = await loadWorker();
+    send({ id: 1, data: tileBytes(), tile: TILE, level: LEVEL, isPacked: true, storeKey: 'kept' });
+    send({ id: 2, order: { ...ORDER, parts: [PART, { ...PART, key: 'lost', dx: 1 }] } });
+    const [decoded, built] = posted as { packed: PackedHexes; encoded: EncodedTile }[];
+    expect(new HexTile(decoded!.packed).hexes()).toEqual(await decodeHexes(tileBytes(), TILE, LEVEL));
+    expect(built!.encoded.missing).toEqual(['lost']);
+    expect(cellsIn(built!.encoded.bytes)).toEqual([{ level: LEVEL, total: RECORDS }]);
   });
 });
 
@@ -100,5 +129,29 @@ describe('decodeOffThread', () => {
     expect(made[0]!.terminated).toBe(true);
     expect(await decodeOffThread(tileBytes(), TILE, LEVEL)).toEqual(await decodeHexes(tileBytes(), TILE, LEVEL));
     expect(made).toHaveLength(1);
+  });
+});
+
+describe('decodeTile and encodeOffThread', () => {
+  it('decodes a tile and builds a map tile from it on the main thread where there are no workers', async () => {
+    const { decodeTile, encodeOffThread } = await import('~/lib/map/hexDecoder');
+    const tile = await decodeTile(tileBytes(), TILE, LEVEL, 'kept');
+    expect(tile.hexes()).toEqual(await decodeHexes(tileBytes(), TILE, LEVEL));
+    const built = await encodeOffThread(ORDER);
+    expect(built.missing).toEqual([]);
+    expect(cellsIn(built.bytes)).toEqual([{ level: LEVEL, total: RECORDS }]);
+  });
+
+  it('asks the worker for both, handing over only the bytes to decode', async () => {
+    const { module } = await loadWorker();
+    const encoded = { bytes: new ArrayBuffer(0), missing: ['kept'] };
+    const made = fakeWorkers((request) =>
+      'order' in request ? { id: (request as { id: number }).id, encoded } : module.decodeRequest(request),
+    );
+    const { decodeTile, encodeOffThread } = await import('~/lib/map/hexDecoder');
+    const bytes = tileBytes();
+    expect((await decodeTile(bytes, TILE, LEVEL, null)).size).toBe(1);
+    expect(await encodeOffThread(ORDER)).toBe(encoded);
+    expect(made[0]!.sent.map(({ transfer }) => transfer)).toEqual([[bytes], []]);
   });
 });

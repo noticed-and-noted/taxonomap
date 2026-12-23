@@ -50,7 +50,7 @@ import {
   type LngLat,
   type TileId,
 } from './occGrid';
-import { isOnScreen, placeAt } from './screen';
+import { viewOf, type MapView } from './screen';
 import type { HexTiles } from './style';
 import {
   mayHoldRecords,
@@ -340,13 +340,13 @@ class OccLayerController {
   }
 
   /** Points across the view, centre first, skipping any off the globe. */
-  #viewPoints(): LngLat[] {
+  #viewPoints(shown: MapView): LngLat[] {
     const map = this.#map;
     const [width, height] = this.#size();
     const points: LngLat[] = [[map.getCenter().lng, map.getCenter().lat]];
     for (let column = 0; column < SAMPLES; column++) {
       for (let row = 0; row < SAMPLES; row++) {
-        const place = placeAt(map, (width * column) / (SAMPLES - 1), (height * row) / (SAMPLES - 1));
+        const place = shown.placeAt((width * column) / (SAMPLES - 1), (height * row) / (SAMPLES - 1));
         if (place) points.push(place);
       }
     }
@@ -361,13 +361,14 @@ class OccLayerController {
    * grows only from the tiles the last one found.
    */
   viewTiles(level = this.#level): TileId[] {
-    const view = tilesFor(this.#viewPoints(), level);
+    const shown = viewOf(this.#map);
+    const view = tilesFor(this.#viewPoints(shown), level);
     const tested = new Set(view.map(tileCoordinateKey));
     let found = view;
     while (found.length) {
       const untested = ringAround(found, level).filter((tile) => !tested.has(tileCoordinateKey(tile)));
       for (const tile of untested) tested.add(tileCoordinateKey(tile));
-      found = untested.filter((tile) => tilePoints(tile, level).some((point) => isOnScreen(this.#map, point)));
+      found = untested.filter((tile) => tilePoints(tile, level).some(shown.isOnScreen));
       view.push(...found);
     }
     return view;

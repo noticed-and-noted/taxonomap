@@ -1,0 +1,211 @@
+/** Trading the map's two sets of hexes: the next loads unseen, then takes the last one's place in one go. */
+import type { Map as MlMap } from 'maplibre-gl';
+import { answerHexTile, HexSource, type HexSet } from '~/lib/map/hexSource';
+import { HEX_SLOTS, hexSourceSpec, setHexesVisible, shownHexSlot } from '~/lib/map/style';
+
+const [FIRST, SECOND] = HEX_SLOTS;
+const OPACITY = 0.7;
+const COARSE: HexSet = { filter: 'birds', level: 4 };
+const FINE: HexSet = { filter: 'birds', level: 5 };
+
+interface FakeLayer {
+  source: string;
+  paint: Record<string, unknown>;
+  layout: Record<string, unknown>;
+  filter?: unknown;
+}
+
+/** A stand-in map that keeps its sources and layers, and fires events by hand. */
+function fakeMap() {
+  const sources = new Map<string, { tiles?: string[] }>();
+  const layers = new Map<string, FakeLayer>();
+  const handlers = new Map<string, (event: unknown) => void>();
+  const loaded = new Set<string>();
+  const refreshTiles = vi.fn();
+  const map = {
+    on: (type: string, handler: (event: unknown) => void) => handlers.set(type, handler),
+    off: (type: string) => handlers.delete(type),
+    getSource: (id: string) => sources.get(id),
+    getLayer: (id: string) => layers.get(id),
+    addSource: (id: string, source: { tiles?: string[] }) => sources.set(id, source),
+    addLayer: (layer: FakeLayer & { id: string }) => layers.set(layer.id, layer),
+    removeSource: (id: string) => sources.delete(id),
+    removeLayer: (id: string) => layers.delete(id),
+    getFilter: (id: string) => layers.get(id)!.filter,
+    getPaintProperty: (id: string, name: string) => layers.get(id)!.paint[name],
+    setPaintProperty: (id: string, name: string, value: unknown) => (layers.get(id)!.paint[name] = value),
+    getLayoutProperty: (id: string, name: string) => layers.get(id)!.layout[name],
+    setLayoutProperty: (id: string, name: string, value: unknown) => (layers.get(id)!.layout[name] = value),
+    isSourceLoaded: (id: string) => loaded.has(id),
+    refreshTiles,
+  } as unknown as MlMap;
+  /** Puts in a style whose first slot shows these tiles. */
+  function loadStyle(tiles: string[] = []) {
+    sources.clear();
+    layers.clear();
+    sources.set(FIRST.source, { tiles });
+    layers.set(FIRST.layer, {
+      source: FIRST.source,
+      paint: { 'fill-color': 'green', 'fill-opacity': OPACITY },
+      layout: { visibility: 'visible' },
+      filter: ['has', 'total'],
+    });
+    handlers.get('style.load')?.({});
+  }
+  function finishLoading(sourceId: string) {
+    loaded.add(sourceId);
+    handlers.get('sourcedata')?.({ sourceId });
+  }
+  return { map, sources, layers, handlers, refreshTiles, loadStyle, finishLoading };
+}
+
+/** A hex source on a fake map. */
+function setUp({ hasStyle = true } = {}) {
+  const fake = fakeMap();
+  const build = vi.fn(async () => ({ bytes: new ArrayBuffer(3), isComplete: true }));
+  const onSettled = vi.fn();
+  const hexes = new HexSource(fake.map, { build, onSettled });
+  if (hasStyle) fake.loadStyle();
+  onSettled.mockClear();
+  return { ...fake, hexes, build, onSettled };
+}
+
+const visibilityOf = (layers: Map<string, FakeLayer>, id: string) => layers.get(id)!.layout['visibility'];
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+describe('HexSource', () => {
+  it('loads a set unseen, looking as the shown one does, then swaps the two', () => {
+    const { map, layers, hexes, finishLoading, onSettled } = setUp();
+    hexes.show(COARSE);
+    expect(layers.get(SECOND.layer)).toMatchObject({
+      paint: { 'fill-color': 'green', 'fill-opacity': 0 },
+      layout: { visibility: 'visible' },
+      filter: ['has', 'total'],
+    });
+    expect(shownHexSlot(map)).toBe(FIRST);
+    expect(hexes.isShown(COARSE)).toBe(false);
+    finishLoading('another');
+    expect(onSettled).not.toHaveBeenCalled();
+
+    finishLoading(SECOND.source);
+    expect(shownHexSlot(map)).toBe(SECOND);
+    expect(layers.get(SECOND.layer)!.paint['fill-opacity']).toBe(OPACITY);
+    expect(visibilityOf(layers, FIRST.layer)).toBe('none');
+    expect(hexes.isShown(COARSE)).toBe(true);
+    expect(onSettled).toHaveBeenCalledOnce();
+  });
+
+  it('shows a set still loading after a second as it is', () => {
+    const { hexes } = setUp();
+    hexes.show(COARSE);
+    vi.advanceTimersByTime(1000);
+    expect(hexes.isShown(COARSE)).toBe(true);
+  });
+
+  it('lets a set that is loading take its place before the next one', () => {
+    const { hexes, finishLoading } = setUp();
+    hexes.show(COARSE);
+    hexes.show(FINE);
+    finishLoading(SECOND.source);
+    expect(hexes.isShown(COARSE)).toBe(true);
+    hexes.show(FINE);
+    finishLoading(FIRST.source);
+    expect(hexes.isShown(FINE)).toBe(true);
+  });
+
+  it('drops a set still loading once the one shown is wanted again', () => {
+    const { layers, hexes, finishLoading } = setUp();
+    hexes.show(COARSE);
+    finishLoading(SECOND.source);
+    hexes.show(FINE);
+    hexes.show(COARSE);
+    finishLoading(FIRST.source);
+    vi.advanceTimersByTime(1000);
+    expect(hexes.isShown(COARSE)).toBe(true);
+    expect(visibilityOf(layers, FIRST.layer)).toBe('none');
+  });
+
+  it('stays hidden when Spread’s cells came up while a set loaded', () => {
+    const { map, layers, hexes, finishLoading } = setUp();
+    hexes.show(COARSE);
+    setHexesVisible(map, false);
+    finishLoading(SECOND.source);
+    expect(shownHexSlot(map)).toBe(SECOND);
+    expect(visibilityOf(layers, SECOND.layer)).toBe('none');
+  });
+
+  it('asks nothing of a map with no style, then keeps the set a new style was built with', () => {
+    const { sources, hexes, loadStyle, onSettled, finishLoading } = setUp({ hasStyle: false });
+    hexes.show(COARSE);
+    expect(sources.size).toBe(0);
+    expect(hexes.tiles()).toBeNull();
+    loadStyle();
+    expect(onSettled).toHaveBeenCalledOnce();
+    hexes.show(COARSE);
+    finishLoading(SECOND.source);
+    const { url, level } = hexes.tiles()!;
+    expect(level).toBe(4);
+    loadStyle([url]);
+    expect(hexes.isShown(COARSE)).toBe(true);
+    loadStyle(['hexes://0/0/{z}/{x}/{y}']);
+    expect(hexes.isShown(COARSE)).toBe(false);
+  });
+
+  it('builds again the drawn tiles over grid tiles that changed, at every zoom they are drawn from', () => {
+    const { hexes, finishLoading, refreshTiles } = setUp();
+    const changed = [
+      { x: 4, y: 6 },
+      { x: 5, y: 6 },
+    ];
+    hexes.refresh(COARSE, changed);
+    expect(refreshTiles).not.toHaveBeenCalled();
+    hexes.show(COARSE);
+    hexes.refresh(COARSE, changed);
+    expect(refreshTiles).toHaveBeenCalledWith(SECOND.source, [
+      { x: 4, y: 6, z: 4 },
+      { x: 2, y: 3, z: 3 },
+      { x: 1, y: 1, z: 2 },
+      { x: 0, y: 0, z: 1 },
+      { x: 0, y: 0, z: 0 },
+      { x: 5, y: 6, z: 4 },
+    ]);
+    finishLoading(SECOND.source);
+    refreshTiles.mockClear();
+    hexes.refresh(COARSE, []);
+    expect(refreshTiles).not.toHaveBeenCalled();
+  });
+});
+
+describe('answerHexTile', () => {
+  const NOW = Date.UTC(2026, 0, 1);
+
+  it('builds the tile its URL names, and has an incomplete one asked for again soon', async () => {
+    vi.setSystemTime(NOW);
+    const { hexes, build } = setUp();
+    hexes.show(COARSE);
+    const url = hexes.tiles()!.url.replace('{z}/{x}/{y}', '3/2/1');
+    const complete = await answerHexTile({ url });
+    expect(build).toHaveBeenCalledWith(COARSE, 3, { x: 2, y: 1 });
+    expect(complete.data.byteLength).toBe(3);
+    expect(Date.parse(complete.expires) - NOW).toBeGreaterThan(3600_000);
+    build.mockResolvedValue({ bytes: new ArrayBuffer(3), isComplete: false });
+    expect(Date.parse((await answerHexTile({ url })).expires) - NOW).toBe(2000);
+  });
+
+  it('answers with an empty tile once the map has gone', async () => {
+    const { hexes, handlers } = setUp();
+    hexes.show(COARSE);
+    const url = hexes.tiles()!.url.replace('{z}/{x}/{y}', '3/2/1');
+    hexes.destroy();
+    expect(handlers.size).toBe(0);
+    expect((await answerHexTile({ url })).data.byteLength).toBe(0);
+  });
+});
+
+describe('hexSourceSpec', () => {
+  it('has no tiles finer than the world’s one at the coarsest level', () => {
+    expect(hexSourceSpec({ url: 'x', level: 0 }).maxzoom).toBe(0);
+  });
+});

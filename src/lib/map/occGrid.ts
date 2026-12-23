@@ -28,7 +28,7 @@ export interface TileId {
 export interface HexProps {
   /** Stable for the cell at its grid level, whichever tile it came from. */
   id: string;
-  /** Its grid level, whose bins colour it (style.ts `hexFillColor`). */
+  /** Its grid level, which its colour bins follow, so cells kept on the map while another level loads keep their colours. */
   level: number;
   total: number;
   /** The cell's centre is in the tile it came from: that tile's count is the one to trust (see mergeHexes). */

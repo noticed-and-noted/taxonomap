@@ -49,7 +49,9 @@ const OUTLINE: GeoJSON.Polygon = {
 /** The tile's estimate: 9 records in 2005, far from the live count. */
 const CELLS: SpreadCells = {
   tiles: [],
-  hexes: new Map([['cell', { type: 'Feature', properties: { id: 'cell', total: 9, home: true }, geometry: OUTLINE }]]),
+  hexes: new Map([
+    ['cell', { type: 'Feature', properties: { id: 'cell', level: 4, total: 9, home: true }, geometry: OUTLINE }],
+  ]),
   firstYears: new Map([['cell', 2005]]),
   countsBefore: new Map(),
   countsByYear: new Map([[2005, new Map([['cell', 9]])]]),

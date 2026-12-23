@@ -40,7 +40,7 @@ function hexAt([lng, lat]: LngLat, total: number): Hex {
   ];
   return {
     type: 'Feature',
-    properties: { id: `${lng},${lat}`, total, home: true },
+    properties: { id: `${lng},${lat}`, level: 4, total, home: true },
     geometry: { type: 'Polygon', coordinates: [ring] },
   };
 }
@@ -171,8 +171,10 @@ describe('screen', () => {
     function withCells(rendered: unknown[], sourced: unknown[], map = flatMap()) {
       return Object.assign({}, map, {
         queryRenderedFeatures: () => rendered,
-        getLayer: () => ({ source: 'occ' }),
-        querySourceFeatures: () => sourced,
+        getLayer: () => ({ source: 'occ', sourceLayer: 'hexes' }),
+        // A vector source answers only for the layer asked about.
+        querySourceFeatures: (_source: string, options?: { sourceLayer?: string }) =>
+          options?.sourceLayer === 'hexes' ? sourced : [],
       }) as MlMap;
     }
     const globe = Object.assign({}, flatMap(), {
