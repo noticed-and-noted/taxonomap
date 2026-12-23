@@ -63,18 +63,21 @@ const yearQueue = pLimit(1);
 /** Every species in a place with its records, most recorded first. */
 async function speciesCounts(filter: OccurrenceFilter, signal: AbortSignal, least?: number): Promise<SpeciesCounts> {
   const counts: SpeciesCounts = new Map();
+  let facetOffset = 0;
   let pageLength: number;
   do {
-    if (counts.size >= MOST_SPECIES) throw new TooManySpeciesError();
+    if (facetOffset > GREATEST_FACET_OFFSET) throw new TooManySpeciesError();
     const { facets } = await occurrenceFacets(filter, ['speciesKey'], {
       facetLimit: FACET_PAGE_SIZE,
-      facetOffset: counts.size,
+      facetOffset,
       facetLeast: least,
       signal,
     });
     const page = facets['speciesKey'] ?? [];
     for (const { name, count } of page) counts.set(Number(name), count);
     pageLength = page.length;
+    // Not the count of species so far: GBIF can give one with as many records as another again on the next page.
+    facetOffset += FACET_PAGE_SIZE;
   } while (pageLength === FACET_PAGE_SIZE);
   return counts;
 }

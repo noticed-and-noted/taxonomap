@@ -55,7 +55,8 @@ describe('nearbySpecies', () => {
       return facets(
         1,
         'SPECIES_KEY',
-        Array.from({ length: 1000 }, (_unused, index) => [offset + index + 1, 20]),
+        // Each page starts with the last species of the one before, as GBIF's can when they tie.
+        Array.from({ length: 1000 }, (_unused, index) => [offset + index, 20]),
       );
     });
     await expect(speciesNotSince(newPlace(), 2000, signal)).rejects.toThrow(TooManySpeciesError);
