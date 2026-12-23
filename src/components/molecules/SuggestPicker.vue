@@ -4,6 +4,8 @@ export interface Suggestion {
   key: string;
   title: string;
   count: number;
+  /** Tells apart titles that are the same. */
+  detail?: string;
 }
 </script>
 
@@ -32,8 +34,10 @@ const props = withDefaults(
     search: (text: string, signal: AbortSignal) => Promise<Suggestion[]>;
     /** False hides the search band while another picker's band is in use; the picks still show. */
     isSearchShown?: boolean;
+    /** What each suggestion's count is of. */
+    counted?: string;
   }>(),
-  { isSearchShown: true },
+  { isSearchShown: true, counted: 'records' },
 );
 
 const emit = defineEmits<{ pick: [suggestion: Suggestion]; remove: [key: string] }>();
@@ -185,9 +189,12 @@ function onKey(event: KeyboardEvent) {
             @click="pickByClick(suggestion)"
             @mousemove="active = index"
           >
-            <span class="min-w-0 truncate">{{ suggestion.title }}</span>
+            <span class="min-w-0 truncate">
+              {{ suggestion.title }}
+              <span v-if="suggestion.detail" class="text-xs text-muted">{{ suggestion.detail }}</span>
+            </span>
             <span class="shrink-0 text-xs tabular-nums text-muted">
-              {{ compact(suggestion.count) }}<span class="sr-only"> records</span>
+              {{ compact(suggestion.count) }}<span class="sr-only"> {{ counted }}</span>
             </span>
           </li>
           <li v-if="!options.length" class="picker-option-note" role="presentation">

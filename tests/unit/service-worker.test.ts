@@ -81,6 +81,11 @@ describe('service worker', () => {
     expect(config.globPatterns).not.toContain('offline/index.html');
   });
 
+  it('leaves the richness map’s scripts out of installs', async () => {
+    const { config } = await build();
+    expect(config.globIgnores).toContain('_astro/{RichnessExplorer,groupHexes.worker}*');
+  });
+
   it('picks a strategy for each kind of request', async () => {
     const { config } = await build();
     const handler = (url: string, request?: Partial<Request>) => ruleFor(config, url, request)?.handler;

@@ -5,10 +5,12 @@
  */
 import { spawn } from 'node:child_process';
 import { rm } from 'node:fs/promises';
+import { writeRichness } from './richness.ts';
 import { startFake } from './server.ts';
 import { FAKE_BASE } from './world.ts';
 
 const E2E_BAKE_DIR = '.cache/e2e-bake';
+const E2E_RICHNESS_DIR = '.cache/e2e-richness';
 
 /** Runs a command with the fake world's environment; resolves its exit code. */
 function run(command: string, args: string[]): Promise<number> {
@@ -37,11 +39,14 @@ const env = {
   GBIF_CACHE_REFRESH: '1',
   // A bake of its own, never the data a local `pnpm bake` left behind.
   BAKE_DIR: E2E_BAKE_DIR,
+  RICHNESS_DIR: E2E_RICHNESS_DIR,
   ASTRO_TELEMETRY_DISABLED: '1',
   // Sourcemaps let the journeys' coverage (`pnpm test:e2e:coverage`) map back to src/.
   E2E_SOURCEMAP: '1',
 };
 await rm(E2E_BAKE_DIR, { recursive: true, force: true });
+await rm(E2E_RICHNESS_DIR, { recursive: true, force: true });
+await writeRichness(E2E_RICHNESS_DIR);
 const bakeCode = await run('npx', ['tsx', 'scripts/bake.ts']);
 const code = bakeCode || (await run('npx', ['astro', 'build']));
 server.close();

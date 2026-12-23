@@ -19,7 +19,7 @@ The build itself makes no external requests. `pnpm bake` fetches the data the bu
 | `src/composables` | Vue composables (`use*.ts`) shared by several components                               |
 | `src/lib`         | Framework-free logic, one folder per concern: `gbif`, `inat`, `map`, `photos`, `bake`… |
 | `src/styles`      | Design tokens and global CSS                                                           |
-| `integrations`    | Astro integrations (the service worker)                                                |
+| `integrations`    | Astro integrations (the service worker, the richness maps)                             |
 | `functions`       | Cloudflare Pages Functions (the photo proxy for the share image)                       |
 | `scripts`         | Command-line scripts (`pnpm bake`, `pnpm ioc-names`)                                   |
 | `tests/unit`      | Vitest tests for everything in `src/**/*.ts`                                           |
@@ -127,6 +127,18 @@ Every base address can be overridden in `.env` (see `.env.example`). Adding a ho
 
 `years`, `names` and `tree` are also served to the browser as `/data/{name}.json` (`src/pages/data/[snapshot].json.ts`). The browser loads them with `loadSnapshot` in `src/lib/data/load.ts`, which resolves `null` when a snapshot is missing so the caller can ask GBIF live instead. A build with nothing baked still works, just slower.
 
+### Richness maps
+
+`/prototype/richness` draws how many species live in each hexagon, and how well each is known, for any species group. Every number is worked out beforehand by `scripts/richness`, in Python and C, from GBIF's monthly snapshot of all its records:
+
+1. `count.py` counts each species' records since 1990 in every H3 resolution 5 hexagon. It leaves out absence records, fossils, captive specimens, records vaguer than 10 km and those at 0°, 0°.
+2. `bake.py` adds those up for resolutions 2 to 5 (317, 120, 45 and 17 km wide) and maps every group from all life down to genus that has six species in some hexagon: about 13,600 groups. `group_map.c` works out coverage (Chao and Jost 2012) and `one_pass.c` richness, from a hexagon and the 18 around it.
+3. The result is about 2,000 files and 360 MB. Each file holds a run of groups; from resolution 4 up, for one of H3's 122 base cells. `index.json` lists the first group in each file, so the page works out which one it needs: `src/lib/richness/groupMaps.ts` reads what `bake.py` writes, and a change to one needs the other changed, and `FORMAT` raised.
+
+CI's `richness` job bakes when the scripts change or GBIF has a newer snapshot, keeps the result in the Actions cache, and the deploy job adds it to the site. Its CI cache is the only copy; losing it costs a new bake. For a local build, put maps in `.cache/richness/site` (`python scripts/richness/count.py SNAPSHOT .cache/richness/counts`, then `bake.py`; it needs about 10 GB of memory) and `integrations/richness-data.ts` copies them in. Without them the page says it can't load them.
+
+In the browser, `groupHexes.worker.ts` loads and unpacks the group's hexagons in view and works out their outlines, and `src/lib/map/hexValueLayer.ts` draws them on the graphics card. A hexagon's likely range comes from held-out tests against bird, plant and moth atlases: the true number fell within it 97% of the time in well-recorded places and 89% in thin ones.
+
 ## Offline and caching
 
 `integrations/service-worker.ts` writes `dist/sw.js` with Workbox after the build. Its comment lists the strategy for each kind of request (GBIF JSON, tiles, images, basemaps, pages, baked data). A new host that should work offline needs a rule there.
@@ -157,7 +169,7 @@ Components sit in folders by atomic level. The level depends on how a component 
 | End to end (Playwright) | `pnpm test:e2e`      | Journeys through the built site, against the fake world                              |
 | Contract                | `pnpm test:contract` | Live GBIF answers still match the client's expectations                              |
 
-The e2e build (`pnpm build:e2e`) bakes from `tests/e2e/fake/world.ts`, a small fixed stand-in for GBIF, iNaturalist, the basemaps and the geocoder. The browser gets its answers from the same file, so baked and live data agree. A new request the app makes needs an answer there, or the journeys will fail. `tests/unit/helpers` has fakes for the network, storage and tiles. Journeys on the drawn map share `tests/e2e/map.ts` (waiting for cells, reading a colour), and accessibility scans go through `expectNoViolations` in `tests/e2e/axe.ts`, which scans a page, or one part of it, in both themes: whole pages in `a11y.spec.ts`, what opens over them in `overlays-a11y.spec.ts`.
+The e2e build (`pnpm build:e2e`) bakes from `tests/e2e/fake/world.ts`, a small fixed stand-in for GBIF, iNaturalist, the basemaps and the geocoder. The browser gets its answers from the same file, so baked and live data agree. The richness maps come from `tests/e2e/fake/richness.ts`. A new request the app makes needs an answer there, or the journeys will fail. `tests/unit/helpers` has fakes for the network, storage and tiles. Journeys on the drawn map share `tests/e2e/map.ts` (waiting for cells, reading a colour), and accessibility scans go through `expectNoViolations` in `tests/e2e/axe.ts`, which scans a page, or one part of it, in both themes: whole pages in `a11y.spec.ts`, what opens over them in `overlays-a11y.spec.ts`.
 
 Unit tests run in Vitest's `vmThreads` pool, which reuses its workers, so jsdom isn't loaded again for every file. Each file still has its own globals and modules, but work a test leaves running can carry on into the next file: let it finish, or cancel it, before the test ends. Tests run in Node by default; add `// @vitest-environment jsdom` only to a file that needs the DOM.
 

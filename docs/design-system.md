@@ -275,6 +275,13 @@ Spread is the same frame by year, its bars matching the map's settings.
 - The pinned tip opens below the cell in the map's top half and keeps clear of the sides. It closes on a click off it (which pins nothing new), a zoom or Escape. A new step (a click on its chart, the panel's controls or playing) keeps it open, its count shimmering until the step's arrives and its details following.
 - Below 768 px the details take the Analyse sheet's body, full width, under its title bar, without their own title bar (country and close), and View in Explore sits in the body under the sources rather than in a `--surface-2` foot: the sheet's subtitle gives where the cell was picked after the years ("2000–2026 · 52.50° N, 1.50° W") and its back button returns to the analysis rather than the picker. The sheet opens for them (and closes again with them if it was closed), and the map glides, at its zoom, to put the cell's outline in the middle of the map above the sheet when the sheet covers it. Panning and zooming keep them; a tap on another cell opens that one in their place, and a tap off the cells, the back button or sliding the sheet away closes them.
 
+## Richness
+
+- The richness prototype (`RichnessExplorer.vue`) is a full-screen map with two 18rem cards on the left: the species group search and the Richness or Coverage switch at the top, the legend at the bottom.
+- Hexes take the density ramp viewers picked in Settings, stops 1 to 7, as on Explore's map. Their colours are fitted to the group and the hex size, not to what is in view, so they hold still as the map moves.
+- A hex's size shows how far to trust it, never its colour: a full hex is well recorded, a smaller one reads low, a small one very low, and a dot in `--text-subtle` has too few records to estimate. The legend draws all four.
+- The tip gives the estimate and its likely range first, then what was recorded and the coverage. It says "About" for a well-recorded hex and "At least" for the rest.
+
 ## Share card
 
 ### The share button

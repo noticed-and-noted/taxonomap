@@ -4,6 +4,7 @@ import vue from '@astrojs/vue';
 import sitemap from '@astrojs/sitemap';
 import tailwindcss from '@tailwindcss/vite';
 import { loadEnv } from 'vite';
+import richnessData from './integrations/richness-data.ts';
 import serviceWorker from './integrations/service-worker.ts';
 import packageJson from './package.json' with { type: 'json' };
 
@@ -32,8 +33,9 @@ export default defineConfig({
   integrations: [
     vue(),
     sitemap({
-      filter: (page) => !/\/(offline|near|404)/.test(page),
+      filter: (page) => !/\/(offline|near|404|prototype)/.test(page),
     }),
+    richnessData(process.env['RICHNESS_DIR'] ?? '.cache/richness/site'),
     serviceWorker(),
   ],
   prefetch: { prefetchAll: false, defaultStrategy: 'hover' },
