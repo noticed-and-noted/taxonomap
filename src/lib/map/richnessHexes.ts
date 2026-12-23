@@ -7,8 +7,9 @@ import type { Map as MlMap } from 'maplibre-gl';
 import { rampColors } from '~/lib/ramp';
 import { groupOf, loadCatalogue, type GroupCatalogue } from '~/lib/richness/catalogue';
 import { openGroups, type GroupClient } from '~/lib/richness/groupClient';
-import { VALUES_PER_HEX, type GroupHexes, type GroupView } from '~/lib/richness/groupHexes';
+import { hexIndex, VALUES_PER_HEX, type GroupHexes, type GroupView } from '~/lib/richness/groupHexes';
 import type { HexLevel } from '~/lib/richness/groupMaps';
+import { placeOf } from '~/lib/richness/hexPlaces';
 import { ringNear } from '~/lib/richness/hexRing';
 import type { RecordingStep } from '~/lib/richness/steps';
 import { tilesIn } from '~/lib/richness/viewTiles';
@@ -61,12 +62,11 @@ export interface RichnessHexes {
   stop: () => void;
 }
 
-/** What is on the map, and each hexagon's place in it. */
+/** What is on the map. */
 interface Drawn extends GroupHexes {
   view: GroupView;
   /** The richness the group's colours are fitted to. */
   peak: number;
-  places: Map<string, number>;
 }
 
 /** The outline of the hexagon at a point. */
@@ -114,7 +114,7 @@ function createDrawing(map: MlMap, options: RichnessHexesOptions) {
   }
 
   function show(hexes: GroupHexes, view: GroupView, peak: number) {
-    drawn = { ...hexes, view, peak, places: new Map(hexes.cells.map((cell, place) => [cell, place])) };
+    drawn = { ...hexes, view, peak };
     redraw();
   }
 
@@ -122,10 +122,10 @@ function createDrawing(map: MlMap, options: RichnessHexesOptions) {
     if (!drawn) return undefined;
     const { level } = drawn.view;
     const cell = latLngToCell(lat, lng, level);
-    const place = drawn.places.get(cell);
-    if (place === undefined) return undefined;
-    const step = drawn.values[place * VALUES_PER_HEX + 1] as RecordingStep;
-    return { cell, level, ring: ringNear(cell, lng), found: drawn.found[place]!, step };
+    const index = hexIndex(drawn.places, placeOf(cell, level));
+    if (index < 0) return undefined;
+    const step = drawn.values[index * VALUES_PER_HEX + 1] as RecordingStep;
+    return { cell, level, ring: ringNear(cell, lng), found: drawn.found[index]!, step };
   }
 
   return { show, recolour, redraw, clear, hexAt };
@@ -146,7 +146,7 @@ export function createRichnessHexes(map: MlMap, options: RichnessHexesOptions): 
     return openGroups(worker, index, {
       onHexes(hexes, view) {
         show(hexes, view, table.peaks[view.group]!);
-        report(hexes.cells.length ? 'ready' : 'empty');
+        report(hexes.places.length ? 'ready' : 'empty');
       },
       onFail: () => report('failed'),
     });

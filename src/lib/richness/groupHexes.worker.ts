@@ -18,7 +18,12 @@ export interface HexReply {
 globalThis.onmessage = async ({ data: { id, index, view } }: MessageEvent<HexRequest>) => {
   // The page says what went wrong in its own words; a missing file and a lost connection read the same there.
   const hexes = await loadGroupHexes(index, view).catch(() => undefined);
-  const moved = hexes && [hexes.values.buffer, hexes.found.buffer, ...Object.values(hexes.shapes).map(bufferOf)];
+  const moved = hexes && [
+    hexes.places.buffer,
+    hexes.values.buffer,
+    hexes.found.buffer,
+    ...Object.values(hexes.shapes).map(bufferOf),
+  ];
   postMessage({ id, ...(hexes && { hexes }) } satisfies HexReply, { transfer: moved ?? [] });
 };
 
