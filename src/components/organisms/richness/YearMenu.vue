@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** The year the Stats tab's "not recorded since" and "new since" lists count from. */
+/** The year a hexagon's "not recorded since" and "new since" lists count from. */
 import { computed } from 'vue';
 import ChoiceMenu from '~/components/molecules/ChoiceMenu.vue';
 
@@ -13,5 +13,11 @@ const text = computed(() => String(year.value));
 </script>
 
 <template>
-  <ChoiceMenu v-model="year" label="Year to count from" :text="text" heading="Since the end of" :choices="choices" />
+  <ChoiceMenu
+    v-model="year"
+    :label="`Year to count from: ${year}`"
+    :text="text"
+    heading="Since the end of"
+    :choices="choices"
+  />
 </template>

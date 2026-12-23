@@ -1,4 +1,4 @@
-/** The Stats tab's species lists, its charts' counts and its words. */
+/** Analyse's species lists, the Stats tab's charts' counts and its words. */
 import type { OccurrenceFilter } from '~/lib/gbif';
 import { recordsOverTime } from '~/lib/stats/recordsOverTime';
 import {
@@ -9,7 +9,6 @@ import {
   TooManySpeciesError,
   yearsRecorded,
 } from '~/lib/stats/speciesLists';
-import { neighbouringCells } from '~/lib/stats/surroundings';
 import { speciesFoundText } from '~/lib/stats/wording';
 import { facets, stubNetwork } from './helpers/network';
 
@@ -26,32 +25,12 @@ const newPlace = (filter: OccurrenceFilter = {}): OccurrenceFilter => ({
   geometry: `POLYGON${++placeNumber}`,
 });
 
-/** A hexagon about the equator, 2° across. */
-const RING: [number, number][] = [0, 60, 120, 180, 240, 300, 0].map((angle) => [
-  Math.cos((angle * Math.PI) / 180),
-  Math.sin((angle * Math.PI) / 180),
-]);
+const AROUND = ['POLYGON around', 'POLYGON beside'];
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('neighbouringCells', () => {
-  it('outlines the six cells that share an edge', () => {
-    const cells = neighbouringCells(RING);
-    expect(cells).toHaveLength(6);
-    // The one across the first edge has its corner two apothems along.
-    expect(cells[0]).toContain('2.5 0.86');
-    expect(new Set(cells).size).toBe(6);
-  });
-
-  it('leaves out cells past the map’s edge, and has none for a cell cut off there', () => {
-    const polar = RING.map(([lng, lat]): [number, number] => [lng, lat / 10 + 84.9]);
-    expect(neighbouringCells(polar).length).toBeLessThan(6);
-    expect(neighbouringCells(RING.slice(1))).toEqual([]);
-  });
-});
-
 describe('nearbySpecies', () => {
-  it('lists what the cells around hold and the cell lacks', async () => {
+  it('lists what the areas around hold and the place lacks', async () => {
     const calls = stubNetwork((url) =>
       url.searchParams.getAll('geometry').length > 1
         ? facets(90, 'SPECIES_KEY', [
@@ -60,14 +39,13 @@ describe('nearbySpecies', () => {
           ])
         : facets(5, 'SPECIES_KEY', [[ROBIN, 5]]),
     );
-    expect(await nearbySpecies(newPlace(), RING, signal)).toEqual([{ key: CROW, records: 30 }]);
+    expect(await nearbySpecies(newPlace(), AROUND, signal)).toEqual([{ key: CROW, records: 30 }]);
     expect(calls[0]!.searchParams.get('facetMincount')).toBe('10');
   });
 
-  it('asks nothing of the cell when nothing is around it', async () => {
+  it('asks nothing of the place when nothing is around it', async () => {
     const calls = stubNetwork(() => ({ ...facets(0, 'SPECIES_KEY', []), facets: [] }));
-    const shifted = RING.map(([lng, lat]): [number, number] => [lng + 20, lat]);
-    expect(await nearbySpecies(newPlace(), shifted, signal)).toEqual([]);
+    expect(await nearbySpecies(newPlace(), ['POLYGON empty'], signal)).toEqual([]);
     expect(calls).toHaveLength(1);
   });
 

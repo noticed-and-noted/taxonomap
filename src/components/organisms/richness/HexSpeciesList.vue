@@ -1,6 +1,6 @@
 <script setup lang="ts" generic="Species extends ListedSpecies">
 /**
- * One of the Stats tab's species lists: a heading, its first few species, and a button for more. The `end` slot holds a
+ * One of a picked hexagon's species lists: a heading, its first few species, and a button for more. The `end` slot holds a
  * control at the heading's right, `note` a line under the list, and `detail` what a row says at its right. It
  * gives out the keys of the rows that show, for details that need a request each.
  */
@@ -82,7 +82,7 @@ const details = useRowDetails({
       }}
     </InlineAlert>
     <p v-else-if="isTooLarge" class="px-2.5 pb-1 text-sm text-muted">
-      There are too many species here to compare. Zoom in and pick a smaller cell.
+      There are too many species here to compare. Pick a smaller species group, or zoom in for smaller hexagons.
     </p>
     <ListSkeleton v-else-if="!species || (species.length && !rows.length)" :rows="FIRST_ROWS" label="Loading species" />
     <p v-else-if="!species.length" class="px-2.5 pb-1 text-sm text-muted">{{ emptyText }}</p>

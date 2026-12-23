@@ -1,4 +1,4 @@
-/** One stat of the Stats tab: loaded once its section nears the screen, and again for each new place. */
+/** One stat of a place: loaded once its section nears the screen, and again for each new place. */
 import { ref, shallowRef, watch, type Ref } from 'vue';
 import { TooManySpeciesError } from '~/lib/stats/speciesLists';
 import { useLatestLoad } from './useLatestLoad';

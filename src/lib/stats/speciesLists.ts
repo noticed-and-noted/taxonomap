@@ -1,5 +1,5 @@
 /**
- * The Stats tab's lists of species for a place: found around it but not in it, not recorded since a year, new since a
+ * Analyse's lists of species for a hexagon: found around it but not in it, not recorded since a year, new since a
  * year, and threatened. Each compares whole species counts, which GBIF pages 1,000 at a time and refuses when many
  * are asked for at once, so every list waits its turn and asks for one page after another.
  */
@@ -12,7 +12,6 @@ import {
   type OccurrenceFilter,
 } from '~/lib/gbif';
 import { introducedRange } from '~/lib/species/introduced';
-import { neighbouringCells } from './surroundings';
 
 /** A species in a list, with the records that put it there. */
 export interface ListedSpecies {
@@ -22,7 +21,7 @@ export interface ListedSpecies {
   category?: ThreatenedCategory;
 }
 
-/** Records the cells around must hold of a species before its absence here says something. */
+/** Records the areas around must hold of a species before its absence here says something. */
 const LEAST_NEARBY_RECORDS = 10;
 /** Records a species needs on one side of the year, so one stray record or mistake doesn't list it. */
 const LEAST_YEAR_RECORDS = 5;
@@ -93,19 +92,19 @@ function inTurn<Result>(signal: AbortSignal, load: () => Promise<Result>, queue 
 }
 
 /**
- * Species recorded in the cells around a cell and never in it, most recorded first.
- * @param ring The cell's outline.
+ * Species recorded in the areas around a place and never in it, most recorded first.
+ * @param around The outlines of those areas, as WKT.
  * @throws TooManySpeciesError when there are too many to compare.
  */
 export function nearbySpecies(
-  cell: OccurrenceFilter,
-  ring: readonly (readonly [number, number])[],
+  place: OccurrenceFilter,
+  around: readonly string[],
   signal: AbortSignal,
 ): Promise<ListedSpecies[]> {
   return inTurn(signal, async () => {
-    const around = await speciesCounts({ ...cell, geometry: neighbouringCells(ring) }, signal, LEAST_NEARBY_RECORDS);
-    // With none around there is nothing to compare, so the cell's own species needn't be fetched.
-    return around.size ? missingFrom(around, await speciesCounts(cell, signal)) : [];
+    const nearby = await speciesCounts({ ...place, geometry: around }, signal, LEAST_NEARBY_RECORDS);
+    // With none around there is nothing to compare, so the place's own species needn't be fetched.
+    return nearby.size ? missingFrom(nearby, await speciesCounts(place, signal)) : [];
   });
 }
 

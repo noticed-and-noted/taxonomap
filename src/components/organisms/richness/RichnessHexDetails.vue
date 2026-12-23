@@ -1,5 +1,7 @@
 <script setup lang="ts">
-/** The picked hexagon in the Richness tab: what has been found of the group there, how well recorded it is, and other groups. */
+/** The picked hexagon in the Richness tab: what has been found of the group there, how well recorded it is, other
+ * groups, and the species worth looking at. */
+import { useStore } from '@nanostores/vue';
 import { computed } from 'vue';
 import StatsStrip, { type StatCell } from '~/components/molecules/StatsStrip.vue';
 import RecordingGroups from '~/components/organisms/stats/RecordingGroups.vue';
@@ -7,11 +9,13 @@ import RecordingSummary from '~/components/organisms/stats/RecordingSummary.vue'
 import { useRichnessHex } from '~/composables/useRichnessHex';
 import { compact, full } from '~/lib/format';
 import type { GroupName } from '~/lib/richness/groupSearch';
-import { retryRichness } from '~/stores/richness';
+import { $richnessHex, retryRichness } from '~/stores/richness';
+import HexSpecies from './HexSpecies.vue';
 
 const props = defineProps<{ group: GroupName }>();
 const emit = defineEmits<{ pick: [group: number] }>();
 
+const hex = useStore($richnessHex);
 const { recording, error } = useRichnessHex(() => props.group);
 
 const cells = computed<StatCell[]>(() => {
@@ -56,5 +60,6 @@ const cells = computed<StatCell[]>(() => {
       is-pickable
       @pick="emit('pick', $event)"
     />
+    <HexSpecies v-if="hex" class="border-t border-border" :hex="hex" :group="group" />
   </div>
 </template>

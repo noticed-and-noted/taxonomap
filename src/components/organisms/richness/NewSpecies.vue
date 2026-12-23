@@ -6,7 +6,7 @@ import { useStat } from '~/composables/useStat';
 import type { OccurrenceFilter } from '~/lib/gbif';
 import { speciesNewSince } from '~/lib/stats/speciesLists';
 import RowYear from './RowYear.vue';
-import StatsSpeciesList from './StatsSpeciesList.vue';
+import HexSpeciesList from './HexSpeciesList.vue';
 import YearMenu from './YearMenu.vue';
 
 const props = defineProps<{ area: OccurrenceFilter }>();
@@ -27,7 +27,7 @@ const years = useRowYears(
 
 <template>
   <div ref="section">
-    <StatsSpeciesList
+    <HexSpeciesList
       :title="`New here since ${year}`"
       :species="value"
       :error="error"
@@ -40,8 +40,8 @@ const years = useRowYears(
       <template #detail="{ species }"><RowYear :years="years.get(species.key)" which="first" /></template>
       <template #note
         >Species with five or more records, all after that year. Some have just arrived, and others were never noted
-        before. Date filters don’t apply here.</template
+        before.</template
       >
-    </StatsSpeciesList>
+    </HexSpeciesList>
   </div>
 </template>
