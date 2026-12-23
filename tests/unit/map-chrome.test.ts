@@ -40,7 +40,7 @@ function hexAt([lng, lat]: LngLat, total: number): Hex {
   ];
   return {
     type: 'Feature',
-    properties: { id: `${lng},${lat}`, total, home: true },
+    properties: { id: `${lng},${lat}`, level: 4, total, home: true },
     geometry: { type: 'Polygon', coordinates: [ring] },
   };
 }
@@ -171,14 +171,39 @@ describe('screen', () => {
     function withCells(rendered: unknown[], sourced: unknown[], map = flatMap()) {
       return Object.assign({}, map, {
         queryRenderedFeatures: () => rendered,
-        getLayer: () => ({ source: 'occ' }),
-        querySourceFeatures: () => sourced,
+        getLayer: () => ({ source: 'occ', sourceLayer: 'hexes' }),
+        // A vector source answers only for the layer asked about.
+        querySourceFeatures: (_source: string, options?: { sourceLayer?: string }) =>
+          options?.sourceLayer === 'hexes' ? sourced : [],
       }) as MlMap;
     }
     const globe = Object.assign({}, flatMap(), {
       unproject: ([pixelX, pixelY]: [number, number]) =>
         pixelX === 0 && pixelY === 0 ? { lng: 90, lat: 0 } : flatMap().unproject([pixelX, pixelY]),
     }) as MlMap;
+
+    it('asks for every cell in view only when a few points find none', () => {
+      const queryAt = (isAnswering: (geometry: unknown) => boolean) =>
+        vi.fn((geometry: unknown) => (isAnswering(geometry) ? [{}] : []));
+      const mapWith = (queryRenderedFeatures: unknown) =>
+        Object.assign({}, withCells([], []), { queryRenderedFeatures }) as MlMap;
+      const full = queryAt(Array.isArray);
+      expect(hasCellInView(mapWith(full), 'occ-fill')).toBe(true);
+      expect(full).toHaveBeenCalledExactlyOnceWith([WIDTH / 2, HEIGHT / 2], { layers: ['occ-fill'] });
+      const sparse = queryAt((geometry) => !Array.isArray(geometry));
+      expect(hasCellInView(mapWith(sparse), 'occ-fill')).toBe(true);
+      expect(sparse).toHaveBeenLastCalledWith({ layers: ['occ-fill'] });
+    });
+
+    it('looks through a source without layers of its own, as Spread’s has none', () => {
+      const querySourceFeatures = vi.fn(() => [polygon([[0, 0]])]);
+      const spread = Object.assign({}, withCells([], []), {
+        getLayer: () => ({ source: 'spread' }),
+        querySourceFeatures,
+      }) as unknown as MlMap;
+      expect(hasCellInView(spread, 'spread-fill')).toBe(true);
+      expect(querySourceFeatures).toHaveBeenCalledWith('spread', undefined);
+    });
 
     it('trusts a rendered cell', () => {
       expect(hasCellInView(withCells([{}], []), 'occ-fill')).toBe(true);

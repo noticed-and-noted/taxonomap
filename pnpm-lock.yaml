@@ -23,6 +23,9 @@ importers:
       '@mapbox/vector-tile':
         specifier: ^3.0.0
         version: 3.0.0
+      '@maplibre/vt-pbf':
+        specifier: ^4.3.5
+        version: 4.3.5
       '@nanostores/vue':
         specifier: ^1.1.0
         version: 1.1.0(nanostores@1.5.5)(vue@3.5.47(typescript@6.0.3))
@@ -90,9 +93,6 @@ importers:
       '@mapbox/point-geometry':
         specifier: ^1.1.0
         version: 1.1.0
-      '@maplibre/vt-pbf':
-        specifier: ^4.3.5
-        version: 4.3.5
       '@playwright/test':
         specifier: ^1.66.0
         version: 1.66.0

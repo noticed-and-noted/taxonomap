@@ -1,20 +1,24 @@
 /** The map's style: our layers spliced into each kind of basemap, and the GeoJSON helpers. */
-import type { MapGeoJSONFeature, StyleSpecification } from 'maplibre-gl';
+import type { Map as MlMap, MapGeoJSONFeature, StyleSpecification } from 'maplibre-gl';
 import {
+  atmosphereBlend,
   buildStyle,
+  drawOverlay,
   EMPTY,
   fetchStyle,
   fillColor,
+  hexFillColor,
   geometryOf,
   nearGeoJson,
   selectedGeoJson,
   spreadFillColor,
 } from '~/lib/map/style';
+import { MAX_LEVEL } from '~/lib/map/occGrid';
 import { rampColors, thresholdsAt } from '~/lib/ramp';
 import { json, stubNetwork } from './helpers/network';
 
 const COLORS = { accent: '#a', accentContrast: '#c', bg: '#b', land: '#l', text: '#t' };
-const HEXES: GeoJSON.FeatureCollection = {
+const CELLS: GeoJSON.FeatureCollection = {
   type: 'FeatureCollection',
   features: [
     {
@@ -24,7 +28,8 @@ const HEXES: GeoJSON.FeatureCollection = {
     },
   ],
 };
-const DATA = { hexes: HEXES, level: 6, selected: EMPTY, near: EMPTY };
+const HEXES = { url: 'hexes://1/0/{z}/{x}/{y}', level: 6 };
+const DATA = { hexes: HEXES, selected: EMPTY, near: EMPTY };
 
 const vectorBase: StyleSpecification = {
   version: 8,
@@ -50,6 +55,7 @@ describe('buildStyle', () => {
       'road_major',
       'water',
       'occ-fill',
+      'occ-next-fill',
       'spread-fill',
       'place_city',
       'place_country',
@@ -63,9 +69,7 @@ describe('buildStyle', () => {
       'record-edge',
       'selected-record',
     ]);
-    expect(Object.keys(style.sources)).toEqual(['omt', 'occ', 'spread', 'hover', 'selected', 'near']);
-    // Cell ids let arriving tiles update the hexes in place.
-    expect(style.sources['occ']).toMatchObject({ promoteId: 'id' });
+    expect(Object.keys(style.sources)).toEqual(['omt', 'occ', 'occ-next', 'spread', 'hover', 'selected', 'near']);
     expect(style.projection).toEqual({ type: 'globe' });
   });
 
@@ -117,10 +121,11 @@ describe('buildStyle', () => {
     const asked: string[] = [];
     const style = await buildStyle('satellite', 'dark', COLORS, DATA, async (url) => (asked.push(url), vectorBase));
     expect(asked).toEqual(['https://tiles.openfreemap.org/styles/dark']);
-    expect(ids(style).slice(0, 6)).toEqual([
+    expect(ids(style).slice(0, 7)).toEqual([
       'background',
       'base',
       'occ-fill',
+      'occ-next-fill',
       'spread-fill',
       'place_city',
       'place_country',
@@ -151,6 +156,26 @@ describe('buildStyle', () => {
     expect(style.sources['base']).toBeUndefined();
   });
 
+  it('hides the layers of the sources that start empty, and shows those that hold something', async () => {
+    const visibility = async (data: typeof DATA) => {
+      const style = await buildStyle('plain', 'dark', COLORS, data, async () => null);
+      return Object.fromEntries(
+        style.layers.map((styleLayer) => [styleLayer.id, styleLayer.layout?.visibility ?? 'visible']),
+      );
+    };
+    expect(await visibility(DATA)).toMatchObject({
+      'occ-fill': 'visible',
+      'occ-next-fill': 'none',
+      'spread-fill': 'none',
+      'hover-line': 'none',
+      'selected-line': 'none',
+      'selected-record': 'none',
+      'near-pin': 'none',
+    });
+    const near = await visibility({ ...DATA, near: nearGeoJson({ lat: 1, lng: 2 }, 5) });
+    expect(near).toMatchObject({ 'near-area': 'visible', 'near-pin': 'visible', 'selected-line': 'none' });
+  });
+
   it('starts the sources from the data given', async () => {
     const selected = selectedGeoJson({
       ring: [
@@ -163,8 +188,14 @@ describe('buildStyle', () => {
       tileTotal: 1,
     });
     const style = await buildStyle('plain', 'dark', COLORS, { ...DATA, selected }, async () => null);
-    expect(style.sources['occ']).toMatchObject({ type: 'geojson', data: HEXES });
+    // Tiles twice as wide as the grid's own, so more is drawn past the view's edges.
+    expect(style.sources['occ']).toMatchObject({ type: 'vector', tiles: [HEXES.url], maxzoom: 5 });
     expect(style.sources['selected']).toEqual({ type: 'geojson', data: selected });
+  });
+
+  it('starts with empty hex tiles, which no map answers for, before there are any hexes', async () => {
+    const style = await buildStyle('plain', 'dark', COLORS, { ...DATA, hexes: null }, async () => null);
+    expect(style.sources['occ']).toEqual(style.sources['occ-next']);
   });
 });
 
@@ -178,6 +209,17 @@ describe('fillColor', () => {
 
   it("scales each cell's records first when asked", () => {
     expect(fillColor(6, 2)[1]).toEqual(['*', ['get', 'total'], 2]);
+  });
+});
+
+describe('hexFillColor', () => {
+  it("bins each cell by its own level, so cells kept while another level loads don't change colour", () => {
+    const [operator, property, ...branches] = hexFillColor(2, 1_000) as unknown[];
+    expect([operator, property]).toEqual(['match', ['get', 'level']]);
+    expect(branches[branches.indexOf(3) + 1]).toEqual(fillColor(3, 2, 1_000));
+    // The finest level is the fallback a match expression needs.
+    expect(branches.at(-1)).toEqual(fillColor(MAX_LEVEL, 2, 1_000));
+    expect(branches).toHaveLength(2 * MAX_LEVEL + 1);
   });
 });
 
@@ -287,5 +329,57 @@ describe('spreadFillColor', () => {
     };
     expect(newCellColour('dark')).toBe(rampColors().at(-1));
     expect(newCellColour('light')).toBe(rampColors()[4]);
+  });
+});
+
+describe('drawOverlay', () => {
+  function fakeMap({ hasSource = true, hasLayers = true } = {}) {
+    const setData = vi.fn();
+    const setLayoutProperty = vi.fn();
+    const map = {
+      getSource: () => (hasSource ? { setData } : undefined),
+      getLayer: () => (hasLayers ? {} : undefined),
+      setLayoutProperty,
+    } as unknown as MlMap;
+    return { map, setData, setLayoutProperty };
+  }
+
+  it('shows a source’s layers while it holds something, and hides them once it is empty', () => {
+    const { map, setData, setLayoutProperty } = fakeMap();
+    const pin = nearGeoJson({ lat: 1, lng: 2 }, 5);
+    drawOverlay(map, 'near', pin);
+    expect(setData).toHaveBeenLastCalledWith(pin);
+    expect(setLayoutProperty).toHaveBeenLastCalledWith('near-pin', 'visibility', 'visible');
+    drawOverlay(map, 'near', EMPTY);
+    expect(setLayoutProperty).toHaveBeenLastCalledWith('near-pin', 'visibility', 'none');
+  });
+
+  it('leaves the hexes’ own layer alone, and a style without the source or its layers', () => {
+    const hexes = fakeMap();
+    drawOverlay(hexes.map, 'occ', CELLS);
+    expect(hexes.setData).toHaveBeenCalledWith(CELLS);
+    expect(hexes.setLayoutProperty).not.toHaveBeenCalled();
+    const unready = fakeMap({ hasSource: false });
+    drawOverlay(unready.map, 'hover', EMPTY);
+    expect(unready.setLayoutProperty).not.toHaveBeenCalled();
+    const withoutLayers = fakeMap({ hasLayers: false });
+    drawOverlay(withoutLayers.map, 'hover', EMPTY);
+    expect(withoutLayers.setLayoutProperty).not.toHaveBeenCalled();
+  });
+});
+
+describe('atmosphereBlend', () => {
+  const stopsOf = (fillsFromZoom?: number) => (atmosphereBlend(fillsFromZoom) as unknown[]).slice(3) as number[];
+
+  it('fades out by zoom 7 where the globe never fills the canvas before', () => {
+    expect(stopsOf()).toEqual([0, 0.6, 5, 0.2, 7, 0]);
+    expect(stopsOf(8)).toEqual([0, 0.6, 5, 0.2, 7, 0]);
+  });
+
+  it('is off just after the globe fills the canvas, unchanged until then', () => {
+    const early = stopsOf(2.5);
+    expect(early.map((value) => Number(value.toFixed(4)))).toEqual([0, 0.6, 2.5, 0.4, 2.51, 0]);
+    const late = stopsOf(6);
+    expect(late.map((value) => Number(value.toFixed(4)))).toEqual([0, 0.6, 5, 0.2, 6, 0.1, 6.01, 0]);
   });
 });

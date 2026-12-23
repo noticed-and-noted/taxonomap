@@ -459,7 +459,7 @@ describe('recordTiles', () => {
     ];
     return {
       type: 'Feature',
-      properties: { id: 'cell', total: 1, home: true },
+      properties: { id: 'cell', level: 4, total: 1, home: true },
       geometry: { type: 'Polygon', coordinates: [ring] },
     };
   }

@@ -34,7 +34,7 @@ function cellAt(id: string, lng: number, lat: number): Hex {
   ];
   return {
     type: 'Feature',
-    properties: { id, total: 9, home: true },
+    properties: { id, level: 4, total: 9, home: true },
     geometry: { type: 'Polygon', coordinates: [ring] },
   };
 }

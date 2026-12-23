@@ -86,6 +86,12 @@ describe('service worker', () => {
     expect(config.globIgnores).toContain('_astro/{RichnessExplorer,groupHexes.worker,groupMaps,recording}*');
   });
 
+  it('precaches scripts and the map’s worker, but not the large introduced-range table', async () => {
+    const { config } = await build();
+    expect(config.globPatterns).toContain('_astro/*.{js,mjs,css}');
+    expect(config.globIgnores).toContain('_astro/griis.*.js');
+  });
+
   it('picks a strategy for each kind of request', async () => {
     const { config } = await build();
     const handler = (url: string, request?: Partial<Request>) => ruleFor(config, url, request)?.handler;

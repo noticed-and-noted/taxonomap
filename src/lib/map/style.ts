@@ -6,10 +6,14 @@
 import type {
   ExpressionSpecification,
   FillLayerSpecification,
+  FilterSpecification,
+  GeoJSONSource,
   LayerSpecification,
   Map as MlMap,
   MapGeoJSONFeature,
   StyleSpecification,
+  VectorSourceSpecification,
+  VisibilitySpecification,
 } from 'maplibre-gl';
 import { BASEMAPS, plainStyleUrl, type BasemapId, type RasterDef, type Theme } from '~/lib/basemaps';
 import { polygonToWkt } from '~/lib/gbif';
@@ -19,6 +23,7 @@ import { SPREAD_GRID_LEVEL } from '~/lib/analyse/spread';
 import { rampColors, thresholdsAt } from '~/lib/ramp';
 import { DEFAULT_HEX_OPACITY } from '~/stores/hex-opacity';
 import type { HexGeometry } from '~/stores/map-messages';
+import { HEX_TILE_LAYER, MAX_LEVEL } from './occGrid';
 import type { RecordPlace } from './recordPlace';
 
 export const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
@@ -82,12 +87,40 @@ export interface MapColors {
   text: string;
 }
 
+/** The layers drawing each source that is often empty, which are hidden while it is (`drawOverlay`). */
+const LAYERS_OF_SOURCE: Readonly<Record<string, readonly string[]>> = {
+  spread: ['spread-fill'],
+  hover: ['hover-line'],
+  selected: ['selected-line', 'record-area', 'record-edge', 'selected-record'],
+  near: ['near-area', 'near-edge', 'near-pin'],
+};
+
+/**
+ * Shows a source's layers, or hides them while it is empty: MapLibre clips every shown source to its tiles twice a
+ * frame, empty or not, which with four empty ones was over half of a frame's draw calls.
+ * @param source One of our sources; the hexes' own (`occ`) is left as it is.
+ */
+export function showOverlay(
+  map: Pick<MlMap, 'getLayer' | 'setLayoutProperty'>,
+  source: string,
+  isShown: boolean,
+): void {
+  for (const id of LAYERS_OF_SOURCE[source] ?? [])
+    if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', isShown ? 'visible' : 'none');
+}
+
+/** Replaces one of our sources' data, if the style has that source yet, and shows its layers while it holds any. */
+export function drawOverlay(map: MlMap, source: string, data: GeoJSON.FeatureCollection): void {
+  const target = map.getSource<GeoJSONSource>(source);
+  if (!target) return;
+  void target.setData(data);
+  showOverlay(map, source, data.features.length > 0);
+}
+
 /** What our sources start with when the style is (re)built. */
 export interface OverlayData {
-  /** Occurrence hex cells (lib/map/occLayer.ts). */
-  hexes: GeoJSON.FeatureCollection;
-  /** Their grid level, which the colour bins follow. */
-  level: number;
+  /** The occurrence hexes' tiles (lib/map/hexSource.ts); null with none yet. */
+  hexes: HexTiles | null;
   selected: GeoJSON.FeatureCollection;
   near: GeoJSON.FeatureCollection;
 }
@@ -105,16 +138,114 @@ export function fillColor(level: number, scale = 1, peak: number | null = null):
   return step as ExpressionSpecification;
 }
 
-/** The occurrence hexes' fill layer. */
-export const HEX_LAYER = 'occ-fill';
+/** Every grid level the occurrence hexes come at. */
+const HEX_LEVELS = [...Array(MAX_LEVEL + 1).keys()];
+
+/**
+ * The occurrence hexes' colours, each cell binned for its own grid level: as zooming changes the level, the old cells
+ * stay up until the new ones land, and binning them all for the new level would flash them another colour meanwhile.
+ * @param scale As `fillColor`.
+ * @param peak As `fillColor`.
+ */
+export function hexFillColor(scale = 1, peak: number | null = null): ExpressionSpecification {
+  const [finest, ...coarser] = [...HEX_LEVELS].reverse();
+  const branches = coarser.flatMap((level) => [level, fillColor(level, scale, peak)]);
+  return [
+    'match',
+    ['get', 'level'],
+    ...branches,
+    fillColor(finest!, scale, peak),
+  ] as unknown as ExpressionSpecification;
+}
+
+/** One of the two places the style has for occurrence hexes (see hexSource.ts). */
+export interface HexSlot {
+  source: string;
+  layer: string;
+}
+
+/** The hexes' two places: one shows a set of hexes while the next loads unseen in the other. */
+export const HEX_SLOTS = [
+  { source: 'occ', layer: 'occ-fill' },
+  { source: 'occ-next', layer: 'occ-next-fill' },
+] as const satisfies readonly HexSlot[];
+
+/** A set of hexes as vector tiles: their URL template, and the grid level, their finest zoom. */
+export interface HexTiles {
+  url: string;
+  level: number;
+}
+
+/** What a style starts with before there are hexes: tiles that no map answers, so they are empty. */
+const NO_HEXES: HexTiles = { url: 'hexes://0/0/{z}/{x}/{y}', level: 0 };
+
+/** An opacity no viewer's setting gives (theirs is always an expression), so it marks the slot that isn't shown. */
+const UNSEEN = 0;
+
+/** The slot whose hexes are shown (or would be, were they not hidden under Spread); undefined with no style in. */
+export function shownHexSlot(map: Pick<MlMap, 'getLayer' | 'getPaintProperty'>): HexSlot | undefined {
+  return HEX_SLOTS.find(({ layer }) => map.getLayer(layer) && map.getPaintProperty(layer, 'fill-opacity') !== UNSEEN);
+}
+
+/** Shows the hexes, or hides them under Spread's cells. */
+export function setHexesVisible(
+  map: Pick<MlMap, 'getLayer' | 'getPaintProperty' | 'setLayoutProperty'>,
+  isVisible: boolean,
+): void {
+  const shown = shownHexSlot(map);
+  if (shown) map.setLayoutProperty(shown.layer, 'visibility', isVisible ? 'visible' : 'none');
+}
+
+/**
+ * How far the map's hex tiles stop short of the grid level's zoom. Tiles twice as wide as GBIF's reach further past
+ * the view's edges, so a pan or a zoom out finds cells already there, and there are a quarter as many to draw.
+ */
+const ZOOMS_BELOW_LEVEL = 1;
+
+/** A slot's source for a set of hexes. */
+export function hexSourceSpec({ url, level }: HexTiles): VectorSourceSpecification {
+  return {
+    type: 'vector',
+    tiles: [url],
+    maxzoom: Math.max(0, level - ZOOMS_BELOW_LEVEL),
+    attribution: GBIF_ATTRIBUTION,
+  };
+}
+
+type FillPaint = NonNullable<FillLayerSpecification['paint']>;
+
+/** How a slot's hexes are drawn. */
+interface HexLook {
+  color: FillPaint['fill-color'];
+  opacity: FillPaint['fill-opacity'];
+  visibility: VisibilitySpecification;
+  filter?: FilterSpecification;
+}
+
+/** A slot's layer. */
+export function hexLayer(slot: HexSlot, { color, opacity, visibility, filter }: HexLook): FillLayerSpecification {
+  return {
+    id: slot.layer,
+    type: 'fill',
+    source: slot.source,
+    'source-layer': HEX_TILE_LAYER,
+    ...(filter && { filter }),
+    layout: { visibility },
+    paint: {
+      'fill-color': color,
+      'fill-opacity': opacity,
+      // The slots trade places in one frame; a fade would show both sets, or neither.
+      'fill-opacity-transition': { duration: 0 },
+      'fill-antialias': true,
+    },
+  } as FillLayerSpecification;
+}
 
 /** Spread's cells' fill layer. */
 export const SPREAD_LAYER = 'spread-fill';
 
 /** How the hexes are coloured, and which are drawn. */
 export interface HexPaint {
-  /** The grid level, whose bins the counts follow. */
-  level: number;
   /** Coloured by their share of a baseline's records rather than their own count. */
   isShare: boolean;
   /** Multiplies each cell's records first (Migration's average month); null for none. */
@@ -125,12 +256,17 @@ export interface HexPaint {
   minRecords: number | null;
 }
 
-/** Colours the hex layer and hides those below the minimum, on a map whose style has it. */
+/** Colours the hexes and hides those below the minimum, in whichever slots the map's style has. */
 export function paintHexLayer(map: Pick<MlMap, 'getLayer' | 'setPaintProperty' | 'setFilter'>, paint: HexPaint): void {
-  if (!map.getLayer(HEX_LAYER)) return;
-  const colour = paint.isShare ? shareFillColor() : fillColor(paint.level, paint.recordScale ?? 1, paint.peak);
-  map.setPaintProperty(HEX_LAYER, 'fill-color', colour);
-  map.setFilter(HEX_LAYER, paint.minRecords === null ? null : ['>=', ['get', 'total'], paint.minRecords]);
+  const colour = paint.isShare ? shareFillColor() : hexFillColor(paint.recordScale ?? 1, paint.peak);
+  // Clearing with null lays out every tile again even when there is no filter; undefined doesn't.
+  const filter: FilterSpecification | undefined =
+    paint.minRecords === null ? undefined : ['>=', ['get', 'total'], paint.minRecords];
+  for (const { layer } of HEX_SLOTS) {
+    if (!map.getLayer(layer)) continue;
+    map.setPaintProperty(layer, 'fill-color', colour);
+    map.setFilter(layer, filter);
+  }
 }
 
 /** Bins for cells coloured by their share of a baseline's records (Analyse adjusted for recording effort). */
@@ -179,42 +315,43 @@ export function spreadFillColor(theme: Theme = 'dark', level = SPREAD_GRID_LEVEL
 }
 
 /** The sources our layers draw, whatever the basemap. */
-export const OVERLAY_SOURCES: readonly string[] = ['occ', 'spread', 'hover', 'selected', 'near'];
+export const OVERLAY_SOURCES: readonly string[] = ['occ', 'occ-next', 'spread', 'hover', 'selected', 'near'];
 
 /** GBIF's credit, on each source that draws its records: MapLibre credits only the sources whose layers show. */
 const GBIF_ATTRIBUTION = 'Occurrence data © <a href="https://www.gbif.org">GBIF.org</a> and data publishers';
 
+/**
+ * How far past its edge, in px, each map tile takes in cells: enough for their outlines' antialiasing. MapLibre's own
+ * 128 px gives every tile over twice the cells it shows, all drawn (then clipped away) each frame.
+ */
+const CELL_TILE_BUFFER_PX = 8;
+
 /** Our data sources, shared by every basemap. */
 function overlaySources(data: OverlayData): StyleSpecification['sources'] {
   return {
-    occ: {
-      type: 'geojson',
-      data: data.hexes,
-      // Cell ids, so arriving tiles update the source instead of replacing it.
-      promoteId: 'id',
-      attribution: GBIF_ATTRIBUTION,
-    },
+    [HEX_SLOTS[0].source]: hexSourceSpec(data.hexes ?? NO_HEXES),
+    [HEX_SLOTS[1].source]: hexSourceSpec(NO_HEXES),
     // Unsimplified: zoomed out, Spread's cells are a few pixels wide, and simplifying each on its own opens gaps between them.
-    spread: { type: 'geojson', data: EMPTY, attribution: GBIF_ATTRIBUTION, tolerance: 0 },
+    // Cell ids, so a new year sends only what changed.
+    spread: {
+      type: 'geojson',
+      data: EMPTY,
+      promoteId: 'id',
+      buffer: CELL_TILE_BUFFER_PX,
+      attribution: GBIF_ATTRIBUTION,
+      tolerance: 0,
+    },
     hover: { type: 'geojson', data: EMPTY },
     selected: { type: 'geojson', data: data.selected },
     near: { type: 'geojson', data: data.near },
   };
 }
 
-/** The occurrence layer, drawn below basemap labels. */
-function dataLayers(level: number): LayerSpecification[] {
+/** The occurrence layers, drawn below basemap labels. */
+function dataLayers(): LayerSpecification[] {
   return [
-    {
-      id: 'occ-fill',
-      type: 'fill',
-      source: 'occ',
-      paint: {
-        'fill-color': fillColor(level),
-        'fill-opacity': occOpacityPaint(),
-        'fill-antialias': true,
-      },
-    },
+    hexLayer(HEX_SLOTS[0], { color: hexFillColor(), opacity: occOpacityPaint(), visibility: 'visible' }),
+    hexLayer(HEX_SLOTS[1], { color: hexFillColor(), opacity: UNSEEN, visibility: 'none' }),
     {
       id: SPREAD_LAYER,
       type: 'fill',
@@ -315,6 +452,13 @@ function topLayers({ accent, bg, text }: MapColors): LayerSpecification[] {
   ];
 }
 
+/** The layers of the sources that start empty: hover's and Spread's always do. */
+function hiddenLayers({ selected, near }: OverlayData): Set<string> {
+  const starting: Record<string, GeoJSON.FeatureCollection> = { spread: EMPTY, hover: EMPTY, selected, near };
+  const empty = Object.keys(starting).filter((source) => !starting[source]!.features.length);
+  return new Set(empty.flatMap((source) => LAYERS_OF_SOURCE[source]!));
+}
+
 /** Our data sources and layers, shared by every basemap. */
 export function overlay(
   colors: MapColors,
@@ -324,7 +468,11 @@ export function overlay(
   data: LayerSpecification[];
   top: LayerSpecification[];
 } {
-  return { sources: overlaySources(data), data: dataLayers(data.level), top: topLayers(colors) };
+  const sources = overlaySources(data);
+  const hidden = hiddenLayers(data);
+  const hideEmpty = (layer: LayerSpecification): LayerSpecification =>
+    hidden.has(layer.id) ? ({ ...layer, layout: { visibility: 'none' } } as LayerSpecification) : layer;
+  return { sources, data: dataLayers().map(hideEmpty), top: topLayers(colors).map(hideEmpty) };
 }
 
 const styleCache = new Map<string, Promise<StyleSpecification | null>>();
@@ -378,6 +526,37 @@ function themeBasemapLayer(layer: LayerSpecification, colors: MapColors, theme: 
   return layer;
 }
 
+/** The atmosphere's strength by zoom: a glow round the globe's rim, gone by zoom 7. */
+const ATMOSPHERE_STOPS = [
+  [0, 0.6],
+  [5, 0.2],
+  [7, 0],
+] as const;
+/** How soon after the globe fills the canvas the atmosphere is off. */
+const ATMOSPHERE_CUT_ZOOMS = 0.01;
+
+/** The atmosphere's strength at a zoom within ATMOSPHERE_STOPS. */
+function atmosphereAt(zoom: number): number {
+  const next = ATMOSPHERE_STOPS.findIndex(([stopZoom]) => stopZoom > zoom);
+  const [fromZoom, from] = ATMOSPHERE_STOPS[next - 1]!;
+  const [toZoom, to] = ATMOSPHERE_STOPS[next]!;
+  return from + ((to - from) * (zoom - fromZoom)) / (toZoom - fromZoom);
+}
+
+/**
+ * The atmosphere by zoom, off once the rim it glows round is outside the canvas: MapLibre works it out for every
+ * pixel, so left on it is a large part of a frame's drawing and shows nothing.
+ * @param fillsFromZoom The zoom from which the globe fills the canvas (`globeFillsFromZoom`).
+ */
+export function atmosphereBlend(fillsFromZoom = Infinity): ExpressionSpecification {
+  const stops = ATMOSPHERE_STOPS.filter(([zoom]) => zoom < fillsFromZoom).flat();
+  const cut =
+    fillsFromZoom < ATMOSPHERE_STOPS.at(-1)![0]
+      ? [fillsFromZoom, atmosphereAt(fillsFromZoom), fillsFromZoom + ATMOSPHERE_CUT_ZOOMS, 0]
+      : [];
+  return ['interpolate', ['linear'], ['zoom'], ...stops, ...cut] as unknown as ExpressionSpecification;
+}
+
 /** Globe projection with a sky that melts into the page background. */
 function globeSettings(bg: string): Pick<StyleSpecification, 'projection' | 'sky'> {
   return {
@@ -386,7 +565,7 @@ function globeSettings(bg: string): Pick<StyleSpecification, 'projection' | 'sky
       'sky-color': bg,
       'horizon-color': bg,
       'fog-color': bg,
-      'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 0.6, 5, 0.2, 7, 0],
+      'atmosphere-blend': atmosphereBlend(),
     },
   };
 }

@@ -305,7 +305,7 @@ describe('decodeHexes', () => {
   it('keeps the higher count of two copies from tiles of the same standing', () => {
     const hex = (total: number) => ({
       type: 'Feature' as const,
-      properties: { id: 'a', total, home: false },
+      properties: { id: 'a', level: 4, total, home: false },
       geometry: { type: 'Polygon' as const, coordinates: [] },
     });
     expect(mergeHexes([[hex(5)], [hex(3)]]).get('a')!.properties.total).toBe(5);

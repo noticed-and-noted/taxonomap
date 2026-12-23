@@ -10,7 +10,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { NO_RAIL_QUERY } from '~/lib/breakpoints';
 import { tameAttribution } from '~/lib/map/attribution';
 import { createHexValueLayer, parseHexColour, type HexValueLayer } from '~/lib/map/hexValueLayer';
-import { buildStyle, EMPTY, HEX_LAYER, occOpacity } from '~/lib/map/style';
+import { buildStyle, EMPTY, occOpacity, SPREAD_LAYER } from '~/lib/map/style';
 import { rampColors } from '~/lib/ramp';
 import { openGroups, type GroupClient } from '~/lib/richness/groupClient';
 import { VALUES_PER_HEX, type GroupHexes, type GroupView } from '~/lib/richness/groupHexes';
@@ -55,7 +55,7 @@ function mapStyle() {
     land: token('--map-land'),
     text: token('--text'),
   };
-  return buildStyle('plain', currentTheme(), colors, { hexes: EMPTY, level: 0, selected: EMPTY, near: EMPTY });
+  return buildStyle('plain', currentTheme(), colors, { hexes: null, selected: EMPTY, near: EMPTY });
 }
 
 /** Asks for the chosen group's hexes in view, at the size that suits the zoom. */
@@ -85,7 +85,7 @@ function draw() {
   layer = createHexValueLayer(LAYER_ID, drawn.shapes);
   layer.setValues(drawn.values);
   colour();
-  map.addLayer(layer, HEX_LAYER);
+  map.addLayer(layer, SPREAD_LAYER);
   tip.value = undefined;
 }
 

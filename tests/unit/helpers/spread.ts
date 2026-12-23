@@ -16,7 +16,7 @@ export const gbif = {
 export function hex(id: string, total: number, home = true, years?: Record<string, number>): Hex {
   return {
     type: 'Feature',
-    properties: { id, total, home, ...(years && { years }) },
+    properties: { id, level: 4, total, home, ...(years && { years }) },
     geometry: {
       type: 'Polygon',
       coordinates: [
@@ -64,7 +64,7 @@ export function cellAt(id: string, total: number, [lng, lat]: [number, number]):
   ];
   return {
     type: 'Feature',
-    properties: { id, total, home: true, years: {} },
+    properties: { id, level: 4, total, home: true, years: {} },
     geometry: { type: 'Polygon', coordinates: [ring] },
   };
 }

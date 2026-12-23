@@ -7,7 +7,7 @@ import { openAddress } from './helpers/stores';
 function hex(id: string, total: number): Hex {
   return {
     type: 'Feature',
-    properties: { id, total, home: true },
+    properties: { id, level: 4, total, home: true },
     geometry: { type: 'Polygon', coordinates: [[[0, 0]]] },
   };
 }
@@ -50,11 +50,12 @@ describe('shares and rates', () => {
   });
 });
 
-describe('withShares', () => {
+describe('withSharesOf', () => {
   it("gives each cell its share of the baseline's records in the same cell", async () => {
-    const { withShares } = await import('~/lib/map/occLayer');
-    const cells = withShares([hex('a', 5), hex('b', 4), hex('c', 0)], [hex('a', 20), hex('c', 0)]);
-    expect(cells.map((cell) => cell.properties.share)).toEqual([0.25, 1, 1]);
+    const { HexTile } = await import('~/lib/map/hexTile');
+    const tile = HexTile.of([hex('a', 5), hex('b', 4), hex('c', 0)], 4);
+    const shared = tile.withSharesOf(HexTile.of([hex('a', 20), hex('c', 0)], 4));
+    expect(shared.hexes().map((cell) => cell.properties.share)).toEqual([0.25, 1, 1]);
   });
 });
 

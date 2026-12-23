@@ -197,9 +197,13 @@ describe('taxon photos', () => {
       gbifAny: { 100: [occ(501, 'https://x/a.jpg'), occ(502, 'https://x/b.jpg')] },
     });
     const loaded = await load();
-    const list = await loaded.taxonPhotos({ key: 100, rank: 'SPECIES' });
+    const listsSoFar: string[][] = [];
+    const onPhotos = (found: Parameters<typeof label>[0][]) => void listsSoFar.push(found.map(label));
+    const list = await loaded.taxonPhotos({ key: 100, rank: 'SPECIES' }, { onPhotos });
     // Photo 2 is all rights reserved; 3 and 4 are already listed; record 501 already gave a photo.
     expect(list.map(label)).toEqual(['inat:1', 'inat:3', 'inat:4', 'gbif:https://x/a.jpg', 'gbif:https://x/b.jpg']);
+    // Each list heard on the way is the start of the final one.
+    expect(listsSoFar).toEqual([2, 3, 4].map((length) => list.map(label).slice(0, length)));
     expect(list[0]).toMatchObject({ licence: 'CC-BY', creator: 'Person 1', publisher: 'iNaturalist' });
     expect(list[2]).toMatchObject({ observationUrl: 'https://www.inaturalist.org/observations/11' });
     expect(label((await loaded.leadPhoto({ key: 100, rank: 'SPECIES' }))!)).toBe('inat:1');
