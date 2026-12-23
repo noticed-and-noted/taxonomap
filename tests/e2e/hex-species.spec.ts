@@ -5,7 +5,7 @@ import { answer } from './fake/world';
 import { expect, test } from './fixtures';
 import { BRITAIN_VIEW } from './map';
 
-const HEXAGON = `/?analyse=1&atab=richness&${BRITAIN_VIEW}&rh=-1.5000,52.5000,4`;
+const HEXAGON = `/?analyse=1&atab=richness&${BRITAIN_VIEW}&rh=-1.5000,52.5000,5`;
 const BIRDS = 'rg=Aves.class.Animalia';
 const ROBIN = '2492462';
 const OAK = '2878688';
