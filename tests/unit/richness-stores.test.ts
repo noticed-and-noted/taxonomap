@@ -79,6 +79,7 @@ it('opens a group’s hexagon from Explore, where the map is', async () => {
   expect(stores.$richnessHex.get()).toEqual([-1.5, 52.5, 4]);
   expect(stores.$mapView.get()).toMatchObject({ lng: -1.5, lat: 52.5, zoom: 5 });
   expect(stores.$analysePanelOpen.get()).toBe(true);
+  expect(stores.$richnessTakesFocus.get()).toBe(true);
 });
 
 it('asks for another try', async () => {

@@ -42,6 +42,9 @@ export const $richnessHex = urlAtom(pointCodec);
 /** Whether the panel lists the groups to pick from while a hexagon is picked, in place of its details. */
 export const $richnessPicking = atom(false);
 
+/** Set when a control outside the tab opens it, for the tab to take the keyboard focus that control loses. */
+export const $richnessTakesFocus = atom(false);
+
 /** How the map is getting on, published by it. */
 export const $richnessMap = atom<RichnessMapState>({ status: 'loading', level: 2 });
 

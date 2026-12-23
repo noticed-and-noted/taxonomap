@@ -111,6 +111,34 @@ test('the Stats tab opens its hexagon in Analyse', async ({ page }) => {
   await expect(panelOf(page).getByText('240 species found so far. A few more are likely.')).toBeVisible();
 });
 
+test('the keyboard focus stays in the tab when the control pressed goes', async ({ page }) => {
+  await page.goto(`/?${BRITAIN_VIEW}&hex=-1.5000,52.5000&panel=hex`);
+  await page.getByRole('tab', { name: 'Stats' }).click();
+  await page.getByRole('button', { name: 'See it in Analyse' }).press('Enter');
+  const panel = panelOf(page);
+  await expect(panel).toBeFocused();
+
+  await panel.getByRole('button', { name: 'Birds' }).press('Enter');
+  await expect(panel.getByText(/^Birds in this hexagon/)).toBeVisible();
+  await expect(panel).toBeFocused();
+
+  await page.getByRole('button', { name: 'Change species group' }).press('Enter');
+  await panel
+    .getByRole('list', { name: 'Species groups' })
+    .getByRole('button', { name: /^Beetles/ })
+    .press('Enter');
+  await expect(panel.getByText(/^Beetles in this hexagon/)).toBeVisible();
+  await expect(panel).toBeFocused();
+});
+
+test('on a small phone, a hexagon opens at its details, past the settings', { tag: '@mobile' }, async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto(HEXAGON);
+  const summary = panelOf(page).getByText('240 species found so far. A few more are likely.');
+  await expect(summary).toBeInViewport({ ratio: 1 });
+  await expect(panelOf(page).getByText('Colour by')).not.toBeInViewport();
+});
+
 test('says so when the maps can’t be loaded, and tries again', async ({ page }) => {
   await page.route('**/richness/index.json', (route) => route.abort());
   await page.goto(RICHNESS);

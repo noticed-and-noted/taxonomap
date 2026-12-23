@@ -59,7 +59,9 @@ describe('nearbySpecies', () => {
       );
     });
     await expect(speciesNotSince(newPlace(), 2000, signal)).rejects.toThrow(TooManySpeciesError);
-    expect(calls).toHaveLength(15);
+    expect(calls).toHaveLength(11);
+    // GBIF refuses to start a page any further in.
+    expect(calls.at(-1)!.searchParams.get('facetOffset')).toBe('10000');
   });
 });
 

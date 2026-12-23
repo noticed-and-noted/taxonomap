@@ -82,7 +82,8 @@ const details = useRowDetails({
       }}
     </InlineAlert>
     <p v-else-if="isTooLarge" class="px-2.5 pb-1 text-sm text-muted">
-      There are too many species here to compare. Pick a smaller species group or hexagon size.
+      There are too many species here to compare. Pick a smaller species group, or a smaller hexagon size and then a
+      hexagon on the map.
     </p>
     <ListSkeleton v-else-if="!species || (species.length && !rows.length)" :rows="FIRST_ROWS" label="Loading species" />
     <p v-else-if="!species.length" class="px-2.5 pb-1 text-sm text-muted">{{ emptyText }}</p>

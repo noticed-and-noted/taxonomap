@@ -37,8 +37,7 @@ const cells = computed<StatCell[]>(() => {
 </script>
 
 <template>
-  <!-- The results container folds the strip in a short panel, as in Explore. -->
-  <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain [container:results/size]">
+  <div>
     <StatsStrip :cells="cells" />
     <RecordingSummary
       :title="`${group.title} in this hexagon`"

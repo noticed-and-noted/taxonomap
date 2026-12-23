@@ -6,6 +6,7 @@
 import pLimit from 'p-limit';
 import {
   FACET_PAGE_SIZE,
+  GREATEST_FACET_OFFSET,
   occurrenceFacets,
   type BasisOfRecord,
   type IucnCategory,
@@ -25,8 +26,8 @@ export interface ListedSpecies {
 const LEAST_NEARBY_RECORDS = 10;
 /** Records a species needs on one side of the year, so one stray record or mistake doesn't list it. */
 const LEAST_YEAR_RECORDS = 5;
-/** Past this many species, a place is too large to compare: the requests would run on for too long. */
-const MOST_SPECIES = 15 * FACET_PAGE_SIZE;
+/** Past this many species, a place is too large to compare, as GBIF gives out no more of them. */
+const MOST_SPECIES = GREATEST_FACET_OFFSET + FACET_PAGE_SIZE;
 /** GBIF's years start well after this. */
 const FIRST_YEAR = 1000;
 

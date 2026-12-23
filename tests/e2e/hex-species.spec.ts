@@ -40,9 +40,12 @@ const panelOf = (page: Page) => page.getByRole('tabpanel', { name: 'Richness' })
 
 /** Scrolls past the hexagon's ratings to where the lists go, as nothing of theirs is on the page until it shows. */
 async function scrollToLists(panel: Locator) {
-  await panel
-    .getByRole('table')
-    .evaluate((table) => table.closest('.overflow-y-auto')!.scrollTo({ top: Number.MAX_SAFE_INTEGER }));
+  // A short panel scrolls as a whole and a tall one its details alone, so every box around the table goes to its end.
+  await panel.getByRole('table').evaluate((table) => {
+    for (let box = table.parentElement; box?.role !== 'tabpanel'; box = box!.parentElement) {
+      box!.scrollTo({ top: Number.MAX_SAFE_INTEGER });
+    }
+  });
 }
 
 test('a picked hexagon lists the species worth looking at', { tag: '@mobile' }, async ({ page }) => {

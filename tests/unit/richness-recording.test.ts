@@ -118,20 +118,23 @@ describe('recordingIn', () => {
 });
 
 describe('recordingAround one group', () => {
-  const maps = { '/richness/index.json': index, '/richness/v1/groups.json': GROUPS };
+  const TREE = { nodes: [{ n: 'Animalia', c: 'animals' }] };
+  const maps = { '/richness/index.json': index, '/richness/v1/groups.json': GROUPS, '/data/tree.json': TREE };
 
-  it('rates a main group by its English name, and another by its own', async () => {
+  it('names a group in English, down to orders', async () => {
     serve({
       ...maps,
       [`/richness/v1/5/${TILE}-0.bin`]: packFile({ 3: [hexOf(45, 50, 3)], 5: [hexOf(3, 10, 3)] }),
       '/v1/species/901': usage({ rank: 'CLASS', canonicalName: 'Aves' }),
       '/v1/species/902': usage({ rank: 'FAMILY', canonicalName: 'Paridae', class: 'Aves' }),
+      '/v1/species/906': usage({ rank: 'KINGDOM', canonicalName: 'Animalia' }),
     });
     expect(await recordingAround(LONDON, CELL_KM2, 901, signal)).toMatchObject({
       overall: { title: 'Birds', found: 45, step: 4 },
       groups: [],
     });
     expect(await recordingAround(LONDON, CELL_KM2, 902, signal)).toMatchObject({ overall: { title: 'Paridae' } });
+    expect(await recordingAround(LONDON, CELL_KM2, 906, signal)).toMatchObject({ overall: { title: 'Animals' } });
   });
 
   it('has nothing found where the group has no file', async () => {

@@ -5,10 +5,10 @@
  */
 import { cellArea, getBaseCellNumber, latLngToCell, UNITS } from 'h3-js';
 import { getSpecies, type NameUsage } from '~/lib/gbif';
+import { loadCatalogue } from './catalogue';
 import {
   fileOf,
   loadIndex,
-  loadTable,
   mainFileOf,
   readHexes,
   tileOf,
@@ -17,6 +17,7 @@ import {
   type GroupTable,
   type HexLevel,
 } from './groupMaps';
+import { nameOf } from './groupSearch';
 import { placeOf } from './hexPlaces';
 import { ringNear } from './hexRing';
 import { RECORDING_STEPS, recordingStep, type RecordingStep } from './steps';
@@ -174,10 +175,10 @@ async function rateTaxon(
   const usage = await getSpecies(taxonKey, signal);
   // Species and below have no map, so don't fetch the table to find that out.
   if (!LINEAGE_RANKS.some((rank) => rank === usage.rank.toLowerCase())) return null;
-  const table = await loadTable(index);
+  const { table, names } = await loadCatalogue();
   const group = findGroup(table, usage);
   if (group === undefined) return null;
-  const title = MAIN_GROUP_TITLES[table.names[group]!] ?? table.names[group]!;
+  const title = MAIN_GROUP_TITLES[table.names[group]!] ?? nameOf(table, names, group).title;
   return { overall: await rateGroup(index, hexPlace, group, title, signal), groups: [] };
 }
 

@@ -20,14 +20,15 @@ const groups = computed(() => searchGroups(props.catalogue.table, props.catalogu
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col">
+  <!-- Never shorter than the search and a few rows: a short panel scrolls to fit them. -->
+  <div class="flex min-h-61 flex-1 flex-col">
     <div class="px-4">
       <SearchInput v-model="query" strip placeholder="Search any species group" aria-label="Search species groups" />
     </div>
     <ul
       v-if="groups.length"
       aria-label="Species groups"
-      class="min-h-48 flex-1 overflow-y-auto overscroll-contain px-2 py-2"
+      class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2"
     >
       <li v-for="group in groups" :key="group.group">
         <ListRow

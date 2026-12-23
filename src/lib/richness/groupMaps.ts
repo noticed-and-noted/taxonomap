@@ -73,7 +73,7 @@ export async function loadIndex(): Promise<GroupIndex> {
 }
 
 /** Loads the list of groups. */
-export function loadTable({ version }: GroupIndex): Promise<GroupTable> {
+function loadTable({ version }: GroupIndex): Promise<GroupTable> {
   return readJson<GroupTable>(`${DATA_PATH}/${version}/groups.json`);
 }
 

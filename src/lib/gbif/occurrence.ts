@@ -118,6 +118,9 @@ export type FacetField =
 /** The most values GBIF returns per occurrence facet; a larger `facetLimit` is silently cut to this. */
 export const FACET_PAGE_SIZE = 1000;
 
+/** The furthest into an occurrence facet's values GBIF starts a page: it refuses a larger `facetOffset`. */
+export const GREATEST_FACET_OFFSET = 10_000;
+
 /** Aggregates via limit=0 + facets. One request regardless of facet count. */
 export async function occurrenceFacets(
   filter: OccurrenceFilter,

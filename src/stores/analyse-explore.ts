@@ -28,7 +28,7 @@ import { restoreFilters, saveFilters } from './filters';
 import { $analyseFilter, $mapFilter } from './map-filter';
 import { $hexGeometry, type HexGeometry } from './map-messages';
 import { $analysePanelOpen, setMapMode } from './mode';
-import { pickRichnessGroup, pickRichnessHex, type RichnessPoint } from './richness';
+import { $richnessTakesFocus, pickRichnessGroup, pickRichnessHex, type RichnessPoint } from './richness';
 import { $spreadYear } from './spread';
 
 /**
@@ -86,7 +86,7 @@ export function exploreAnalyseCell(geometry: HexGeometry, point: HexPoint): void
 }
 
 /**
- * Opens Analyse's Richness tab on a hexagon, where the map is.
+ * Opens Analyse's Richness tab on a hexagon, where the map is, and moves the keyboard focus there.
  * @param group The group to map, as `groupRef` names it; null for all life.
  */
 export function openRichness(group: string | null, hex: RichnessPoint): void {
@@ -98,4 +98,5 @@ export function openRichness(group: string | null, hex: RichnessPoint): void {
   // Coming back to Analyse puts back where its map was.
   $mapView.set(view);
   $analysePanelOpen.set(true);
+  $richnessTakesFocus.set(true);
 }

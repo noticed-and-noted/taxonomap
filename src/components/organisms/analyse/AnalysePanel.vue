@@ -182,8 +182,9 @@ watch(showsCell, (isShowing) => {
         <div
           :id="`analyse-panel-${tab}`"
           role="tabpanel"
+          tabindex="-1"
           :aria-labelledby="`analyse-tab-${tab}`"
-          class="flex min-h-0 flex-1 flex-col"
+          class="flex min-h-0 flex-1 flex-col -outline-offset-2"
         >
           <RichnessPanel v-if="isRichness" :catalogue="catalogue" :group="group" :error="groupError" />
           <AnalyseSpeciesTable v-else-if="taxon === null" />
