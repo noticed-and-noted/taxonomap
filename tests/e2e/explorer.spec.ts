@@ -124,7 +124,8 @@ test('a live result in the What picker keeps its height when its name arrives', 
   const robin = page.getByRole('option', { name: /European Robin/i }).first();
   await expect(robin).toBeVisible();
   await expect(page.locator('.picker-options .skeleton')).toHaveCount(0);
-  expect(await heightOf(robin)).toBe(rowHeight);
+  // Measured while the flyout may still be sliding in, a height can be out by a rounding error of its position.
+  expect(await heightOf(robin)).toBeCloseTo(rowHeight, 2);
 });
 
 test(
