@@ -10,10 +10,11 @@ import { useRichnessGroup } from '~/composables/useRichnessGroup';
 import { STEP_SIZES } from '~/lib/map/hexValueShaders';
 import { rampColors } from '~/lib/ramp';
 import { RECORDING_STEPS } from '~/lib/richness/steps';
-import { HEX_WIDTH_KM, pickedLevel, stepColours } from '~/lib/richness/view';
+import { HEX_WIDTH_KM, stepColours } from '~/lib/richness/view';
 import { RECORDING_LABELS } from '~/lib/stats/wording';
 import { $ramp } from '~/stores/ramp';
-import { $richnessColour, $richnessMap, $richnessSize, retryRichness } from '~/stores/richness';
+import { $richnessColour, $richnessMap, retryRichness } from '~/stores/richness';
+import RichnessZoomHint from './RichnessZoomHint.vue';
 
 const HEX_PATH = 'M0-10 8.7-5V5L0 10-8.7 5V-5z';
 /** A dot that just fits in that hexagon, as the map draws the less well recorded ones. */
@@ -27,7 +28,6 @@ const WORDS = {
 const { group } = useRichnessGroup(() => true);
 const colour = useStore($richnessColour);
 const map = useStore($richnessMap);
-const size = useStore($richnessSize);
 
 const ramp = ref(rampColors());
 const readRamp = () => (ramp.value = rampColors());
@@ -45,11 +45,6 @@ const isBySpecies = computed(() => colour.value === 'species');
 const words = computed(() => WORDS[colour.value]);
 const colours = computed(() => (isBySpecies.value ? ramp.value : stepColours(ramp.value)));
 const subject = computed(() => `${group.value?.title ?? 'All life'}, ${HEX_WIDTH_KM[map.value.level]} km hexagons`);
-/** The width picked, in km, while the map is zoomed too far out to draw it. */
-const waitingWidth = computed(() => {
-  const picked = pickedLevel(size.value);
-  return picked && picked > map.value.level ? HEX_WIDTH_KM[picked] : undefined;
-});
 const isBlank = computed(() => map.value.status === 'empty' || map.value.status === 'failed');
 </script>
 
@@ -90,7 +85,7 @@ const isBlank = computed(() => map.value.status === 'empty' || map.value.status 
     <div aria-live="polite">
       <p v-if="map.status === 'empty'" class="mt-2 text-sm">No records of this group in view</p>
       <p v-else-if="map.status === 'failed'" class="mt-2 text-sm">These hexagons could not be loaded</p>
-      <p v-else-if="waitingWidth" class="mt-2 text-muted">Zoom in for {{ waitingWidth }} km hexagons</p>
+      <RichnessZoomHint v-else class="mt-2" />
     </div>
     <LegendAction v-if="map.status === 'failed'" @click="retryRichness">Try again</LegendAction>
   </div>

@@ -23,6 +23,7 @@ import {
 } from '~/stores/richness';
 import RichnessGroups from './RichnessGroups.vue';
 import RichnessHexDetails from './RichnessHexDetails.vue';
+import RichnessZoomHint from './RichnessZoomHint.vue';
 
 const props = defineProps<{
   /** The groups and the one mapped, undefined until loaded. */
@@ -84,13 +85,15 @@ function pick(group: number) {
       </span>
       <SegmentedControl v-model="colour" class="text-xs" legend="Colour the map by" :options="COLOURS" />
       <span class="flex items-center gap-1 text-xs text-muted">
-        Hexagon width, km
+        Hexagons, km
         <InfoTip label="About the hexagon width">
           Auto picks a width to suit the zoom. Smaller hexagons show more detail, but fewer of them have enough records
           to judge. Zoomed too far out for the width you pick, the map shows the next one up.
         </InfoTip>
       </span>
       <SegmentedControl v-model="size" class="text-xs tabular-nums" legend="Hexagon width" :options="SIZES" />
+      <!-- On phones the open sheet covers the legend, which says so elsewhere. -->
+      <RichnessZoomHint class="w-full rail:hidden" />
     </div>
 
     <div v-if="error" class="flex-1 p-4">
