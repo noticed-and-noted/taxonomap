@@ -3,6 +3,7 @@
  * response fields the app reads. Run with `pnpm test:contract`.
  * Not part of default CI (network-dependent); a scheduled job runs them weekly.
  */
+import { loadAreaSpecies, loadAreaSummary } from '~/lib/areas/data';
 import {
   BACKBONE_DATASET_KEY,
   circleToWkt,
@@ -62,6 +63,20 @@ describe('maps', () => {
     const response = await fetch(url);
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toBe('image/png');
+  });
+
+  it('areas: absences left out, named facets and distinct species over a drawn outline', async () => {
+    const outline = 'POLYGON((-3.6 50.6,-3.3 50.6,-3.3 50.8,-3.6 50.8,-3.6 50.6))';
+    const all = await occurrenceFacets({ geometry: outline }, [], {});
+    const present = await loadAreaSummary({ geometry: outline, presentOnly: true });
+    const species = await loadAreaSpecies({ geometry: outline, presentOnly: true });
+    expect(present.records).toBeGreaterThan(0);
+    // This part of Devon has bird surveys that also record what was not seen.
+    expect(present.records).toBeLessThan(all.count);
+    expect(present.months.reduce((sum, count) => sum + count, 0)).toBeGreaterThan(0);
+    // GBIF's distinct count is an estimate, near the number listed.
+    expect(present.species / species.counts.length).toBeGreaterThan(0.9);
+    expect(present.species / species.counts.length).toBeLessThan(1.1);
   });
 
   describe('hex counts agree with an occurrence search over the same cell', () => {

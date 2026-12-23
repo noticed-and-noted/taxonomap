@@ -43,7 +43,7 @@ export function nearestLng(map: Pick<MlMap, 'getCenter'>, lng: number): number {
 }
 
 /** Where a place falls on the canvas, in px: the copy of it nearest the middle, on the flat map. */
-export function pointOf(map: Pick<MlMap, 'getCenter' | 'project'>, [lng, lat]: LngLat) {
+export function pointOf(map: Pick<MlMap, 'getCenter' | 'project'>, [lng, lat]: Readonly<LngLat>) {
   return map.project([nearestLng(map, lng), lat]);
 }
 

@@ -69,6 +69,8 @@ export interface OccurrenceFilter extends Refinements {
   datasetKey?: string | undefined;
   /** Restrict to records with usable coordinates (matches what the map shows). */
   georeferenced?: boolean | undefined;
+  /** Leave out records of species looked for and not found, which GBIF counts with the rest. */
+  presentOnly?: boolean | undefined;
 }
 
 /** The taxa as taxonKey (taxon and everything under it) or, when exact, acceptedTaxonKey. */
@@ -96,6 +98,7 @@ export function filterToParams(filter: OccurrenceFilter): Params {
     datasetKey: filter.datasetKey ?? filter.datasets,
     hasCoordinate: georeferenced ? true : undefined,
     hasGeospatialIssue: georeferenced ? false : undefined,
+    occurrenceStatus: filter.presentOnly ? 'PRESENT' : undefined,
   };
 }
 

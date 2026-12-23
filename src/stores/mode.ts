@@ -1,10 +1,11 @@
 /**
- * Which mode the map page is in: Explore (the filters and results), Near me, or Analyse.
- * Near me keeps its own `?near=1` key so old links still work; Analyse adds `?analyse=1`.
+ * Which mode the map page is in: Explore (the filters and results), Near me, Analyse or Areas.
+ * Near me keeps its own `?near=1` key so old links still work; Analyse adds `?analyse=1` and Areas `?areas=1`.
  */
 import { atom, computed } from 'nanostores';
 import { SIDE_PANEL_QUERY } from '~/lib/breakpoints';
 import { clearOtherTabs, keepAnalyse, resetAnalyse, restoreAnalyse, type AnalyseChoices } from './analyse';
+import { $areas, $areasMode, enterAreas, exitAreas } from './areas';
 import { $mapView, $panel, $selectedHex, clearHexSelection, type MapView } from './explorer';
 import {
   clearFilters,
@@ -19,16 +20,17 @@ import { $railOpen } from './map-messages';
 import { $nearMode, exitNearMode } from './near';
 import { codecs, settleLink, urlAtom } from './url-sync';
 
-export const MAP_MODES = ['explore', 'near', 'analyse'] as const;
+export const MAP_MODES = ['explore', 'near', 'analyse', 'areas'] as const;
 export type MapMode = (typeof MAP_MODES)[number];
 
 /** Analyse mode on the map page (`?analyse=1`). */
 export const $analyseMode = urlAtom(codecs.bool('analyse', { scope: 'map' }));
 
-/** The current mode; Near me wins if a hand-written link sets both keys. */
-export const $mode = computed([$nearMode, $analyseMode], (isNear, isAnalyse): MapMode => {
+/** The current mode; if a hand-written link sets several keys, Near me wins, then Analyse. */
+export const $mode = computed([$nearMode, $analyseMode, $areasMode], (isNear, isAnalyse, isAreas): MapMode => {
   if (isNear) return 'near';
-  return isAnalyse ? 'analyse' : 'explore';
+  if (isAnalyse) return 'analyse';
+  return isAreas ? 'areas' : 'explore';
 });
 
 /**
@@ -85,13 +87,15 @@ function returnToAnalyse(left: LeftAnalyse) {
  * Switches mode in one history step. Leaving Explore drops the selected cell and closes its panels,
  * as entering Near me always has; coming back opens Explore's results beside the map, where side panels are, as
  * Near me and Analyse open theirs. (A page that opens in Explore keeps its results closed.) Analyse comes back as it
- * was last left this visit, and leaving it puts back the filters it cleared.
+ * was last left this visit, and leaving it puts back the filters it cleared. Areas brings its areas back too, under
+ * whatever filters are on.
  */
 export function setMapMode(mode: MapMode): void {
   if (mode === $mode.get()) return;
   const isLeavingAnalyse = $mode.get() === 'analyse';
   if (isLeavingAnalyse) leftAnalyse = leaveAnalyse();
   if ($nearMode.get()) exitNearMode();
+  if ($areasMode.get()) exitAreas();
   if (mode !== 'explore') {
     clearHexSelection();
     $panel.set('none');
@@ -103,6 +107,7 @@ export function setMapMode(mode: MapMode): void {
   $analysePanelOpen.set(true);
   $analyseMode.set(mode === 'analyse');
   if (mode === 'near') $nearMode.set(true);
+  if (mode === 'areas') enterAreas();
   if (mode === 'analyse' && leftAnalyse) returnToAnalyse(leftAnalyse);
 }
 
@@ -121,15 +126,20 @@ function putBackFiltersBeforeAnalyse() {
 }
 
 /**
- * Tidies the link the map opened with, in place: Near me wins over Analyse, so Analyse's keys go; Analyse drops the
- * choices of the tab that isn't open, and the filters it doesn't offer, which would otherwise count on the rail with no
- * way to clear them; and every value the page couldn't take as written is shown as it was read.
+ * Tidies the link the map opened with, in place: Near me wins over Analyse, so Analyse's keys go, and areas go from any
+ * mode but their own; Analyse drops the choices of the tab that isn't open, and the filters it doesn't offer, which
+ * would otherwise count on the rail with no way to clear them; and every value the page couldn't take as written is
+ * shown as it was read.
  */
 export function settleModeLink(): void {
   settleLink(() => {
     if ($nearMode.get() && $analyseMode.get()) {
       $analyseMode.set(false);
       resetAnalyse();
+    }
+    if ($mode.get() !== 'areas') {
+      $areasMode.set(false);
+      $areas.set([]);
     }
     if ($mode.get() === 'analyse') {
       clearFiltersAnalyseLacks();

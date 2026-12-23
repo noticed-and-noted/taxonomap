@@ -65,11 +65,25 @@ describe('buildStyle', () => {
       'near-area',
       'near-edge',
       'near-pin',
+      'areas-fill',
+      'areas-edge',
+      'areas-draft',
+      'areas-corner',
+      'areas-name',
       'record-area',
       'record-edge',
       'selected-record',
     ]);
-    expect(Object.keys(style.sources)).toEqual(['omt', 'occ', 'occ-next', 'spread', 'hover', 'selected', 'near']);
+    expect(Object.keys(style.sources)).toEqual([
+      'omt',
+      'occ',
+      'occ-next',
+      'spread',
+      'hover',
+      'selected',
+      'near',
+      'areas',
+    ]);
     expect(style.projection).toEqual({ type: 'globe' });
   });
 

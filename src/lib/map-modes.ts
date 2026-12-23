@@ -29,4 +29,10 @@ export const MODE_OPTIONS: readonly ModeOption[] = [
     description: 'Statistics and time series analysis',
     icon: 'M4 4v16h16M8 15l3.5-4 3 2.5L20 7',
   },
+  {
+    value: 'areas',
+    label: 'Areas',
+    description: 'Draw areas and compare their records',
+    icon: 'M6 6.5l11-1.5 2 9-7 5-7-4zM4.5 6.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 0 0-3 0M15.5 5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 0 0-3 0M10.5 19a1.5 1.5 0 1 0 3 0 1.5 1.5 0 0 0-3 0',
+  },
 ];
