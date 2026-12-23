@@ -81,3 +81,16 @@ test('the open search has no axe violations', { tag: '@mobile' }, async ({ page 
   await expect(page.getByRole('group', { name: 'Modes and pages' })).toBeVisible();
   await expectNoViolations(page, '.omnibox');
 });
+
+test('rank tags line up at the right edge, each after its record count', async ({ page }) => {
+  await page.goto('/');
+  await searchBox(page).fill('robin');
+  const row = page.getByRole('option', { name: /^European Robin/i }).first();
+  await expect(row).toHaveText(/\dM?\s*Species$/);
+  const genus = page.getByRole('option', { name: /Genus$/ }).first();
+  const rightOf = async (option: typeof row) => {
+    const box = await option.locator('.dot-tag').boundingBox();
+    return box!.x + box!.width;
+  };
+  expect(await rightOf(row)).toBeCloseTo(await rightOf(genus), 0);
+});

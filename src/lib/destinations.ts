@@ -60,6 +60,13 @@ export const DESTINATIONS: readonly Destination[] = [
     relatedWords: ['analyse', 'migration', 'spread', 'years', 'months'],
   },
   {
+    id: 'areas',
+    label: 'Areas',
+    description: 'Draw and compare places',
+    icon: modeIcon('areas'),
+    relatedWords: ['draw', 'compare', 'polygon'],
+  },
+  {
     id: 'tree',
     label: 'Tree of Life',
     description: 'Every group',

@@ -11,10 +11,10 @@ export const $mapDestination = computed([$mode, $analyseTab], (mode, tab): MapDe
 
 /** Switches the map to a mode, or to Analyse on one of its tabs, in one history step. */
 export function showMapDestination(destination: MapDestinationId): void {
-  if (destination === 'explore' || destination === 'near') {
-    setMapMode(destination);
+  if (destination === 'richness' || destination === 'series') {
+    setMapMode('analyse');
+    showAnalyseTab(destination);
     return;
   }
-  setMapMode('analyse');
-  showAnalyseTab(destination);
+  setMapMode(destination);
 }

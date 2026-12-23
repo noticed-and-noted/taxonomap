@@ -36,7 +36,7 @@ describe('useOmniboxGoTo', () => {
 
   it('lists every mode and page, then the recent searches, with nothing typed', () => {
     const { summary, groups } = setUp();
-    const goIds = ['explore', 'near', 'richness', 'series', 'tree'].map((id) => `omni-go-${id}`);
+    const goIds = ['explore', 'near', 'richness', 'series', 'areas', 'tree'].map((id) => `omni-go-${id}`);
     expect(summary()).toEqual([['Go to', 0, goIds]]);
     rememberPlace({ name: 'Kenya', lng: 37.9, lat: 0.02 });
     rememberTaxon(ROBIN);

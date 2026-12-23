@@ -34,13 +34,14 @@ describe('the map’s destination', () => {
   it('is the mode, or Analyse’s open tab', async () => {
     expect((await loadStores('')).$mapDestination.get()).toBe('explore');
     expect((await loadStores('?near=1')).$mapDestination.get()).toBe('near');
+    expect((await loadStores('?areas=1')).$mapDestination.get()).toBe('areas');
     expect((await loadStores('?analyse=1')).$mapDestination.get()).toBe('series');
     expect((await loadStores('?analyse=1&atab=richness')).$mapDestination.get()).toBe('richness');
   });
 
   it('opens each mode and tab, from any other', async () => {
     const { $mapDestination, showMapDestination } = await loadStores('');
-    for (const destination of ['richness', 'near', 'series', 'richness', 'explore'] as const) {
+    for (const destination of ['richness', 'near', 'series', 'areas', 'richness', 'explore'] as const) {
       showMapDestination(destination);
       expect($mapDestination.get()).toBe(destination);
     }
