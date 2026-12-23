@@ -60,7 +60,7 @@ describe('recordingAround', () => {
     const recording = (await recordingAround(LONDON, CELL_KM2, undefined, signal))!;
     expect(recording.overall).toMatchObject({ group: 0, title: 'All life', found: 70, step: 3 });
     expect(recording.groups).toMatchObject([{ group: 3, title: 'Birds', found: 45, step: 4 }]);
-    expect(recording.overall.records).toBeCloseTo(101, 0);
+    expect(recording.overall.records).toBe(101);
     expect(recording.hex).toMatchObject({ level: 5, point: LONDON });
     expect(recording.hex.widthKm).toBe(17);
     expect(recording.hex.areaKm2).toBeGreaterThan(150);

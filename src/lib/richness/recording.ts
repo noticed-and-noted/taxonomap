@@ -57,7 +57,7 @@ export interface GroupRating {
   title: string;
   /** Species found since 1990. */
   found: number;
-  /** About how many records since 1990: the maps hold them to the nearest few percent. */
+  /** About how many records since 1990, whole: the maps hold them to the nearest few percent, as fractions. */
   records: number;
   step: RecordingStep;
 }
@@ -110,7 +110,7 @@ async function rate(file: ArrayBuffer, group: number, title: string, place: numb
   if (!hexes || row < 0) return { group, title, found: 0, records: 0, step: RECORDING_STEPS.unknown };
   const found = hexes.found[row]!;
   const step = recordingStep(found, hexes.richness[row]!, hexes.firmness[row]!);
-  return { group, title, found, records: hexes.records[row]!, step };
+  return { group, title, found, records: Math.round(hexes.records[row]!), step };
 }
 
 /** The names of the groups around one in the table, all life left out. */
