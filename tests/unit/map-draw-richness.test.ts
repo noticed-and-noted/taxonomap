@@ -5,7 +5,14 @@ import type { RichnessHexesOptions } from '~/lib/map/richnessHexes';
 import { $analyseTab } from '~/stores/analyse';
 import { $analyseMode } from '~/stores/mode';
 import { $hexOpacity } from '~/stores/hex-opacity';
-import { $richnessColour, $richnessGroup, $richnessMap, pickRichnessHex, retryRichness } from '~/stores/richness';
+import {
+  $richnessColour,
+  $richnessGroup,
+  $richnessMap,
+  $richnessSize,
+  pickRichnessHex,
+  retryRichness,
+} from '~/stores/richness';
 
 const drawing = {
   refresh: vi.fn(),
@@ -104,8 +111,9 @@ it('follows the map, the group and the colours, until stopped', async () => {
   drawing.refresh.mockClear();
   listeners['moveend']!();
   $richnessGroup.set('Aves.class.Animalia');
+  $richnessSize.set('5');
   retryRichness();
-  expect(drawing.refresh).toHaveBeenCalledTimes(3);
+  expect(drawing.refresh).toHaveBeenCalledTimes(4);
   $richnessColour.set('species');
   $hexOpacity.set(0.4);
   expect(drawing.recolour).toHaveBeenCalledTimes(2);
@@ -114,6 +122,7 @@ it('follows the map, the group and the colours, until stopped', async () => {
 
   const options = mocks.create.mock.lastCall![1] as RichnessHexesOptions;
   expect([options.group(), options.colour(), options.opacity()]).toEqual(['Aves.class.Animalia', 'species', 0.4]);
+  expect(options.size()).toBe('5');
   expect(options.bareColour()).toBe('#93a79b');
   options.onState({ status: 'empty', level: 3 });
   expect($richnessMap.get()).toEqual({ status: 'empty', level: 3 });

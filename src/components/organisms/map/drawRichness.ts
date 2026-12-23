@@ -5,7 +5,14 @@ import { currentTheme, readThemeStyle } from '~/lib/theme';
 import { $hexOpacity } from '~/stores/hex-opacity';
 import { $richnessDrawsMap } from '~/stores/map-filter';
 import { $ramp } from '~/stores/ramp';
-import { $richnessAttempt, $richnessColour, $richnessGroup, $richnessHex, $richnessMap } from '~/stores/richness';
+import {
+  $richnessAttempt,
+  $richnessColour,
+  $richnessGroup,
+  $richnessHex,
+  $richnessMap,
+  $richnessSize,
+} from '~/stores/richness';
 
 type RichnessModule = typeof import('~/lib/map/richnessHexes');
 
@@ -47,6 +54,7 @@ function createHolder(map: MlMap) {
     hexes = module.createRichnessHexes(map, {
       group: () => $richnessGroup.get(),
       colour: () => $richnessColour.get(),
+      size: () => $richnessSize.get(),
       opacity: () => $hexOpacity.get(),
       bareColour,
       onState: (state) => $richnessMap.set(state),
@@ -79,6 +87,7 @@ export function drawRichness(map: MlMap): RichnessDrawing {
   const stops = [
     $richnessDrawsMap.subscribe((isDrawn) => (isDrawn ? void open() : close())),
     $richnessGroup.listen(refresh),
+    $richnessSize.listen(refresh),
     $richnessAttempt.listen(retry),
     $richnessHex.listen(outlinePicked),
     ...[$richnessColour, $ramp, $hexOpacity].map((store) => store.listen(() => current()?.recolour())),

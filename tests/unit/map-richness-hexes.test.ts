@@ -4,6 +4,8 @@ import { latLngToCell } from 'h3-js';
 import type { Map as MlMap } from 'maplibre-gl';
 import type { GroupListener } from '~/lib/richness/groupClient';
 import type { GroupView } from '~/lib/richness/groupHexes';
+import { placeOf } from '~/lib/richness/hexPlaces';
+import type { RichnessSize } from '~/lib/richness/view';
 import { GROUPS, INDEX } from './helpers/group-maps';
 
 const mocks = vi.hoisted(() => ({
@@ -38,7 +40,7 @@ const { createRichnessHexes, RICHNESS_LAYER, RICHNESS_OUTLINE_LAYER, richnessCel
 const LONDON = { lng: -0.12, lat: 51.5 };
 const CELL = latLngToCell(LONDON.lat, LONDON.lng, 4);
 const HEXES = {
-  cells: [CELL],
+  places: Uint32Array.of(placeOf(CELL, 4)),
   shapes: { corners: new Float32Array(), owners: new Uint32Array(), triangles: new Uint32Array() },
   values: Float32Array.of(150, 4, 1000, 0),
   found: Uint32Array.of(120),
@@ -64,12 +66,13 @@ function fakeMap(hasStyle = true) {
   return { map: map as unknown as MlMap, layers, addLayer: map.addLayer };
 }
 
-function setUp(hasStyle = true) {
+function setUp(hasStyle = true, size: RichnessSize = 'auto') {
   const { map, layers, addLayer } = fakeMap(hasStyle);
   const onState = vi.fn();
   const hexes = createRichnessHexes(map, {
     group: () => 'Aves.class.Animalia',
     colour: () => 'recorded',
+    size: () => size,
     opacity: () => 0.5,
     bareColour: () => '#ffffff',
     onState,
@@ -104,6 +107,13 @@ it('loads the group in view, draws it under Spread’s cells and says what is at
   expect(richnessCell(LONDON.lng, LONDON.lat, 4)).toBe(CELL);
   expect(hexes.hexAt(LONDON.lng, LONDON.lat)).toEqual({ cell: CELL, level: 4, found: 120, step: 4 });
   expect(hexes.hexAt(100, 0)).toBeUndefined();
+});
+
+it('loads and reports the size picked', async () => {
+  const { hexes, onState } = setUp(true, '2');
+  await hexes.refresh();
+  expect(mocks.ask).toHaveBeenCalledWith(expect.objectContaining({ level: 2 }));
+  expect(onState).toHaveBeenLastCalledWith({ status: 'loading', level: 2 });
 });
 
 it('only recolours when the view needs nothing new', async () => {
@@ -155,7 +165,7 @@ it('says when there is nothing in view, or it can’t be loaded', async () => {
   await hexes.refresh();
   expect(onState).toHaveBeenLastCalledWith({ status: 'failed', level: 4 });
   await hexes.refresh();
-  answer({ ...HEXES, cells: [] });
+  answer({ ...HEXES, places: new Uint32Array() });
   expect(onState).toHaveBeenLastCalledWith({ status: 'empty', level: 4 });
   mocks.listener!.onFail();
   expect(onState).toHaveBeenLastCalledWith({ status: 'failed', level: 4 });

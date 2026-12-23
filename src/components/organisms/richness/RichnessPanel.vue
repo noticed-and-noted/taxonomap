@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Analyse's Richness tab: what colours the map, then the groups to map or, with a hexagon picked, its details. */
+/** Analyse's Richness tab: what colours the map and the size of its hexagons, then the groups to map or, with a hexagon picked, its details. */
 import { useStore } from '@nanostores/vue';
 import { computed } from 'vue';
 import PanelFoot from '~/components/atoms/PanelFoot.vue';
@@ -11,11 +11,19 @@ import { SHEET_QUERY } from '~/lib/breakpoints';
 import type { UiErrorKind } from '~/lib/gbif';
 import { groupRef, type GroupCatalogue } from '~/lib/richness/catalogue';
 import type { GroupName } from '~/lib/richness/groupSearch';
-import type { RichnessColour } from '~/lib/richness/view';
+import { HEX_WIDTH_KM, pickedLevel, RICHNESS_SIZES, type RichnessColour, type RichnessSize } from '~/lib/richness/view';
 import { $analysePanelOpen } from '~/stores/mode';
-import { $richnessColour, $richnessHex, $richnessPicking, pickRichnessGroup, retryRichness } from '~/stores/richness';
+import {
+  $richnessColour,
+  $richnessHex,
+  $richnessPicking,
+  $richnessSize,
+  pickRichnessGroup,
+  retryRichness,
+} from '~/stores/richness';
 import RichnessGroups from './RichnessGroups.vue';
 import RichnessHexDetails from './RichnessHexDetails.vue';
+import RichnessZoomHint from './RichnessZoomHint.vue';
 
 const props = defineProps<{
   /** The groups and the one mapped, undefined until loaded. */
@@ -28,11 +36,21 @@ const COLOURS = [
   { value: 'recorded', label: 'How well recorded' },
   { value: 'species', label: 'Species' },
 ] as const;
+const SIZES = RICHNESS_SIZES.map((value) => {
+  const level = pickedLevel(value);
+  if (!level) return { value, label: 'Auto' };
+  return { value, label: String(HEX_WIDTH_KM[level]), spokenLabel: `${HEX_WIDTH_KM[level]} km` };
+});
 
 const storedColour = useStore($richnessColour);
 const colour = computed({
   get: () => storedColour.value,
   set: (next: RichnessColour) => $richnessColour.set(next),
+});
+const storedSize = useStore($richnessSize);
+const size = computed({
+  get: () => storedSize.value,
+  set: (next: RichnessSize) => $richnessSize.set(next),
 });
 const hex = useStore($richnessHex);
 const isPicking = useStore($richnessPicking);
@@ -52,7 +70,7 @@ function pick(group: number) {
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col">
-    <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-border px-4 py-2">
+    <div class="richness-settings">
       <span class="flex items-center gap-1 text-xs text-muted">
         Colour by
         <InfoTip label="How these maps are made">
@@ -66,6 +84,16 @@ function pick(group: number) {
         </InfoTip>
       </span>
       <SegmentedControl v-model="colour" class="text-xs" legend="Colour the map by" :options="COLOURS" />
+      <span class="flex items-center gap-1 text-xs text-muted">
+        Hexagons, km
+        <InfoTip label="About the hexagon width">
+          Auto picks a width to suit the zoom. Smaller hexagons show more detail, but fewer of them have enough records
+          to judge. Zoomed too far out for the width you pick, the map shows the next one up.
+        </InfoTip>
+      </span>
+      <SegmentedControl v-model="size" class="text-xs tabular-nums" legend="Hexagon width" :options="SIZES" />
+      <!-- On phones the open sheet covers the legend, which says so elsewhere. -->
+      <RichnessZoomHint class="w-full rail:hidden" />
     </div>
 
     <div v-if="error" class="flex-1 p-4">
@@ -83,3 +111,16 @@ function pick(group: number) {
     <PanelFoot v-if="snapshotMonth">GBIF records, 1990 to {{ snapshotMonth }}. Experimental.</PanelFoot>
   </div>
 </template>
+
+<style scoped>
+/* A row for each setting: its name at the left, its control at the right, below the name where both don't fit. */
+.richness-settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem 0.75rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--border);
+}
+</style>

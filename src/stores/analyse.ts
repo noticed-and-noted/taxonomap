@@ -10,7 +10,7 @@ import { MIN_RECORDS } from '~/lib/analyse/spread';
 import { PLAYBACK_SPEED_NAMES } from '~/lib/analyse/timeline';
 import { $fitOnSearch } from './fit-search';
 import { flyToRecords } from './fly-to-taxa';
-import { $richnessColour, $richnessGroup, $richnessHex, $richnessPicking } from './richness';
+import { $richnessColour, $richnessGroup, $richnessHex, $richnessPicking, $richnessSize } from './richness';
 import { codecs, urlAtom, type UrlCodec } from './url-sync';
 
 export const ANALYSE_TABS = ['richness', 'series'] as const;
@@ -160,7 +160,12 @@ function choice<T>(store: WritableAtom<T>, cleared: T): AnalyseChoice {
 
 /** Each tab's choices in the URL, with the value that leaves each out. */
 const TAB_CHOICES: Record<AnalyseTab, readonly AnalyseChoice[]> = {
-  richness: [choice($richnessGroup, null), choice($richnessColour, 'recorded'), choice($richnessHex, null)],
+  richness: [
+    choice($richnessGroup, null),
+    choice($richnessColour, 'recorded'),
+    choice($richnessSize, 'auto'),
+    choice($richnessHex, null),
+  ],
   series: [
     choice($analyseTaxon, null),
     choice($analyseView, 'migration'),

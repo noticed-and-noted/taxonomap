@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * The map legend for Analyse's Richness tab: the four steps of how well recorded, or fewer to more species with what the
- * hexagons' sizes mean. No numbers, as the maps only estimate them. It also says when there is nothing to draw.
+ * hexagons' sizes mean. No numbers, as the maps only estimate them. It also says when there is nothing to draw, or the hexagons picked are too small for the zoom.
  */
 import { useStore } from '@nanostores/vue';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
@@ -14,6 +14,7 @@ import { HEX_WIDTH_KM, stepColours } from '~/lib/richness/view';
 import { RECORDING_LABELS } from '~/lib/stats/wording';
 import { $ramp } from '~/stores/ramp';
 import { $richnessColour, $richnessMap, retryRichness } from '~/stores/richness';
+import RichnessZoomHint from './RichnessZoomHint.vue';
 
 const HEX_PATH = 'M0-10 8.7-5V5L0 10-8.7 5V-5z';
 /** A dot that just fits in that hexagon, as the map draws the less well recorded ones. */
@@ -84,6 +85,7 @@ const isBlank = computed(() => map.value.status === 'empty' || map.value.status 
     <div aria-live="polite">
       <p v-if="map.status === 'empty'" class="mt-2 text-sm">No records of this group in view</p>
       <p v-else-if="map.status === 'failed'" class="mt-2 text-sm">These hexagons could not be loaded</p>
+      <RichnessZoomHint v-else class="mt-2" />
     </div>
     <LegendAction v-if="map.status === 'failed'" @click="retryRichness">Try again</LegendAction>
   </div>

@@ -60,6 +60,26 @@ test('colours the map by species with no numbers', async ({ page }) => {
   await expect(legendOf(page)).toContainText('Fewer');
 });
 
+test('changes the size of the hexagons', async ({ page }) => {
+  await page.goto(RICHNESS);
+  await expect(legendOf(page)).toContainText('All life, 45 km hexagons');
+  const sizes = panelOf(page).getByRole('group', { name: 'Hexagon width' });
+  await sizes.getByText('120', { exact: true }).click();
+  await expect(page).toHaveURL(/rs=3/);
+  await expect(legendOf(page)).toContainText('All life, 120 km hexagons');
+  await sizes.getByText('17', { exact: true }).click();
+  await expect(legendOf(page)).toContainText('All life, 17 km hexagons');
+  await sizes.getByText('Auto', { exact: true }).click();
+  await expect(page).not.toHaveURL(/rs=/);
+  await expect(legendOf(page)).toContainText('All life, 45 km hexagons');
+});
+
+test('says to zoom in for hexagons too small to draw', async ({ page }) => {
+  await page.goto('/?analyse=1&atab=richness&rs=5&view=-1.50,52.50,3.5');
+  await expect(legendOf(page)).toContainText('All life, 45 km hexagons');
+  await expect(legendOf(page)).toContainText('Zoom in for 17 km hexagons');
+});
+
 test('each tab keeps its own picks', async ({ page }) => {
   await page.goto(HEXAGON);
   await page.getByRole('tab', { name: 'Time series' }).click();
