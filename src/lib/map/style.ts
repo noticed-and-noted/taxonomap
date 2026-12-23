@@ -414,6 +414,8 @@ function ratedLayer(text: string): LayerSpecification {
 
 /** The outline of the hex under the pointer. */
 export const HOVER_LAYER = 'hover-line';
+/** The outline of the picked hex. */
+export const SELECTED_LAYER = 'selected-line';
 
 /** Hover, selection and "near me" layers, drawn above everything. */
 function topLayers({ accent, bg, text }: MapColors): LayerSpecification[] {
@@ -421,7 +423,7 @@ function topLayers({ accent, bg, text }: MapColors): LayerSpecification[] {
     { id: HOVER_LAYER, type: 'line', source: 'hover', paint: { 'line-color': text, 'line-width': 1.5 } },
     ratedLayer(text),
     {
-      id: 'selected-line',
+      id: SELECTED_LAYER,
       type: 'line',
       source: 'selected',
       filter: ['all', ['==', ['geometry-type'], 'Polygon'], ['!', ['has', 'part']]],

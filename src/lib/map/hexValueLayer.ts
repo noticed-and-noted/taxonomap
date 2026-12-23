@@ -2,13 +2,16 @@
  * A MapLibre layer that draws hexes from shapes sent to the graphics card once and a small table of values sent on
  * each change, so a new filter recolours tens of thousands of hexes without rebuilding them.
  */
-import type { CustomLayerInterface, CustomRenderMethodInput, Map as MlMap } from 'maplibre-gl';
+import type { CustomLayerInterface, Map as MlMap } from 'maplibre-gl';
 import type { HexShapes } from '~/lib/richness/hexShapes';
+import { createPrograms, resetDrawing } from './hexPrograms';
 import { FRAGMENT_SHADER, TABLE_WIDTH, vertexShader } from './hexValueShaders';
 
 const VALUES = 4;
 const CORNER_BYTES = 16;
 const OWNER_BYTES = 4;
+
+const programFor = createPrograms({ vertex: vertexShader, fragment: FRAGMENT_SHADER });
 
 /** A colour's red, green and blue, each 0 to 1. */
 export type Rgb = [number, number, number];
@@ -35,24 +38,6 @@ export interface HexValueLayer extends CustomLayerInterface {
 export function parseHexColour(colour: string): Rgb {
   const channel = (at: number) => parseInt(colour.slice(at, at + 2), 16) / 255;
   return [channel(1), channel(3), channel(5)];
-}
-
-function compile(gl: WebGL2RenderingContext, kind: number, source: string): WebGLShader {
-  const shader = gl.createShader(kind)!;
-  gl.shaderSource(shader, source);
-  gl.compileShader(shader);
-  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-    throw new Error(`Hex shader: ${gl.getShaderInfoLog(shader)}`);
-  }
-  return shader;
-}
-
-function link(gl: WebGL2RenderingContext, vertex: string): WebGLProgram {
-  const program = gl.createProgram();
-  gl.attachShader(program, compile(gl, gl.VERTEX_SHADER, vertex));
-  gl.attachShader(program, compile(gl, gl.FRAGMENT_SHADER, FRAGMENT_SHADER));
-  gl.linkProgram(program);
-  return program;
 }
 
 function sendBuffer(gl: WebGL2RenderingContext, target: number, data: Float32Array | Uint32Array): WebGLBuffer {
@@ -94,36 +79,14 @@ function sendTable(gl: WebGL2RenderingContext, table: WebGLTexture, values: Floa
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
 }
 
-type ProjectionData = CustomRenderMethodInput['defaultProjectionData'];
-
-function setUniforms(
-  gl: WebGL2RenderingContext,
-  program: WebGLProgram,
-  projection: ProjectionData,
-  look: HexLook,
-): void {
+function setLookUniforms(gl: WebGL2RenderingContext, program: WebGLProgram, look: HexLook): void {
   const at = (name: string) => gl.getUniformLocation(program, name);
-  gl.uniformMatrix4fv(at('u_projection_matrix'), false, projection.mainMatrix);
-  gl.uniformMatrix4fv(at('u_projection_fallback_matrix'), false, projection.fallbackMatrix);
-  gl.uniform4f(at('u_projection_tile_mercator_coords'), ...projection.tileMercatorCoords);
-  gl.uniform4f(at('u_projection_clipping_plane'), ...projection.clippingPlane);
-  gl.uniform1f(at('u_projection_transition'), projection.projectionTransition);
   gl.uniform3fv(at('colours'), look.colours.flat());
   gl.uniform1fv(at('bins'), look.bins);
   gl.uniform3fv(at('bare'), look.bare);
   gl.uniform1f(at('opacity'), look.opacity);
   gl.uniform1i(at('isByStep'), Number(look.isByStep));
   gl.uniform1i(at('table'), 0);
-  gl.uniform2f(at('screen'), gl.drawingBufferWidth, gl.drawingBufferHeight);
-}
-
-/** Blends over the map, whatever the last layer left set. */
-function resetDrawing(gl: WebGL2RenderingContext): void {
-  gl.enable(gl.BLEND);
-  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-  gl.disable(gl.DEPTH_TEST);
-  gl.disable(gl.STENCIL_TEST);
-  gl.disable(gl.CULL_FACE);
 }
 
 /** What the layer holds on the graphics card. */
@@ -150,18 +113,6 @@ function freeBuffers(gl: WebGL2RenderingContext, { vertices, shapes, table }: He
   gl.deleteVertexArray(vertices);
   gl.deleteTexture(table);
   shapes.forEach((buffer) => gl.deleteBuffer(buffer));
-}
-
-const programsByContext = new WeakMap<WebGL2RenderingContext, Map<string, WebGLProgram>>();
-
-/** The program for the projection MapLibre is drawing with (the globe, the flat map), linked once for every layer. */
-function programFor(gl: WebGL2RenderingContext, input: CustomRenderMethodInput): WebGLProgram {
-  const { variantName, vertexShaderPrelude, define } = input.shaderData;
-  const programs = programsByContext.get(gl) ?? new Map<string, WebGLProgram>();
-  programsByContext.set(gl, programs);
-  const program = programs.get(variantName) ?? link(gl, vertexShader(vertexShaderPrelude, define));
-  programs.set(variantName, program);
-  return program;
 }
 
 /**
@@ -194,8 +145,7 @@ export function createHexValueLayer(id: string, shapes: HexShapes): HexValueLaye
       if (!context || !values || !look) return;
       const { gl, buffers } = context;
       const program = programFor(gl, input);
-      gl.useProgram(program);
-      setUniforms(gl, program, input.defaultProjectionData, look);
+      setLookUniforms(gl, program, look);
       drawHexes(gl, buffers);
     },
     setValues(next) {

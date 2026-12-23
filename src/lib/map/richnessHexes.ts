@@ -9,15 +9,23 @@ import { groupOf, loadCatalogue, type GroupCatalogue } from '~/lib/richness/cata
 import { openGroups, type GroupClient } from '~/lib/richness/groupClient';
 import { VALUES_PER_HEX, type GroupHexes, type GroupView } from '~/lib/richness/groupHexes';
 import type { HexLevel } from '~/lib/richness/groupMaps';
-import { ringNear } from '~/lib/richness/hexRing';
+import { outlineOf } from '~/lib/richness/hexShapes';
 import type { RecordingStep } from '~/lib/richness/steps';
 import { tilesIn } from '~/lib/richness/viewTiles';
 import { coloursFor, hexLevelAt, speciesBins, type RichnessColour } from '~/lib/richness/view';
+import { createHexOutlineLayer } from './hexOutlineLayer';
 import { createHexValueLayer, parseHexColour, type HexValueLayer } from './hexValueLayer';
-import { occOpacity, SPREAD_LAYER } from './style';
+import { HOVER_LAYER, occOpacity, SELECTED_LAYER, SPREAD_LAYER } from './style';
 
 /** The layer's id in the map's style. */
 export const RICHNESS_LAYER = 'richness-hexes';
+/** The id of the layer that outlines the hexagon under the pointer and the picked one. */
+export const RICHNESS_OUTLINE_LAYER = 'richness-outlines';
+/** What is outlined, the last on top, with the layer that outlines Explore's own: they look the same. */
+const OUTLINE_LOOKS = { hover: HOVER_LAYER, picked: SELECTED_LAYER } as const;
+
+/** The hexagon under the pointer, or the picked one. */
+export type RichnessOutline = keyof typeof OUTLINE_LOOKS;
 
 /** How the map is getting on, and the size of its hexagons. */
 export interface RichnessMapState {
@@ -41,8 +49,6 @@ export interface RichnessHexesOptions {
 export interface RichnessHex {
   cell: string;
   level: HexLevel;
-  /** Its outline, lng/lat, closed. */
-  ring: [number, number][];
   /** Species found since 1990. */
   found: number;
   step: RecordingStep;
@@ -56,6 +62,8 @@ export interface RichnessHexes {
   redraw: () => void;
   recolour: () => void;
   hexAt: (lng: number, lat: number) => RichnessHex | undefined;
+  /** Outlines a hexagon, drawn or not, or none. */
+  outline: (kind: RichnessOutline, cell: string | null) => void;
   /** Takes them off the map and stops loading. */
   stop: () => void;
 }
@@ -68,9 +76,9 @@ interface Drawn extends GroupHexes {
   places: Map<string, number>;
 }
 
-/** The outline of the hexagon at a point. */
-export function richnessRing(lng: number, lat: number, level: HexLevel): [number, number][] {
-  return ringNear(latLngToCell(lat, lng, level), lng);
+/** The hexagon that holds a point. */
+export function richnessCell(lng: number, lat: number, level: HexLevel): string {
+  return latLngToCell(lat, lng, level);
 }
 
 function levelOf(map: MlMap): HexLevel {
@@ -84,8 +92,44 @@ function viewOf(map: MlMap, group: number): GroupView {
   return { group, level, tiles: tilesIn(box, level) };
 }
 
+/** The layer of outlines, in the colours and widths the style gives Explore's. */
+function createOutlines(map: MlMap) {
+  const layer = createHexOutlineLayer(RICHNESS_OUTLINE_LAYER);
+  const cells: Partial<Record<RichnessOutline, string | null>> = {};
+
+  function outlined(kind: RichnessOutline) {
+    const cell = cells[kind];
+    const look = OUTLINE_LOOKS[kind];
+    if (!cell || !map.getLayer(look)) return [];
+    const colour = parseHexColour(map.getPaintProperty(look, 'line-color') as string);
+    return [{ corners: outlineOf(cell).corners, colour, width: map.getPaintProperty(look, 'line-width') as number }];
+  }
+
+  const update = () => layer.setOutlines([...outlined('hover'), ...outlined('picked')]);
+
+  function clear() {
+    if (map.getLayer(RICHNESS_OUTLINE_LAYER)) map.removeLayer(RICHNESS_OUTLINE_LAYER);
+  }
+
+  /** Puts them on top of the map's style. */
+  function redraw() {
+    clear();
+    update();
+    map.addLayer(layer);
+  }
+
+  function outline(kind: RichnessOutline, cell: string | null) {
+    if ((cells[kind] ?? null) === cell) return;
+    cells[kind] = cell;
+    update();
+  }
+
+  return { redraw, clear, outline };
+}
+
 /** The hexagons' layer: what is drawn, in what colours, and what is where. */
 function createDrawing(map: MlMap, options: RichnessHexesOptions) {
+  const outlines = createOutlines(map);
   let layer: HexValueLayer | undefined;
   let drawn: Drawn | undefined;
 
@@ -100,6 +144,7 @@ function createDrawing(map: MlMap, options: RichnessHexesOptions) {
 
   function clear() {
     if (map.getLayer(RICHNESS_LAYER)) map.removeLayer(RICHNESS_LAYER);
+    outlines.clear();
   }
 
   function redraw() {
@@ -110,6 +155,7 @@ function createDrawing(map: MlMap, options: RichnessHexesOptions) {
     layer.setValues(drawn.values);
     recolour();
     map.addLayer(layer, SPREAD_LAYER);
+    outlines.redraw();
   }
 
   function show(hexes: GroupHexes, view: GroupView, peak: number) {
@@ -124,15 +170,15 @@ function createDrawing(map: MlMap, options: RichnessHexesOptions) {
     const place = drawn.places.get(cell);
     if (place === undefined) return undefined;
     const step = drawn.values[place * VALUES_PER_HEX + 1] as RecordingStep;
-    return { cell, level, ring: ringNear(cell, lng), found: drawn.found[place]!, step };
+    return { cell, level, found: drawn.found[place]!, step };
   }
 
-  return { show, recolour, redraw, clear, hexAt };
+  return { show, recolour, redraw, clear, hexAt, outline: outlines.outline };
 }
 
 /** Starts drawing on a map, whose style must have Spread's layer: these go just under it. */
 export function createRichnessHexes(map: MlMap, options: RichnessHexesOptions): RichnessHexes {
-  const { show, recolour, redraw, clear, hexAt } = createDrawing(map, options);
+  const { show, recolour, redraw, clear, hexAt, outline } = createDrawing(map, options);
   let catalogue: GroupCatalogue | undefined;
   let client: GroupClient | undefined;
   let isStopped = false;
@@ -171,5 +217,5 @@ export function createRichnessHexes(map: MlMap, options: RichnessHexesOptions): 
     clear();
   }
 
-  return { refresh, redraw, recolour, hexAt, stop };
+  return { refresh, redraw, recolour, hexAt, outline, stop };
 }

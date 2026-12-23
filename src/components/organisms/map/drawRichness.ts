@@ -5,14 +5,7 @@ import { currentTheme, readThemeStyle } from '~/lib/theme';
 import { $hexOpacity } from '~/stores/hex-opacity';
 import { $richnessDrawsMap } from '~/stores/map-filter';
 import { $ramp } from '~/stores/ramp';
-import {
-  $richnessAttempt,
-  $richnessColour,
-  $richnessGroup,
-  $richnessHex,
-  $richnessMap,
-  $richnessRing,
-} from '~/stores/richness';
+import { $richnessAttempt, $richnessColour, $richnessGroup, $richnessHex, $richnessMap } from '~/stores/richness';
 
 type RichnessModule = typeof import('~/lib/map/richnessHexes');
 
@@ -20,6 +13,8 @@ type RichnessModule = typeof import('~/lib/map/richnessHexes');
 export interface RichnessDrawing {
   /** The hexagon drawn at a place; none while another tab or mode is open. */
   hexAt: (lng: number, lat: number) => RichnessHex | undefined;
+  /** Outlines the hexagon under the pointer, or none. */
+  outlineHover: (cell: string | null) => void;
   stop: () => void;
 }
 
@@ -37,7 +32,7 @@ function createHolder(map: MlMap) {
 
   function outlinePicked() {
     const point = $richnessHex.get();
-    $richnessRing.set(hexes && point ? module!.richnessRing(...point) : null);
+    hexes?.outline('picked', point && module!.richnessCell(...point));
   }
 
   async function open() {
@@ -63,7 +58,6 @@ function createHolder(map: MlMap) {
   function close() {
     hexes?.stop();
     hexes = undefined;
-    outlinePicked();
   }
 
   return { current: () => hexes, outlinePicked, open, close };
@@ -92,6 +86,7 @@ export function drawRichness(map: MlMap): RichnessDrawing {
 
   return {
     hexAt: (lng, lat) => current()?.hexAt(lng, lat),
+    outlineHover: (cell) => current()?.outline('hover', cell),
     stop() {
       stops.forEach((unlisten) => unlisten());
       map.off('moveend', refresh);
