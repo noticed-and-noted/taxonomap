@@ -1,20 +1,17 @@
 /**
  * The baked richness maps: which file holds a species group's hexes, and how to read them. `scripts/richness/bake.py`
- * writes the files; the two describe one format. Without the hexagon grid's large library, as the page's first scripts
- * use this.
+ * writes the files; the two describe one format.
  */
 const DATA_PATH = '/richness';
 /** The format `bake.py` writes; a newer one needs a newer page. */
-const FORMAT = 2;
-/** From this resolution up, each file holds one of the globe's base cells. */
-const FIRST_TILED_LEVEL = 4;
-const WHOLE_WORLD_TILE = 0;
+const FORMAT = 3;
 const RECORD_STEPS = 13;
 const WORD_BYTES = 4;
 const DIRECTORY_WORDS = 2;
 
-/** An H3 resolution with baked maps. */
-export type HexLevel = 2 | 3 | 4 | 5;
+/** One of Explore's grid levels with baked maps, the finest last. */
+export const HEX_LEVELS = [2, 3, 4, 5, 6] as const;
+export type HexLevel = (typeof HEX_LEVELS)[number];
 
 /** Which files the bake wrote. */
 export interface GroupIndex {
@@ -37,7 +34,7 @@ export interface GroupTable {
   /** The smallest group around each one, -1 for all life. */
   parents: number[];
   species: number[];
-  /** The richness each group's colours are fitted to, for hexes 120 km wide. */
+  /** The richness each group's colours are fitted to, at grid level 4. */
   peaks: number[];
 }
 
@@ -46,7 +43,7 @@ export const FIRMNESS = { none: 0, thin: 1, low: 2, firm: 3 } as const;
 
 /** A group's hexes in one tile, a column for each number. */
 export interface TileHexes {
-  /** Places within the tile, rising (see hexPlaces.ts). */
+  /** Places within the tile, rising (see hexGrid.ts). */
   places: Uint32Array;
   /** Estimated species; 0 where there is no estimate. */
   richness: Uint16Array;
@@ -83,16 +80,6 @@ export async function loadGroups(): Promise<{ index: GroupIndex; table: GroupTab
   return { index, table: await loadTable(index) };
 }
 
-/** The tile that holds a cell, by the cell's base cell. */
-export function tileOf(baseCell: number, level: HexLevel): number {
-  return level < FIRST_TILED_LEVEL ? WHOLE_WORLD_TILE : baseCell;
-}
-
-/** How many places come before a tile's. */
-export function tileStart(tile: number, level: HexLevel): number {
-  return tile * 7 ** level;
-}
-
 /** The file that would hold a group's hexes in a tile, or undefined when the tile has none. */
 export function fileOf(
   { version, files }: GroupIndex,
@@ -124,7 +111,7 @@ function blockOf(file: ArrayBuffer, group: number): Uint8Array<ArrayBuffer> | un
 }
 
 /** Turns steps between places into places. */
-function addUp(steps: Uint16Array): Uint32Array {
+function addUp(steps: Uint32Array): Uint32Array {
   let place = 0;
   return Uint32Array.from(steps, (step) => (place += step));
 }
@@ -139,13 +126,13 @@ export async function readHexes(file: ArrayBuffer, group: number): Promise<TileH
   const inflated = new Blob([block]).stream().pipeThrough(new DecompressionStream('deflate'));
   const bytes = await new Response(inflated).arrayBuffer();
   const [count = 0] = new Uint32Array(bytes, 0, 1);
-  // Three columns of two bytes, then three of one, the middle of which (sample coverage) nothing here uses.
-  const wide = (column: number) => new Uint16Array(bytes, WORD_BYTES + column * 2 * count, count);
-  const narrow = (column: number) => new Uint8Array(bytes, WORD_BYTES + (6 + column) * count, count);
+  // A column of four bytes, two of two, then three of one, the middle of which (sample coverage) nothing here uses.
+  const wide = (column: number) => new Uint16Array(bytes, WORD_BYTES + (4 + column * 2) * count, count);
+  const narrow = (column: number) => new Uint8Array(bytes, WORD_BYTES + (8 + column) * count, count);
   return {
-    places: addUp(wide(0)),
-    richness: wide(1),
-    found: wide(2),
+    places: addUp(new Uint32Array(bytes, WORD_BYTES, count)),
+    richness: wide(0),
+    found: wide(1),
     records: Float32Array.from(narrow(0), (code) => Math.exp(code / RECORD_STEPS)),
     firmness: narrow(2),
   };

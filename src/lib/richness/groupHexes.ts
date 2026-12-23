@@ -1,7 +1,7 @@
 /** Puts together what the map draws for a species group: its hexes in every tile in view, their shapes and numbers. */
-import { cellAt } from './hexPlaces';
+import { tileSize } from './hexGrid';
 import { shapesOf, type HexShapes } from './hexShapes';
-import { fileOf, readHexes, tileStart, type GroupIndex, type HexLevel, type TileHexes } from './groupMaps';
+import { fileOf, readHexes, type GroupIndex, type HexLevel, type TileHexes } from './groupMaps';
 import { recordingStep } from './steps';
 
 /** Likely species, step on the recording scale, records and one unused: the numbers hexValueLayer.ts draws from. */
@@ -16,7 +16,7 @@ export interface GroupView {
 
 /** The hexes to draw. */
 export interface GroupHexes {
-  /** Each one's place among all the globe's hexes of its size (hexPlaces.ts), rising. */
+  /** Each one's place among all the globe's hexes of its size (hexGrid.ts), rising. */
   places: Uint32Array;
   shapes: HexShapes;
   /** `VALUES_PER_HEX` for each hex; the likely species are -1 where they can't be told. */
@@ -36,7 +36,7 @@ async function readTile(index: GroupIndex, { group, level }: GroupView, tile: nu
   const response = await fetch(path);
   if (!response.ok) throw new Error(`Richness data: ${path} answered ${response.status}`);
   const hexes = await readHexes(await response.arrayBuffer(), group);
-  return hexes && { start: tileStart(tile, level), hexes };
+  return hexes && { start: tile * tileSize(level), hexes };
 }
 
 function valuesOf({ richness, found, firmness, records }: TileHexes): Float32Array {
@@ -84,6 +84,5 @@ export async function loadGroupHexes(index: GroupIndex, view: GroupView): Promis
     found.set(hexes.found, first);
     first += hexes.places.length;
   }
-  const cells = Array.from(places, (place) => cellAt(place, view.level));
-  return { places, shapes: shapesOf(cells), values, found };
+  return { places, shapes: shapesOf(places, view.level), values, found };
 }

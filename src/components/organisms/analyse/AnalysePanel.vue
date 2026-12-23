@@ -20,9 +20,9 @@ import { useSpreadBaselines } from '~/composables/useSpreadBaselines';
 import { useSpreadCells } from '~/composables/useSpreadCells';
 import { recordingGroup } from '~/lib/analyse/effort';
 import { NO_RAIL_QUERY } from '~/lib/breakpoints';
-import { coordinates } from '~/lib/format';
+import { coordinates, roundedKm } from '~/lib/format';
 import { getSpecies } from '~/lib/gbif';
-import { HEX_WIDTH_KM } from '~/lib/richness/view';
+import { hexWidthKm } from '~/lib/richness/hexGrid';
 import {
   $analyseGroup,
   $analyseTab,
@@ -78,7 +78,7 @@ const title = computed(() => {
 function richnessSubtitle(): string[] {
   if (!richnessHex.value || isPickingGroup.value) return ['Pick a species group'];
   const [lng, lat, level] = richnessHex.value;
-  return [coordinates(lng, lat), `${HEX_WIDTH_KM[level]} km wide`];
+  return [coordinates(lng, lat), `${roundedKm(hexWidthKm(level, lat))} wide`];
 }
 
 /**

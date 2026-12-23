@@ -11,7 +11,7 @@ import { SHEET_QUERY } from '~/lib/breakpoints';
 import type { UiErrorKind } from '~/lib/gbif';
 import { groupRef, type GroupCatalogue } from '~/lib/richness/catalogue';
 import type { GroupName } from '~/lib/richness/groupSearch';
-import { HEX_WIDTH_KM, pickedLevel, RICHNESS_SIZES, type RichnessColour, type RichnessSize } from '~/lib/richness/view';
+import { RICHNESS_SIZES, SIZE_NAMES, type RichnessColour, type RichnessSize } from '~/lib/richness/view';
 import { $analysePanelOpen } from '~/stores/mode';
 import {
   $richnessColour,
@@ -37,11 +37,7 @@ const COLOURS = [
   { value: 'recorded', label: 'How well recorded' },
   { value: 'species', label: 'Species' },
 ] as const;
-const SIZES = RICHNESS_SIZES.map((value) => {
-  const level = pickedLevel(value);
-  if (!level) return { value, label: 'Auto' };
-  return { value, label: String(HEX_WIDTH_KM[level]), spokenLabel: `${HEX_WIDTH_KM[level]} km` };
-});
+const SIZES = RICHNESS_SIZES.map((value) => ({ value, ...SIZE_NAMES[value] }));
 
 const storedColour = useStore($richnessColour);
 const colour = computed({
@@ -133,13 +129,14 @@ watch(
         </span>
         <SegmentedControl v-model="colour" class="text-xs" legend="Colour the map by" :options="COLOURS" />
         <span class="flex items-center gap-1 text-xs text-muted">
-          Hexagons, km
-          <InfoTip label="About the hexagon width">
-            Auto picks a width to suit the zoom. Smaller hexagons show more detail, but fewer of them have enough
-            records to judge. Zoomed too far out for the width you pick, the map shows the next one up.
+          Hexagon size
+          <InfoTip label="About the hexagon size">
+            Auto shows the same hexagons as Explore, down to extra small. Smaller hexagons show more detail, but fewer
+            of them have enough records to judge. Zoomed too far out for the size you pick, the map shows the next one
+            up. Hexagons cover less ground towards the poles, so compare species between places at similar latitudes.
           </InfoTip>
         </span>
-        <SegmentedControl v-model="size" class="text-xs tabular-nums" legend="Hexagon width" :options="SIZES" />
+        <SegmentedControl v-model="size" class="text-xs" legend="Hexagon size" :options="SIZES" />
         <!-- On phones the open sheet covers the legend, which says so elsewhere. -->
         <RichnessZoomHint class="w-full rail:hidden" />
       </div>

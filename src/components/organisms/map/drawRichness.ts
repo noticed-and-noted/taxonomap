@@ -1,6 +1,7 @@
 /** Draws the richness maps on the page's map while Analyse's Richness tab is open, as its stores ask. */
 import type { Map as MlMap } from 'maplibre-gl';
 import type { RichnessHex, RichnessHexes } from '~/lib/map/richnessHexes';
+import type { GridHex } from '~/lib/richness/hexGrid';
 import { currentTheme, readThemeStyle } from '~/lib/theme';
 import { $hexOpacity } from '~/stores/hex-opacity';
 import { $richnessDrawsMap } from '~/stores/map-filter';
@@ -21,7 +22,7 @@ export interface RichnessDrawing {
   /** The hexagon drawn at a place; none while another tab or mode is open. */
   hexAt: (lng: number, lat: number) => RichnessHex | undefined;
   /** Outlines the hexagon under the pointer, or none. */
-  outlineHover: (cell: string | null) => void;
+  outlineHover: (hex: GridHex | null) => void;
   stop: () => void;
 }
 
@@ -39,7 +40,7 @@ function createHolder(map: MlMap) {
 
   function outlinePicked() {
     const point = $richnessHex.get();
-    hexes?.outline('picked', point && module!.richnessCell(...point));
+    hexes?.outline('picked', point && module!.richnessHexAt(...point));
   }
 
   async function open() {
@@ -95,7 +96,7 @@ export function drawRichness(map: MlMap): RichnessDrawing {
 
   return {
     hexAt: (lng, lat) => current()?.hexAt(lng, lat),
-    outlineHover: (cell) => current()?.outline('hover', cell),
+    outlineHover: (hex) => current()?.outline('hover', hex),
     stop() {
       stops.forEach((unlisten) => unlisten());
       map.off('moveend', refresh);

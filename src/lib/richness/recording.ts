@@ -3,35 +3,22 @@
  * the species likely to live there. The app shows the step a hexagon falls on and the species found, and never the
  * estimate itself, which would claim more than it knows.
  */
-import { cellArea, getBaseCellNumber, latLngToCell, UNITS } from 'h3-js';
 import { getSpecies, type NameUsage } from '~/lib/gbif';
+import { ringAreaKm2 } from '~/lib/map/ringArea';
 import { loadCatalogue } from './catalogue';
 import {
   fileOf,
+  HEX_LEVELS,
   loadIndex,
   mainFileOf,
   readHexes,
-  tileOf,
-  tileStart,
   type GroupIndex,
   type GroupTable,
   type HexLevel,
 } from './groupMaps';
 import { nameOf } from './groupSearch';
-import { placeOf } from './hexPlaces';
-import { ringNear } from './hexRing';
+import { hexAt, hexWidthKm, ringNear, tileOf, tileSize } from './hexGrid';
 import { RECORDING_STEPS, recordingStep, type RecordingStep } from './steps';
-import { HEX_WIDTH_KM } from './view';
-
-/** Each hex size's mean area, smallest first. */
-const HEX_SIZES: readonly { level: HexLevel; areaKm2: number }[] = [
-  { level: 5, areaKm2: 253 },
-  { level: 4, areaKm2: 1_770 },
-  { level: 3, areaKm2: 12_393 },
-  { level: 2, areaKm2: 86_801 },
-];
-/** The largest cell still rated, as a multiple of the largest hexagon: past it, the hexagon says little about the cell. */
-const MOST_CELL_SHARE = 2;
 
 const ALL_LIFE = 'Life';
 /** English names for the main groups, in the order `bake.py` lists them. */
@@ -90,11 +77,9 @@ interface HexPlace {
   place: number;
 }
 
-/** The hexagon to rate a cell by: the smallest at least as large as the cell, or undefined for a cell too large for any. */
-function hexSizeFor(cellAreaKm2: number) {
-  const largest = HEX_SIZES.at(-1)!;
-  const fits = HEX_SIZES.find(({ areaKm2 }) => areaKm2 >= cellAreaKm2);
-  return fits ?? (cellAreaKm2 <= largest.areaKm2 * MOST_CELL_SHARE ? largest : undefined);
+/** The level to rate one of Explore's cells at: its own, or the maps' finest; undefined for a cell too large for any. */
+function ratedLevel(cellLevel: number): HexLevel | undefined {
+  return HEX_LEVELS.findLast((level) => level <= cellLevel);
 }
 
 async function fetchFile(path: string, signal: AbortSignal): Promise<ArrayBuffer> {
@@ -182,39 +167,39 @@ async function rateTaxon(
   return { overall: await rateGroup(index, hexPlace, group, title, signal), groups: [] };
 }
 
-/** The hexagon at a point, with its longitude on the point's own copy of the world. */
-function hexagonAt([lng, lat]: readonly [number, number], level: HexLevel): { hex: RatedHex; hexPlace: HexPlace } {
-  const cell = latLngToCell(lat, lng, level);
-  const tile = tileOf(getBaseCellNumber(cell), level);
+/** The hexagon at a point, with its longitude on the point's own copy of the world; undefined past the grid's ends. */
+function hexagonAt(
+  point: readonly [number, number],
+  level: HexLevel,
+): { hex: RatedHex; hexPlace: HexPlace } | undefined {
+  const [lng, lat] = point;
+  const found = hexAt([lng, lat], level);
+  if (!found) return undefined;
+  const ring = ringNear(found, lng);
   return {
-    hex: {
-      ring: ringNear(cell, lng),
-      areaKm2: cellArea(cell, UNITS.km2),
-      widthKm: HEX_WIDTH_KM[level],
-      level,
-      point: [lng, lat],
-    },
-    hexPlace: { level, tile, place: placeOf(cell, level) - tileStart(tile, level) },
+    hex: { ring, areaKm2: ringAreaKm2(ring), widthKm: hexWidthKm(level, lat), level, point },
+    hexPlace: { level, tile: tileOf(found), place: found.place % tileSize(level) },
   };
 }
 
 /**
- * How well recorded the hexagon around a map cell is.
+ * How well recorded one of Explore's cells is, or the hexagon around it where the cell is finer than the maps go.
  * @param centre The cell's centre, lng/lat; its longitude may be on another copy of the world.
- * @param cellAreaKm2 The cell's area, which picks the hexagon's size.
+ * @param cellLevel The cell's grid level.
  * @param taxonKey One group to rate, or undefined for all life and each main group.
  * @returns Null when there is no rating to give: the cell is too large, or the taxon isn't a mapped group.
  * @throws Error when the maps can't be loaded.
  */
 export async function recordingAround(
-  [lng, lat]: readonly [number, number],
-  cellAreaKm2: number,
+  centre: readonly [number, number],
+  cellLevel: number,
   taxonKey: number | undefined,
   signal: AbortSignal,
 ): Promise<Recording | null> {
-  const size = hexSizeFor(cellAreaKm2);
-  if (!size) return null;
-  const { hex, hexPlace } = hexagonAt([lng, lat], size.level);
+  const level = ratedLevel(cellLevel);
+  const hexagon = level && hexagonAt(centre, level);
+  if (!hexagon) return null;
+  const { hex, hexPlace } = hexagon;
   const index = await loadIndex();
   signal.throwIfAborted();
   const ratings =
@@ -229,7 +214,7 @@ export async function recordingAround(
  * @param point Anywhere in the hexagon, lng/lat.
  * @param group The group's place in the table.
  * @param title What to call it.
- * @throws Error when the maps can't be loaded.
+ * @throws Error when the maps can't be loaded, or don't reach the point.
  */
 export async function recordingIn(
   point: readonly [number, number],
@@ -237,7 +222,9 @@ export async function recordingIn(
   { group, title }: Pick<GroupRating, 'group' | 'title'>,
   signal: AbortSignal,
 ): Promise<Recording> {
-  const { hex, hexPlace } = hexagonAt(point, level);
+  const hexagon = hexagonAt(point, level);
+  if (!hexagon) throw new Error('Richness data: no hexagon there');
+  const { hex, hexPlace } = hexagon;
   const index = await loadIndex();
   signal.throwIfAborted();
   const main = await rateMainGroups(index, hexPlace, signal);

@@ -585,9 +585,9 @@ function showRichnessTip(point: ScreenPoint) {
     clearHover();
     return;
   }
-  richness!.outlineHover(hex.cell);
+  richness!.outlineHover(hex);
   const text = speciesCountText(hex.found);
-  tooltip.value = { x: point.x, y: point.y, wkt: hex.cell, text, detail: RECORDING_LABELS[hex.step] };
+  tooltip.value = { x: point.x, y: point.y, wkt: String(hex.place), text, detail: RECORDING_LABELS[hex.step] };
 }
 
 /** Picks Richness's hexagon at a point for the panel, or drops the picked one. */

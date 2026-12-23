@@ -19,7 +19,7 @@ function packBlock(hexes: readonly PackedHex[]): Buffer {
   const steps = hexes.map(({ place }, index) => place - (hexes[index - 1]?.place ?? 0));
   const columns = [
     Uint32Array.of(hexes.length),
-    Uint16Array.from(steps),
+    Uint32Array.from(steps),
     Uint16Array.from(hexes, ({ richness }) => richness),
     Uint16Array.from(hexes, ({ found }) => found),
     Uint8Array.from(hexes, ({ records }) => records),
@@ -48,9 +48,9 @@ export const GROUPS: GroupTable = {
 
 /** The files the unit tests ask for. */
 export const INDEX: GroupIndex = {
-  format: 2,
+  format: 3,
   version: 'v1',
   snapshot: '2026-12-01',
   main: { Life: 0, Aves: 3 },
-  files: { 2: { 0: [0, 3] }, 3: { 0: [0] }, 4: { 12: [3], 13: [0] }, 5: {} },
+  files: { 2: { 0: [0, 3] }, 3: { 0: [0] }, 4: { 0: [0] }, 5: { 12: [3], 13: [0] }, 6: {} },
 };

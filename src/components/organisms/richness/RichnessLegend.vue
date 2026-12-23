@@ -7,10 +7,11 @@ import { useStore } from '@nanostores/vue';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import LegendAction from '~/components/atoms/LegendAction.vue';
 import { useRichnessGroup } from '~/composables/useRichnessGroup';
+import { roundedKm } from '~/lib/format';
 import { STEP_SIZES } from '~/lib/map/hexValueShaders';
 import { rampColors } from '~/lib/ramp';
 import { RECORDING_STEPS } from '~/lib/richness/steps';
-import { HEX_WIDTH_KM, stepColours } from '~/lib/richness/view';
+import { stepColours } from '~/lib/richness/view';
 import { RECORDING_LABELS } from '~/lib/stats/wording';
 import { $ramp } from '~/stores/ramp';
 import { $richnessColour, $richnessMap, retryRichness } from '~/stores/richness';
@@ -42,7 +43,7 @@ onBeforeUnmount(() => {
 const isBySpecies = computed(() => colour.value === 'species');
 const words = computed(() => WORDS[colour.value]);
 const colours = computed(() => (isBySpecies.value ? ramp.value : stepColours(ramp.value)));
-const subject = computed(() => `${group.value?.title ?? 'All life'}, ${HEX_WIDTH_KM[map.value.level]} km hexagons`);
+const subject = computed(() => `${group.value?.title ?? 'All life'}, ${roundedKm(map.value.widthKm)} hexagons`);
 const isBlank = computed(() => map.value.status === 'empty' || map.value.status === 'failed');
 </script>
 

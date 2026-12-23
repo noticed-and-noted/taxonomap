@@ -11,6 +11,7 @@ import type { OccurrenceFilter } from '~/lib/gbif';
 import { loadCatalogue } from '~/lib/richness/catalogue';
 import type { GroupName } from '~/lib/richness/groupSearch';
 import { taxonKeysOf } from '~/lib/richness/groupTaxa';
+import { hexAreaAt } from '~/lib/richness/hexArea';
 import type { RichnessPoint } from '~/stores/richness';
 import NearbySpecies from './NearbySpecies.vue';
 import NewSpecies from './NewSpecies.vue';
@@ -30,16 +31,14 @@ const {
   reload,
 } = useStat({ section, inputs: () => JSON.stringify([props.hex, props.group.group]), load: findPlace });
 
-/** What to ask GBIF for, or null when it has no such group. */
+/** What to ask GBIF for, or null when it has no such group or the grid doesn't reach the point. */
 async function findPlace(signal: AbortSignal): Promise<{ area: OccurrenceFilter; around: string[] } | null> {
   const [lng, lat, level] = props.hex;
   const { table } = await loadCatalogue();
   const taxonKeys = await taxonKeysOf(table, props.group.group, signal);
   if (!taxonKeys) return null;
-  // Loaded on first use: it brings the hexagon grid's library with it.
-  const { hexAreaAt } = await import('~/lib/richness/hexArea');
-  const { hexagon, around } = hexAreaAt([lng, lat], level);
-  return { area: { taxonKeys, geometry: hexagon }, around };
+  const hexArea = hexAreaAt([lng, lat], level);
+  return hexArea ? { area: { taxonKeys, geometry: hexArea.hexagon }, around: hexArea.around } : null;
 }
 </script>
 
