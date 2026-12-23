@@ -20,13 +20,11 @@ import duckdb
 import numpy as np
 
 from groups import RANKS, Group, all_groups, number_species, parents_of, row_ranges
-from hexes import CHILDREN, hexes_at, neighbours, place_sql
+from grid import MACROS, neighbours, place_sql, places_at, tile_size
 
 HERE = Path(__file__).resolve().parent
-FORMAT = 2
-COARSEST, REFERENCE, FINEST = 2, 3, 5
-# From this resolution up, files hold one of the globe's 122 base cells, so a zoomed-in map loads only its surroundings.
-FIRST_TILED = 4
+FORMAT = 3
+COARSEST, REFERENCE, FINEST = 2, 4, 6
 FILE_BYTES = 200_000
 # NEST needs this many species in a hex, so a group that never has them has no richness map.
 LEAST_SPECIES = 6
@@ -76,16 +74,16 @@ def pointer(values: np.ndarray) -> ctypes.c_void_p:
 class Level:
     """One hex size's rows, sorted by species, and what its workers share."""
 
-    def __init__(self, connection: duckdb.DuckDBPyConnection, resolution: int, library: ctypes.CDLL):
+    def __init__(self, connection: duckdb.DuckDBPyConnection, number: int, library: ctypes.CDLL):
         rows = connection.execute(
-            f'select place, number, records from rows{resolution} order by number, place'
+            f'select place, number, records from rows{number} order by number, place'
         ).fetchnumpy()
-        self.resolution = resolution
+        self.number = number
         self.places, self.species, self.records = (
             np.ascontiguousarray(rows[name], np.uint32) for name in ('place', 'number', 'records')
         )
-        self.near = neighbours(connection, np.unique(self.places), resolution)
-        self.slots = np.zeros(hexes_at(resolution), np.int32)
+        self.near = neighbours(np.unique(self.places), number)
+        self.slots = np.zeros(places_at(number), np.int32)
         self.library = library
 
     def map_group(self, group: Group, start: int, stop: int) -> dict[str, np.ndarray]:
@@ -102,12 +100,12 @@ class Level:
         return {name: column[:held] for name, column in columns.items()}
 
 
-def encode(columns: dict[str, np.ndarray], tile_size: int) -> bytes:
+def encode(columns: dict[str, np.ndarray], size: int) -> bytes:
     """Packs one tile's hexes: the count, then each column in turn, compressed."""
     has_richness = columns['richness'] >= 0
     firmness = 1 + (columns['depths'] >= THIN_DEPTH) + (columns['depths'] >= FIRM_DEPTH)
     streams = [
-        np.diff(columns['cells'] % tile_size, prepend=0).astype('<u2'),
+        np.diff(columns['cells'] % size, prepend=0).astype('<u4'),
         np.where(has_richness, np.minimum(np.rint(columns['richness']), LARGEST_COUNT), 0).astype('<u2'),
         np.minimum(columns['found'], LARGEST_COUNT).astype('<u2'),
         np.rint(np.log(columns['records']) * RECORD_STEPS).astype('u1'),
@@ -115,11 +113,6 @@ def encode(columns: dict[str, np.ndarray], tile_size: int) -> bytes:
         np.where(has_richness, firmness, 0).astype('u1'),
     ]
     return zlib.compress(b''.join([np.uint32(len(has_richness)).tobytes(), *(s.tobytes() for s in streams)]), 9)
-
-
-def tile_size_at(resolution: int) -> int:
-    """How many hexes one tile spans."""
-    return CHILDREN**resolution if resolution >= FIRST_TILED else hexes_at(resolution)
 
 
 def peak_of(columns: dict[str, np.ndarray]) -> int:
@@ -135,7 +128,7 @@ level: Level  # The hex size being baked. Workers are forked, so they share it w
 
 def bake_groups(task: list[tuple[int, Group, int, int]]) -> list[tuple[int, int, int, dict[int, bytes]]]:
     """Maps some groups: each one's place in the list, most species in a hex, peak and packed tiles."""
-    size = tile_size_at(level.resolution)
+    size = tile_size(level.number)
     results = []
     for place, group, start, stop in task:
         columns = level.map_group(group, start, stop)
@@ -164,11 +157,11 @@ def split_tasks(groups: list[Group], ranges: np.ndarray) -> list[list[tuple[int,
     return [*tasks, waiting] if waiting else tasks
 
 
-def bake_level(connection: duckdb.DuckDBPyConnection, resolution: int, groups: list[Group], library: ctypes.CDLL):
+def bake_level(connection: duckdb.DuckDBPyConnection, number: int, groups: list[Group], library: ctypes.CDLL):
     """Every group's map at one hex size, in the groups' order."""
     global level
-    level = Level(connection, resolution, library)
-    say('resolution', resolution, 'rows', len(level.places))
+    level = Level(connection, number, library)
+    say('level', number, 'rows', len(level.places))
     tasks = split_tasks(groups, row_ranges(groups, level.species))
     with multiprocessing.get_context('fork').Pool(WORKERS) as pool:
         results = [result for batch in pool.imap_unordered(bake_groups, tasks) for result in batch]
@@ -218,22 +211,26 @@ def write_level(results: list, main: set[int], folder: Path) -> dict[str, list[i
 
 
 def load_rows(counts: Path, spill: Path) -> duckdb.DuckDBPyConnection:
-    """Adds up the batches, and builds each hex size's rows from the one below it."""
-    connection = duckdb.connect()
-    connection.execute('install h3 from community; load h3')
+    """Adds up the batches, then each hex size's rows from the pieces its hexes share with the others'."""
+    spill.mkdir(parents=True, exist_ok=True)
+    database = spill / 'rows.duckdb'
+    database.unlink(missing_ok=True)
+    connection = duckdb.connect(str(database))
     connection.execute(f"set memory_limit='9GB'; set temp_directory='{spill}'; set preserve_insertion_order=false")
     connection.execute('set enable_progress_bar=false')
+    connection.execute(MACROS)
     connection.execute(f"create view counts as select * from '{counts}/*.parquet'")
     say('species', number_species(connection))
+    levels = range(COARSEST, FINEST + 1)
     # Records at 0°, 0° have lost their real place.
-    connection.execute(f"""create table rows{FINEST} as
-        select {place_sql('cell', FINEST)} as place, number, sum(records)::uinteger as records
+    connection.execute(f"""create table pieces as
+        select {', '.join(f'place{number}' for number in levels)}, number, sum(records)::uinteger as records
         from counts join species using (species)
-        where cell <> h3_latlng_to_cell(0, 0, {FINEST})::ubigint group by all""")
-    for resolution in range(FINEST - 1, COARSEST - 1, -1):
-        connection.execute(f"""create table rows{resolution} as
-            select (place // {CHILDREN})::uinteger as place, number, sum(records)::uinteger as records
-            from rows{resolution + 1} group by all""")
+        where place{FINEST} <> {place_sql(FINEST, 'world_across(0)', 'world_down(0)')} group by all""")
+    say('pieces added up')
+    for number in levels:
+        connection.execute(f"""create table rows{number} as
+            select place{number} as place, number, sum(records)::uinteger as records from pieces group by all""")
     say('rows added up')
     return connection
 
@@ -265,11 +262,11 @@ def bake(counts: Path, output: Path, snapshot: str, version: str) -> None:
     main = main_groups(groups)
     say('main groups', ', '.join(main))
     files = {}
-    for resolution in range(COARSEST, FINEST + 1):
-        results = bake_level(connection, resolution, groups, library)
-        if resolution == REFERENCE:
+    for number in range(COARSEST, FINEST + 1):
+        results = bake_level(connection, number, groups, library)
+        if number == REFERENCE:
             write_groups(groups, [peak for _, _, peak, _ in results], folder)
-        files[resolution] = write_level(results, set(main.values()), folder / str(resolution))
+        files[number] = write_level(results, set(main.values()), folder / str(number))
     index = {'format': FORMAT, 'version': version, 'snapshot': snapshot, 'main': main, 'files': files}
     (output / 'index.json').write_text(json.dumps(index, separators=(',', ':')))
     (output / 'group_map.so').unlink()
