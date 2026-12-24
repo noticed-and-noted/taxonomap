@@ -4,7 +4,7 @@ import { createApp, effectScope, ref } from 'vue';
 import type { OmniboxListOption } from '~/components/organisms/site/omniboxOptions';
 import { useOmniboxGoTo, type OmniboxState } from '~/composables/useOmniboxGoTo';
 import { useSearchShortcut } from '~/composables/useSearchShortcut';
-import { isShortcut, modifierKey } from '~/lib/shortcut-keys';
+import { choiceModifierKey, choiceNumber, isShortcut, modifierKey } from '~/lib/shortcut-keys';
 import { rememberPlace, rememberTaxon } from '~/stores/recent-searches';
 import { memoryStorage } from './helpers/storage';
 
@@ -103,6 +103,21 @@ describe('the search shortcut', () => {
     expect(isShortcut(press({ key: 'K', ctrlKey: true, shiftKey: true }), 'k')).toBe(false);
     expect(isShortcut(press({ key: 'k', ctrlKey: true, altKey: true }), 'k')).toBe(false);
     expect(isShortcut(press({ key: 'j', ctrlKey: true }), 'k')).toBe(false);
+  });
+
+  it('numbers choices with Option or Alt, by the key’s place', () => {
+    stubPlatform('MacIntel');
+    expect(choiceModifierKey()).toBe('⌥');
+    stubPlatform('Win32');
+    expect(choiceModifierKey()).toBe('Alt');
+    // Option 2 types a symbol on a Mac.
+    expect(choiceNumber(press({ key: '™', code: 'Digit2', altKey: true }))).toBe(2);
+    expect(choiceNumber(press({ key: '3', code: 'Numpad3', altKey: true }))).toBe(3);
+    expect(choiceNumber(press({ key: '0', code: 'Digit0', altKey: true }))).toBeNull();
+    expect(choiceNumber(press({ key: '2', code: 'Digit2' }))).toBeNull();
+    for (const held of ['metaKey', 'ctrlKey', 'shiftKey']) {
+      expect(choiceNumber(press({ key: '2', code: 'Digit2', altKey: true, [held]: true }))).toBeNull();
+    }
   });
 
   it.each([

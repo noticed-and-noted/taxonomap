@@ -32,6 +32,7 @@ import { sortByRank, type NameHit } from '~/lib/gbif';
 import type { Place } from '~/lib/geocode';
 import type { OpeningId } from '~/lib/openings';
 import { richnessGroupOf } from '~/lib/richness/groupOfTaxon';
+import { choiceNumber } from '~/lib/shortcut-keys';
 import { aboutPath } from '~/lib/species/links';
 import { openAbout as openAboutPanel } from '~/stores/about';
 import { showMapDestination } from '~/stores/destination';
@@ -357,6 +358,19 @@ async function onEnter(event: KeyboardEvent) {
   else showPlaces();
 }
 
+/** Opens the preview's numbered choice, for what's typed rather than an earlier text's result, as Enter does. */
+async function onChoiceKey(event: KeyboardEvent, number: number) {
+  if (!open.value || !previewHit.value) return;
+  // Option and a number would otherwise type a symbol.
+  event.preventDefault();
+  const typed = query.value;
+  await settle();
+  const opening = openings.value[number - 1];
+  if (query.value !== typed || !previewHit.value || !opening) return;
+  if (opening.id === 'richness' && hasNoRichness.value) return;
+  void openIn(previewHit.value, opening.id);
+}
+
 /** Moves the highlight by `delta` rows, wrapping at either end. */
 function stepActive(delta: number) {
   const count = options.value.length;
@@ -365,9 +379,12 @@ function stepActive(delta: number) {
   active.value = count ? (from + delta + count) % count : 0;
 }
 
-/** Combobox keys: arrows move, Enter picks, Escape closes the list and then clears the box. */
+/** Combobox keys: arrows move, Enter picks, Option or Alt and a number opens one of the preview's choices, Escape closes the list and then clears the box. */
 function onKeydown(event: KeyboardEvent) {
-  if (event.key === 'ArrowDown') {
+  const number = choiceNumber(event);
+  if (number !== null) {
+    void onChoiceKey(event, number);
+  } else if (event.key === 'ArrowDown') {
     event.preventDefault();
     if (!open.value) reopen();
     stepActive(1);

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 /**
- * The preview's "Open in" choices, the main one (what Enter does) first and outlined. Phones: icon tiles over captions,
- * as the filter rail. From 640 px: a list of rows.
+ * The preview's "Open in" choices, the main one (what Enter does) first. Phones: icon tiles over captions,
+ * as the filter rail. From 640 px: a list of rows, each with its shortcut (Option or Alt and its place in the list).
  */
 import KeyHint from '~/components/atoms/KeyHint.vue';
 import PathIcon from '~/components/atoms/PathIcon.vue';
 import type { Opening, OpeningId } from '~/lib/openings';
+import { choiceModifierKey } from '~/lib/shortcut-keys';
 
 const { openings, aboutHref, hasNoRichness } = defineProps<{
   openings: Opening[];
@@ -15,6 +16,8 @@ const { openings, aboutHref, hasNoRichness } = defineProps<{
   hasNoRichness: boolean;
 }>();
 const emit = defineEmits<{ pick: [id: OpeningId] }>();
+
+const modifier = choiceModifierKey();
 
 const isUnavailable = (id: OpeningId) => id === 'richness' && hasNoRichness;
 
@@ -33,15 +36,18 @@ function pick(id: OpeningId) {
       :type="opening.id === 'about' ? undefined : 'button'"
       :href="opening.id === 'about' ? aboutHref : undefined"
       class="opening"
-      :class="{ main: index === 0 }"
       :aria-disabled="isUnavailable(opening.id) || undefined"
+      :aria-keyshortcuts="`Alt+${index + 1}`"
       :title="isUnavailable(opening.id) ? 'No richness map of this group' : undefined"
       @mousedown.prevent
       @click="pick(opening.id)"
     >
       <span class="opening-icon"><PathIcon :path="opening.icon" /></span>
       <span class="opening-label">{{ opening.label }}</span>
-      <KeyHint v-if="index === 0" keys="↵" class="enter-hint" aria-hidden="true" />
+      <span v-if="!isUnavailable(opening.id)" class="hint" aria-hidden="true">
+        <KeyHint v-if="index === 0" keys="↵" />
+        <template v-else><KeyHint :keys="modifier" /><KeyHint :keys="String(index + 1)" /></template>
+      </span>
     </component>
   </div>
 </template>
@@ -85,11 +91,6 @@ function pick(id: OpeningId) {
   height: 1.125rem;
 }
 
-.main .opening-icon {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-
 .opening-label {
   color: var(--text-muted);
   font-size: 0.6875rem;
@@ -111,8 +112,7 @@ function pick(id: OpeningId) {
   text-decoration: line-through;
 }
 
-/* Doubled, to win over the hint's own display. */
-.enter-hint.enter-hint {
+.hint {
   display: none;
 }
 
@@ -132,12 +132,6 @@ function pick(id: OpeningId) {
     gap: 0.625rem;
     min-height: 2rem;
     padding: 0 0.625rem;
-    border: 1px solid transparent;
-  }
-
-  .opening.main {
-    border-color: var(--border-strong);
-    background: var(--surface-2);
   }
 
   .opening-icon {
@@ -169,8 +163,9 @@ function pick(id: OpeningId) {
     background: var(--surface-3);
   }
 
-  .enter-hint.enter-hint {
-    display: inline-grid;
+  .hint {
+    display: flex;
+    gap: 0.25rem;
   }
 }
 </style>

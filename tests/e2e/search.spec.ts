@@ -135,3 +135,29 @@ test('a group Richness has no map of can’t open there', async ({ page }) => {
   await preview(page, 'erithacus', /^Preview: /);
   await expect(openIn(page, 'Richness')).toHaveAttribute('aria-disabled', 'true');
 });
+
+test('Alt and a number opens the preview’s other choices', async ({ page }) => {
+  await page.goto('/');
+  await preview(page, 'erithacus rubecula', /^Preview: European Robin/);
+  await searchBox(page).press('Alt+2');
+  await expect(page).toHaveURL(/ak=2492462&analyse=1/);
+  // In Time series, that comes first and Explore second.
+  await preview(page, 'turdus philomelos', /^Preview: Song Thrush/);
+  await searchBox(page).press('Alt+2');
+  await expect(page).toHaveURL(/taxon=2490680/);
+  // Straight after typing, it opens what is typed, not the result still on screen.
+  await preview(page, 'erithacus rubecula', /^Preview: European Robin/);
+  await searchBox(page).fill('turdus philomelos');
+  await searchBox(page).press('Alt+4');
+  await expect(page).toHaveURL(/panel=about&taxon=2490680/);
+});
+
+test('Alt and a number does nothing for a choice that can’t open', async ({ page }) => {
+  await page.goto('/');
+  await preview(page, 'erithacus', /^Preview: /);
+  await expect(openIn(page, 'Richness')).toHaveAttribute('aria-disabled', 'true');
+  await searchBox(page).press('Alt+2');
+  await searchBox(page).press('Alt+9');
+  await expect(openIn(page, 'Richness')).toBeVisible();
+  await expect(searchBox(page)).toHaveValue('erithacus');
+});
