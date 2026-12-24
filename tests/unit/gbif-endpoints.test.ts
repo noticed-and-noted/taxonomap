@@ -21,11 +21,11 @@ describe('occurrence endpoints', () => {
     expect([params.get('limit'), params.get('facetLimit'), params.get('facetOffset')]).toEqual(['0', '200', '20']);
   });
 
-  it('counts records with a zero-row search', async () => {
+  it('counts records with a zero-row search, leaving out absences', async () => {
     const calls = stubNetwork(() => ({ count: 7, results: [] }));
     const api = await gbif();
     await expect(api.occurrenceCount({ country: 'GB' })).resolves.toBe(7);
-    expect(calls[0]!.search).toBe('?country=GB&limit=0');
+    expect(calls[0]!.search).toBe('?country=GB&limit=0&occurrenceStatus=PRESENT');
   });
 
   it('fetches one record by key', async () => {

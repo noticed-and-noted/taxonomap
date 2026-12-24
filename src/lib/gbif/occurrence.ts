@@ -49,6 +49,12 @@ export function hasRefinements(refinements: Refinements): boolean {
   return Object.values(refinementParams(refinements)).some((value) => value !== undefined);
 }
 
+/**
+ * Leaves out records of species looked for and not found. GBIF's density tiles and the richness maps have none of them,
+ * so every search and ad hoc tile must ask for the same.
+ */
+export const PRESENT_ONLY = { occurrenceStatus: 'PRESENT' } as const satisfies Params;
+
 /** Shared occurrence filter used by maps, panels and charts. */
 export interface OccurrenceFilter extends Refinements {
   taxonKey?: number | undefined;
@@ -69,8 +75,6 @@ export interface OccurrenceFilter extends Refinements {
   datasetKey?: string | undefined;
   /** Restrict to records with usable coordinates (matches what the map shows). */
   georeferenced?: boolean | undefined;
-  /** Leave out records of species looked for and not found, which GBIF counts with the rest. */
-  presentOnly?: boolean | undefined;
 }
 
 /** The taxa as taxonKey (taxon and everything under it) or, when exact, acceptedTaxonKey. */
@@ -98,7 +102,7 @@ export function filterToParams(filter: OccurrenceFilter): Params {
     datasetKey: filter.datasetKey ?? filter.datasets,
     hasCoordinate: georeferenced ? true : undefined,
     hasGeospatialIssue: georeferenced ? false : undefined,
-    occurrenceStatus: filter.presentOnly ? 'PRESENT' : undefined,
+    ...PRESENT_ONLY,
   };
 }
 

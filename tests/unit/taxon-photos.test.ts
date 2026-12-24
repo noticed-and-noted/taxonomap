@@ -76,7 +76,7 @@ function graphql(world: World, params: URLSearchParams): Response {
     const parts = predicate.predicates;
     const part = (key: string) => parts.find((candidate) => candidate.key === key);
     const isPhotoSearch = !!part('mediaType');
-    const isCountSearch = parts.every((candidate) => candidate.key === 'taxonKey');
+    const isCountSearch = parts.every((candidate) => ['taxonKey', 'occurrenceStatus'].includes(candidate.key!));
     if (isCountSearch) {
       const counted = part('taxonKey')!
         .values!.map(Number)

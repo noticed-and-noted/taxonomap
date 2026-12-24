@@ -29,9 +29,10 @@ describe('map tiles', () => {
     expect(url.searchParams.get('month')).toBe('5');
     expect(url.searchParams.get('hexPerTile')).toBe('28');
     expect(url.searchParams.has('style')).toBe(false);
-    // Adhoc tiles count flagged records unless told not to; density tiles already leave them out.
+    // Adhoc tiles count flagged records and absences unless told not to; density tiles already leave them out.
     expect(url.searchParams.get('hasGeospatialIssue')).toBe('false');
-    expect(api.occurrenceTileTemplate({ taxonKey: 1 })).not.toContain('hasGeospatialIssue');
+    expect(url.searchParams.get('occurrenceStatus')).toBe('PRESENT');
+    expect(api.occurrenceTileTemplate({ taxonKey: 1 })).not.toMatch(/hasGeospatialIssue|occurrenceStatus/);
   });
 
   it('matches exact taxa with acceptedTaxonKey on adhoc tiles', async () => {
@@ -80,7 +81,10 @@ describe('datasets and organisations', () => {
     ]);
     const variables = JSON.parse(calls[0]!.searchParams.get('variables')!);
     expect(variables.q).toBe('inat');
-    expect(variables.predicate.predicates).toEqual([{ type: 'in', key: 'continent', values: ['EUROPE'] }]);
+    expect(variables.predicate.predicates).toEqual([
+      { type: 'in', key: 'continent', values: ['EUROPE'] },
+      { type: 'equals', key: 'occurrenceStatus', value: 'PRESENT' },
+    ]);
   });
 
   it('spell a typed recorder name as typed, in title case and in capitals', async () => {
@@ -111,6 +115,7 @@ describe('datasets and organisations', () => {
     const { predicate } = JSON.parse(calls[0]!.searchParams.get('variables')!);
     expect(predicate.predicates).toEqual([
       { type: 'in', key: 'continent', values: ['EUROPE'] },
+      { type: 'equals', key: 'occurrenceStatus', value: 'PRESENT' },
       {
         type: 'or',
         predicates: [
@@ -128,7 +133,9 @@ describe('datasets and organisations', () => {
     }));
     const api = await gbif();
     await expect(api.findRecorders(' ', {})).resolves.toEqual([{ name: 'Big Recorder', count: 9 }]);
-    expect(JSON.parse(calls[0]!.searchParams.get('variables')!).predicate.predicates).toEqual([]);
+    expect(JSON.parse(calls[0]!.searchParams.get('variables')!).predicate.predicates).toEqual([
+      { type: 'equals', key: 'occurrenceStatus', value: 'PRESENT' },
+    ]);
   });
 
   it('lists the biggest publishers for an empty query, sending no text', async () => {

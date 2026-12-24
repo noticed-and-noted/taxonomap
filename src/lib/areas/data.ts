@@ -55,9 +55,9 @@ export interface AreaSpecies {
   isWhole: boolean;
 }
 
-/** An area's records under the map's filters, leaving out those of species looked for and not found. */
+/** An area's records under the map's filters. */
 export function areaFilter(shape: AreaShape, filter: OccurrenceFilter): OccurrenceFilter {
-  return { ...filter, geometry: areaWkt(shape), presentOnly: true };
+  return { ...filter, geometry: areaWkt(shape) };
 }
 
 /** How many threatened species a filter matches; its own Red List categories still apply. */
