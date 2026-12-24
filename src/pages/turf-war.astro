@@ -1,0 +1,16 @@
+---
+import TurfWar from '~/components/views/TurfWar.vue';
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import PageShell from '~/layouts/PageShell.astro';
+---
+
+<BaseLayout
+  title="Turf War"
+  description="Your town’s wildlife against a friend’s, card by card. Every creature was really recorded there."
+>
+  <PageShell>
+    <div class="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6">
+      <TurfWar client:only="vue" />
+    </div>
+  </PageShell>
+</BaseLayout>

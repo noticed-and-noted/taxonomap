@@ -341,8 +341,9 @@ function search(query: string, predicate: PredicatePart) {
     size: Number(size),
   }));
   const perTaxon = /documents\(size: (\d+)\) \{ results/.exec(query)?.[1];
-  // A facet nested in each bucket (countryYearCounts: each country's records by year).
-  const nested = /occurrences \{ facet \{ (\w+)\(size: (\d+)\)/.exec(query);
+  // Facets nested in each bucket (countryYearCounts, speciesDateCounts: each country's or species' records by year).
+  const nestedQuery = /occurrences \{ facet \{ ([^]*)/.exec(query)?.[1] ?? '';
+  const nested = [...nestedQuery.matchAll(/(\w+)\(size: (\d+)\)/g)];
   const facet: Record<string, unknown[]> = {};
   for (const { field, size } of fields) {
     const rest = REST_FACET[field] ?? field;
@@ -352,7 +353,10 @@ function search(query: string, predicate: PredicatePart) {
     const counts = occurrenceSearch(facetSearch).facets[0]?.counts ?? [];
     facet[field] = counts.map(({ name, count }) => {
       const bucket = { key: name, count, ...facetLabel(field, name) };
-      if (nested && field !== nested[1]) return { ...bucket, occurrences: nestedFacet(search, rest, name, nested) };
+      if (nested.length && !nested.some(([, nestedField]) => nestedField === field)) {
+        const facets = nested.map((facetQuery) => nestedFacet(search, rest, name, facetQuery));
+        return { ...bucket, occurrences: { facet: Object.assign({}, ...facets) } };
+      }
       if (!perTaxon) return bucket;
       const recordSearch = new URLSearchParams(search);
       recordSearch.set('taxonKey', name);
@@ -363,14 +367,14 @@ function search(query: string, predicate: PredicatePart) {
   return { documents: { total: occurrenceSearch(search).count, ...datedRecords(query, search) }, facet };
 }
 
-/** One bucket's nested facet: the search narrowed to the bucket's value, faceted by the nested field. */
+/** One of a bucket's nested facets: the search narrowed to the bucket's value, faceted by the nested field. */
 function nestedFacet(search: URLSearchParams, field: string, value: string, [, nestedField, size]: RegExpExecArray) {
   const bucketSearch = new URLSearchParams(search);
   bucketSearch.set(field, value);
   bucketSearch.set('facet', nestedField!);
   bucketSearch.set(`${nestedField}.facetLimit`, size!);
   const counts = occurrenceSearch(bucketSearch).facets[0]?.counts ?? [];
-  return { facet: { [nestedField!]: counts.map(({ name, count }) => ({ key: Number(name), count })) } };
+  return { [nestedField!]: counts.map(({ name, count }) => ({ key: Number(name), count })) };
 }
 
 /** The ranks a fake record carries flat, as GraphQL lists them under `classification`. */

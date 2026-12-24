@@ -9,7 +9,7 @@ import { normalise } from '~/lib/data/name-index';
 import { HOUR } from '~/lib/util/time';
 import { GBIF_GRAPHQL_BASE } from './config';
 import { http } from './http';
-import { filterToParams, type FacetField, type OccurrenceFilter } from './occurrence';
+import { filterToParams, MONTHS_IN_YEAR, type FacetField, type OccurrenceFilter } from './occurrence';
 import type { Params } from './params';
 import type { FacetCount, Occurrence, OrganizationSuggestion, Rank, VernacularName } from './types';
 
@@ -263,6 +263,68 @@ export async function countryYearCounts(
         count: country.count,
         years: new Map((country.occurrences.facet.year ?? []).map((bucket) => [Number(bucket.key), bucket.count])),
       },
+    ]),
+  );
+}
+
+/**
+ * The species matching each of several filters, most recorded first, from one request: each filter is a search of its
+ * own in the query.
+ * @param limit Most species to list for each filter.
+ * @returns One list per filter, in the order given.
+ */
+export async function speciesCountsBySearches(
+  filters: readonly OccurrenceFilter[],
+  limit: number,
+  options: { signal?: AbortSignal } = {},
+): Promise<FacetCount[][]> {
+  const declarations = filters.map((_filter, index) => `$predicate_${index}: Predicate`).join(', ');
+  const searches = filters.map(
+    (_filter, index) =>
+      `search_${index}: occurrenceSearch(predicate: $predicate_${index}) { facet { speciesKey(size: ${limit}) { key count } } }`,
+  );
+  const data = await runQuery<Record<string, { facet: { speciesKey: FacetBucket[] | null } }>>(
+    `query SpeciesCounts(${declarations}) { ${searches.join(' ')} }`,
+    Object.fromEntries(filters.map((filter, index) => [`predicate_${index}`, toPredicate(filterToParams(filter))])),
+    options,
+  );
+  return filters.map((_filter, index) => (data[`search_${index}`]!.facet.speciesKey ?? []).map(toNamedCount));
+}
+
+/** One species' records by month and by year, as GraphQL nests them. */
+interface SpeciesDatesBucket {
+  key: string;
+  occurrences: { facet: { month: FacetBucket[] | null; year: FacetBucket[] | null } };
+}
+
+/** A species' records matching a filter, counted by month and by year (undated records aren't). */
+export interface SpeciesDates {
+  months: FacetCount[];
+  years: FacetCount[];
+}
+
+/** Each species' records matching a filter by month and year, from one request, where REST needs one per species. */
+export async function speciesDateCounts(
+  keys: readonly number[],
+  filter: OccurrenceFilter,
+  options: { signal?: AbortSignal } = {},
+): Promise<Map<number, SpeciesDates>> {
+  const query = `
+    query SpeciesDates($predicate: Predicate) {
+      occurrenceSearch(predicate: $predicate) {
+        facet { speciesKey(size: ${keys.length}) { key occurrences { facet { month(size: ${MONTHS_IN_YEAR}) { key count } year(size: ${YEAR_FACET_SIZE}) { key count } } } } }
+      }
+    }`;
+  const data = await runQuery<{ occurrenceSearch: { facet: { speciesKey: SpeciesDatesBucket[] | null } } }>(
+    query,
+    { predicate: toPredicate(filterToParams({ ...filter, speciesKeys: keys })) },
+    { signal: options.signal },
+  );
+  const buckets = data.occurrenceSearch.facet.speciesKey ?? [];
+  return new Map(
+    buckets.map(({ key, occurrences: { facet } }) => [
+      Number(key),
+      { months: (facet.month ?? []).map(toNamedCount), years: (facet.year ?? []).map(toNamedCount) },
     ]),
   );
 }
