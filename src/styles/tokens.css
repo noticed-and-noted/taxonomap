@@ -34,6 +34,18 @@
   --photo-placeholder: #1c2922;
   /* The plain basemap's land, lifted off --bg so the map under the hexes reads. */
   --map-land: #2b3c33;
+  /* Rewild's valley: each part bare, and as it looks once life is back. Animals are drawn in --text over them. */
+  --valley-sky: #16231f;
+  --valley-sun: #e3b777;
+  --valley-hill-bare: #37352b;
+  --valley-hill-live: #20443a;
+  --valley-ground-bare: #453c2c;
+  --valley-ground-live: #2b5238;
+  --valley-river: #4c8390;
+  --valley-leaf: #3f7a4d;
+  --valley-leaf-pale: #6c9a55;
+  --valley-trunk: #7a624a;
+  --valley-bloom: #e6a6c4;
   /* Spread's newly recorded cells: the ramp's lightest stop on forest, a mid stop on paper, where the lightest fades
      into the page. Keep in step with NEW_CELL_STOP in src/lib/map/style.ts. */
   --spread-new: var(--ramp-7);
@@ -74,6 +86,17 @@
   --shadow-drop: drop-shadow(0 8px 24px rgb(60 45 20 / 0.16));
   --photo-placeholder: #e2d8c4;
   --map-land: var(--bg);
+  --valley-sky: #dce8e2;
+  --valley-sun: #f0b352;
+  --valley-hill-bare: #cdbd9c;
+  --valley-hill-live: #8fb596;
+  --valley-ground-bare: #dcc9a0;
+  --valley-ground-live: #a9c98c;
+  --valley-river: #6fa9b8;
+  --valley-leaf: #3f7f4f;
+  --valley-leaf-pale: #6f9f4e;
+  --valley-trunk: #7d6144;
+  --valley-bloom: #b8437a;
   --iucn-lc: #3f5c4c;
   --iucn-scale-lc: #45916a;
   --iucn-lc-text: #fffaf0;

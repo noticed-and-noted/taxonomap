@@ -86,6 +86,10 @@ Always use the tokens (`var(--accent)`, or Tailwind's `bg-surface`, `text-muted`
 
 `--map-land` fills the plain basemap's land: `#2b3c33` (Moss) on forest, lifted off `--bg` so the map shows under the hexes, and `--bg` on paper. On the dark style, water drops to `--bg` so land reads lighter than sea, as on paper.
 
+### Rewild's valley
+
+`--valley-*` paint the game's scene (`src/lib/rewild/scene.ts`). The hills and ground come in pairs, `-bare` and `-live`, and the scene fades from one to the other as plants return. Animals are flat silhouettes in `--text`, so they stand out from the ground in both themes, and a picked species turns `--accent`. Nothing is told by the scene alone: every number and warning in it is also written in the panel.
+
 ### Map density ramps
 
 The hexes are shaded on a log scale through 8 stops, `--ramp-0` to `--ramp-7`. The map bins use stops 1 to 7. Unfiltered, the bins are fixed, so places compare worldwide; with filters on they fit the busiest cell loaded (`densityPeak` in `lib/ramp.ts`), so a month or a rare species still shows its pattern. Analyse keeps the fixed bins, so its months and years compare. Charts that want a single data colour use `var(--ramp-4)`.
