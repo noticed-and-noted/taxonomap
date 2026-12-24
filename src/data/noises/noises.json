@@ -1,0 +1,562 @@
+[
+  {
+    "slug": "fox",
+    "taxonKey": 5219243,
+    "name": "Red fox",
+    "scientificName": "Vulpes vulpes",
+    "decoys": ["Barn owl", "Domestic cat"],
+    "absurdDecoy": "A Victorian ghost with a grievance",
+    "fact": "A vixen's scream is a winter love song. Every January it convinces somebody to ring the police.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/143009.mp3",
+      "licence": "CC-BY-NC",
+      "creator": "Alvaro Jaramillo",
+      "observationUrl": "https://www.inaturalist.org/observations/62693559",
+      "startSeconds": 20.5
+    }
+  },
+  {
+    "slug": "koala",
+    "taxonKey": 2440012,
+    "name": "Koala",
+    "scientificName": "Phascolarctos cinereus",
+    "decoys": ["Wild boar", "Cane toad"],
+    "absurdDecoy": "A pig trying to start a motorbike",
+    "fact": "Koalas have an extra set of vocal folds, which lets a small, sleepy animal sound like something the size of a bison.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/1197220.mp3",
+      "licence": "CC-BY-NC",
+      "creator": "deborod",
+      "observationUrl": "https://www.inaturalist.org/observations/168259310",
+      "startSeconds": 5
+    }
+  },
+  {
+    "slug": "kookaburra",
+    "taxonKey": 2475648,
+    "name": "Laughing kookaburra",
+    "scientificName": "Dacelo novaeguineae",
+    "decoys": ["Spider monkey", "Spotted hyena"],
+    "absurdDecoy": "A villain whose plan is going well",
+    "fact": "It isn't a joke. The whole family joins in at dawn and dusk to tell the neighbours to stay out.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/138525.m4a",
+      "licence": "CC-BY-NC",
+      "creator": "ark12345",
+      "observationUrl": "https://www.inaturalist.org/observations/60794619",
+      "startSeconds": 0
+    }
+  },
+  {
+    "slug": "potoo",
+    "taxonKey": 2496811,
+    "name": "Common potoo",
+    "scientificName": "Nyctibius griseus",
+    "decoys": ["Howler monkey", "Mourning dove"],
+    "absurdDecoy": "A trombone going through a break-up",
+    "fact": "By night it sings the blues. By day it sits bolt upright and pretends to be a broken branch.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/101899.mp3",
+      "licence": "CC-BY-NC",
+      "creator": "David Monroy R",
+      "observationUrl": "https://www.inaturalist.org/observations/48426485",
+      "startSeconds": 0
+    }
+  },
+  {
+    "slug": "loon",
+    "taxonKey": 2481962,
+    "name": "Great northern diver (common loon)",
+    "scientificName": "Gavia immer",
+    "decoys": ["Grey wolf", "Tawny owl"],
+    "absurdDecoy": "A wolf that has swallowed a flute",
+    "fact": "The wail is how a pair keeps in touch across a dark lake. Any horror film set near water owes it money.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/38742.mp3",
+      "licence": "CC-BY-NC",
+      "creator": "roy pilcher",
+      "observationUrl": "https://www.inaturalist.org/observations/25083814",
+      "startSeconds": 1.5
+    }
+  },
+  {
+    "slug": "limpkin",
+    "taxonKey": 2474337,
+    "name": "Limpkin",
+    "scientificName": "Aramus guarauna",
+    "decoys": ["Peacock", "Bobcat"],
+    "absurdDecoy": "A toddler denied a biscuit",
+    "fact": "This wading bird screams in the swamp all night, then spends the day eating apple snails.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/19349.mp3",
+      "licence": "CC-BY-NC",
+      "creator": "Chris Harrison",
+      "observationUrl": "https://www.inaturalist.org/observations/10749049",
+      "startSeconds": 0
+    }
+  },
+  {
+    "slug": "bellbird",
+    "taxonKey": 2486406,
+    "name": "White bellbird",
+    "scientificName": "Procnias albus",
+    "decoys": ["Tree frog", "Blacksmith lapwing"],
+    "absurdDecoy": "A smoke alarm with ambitions",
+    "fact": "The loudest bird ever measured, at about 125 decibels. The male saves the loudest note for a female sitting right next to him.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/1244972.mp3",
+      "licence": "CC-BY",
+      "creator": "Christoph Moning",
+      "observationUrl": "https://www.inaturalist.org/observations/249034080",
+      "startSeconds": 1.0
+    }
+  },
+  {
+    "slug": "tokay",
+    "taxonKey": 2447367,
+    "name": "Tokay gecko",
+    "scientificName": "Gekko gecko",
+    "decoys": ["Cuckoo", "Bullfrog"],
+    "absurdDecoy": "A rubber duck learning to swear",
+    "fact": "It says its own name: to-kay, to-kay. It also lives behind people's wardrobes.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/203876.m4a",
+      "licence": "CC-BY-NC",
+      "creator": "juliekmorris",
+      "observationUrl": "https://www.inaturalist.org/observations/76390949",
+      "startSeconds": 0.5
+    }
+  },
+  {
+    "slug": "elk",
+    "taxonKey": 4262380,
+    "name": "Elk (wapiti)",
+    "scientificName": "Cervus canadensis",
+    "decoys": ["Humpback whale", "Plains zebra"],
+    "absurdDecoy": "A rusty gate, played by an orchestra",
+    "fact": "A bull can weigh over 300 kg, and this squeak is him at his most intimidating.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/1632323.m4a",
+      "licence": "CC-BY-NC",
+      "creator": "ntucey",
+      "observationUrl": "https://www.inaturalist.org/observations/313041701",
+      "startSeconds": 1.0
+    }
+  },
+  {
+    "slug": "weddell-seal",
+    "taxonKey": 2434784,
+    "name": "Weddell seal",
+    "scientificName": "Leptonychotes weddellii",
+    "decoys": ["Beluga whale", "Superb lyrebird"],
+    "absurdDecoy": "A laser battle in a cheap space film",
+    "fact": "Recorded under the ice. Some of its calls are too high for human ears, so this is only the half we get.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/143668.mp3",
+      "licence": "CC-BY-NC",
+      "creator": "pcziko",
+      "observationUrl": "https://www.inaturalist.org/observations/62957222",
+      "startSeconds": 0
+    }
+  },
+  {
+    "slug": "ptarmigan",
+    "taxonKey": 5227679,
+    "name": "Rock ptarmigan",
+    "scientificName": "Lagopus muta",
+    "decoys": ["Bullfrog", "Wild boar"],
+    "absurdDecoy": "Your uncle after Christmas dinner",
+    "fact": "A plump mountain bird that turns white in winter, and the burp is how he tells everybody that this rock is taken.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/2070293.mp3",
+      "licence": "CC-BY-NC",
+      "creator": "Gianmaria Marchese",
+      "observationUrl": "https://www.inaturalist.org/observations/380974743",
+      "startSeconds": 1.5
+    }
+  },
+  {
+    "slug": "kiwi",
+    "taxonKey": 2495144,
+    "name": "North Island brown kiwi",
+    "scientificName": "Apteryx mantelli",
+    "decoys": ["Little owl", "Brushtail possum"],
+    "absurdDecoy": "A referee losing control of the match",
+    "fact": "The male whistles. The female answers in a hoarse growl, like someone woken up by whistling.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/1215255.mp3",
+      "licence": "CC-BY-NC",
+      "creator": "A Xiong",
+      "observationUrl": "https://www.inaturalist.org/observations/244447007",
+      "startSeconds": 1.0
+    }
+  },
+  {
+    "slug": "bittern",
+    "taxonKey": 2480910,
+    "name": "Eurasian bittern",
+    "scientificName": "Botaurus stellaris",
+    "decoys": ["Grey seal", "Highland cow"],
+    "absurdDecoy": "Someone blowing across a giant bottle",
+    "fact": "A shy brown heron makes this boom, and it can be heard about 5 km away.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/573185.mp3",
+      "licence": "CC-BY-NC",
+      "creator": "Bodo Sonnenburg",
+      "observationUrl": "https://www.inaturalist.org/observations/144413696",
+      "startSeconds": 2.5
+    }
+  },
+  {
+    "slug": "capuchinbird",
+    "taxonKey": 2486342,
+    "name": "Capuchinbird",
+    "scientificName": "Perissocephalus tricolor",
+    "decoys": ["Zebu cattle", "Red howler monkey"],
+    "absurdDecoy": "A cow being sawn in half by a magician",
+    "fact": "Also known as the calfbird. It is bald, orange and about the size of a crow, and it moos.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/59898.m4a",
+      "licence": "CC-BY-NC",
+      "creator": "Daniel Newberry",
+      "observationUrl": "https://www.inaturalist.org/observations/39520772",
+      "startSeconds": 5.9
+    }
+  },
+  {
+    "slug": "oropendola",
+    "taxonKey": 2484246,
+    "name": "Montezuma oropendola",
+    "scientificName": "Psarocolius montezuma",
+    "decoys": ["Keel-billed toucan", "Mantled howler monkey"],
+    "absurdDecoy": "A robot being poured down a sink",
+    "fact": "The male sings while tipping forwards off his branch until he is almost upside down.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/2124885.m4a",
+      "licence": "CC-BY",
+      "creator": "Martin Jung",
+      "observationUrl": "https://www.inaturalist.org/observations/392510421",
+      "startSeconds": 0
+    }
+  },
+  {
+    "slug": "piha",
+    "taxonKey": 2486506,
+    "name": "Screaming piha",
+    "scientificName": "Lipaugus vociferans",
+    "decoys": ["Scarlet macaw", "Squirrel monkey"],
+    "absurdDecoy": "A builder trying to stop a taxi",
+    "fact": "You have heard it in jungle scenes for years. The singer is a plain grey bird that almost nobody ever spots.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/78724.m4a",
+      "licence": "CC-BY",
+      "creator": "Tommy Andriollo",
+      "observationUrl": "https://www.inaturalist.org/observations/44102123",
+      "startSeconds": 0
+    }
+  },
+  {
+    "slug": "tree-hyrax",
+    "taxonKey": 2437044,
+    "name": "Southern tree hyrax",
+    "scientificName": "Dendrohyrax arboreus",
+    "decoys": ["Greater bushbaby", "Leopard"],
+    "absurdDecoy": "A door in a haunted house, screaming back",
+    "fact": "The culprit is the size of a rabbit, and among the elephant's closest living relatives.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/294546.mp3",
+      "licence": "CC-BY-NC",
+      "creator": "Peter Vos",
+      "observationUrl": "https://www.inaturalist.org/observations/91922418",
+      "startSeconds": 11.0
+    }
+  },
+  {
+    "slug": "howler",
+    "taxonKey": 2436649,
+    "name": "Mantled howler monkey",
+    "scientificName": "Alouatta palliata",
+    "decoys": ["Jaguar", "American crocodile"],
+    "absurdDecoy": "A dragon with a chest infection",
+    "fact": "An enlarged bone in the throat turns a fairly small monkey into a sound you can hear kilometres away.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/1270519.m4a",
+      "licence": "CC-BY-NC",
+      "creator": "Naturalist Jared",
+      "observationUrl": "https://www.inaturalist.org/observations/255729180",
+      "startSeconds": 0
+    }
+  },
+  {
+    "slug": "indri",
+    "taxonKey": 2436432,
+    "name": "Indri",
+    "scientificName": "Indri indri",
+    "decoys": ["Humpback whale", "Siamang"],
+    "absurdDecoy": "Bagpipes falling out of a tree",
+    "fact": "The largest living lemur sings with its whole family, and scientists have found human-like rhythms in the song.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/1736710.m4a",
+      "licence": "CC-BY-NC",
+      "creator": "Tellu",
+      "observationUrl": "https://www.inaturalist.org/observations/334075980",
+      "startSeconds": 1.0
+    }
+  },
+  {
+    "slug": "hyena",
+    "taxonKey": 5218781,
+    "name": "Spotted hyena",
+    "scientificName": "Crocuta crocuta",
+    "decoys": ["Black-backed jackal", "African wild dog"],
+    "absurdDecoy": "A slide whistle in a dark alley",
+    "fact": "Each hyena's whoop is its own, so the clan knows exactly who is shouting.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/496919.mp3",
+      "licence": "CC-BY-NC",
+      "creator": "eliegaget",
+      "observationUrl": "https://www.inaturalist.org/observations/125809611",
+      "startSeconds": 12.9
+    }
+  },
+  {
+    "slug": "nightjar",
+    "taxonKey": 8109681,
+    "name": "European nightjar",
+    "scientificName": "Caprimulgus europaeus",
+    "decoys": ["Mole cricket", "Natterjack toad"],
+    "absurdDecoy": "A sewing machine left on overnight",
+    "fact": "This is a bird. It churrs at well over a thousand notes a minute, for minutes at a time.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/2042059.mp3",
+      "licence": "CC-BY-NC",
+      "creator": "fredeenrich",
+      "observationUrl": "https://www.inaturalist.org/observations/375181997",
+      "startSeconds": 4.9
+    }
+  },
+  {
+    "slug": "stone-curlew",
+    "taxonKey": 2482098,
+    "name": "Bush stone-curlew",
+    "scientificName": "Burhinus grallarius",
+    "decoys": ["Dingo", "Barking owl"],
+    "absurdDecoy": "A ghost who has just seen the gas bill",
+    "fact": "It wails all night, and if you catch it by day it freezes and hopes you'll take it for a stick.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/568816.mp3",
+      "licence": "CC-BY-NC",
+      "creator": "Chris Harrison",
+      "observationUrl": "https://www.inaturalist.org/observations/143384947",
+      "startSeconds": 0
+    }
+  },
+  {
+    "slug": "cane-toad",
+    "taxonKey": 5216933,
+    "name": "Cane toad",
+    "scientificName": "Rhinella marina",
+    "decoys": ["Mole cricket", "Nightjar"],
+    "absurdDecoy": "A very distant tractor",
+    "fact": "Queensland imported cane toads in 1935 to eat beetles. The toads ate everything except the beetles.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/950931.mp3",
+      "licence": "CC-BY-NC",
+      "creator": "Chris Harrison",
+      "observationUrl": "https://www.inaturalist.org/observations/2899854",
+      "startSeconds": 2.1
+    }
+  },
+  {
+    "slug": "banjo-frog",
+    "taxonKey": 2429581,
+    "name": "Eastern banjo frog",
+    "scientificName": "Limnodynastes dumerilii",
+    "decoys": ["Magpie goose", "Plains-wanderer"],
+    "absurdDecoy": "One string of a banjo, forever",
+    "fact": "Australians also call it the pobblebonk, which is the best thing anybody has ever called a frog.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/1258578.m4a",
+      "licence": "CC-BY-NC",
+      "creator": "caliginous",
+      "observationUrl": "https://www.inaturalist.org/observations/253387558",
+      "startSeconds": 1
+    }
+  },
+  {
+    "slug": "coqui",
+    "taxonKey": 2424091,
+    "name": "Common coqui",
+    "scientificName": "Eleutherodactylus coqui",
+    "decoys": ["Scops owl", "House cricket"],
+    "absurdDecoy": "A lorry reversing, politely",
+    "fact": "The co tells other males to back off. The qui is for the females. The frog is about the size of a large coin.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/188818.m4a",
+      "licence": "CC-BY-NC",
+      "creator": "Jennifer Possley",
+      "observationUrl": "https://www.inaturalist.org/observations/74169025",
+      "startSeconds": 0
+    }
+  },
+  {
+    "slug": "midwife-toad",
+    "taxonKey": 2426612,
+    "name": "Common midwife toad",
+    "scientificName": "Alytes obstetricans",
+    "decoys": ["Scops owl", "Pipistrelle bat"],
+    "absurdDecoy": "A submarine that has lost its keys",
+    "fact": "The father carries the eggs around, wrapped about his back legs, until they are ready to hatch.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/164362.mp3",
+      "licence": "CC-BY",
+      "creator": "Julia Moning",
+      "observationUrl": "https://www.inaturalist.org/observations/69618539",
+      "startSeconds": 0
+    }
+  },
+  {
+    "slug": "muntjac",
+    "taxonKey": 2440946,
+    "name": "Reeves's muntjac",
+    "scientificName": "Muntiacus reevesi",
+    "decoys": ["Red fox", "Labrador"],
+    "absurdDecoy": "A dog reading out the same complaint",
+    "fact": "A deer the size of a spaniel that can bark for the best part of an hour.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/86724.m4a",
+      "licence": "CC-BY-NC",
+      "creator": "kenneth-tokyo",
+      "observationUrl": "https://www.inaturalist.org/observations/45571296",
+      "startSeconds": 21.5
+    }
+  },
+  {
+    "slug": "porcupine",
+    "taxonKey": 6066824,
+    "name": "North American porcupine",
+    "scientificName": "Erethizon dorsatum",
+    "decoys": ["Raccoon", "Black bear cub"],
+    "absurdDecoy": "Someone who does not want to go to school",
+    "fact": "Porcupines discuss everything in moans and whines. A baby one is called a porcupette.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/1106559.mp3",
+      "licence": "CC-BY-NC",
+      "creator": "Jean-François Petit",
+      "observationUrl": "https://www.inaturalist.org/observations/224723533",
+      "startSeconds": 7
+    }
+  },
+  {
+    "slug": "narrowmouth",
+    "taxonKey": 2421766,
+    "name": "Eastern narrow-mouthed toad",
+    "scientificName": "Gastrophryne carolinensis",
+    "decoys": ["Domestic sheep", "Cicada"],
+    "absurdDecoy": "A sheep stuck in a kazoo",
+    "fact": "A smooth, pointy toad not much longer than a paperclip. It lives mostly on ants.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/418293.mp3",
+      "licence": "CC-BY-NC",
+      "creator": "Reed Lindwurm",
+      "observationUrl": "https://www.inaturalist.org/observations/114451089",
+      "startSeconds": 16.1
+    }
+  },
+  {
+    "slug": "possum",
+    "taxonKey": 2440254,
+    "name": "Common brushtail possum",
+    "scientificName": "Trichosurus vulpecula",
+    "decoys": ["Koala", "Tasmanian devil"],
+    "absurdDecoy": "A film villain with a blocked nose",
+    "fact": "It is about the size of a cat and is probably having this argument on somebody's roof.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/879320.mp3",
+      "licence": "CC-BY-NC",
+      "creator": "Paul Liu",
+      "observationUrl": "https://www.inaturalist.org/observations/197040493",
+      "startSeconds": 0
+    }
+  },
+  {
+    "slug": "elephant-seal",
+    "taxonKey": 2434813,
+    "name": "Northern elephant seal",
+    "scientificName": "Mirounga angustirostris",
+    "decoys": ["American alligator", "Steller sea lion"],
+    "absurdDecoy": "A motorbike idling in a drainpipe",
+    "fact": "Hunters left perhaps a hundred or fewer. There are now well over a hundred thousand, all of them doing this.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/879644.m4a",
+      "licence": "CC-BY-NC",
+      "creator": "Roslyn Mack Bell",
+      "observationUrl": "https://www.inaturalist.org/observations/197088976",
+      "startSeconds": 0
+    }
+  },
+  {
+    "slug": "tungara",
+    "taxonKey": 2423497,
+    "name": "Túngara frog",
+    "scientificName": "Engystomops pustulosus",
+    "decoys": ["Pauraque", "Leafcutter ant"],
+    "absurdDecoy": "An arcade machine in 1981",
+    "fact": "Females love the extra chuck at the end of the call. So do the bats that eat him.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/78657.m4a",
+      "licence": "CC-BY-NC",
+      "creator": "Hubert Szczygieł",
+      "observationUrl": "https://www.inaturalist.org/observations/44085694",
+      "startSeconds": 0.7
+    }
+  },
+  {
+    "slug": "woodcock",
+    "taxonKey": 2481695,
+    "name": "American woodcock",
+    "scientificName": "Scolopax minor",
+    "decoys": ["Spring peeper", "Katydid"],
+    "absurdDecoy": "A very small, very rude buzzer",
+    "fact": "This is the build-up to a romantic sky dance. He says peent, spirals up into the dusk, comes down and says peent again.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/925715.wav",
+      "licence": "CC-BY-NC",
+      "creator": "Tobin Brown",
+      "observationUrl": "https://www.inaturalist.org/observations/202120216",
+      "startSeconds": 0
+    }
+  },
+  {
+    "slug": "go-away-bird",
+    "taxonKey": 2475259,
+    "name": "Grey go-away-bird",
+    "scientificName": "Corythaixoides concolor",
+    "decoys": ["Chacma baboon", "Helmeted guineafowl"],
+    "absurdDecoy": "Your nan, when the doorbell goes",
+    "fact": "It is really named after what it seems to be telling you.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/1213044.m4a",
+      "licence": "CC-BY-NC",
+      "creator": "Moira FitzPatrick",
+      "observationUrl": "https://www.inaturalist.org/observations/244253044",
+      "startSeconds": 4.2
+    }
+  },
+  {
+    "slug": "musk-duck",
+    "taxonKey": 2498187,
+    "name": "Musk duck",
+    "scientificName": "Biziura lobata",
+    "decoys": ["Pobblebonk frog", "Black swan"],
+    "absurdDecoy": "A tap dripping into another dimension",
+    "fact": "One hand-reared musk duck learned to say you bloody fool. Scientists wrote a paper about him.",
+    "recording": {
+      "url": "https://static.inaturalist.org/sounds/1195086.m4a",
+      "licence": "CC-BY-NC",
+      "creator": "smathichong",
+      "observationUrl": "https://www.inaturalist.org/observations/240238287",
+      "startSeconds": 2.5
+    }
+  }
+]

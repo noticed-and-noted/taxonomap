@@ -1,0 +1,25 @@
+---
+import NoiseGame from '~/components/views/NoiseGame.vue';
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import PageShell from '~/layouts/PageShell.astro';
+---
+
+<BaseLayout
+  title="What On Earth Was That?"
+  description="Five real animal noises, each stranger than the last. Guess what made them, then pin where it lives."
+>
+  <PageShell>
+    <div class="mx-auto w-full max-w-2xl px-4 py-10">
+      <h1 class="font-display text-3xl sm:text-4xl">What On Earth Was That?</h1>
+      <p class="mt-2 mb-8 text-muted">
+        Real animals, really making that noise. Guess the culprit, then pin where it lives. Turn your sound on, and warn
+        anybody nearby.
+      </p>
+      <NoiseGame client:only="vue">
+        <p slot="fallback" class="text-muted">
+          Waking the animals…
+        </p>
+      </NoiseGame>
+    </div>
+  </PageShell>
+</BaseLayout>
