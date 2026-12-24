@@ -18,6 +18,7 @@
     "dev": "astro dev --host",
     "bake": "tsx scripts/bake.ts",
     "ioc-names": "tsx scripts/ioc-names.ts",
+    "year-zero": "tsx scripts/year-zero.ts",
     "build": "astro build",
     "preview": "astro preview",
     "check": "astro check && vue-tsc --noEmit -p tsconfig.json",

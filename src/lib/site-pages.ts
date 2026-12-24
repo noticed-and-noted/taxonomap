@@ -15,6 +15,7 @@ export const APP_PAGES: SitePage[] = [
     label: 'Tree of Life',
     icon: 'M12 21V11M12 11c0-4 3-6 7-6 0 4-3 6-7 6zM12 14c0-3-2.5-5-6-5 0 3 2.5 5 6 5z',
   },
+  { href: '/play/year-zero/', label: 'Year Zero', icon: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM12 7v5l3 2' },
 ];
 
 /** The main site's Releases page, which the logo menu marks with a dot while this version's release is unseen. */
