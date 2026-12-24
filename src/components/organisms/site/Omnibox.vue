@@ -1,41 +1,52 @@
 <script setup lang="ts">
 /**
  * Header search (client:idle). What a species or group pick does depends on
- * the page (`mode`): on the map it adds it to the What filter's taxa (records
- * of any are shown); on the tree it moves the tree there (the filter is left
- * alone); on other pages it opens that result's About page. Species: see
+ * the page (`mode`): on the map it opens in the mode you are in (Explore's What filter, or what
+ * Analyse shows); on the tree it moves the tree there (the filter is left
+ * alone); on other pages it opens that result's About page. The preview's
+ * "Open in" choices send it anywhere else (useTaxonOpenings). Species: see
  * useNameSearch. Places: once you switch to them, typing stays on places,
  * searched as you type (usePlaceSearch), until you switch back to species.
  * The first result is highlighted until you arrow, so Enter picks it. The
  * highlighted species result is previewed beside the list, with a link to its
  * About page; Cmd/Ctrl-Enter opens that page, and Cmd/Ctrl-Shift-Enter
- * searches places (or, from places, goes back to species and groups). ARIA 1.2 combobox with a listbox popup.
+ * searches places (or, from places, goes back to species and groups). Opened with nothing typed, it lists the map's
+ * modes, the Tree of Life and the recent searches instead (useOmniboxGoTo); Cmd/Ctrl-K opens it. ARIA 1.2 combobox with a listbox popup.
  */
 import { navigate } from 'astro:transitions/client';
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
+import KeyHint from '~/components/atoms/KeyHint.vue';
+import ListSection from '~/components/atoms/ListSection.vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import SearchInput from '~/components/molecules/SearchInput.vue';
 import { useKeyboardFit } from '~/composables/useKeyboardFit';
 import { useNameSearch } from '~/composables/useNameSearch';
+import { useOmniboxGoTo } from '~/composables/useOmniboxGoTo';
 import { usePlaceSearch } from '~/composables/usePlaceSearch';
+import { useSearchShortcut } from '~/composables/useSearchShortcut';
+import { useTaxonOpenings } from '~/composables/useTaxonOpenings';
 import { loadNameIndex } from '~/lib/data/name-index';
+import { TREE_PATH, type DestinationId } from '~/lib/destinations';
 import { pluralise } from '~/lib/format';
 import { sortByRank, type NameHit } from '~/lib/gbif';
 import type { Place } from '~/lib/geocode';
+import type { OpeningId } from '~/lib/openings';
+import { richnessGroupOf } from '~/lib/richness/groupOfTaxon';
+import { choiceNumber } from '~/lib/shortcut-keys';
 import { aboutPath } from '~/lib/species/links';
-import { $openAboutKey, openAbout as openAboutPanel } from '~/stores/about';
+import { openAbout as openAboutPanel } from '~/stores/about';
+import { showMapDestination } from '~/stores/destination';
 import { viewParam } from '~/stores/explorer';
-import { $occurrenceFilter } from '~/stores/filters';
 import { $flyTo } from '~/stores/map-messages';
-import { flyToRecords, shouldFitTaxa } from '~/stores/fly-to-taxa';
 import { exitNearMode } from '~/stores/near';
-import { replaceTaxa, taxonFromHit } from '~/stores/taxon';
+import { showTaxonOnMap } from '~/stores/open-taxon';
+import { loadRecentSearches, rememberPlace, rememberTaxon } from '~/stores/recent-searches';
 import { $treeFocus } from '~/stores/tree';
 import { hrefWith } from '~/stores/url-sync';
 import OmniboxHintBar from './OmniboxHintBar.vue';
-import type { OmniboxOption as Option } from './omniboxOptions';
+import type { OmniboxListOption, OmniboxOption as Option, OmniboxSwitch } from './omniboxOptions';
 import OmniboxPlaceholderRow from './OmniboxPlaceholderRow.vue';
-import OmniboxResult from './OmniboxResult.vue';
+import OmniboxRow from './OmniboxRow.vue';
 import TaxonPreview from './TaxonPreview.vue';
 
 /** What picking a species or group does: add it to the map, move the tree there, or open its About page. */
@@ -58,7 +69,7 @@ const query = ref(
   import.meta.env.SSR ? '' : ((document.getElementById('omnibox-input') as HTMLInputElement | null)?.value ?? ''),
 );
 const open = ref(false);
-/** Highlighted row; the first result by default, so Enter picks it. */
+/** Highlighted row; the first by default (see `firstRow`), so Enter picks it. */
 const active = ref(0);
 const {
   hits: taxa,
@@ -87,8 +98,6 @@ const {
 const searchBox = useTemplateRef('searchBox');
 const input = computed(() => searchBox.value?.input);
 
-/** Short note shown under the box when a pick could not be applied (the What list is full). */
-
 /** What is loading, if anything: shown in the place row's spot. */
 const searching = computed(() =>
   placeLoading.value ? 'places' : liveLoading.value && !inPlaces.value ? 'species' : null,
@@ -106,32 +115,40 @@ const hasNoSpecies = computed(
 );
 
 /** Placeholder rows to show while results load: enough to make three rows with what's in. */
-const placeholderRows = computed(() => (searching.value ? Math.max(0, MIN_ROWS - listOptions.value.length) : 0));
+const placeholderRows = computed(() => (searching.value ? Math.max(0, MIN_ROWS - results.value.length) : 0));
 
-const options = computed<Option[]>(() => {
-  const rows: Option[] = inPlaces.value
+/** The species and groups, or the places, that match what's typed. */
+const results = computed<OmniboxListOption[]>(() =>
+  inPlaces.value
     ? places.value.map((place, index) => ({ kind: 'place', id: `omni-place-${index}`, place }))
-    : taxa.value.map((hit) => ({ kind: 'taxon', id: `omni-taxon-${hit.key}`, hit }));
-  // The switch waits for results so it doesn't jump down the list as they land; Cmd/Ctrl-Shift-Enter switches meanwhile.
-  if (query.value.trim().length >= MIN_SWITCH_QUERY && !searching.value) {
-    rows.push(
-      inPlaces.value
-        ? { kind: 'species-search', id: 'omni-species-search' }
-        : { kind: 'place-search', id: 'omni-place-search' },
-    );
-  }
-  return rows;
+    : taxa.value.map((hit) => ({ kind: 'taxon', id: `omni-taxon-${hit.key}`, hit })),
+);
+
+const { isIdle, groups, firstRow } = useOmniboxGoTo({ query, isOpen: open, inPlaces, results, page: props.mode });
+
+/** The row that switches to places, or back to species. */
+const switchOption = computed<OmniboxSwitch | null>(() => {
+  // It waits for results so it doesn't jump down the list as they land; Cmd/Ctrl-Shift-Enter switches meanwhile.
+  if (query.value.trim().length < MIN_SWITCH_QUERY || searching.value) return null;
+  return inPlaces.value
+    ? { kind: 'species-search', id: 'omni-species-search' }
+    : { kind: 'place-search', id: 'omni-place-search' };
 });
 
-const isSwitchOption = (option: Option) => option.kind === 'place-search' || option.kind === 'species-search';
-
-/** The switch to places (or back to species) is always last, so the scrolling rows keep their indexes into `options`. */
-const listOptions = computed(() => options.value.filter((option) => !isSwitchOption(option)));
+/** Every row in order. The switch is always last, so the scrolling rows keep their indexes. */
+const options = computed<Option[]>(() => [
+  ...groups.value.flatMap((group) => group.options),
+  ...(switchOption.value ? [switchOption.value] : []),
+]);
 
 /** Whether the scrolling list has anything in it; an empty one would leave stray padding above the place row. */
-const hasRows = computed(() => listOptions.value.length > 0 || placeholderRows.value > 0);
+const hasRows = computed(() => groups.value.length > 0 || placeholderRows.value > 0);
 
-const switchOption = computed(() => options.value.find(isSwitchOption));
+/** The list's name for screen readers. */
+const listLabel = computed(() => {
+  if (isIdle.value) return 'Modes, pages and recent searches';
+  return inPlaces.value ? 'Places' : 'Species and places';
+});
 
 const activeId = computed(() => options.value[active.value]?.id);
 
@@ -140,12 +157,13 @@ watch(activeId, (id) => {
   if (id) void nextTick(() => document.getElementById(id)?.scrollIntoView({ block: 'nearest' }));
 });
 
-/** The result to preview: the highlighted species/group (the first, if the highlight's row has gone). */
+/** The result or recent search to preview: the highlighted species/group (the first, if the highlight's row has gone). */
 const previewHit = computed<NameHit | null>(() => {
-  if (inPlaces.value) return null;
   const option = options.value[active.value] ?? options.value[0];
   return option?.kind === 'taxon' ? option.hit : null;
 });
+
+const { openings, hasNoRichness, mainOpening } = useTaxonOpenings(previewHit, props.mode);
 
 /** Every rank has an About, in the map's side panel. */
 const aboutHref = (hit: NameHit) => aboutPath(hit.key);
@@ -153,7 +171,8 @@ const aboutHref = (hit: NameHit) => aboutPath(hit.key);
 /** What Enter does right now, for the hint bar. */
 const enterLabel = computed(() => {
   const option = options.value[active.value];
-  if (option?.kind === 'taxon') return selectLabel() ?? 'About';
+  if (option?.kind === 'destination') return 'Go';
+  if (option?.kind === 'taxon') return openings.value[0]!.action;
   if (option?.kind === 'place') return 'Go to place';
   if (option?.kind === 'species-search') return 'Search species';
   return 'Search places';
@@ -161,7 +180,7 @@ const enterLabel = computed(() => {
 /** Whether the highlighted row is the switch itself, whose shortcut would then repeat Enter. */
 const isSwitchHighlighted = computed(() => {
   const option = options.value[active.value];
-  return !option || isSwitchOption(option);
+  return !option || option === switchOption.value;
 });
 
 /** Empty the box and put the list away once a result is picked. */
@@ -174,26 +193,17 @@ function finishPick() {
   input.value?.blur();
 }
 
-/** Opens a result's About: in place on the map, going to the map first from other pages. */
-function openAbout(hit: NameHit) {
-  const href = aboutHref(hit);
-  finishPick();
-  if (props.mode === 'map') openAboutPanel(hit.key);
-  else void navigate(href);
-}
-
 /** Typing searches species, or places once switched to them. */
 function onInput() {
-  open.value = true;
-  active.value = 0;
+  reopen();
   if (inPlaces.value) searchPlaces(query.value);
   else search(query.value);
 }
 
-/** Warms the data a search needs, and reopens the list over what's typed. */
+/** Warms the data a search needs, and opens the list: over what's typed, or of where to go. */
 function onFocus() {
   void loadNameIndex(); // warm the index on first focus
-  if (query.value) reopen();
+  reopen();
 }
 
 /**
@@ -204,11 +214,21 @@ function close() {
   open.value = false;
 }
 
-/** Shows the list again from its first row. */
+/** Shows the list from its first row. */
 function reopen() {
+  if (!open.value) loadRecentSearches();
   open.value = true;
-  active.value = 0;
+  active.value = firstRow();
 }
+
+/** Puts the cursor in the box with its text selected, and opens the list. */
+function openSearch() {
+  input.value?.focus();
+  input.value?.select();
+  if (!open.value) reopen();
+}
+
+const shortcutHint = useSearchShortcut(openSearch);
 
 /** Switch to places for what's typed, searching now rather than after the debounce. */
 function showPlaces() {
@@ -229,41 +249,45 @@ function showSpecies() {
   search(query.value);
 }
 
-/** Picking a result in place, per page; none where a pick opens its About page. */
-const SELECT_ACTIONS: Partial<Record<SearchMode, { label: string; caption: string; icon: 'globe' | 'tree' }>> = {
-  map: { label: 'Filter on map', caption: 'Filter', icon: 'globe' },
-  tree: { label: 'Show in tree', caption: 'Tree', icon: 'tree' },
-};
-
-/** Label for picking a result in place; undefined where a pick opens its About page. */
-function selectLabel(): string | undefined {
-  return SELECT_ACTIONS[props.mode]?.label;
+/** Goes to where a result opens: in place on this page, or by a link to the other. */
+function followOpening(hit: NameHit, id: OpeningId, richnessGroup: string | null) {
+  const isOnMap = props.mode === 'map';
+  if (id === 'about') {
+    if (isOnMap) openAboutPanel(hit.key);
+    else void navigate(aboutHref(hit));
+  } else if (id === 'tree') {
+    if (props.mode === 'tree') $treeFocus.set(hit.key);
+    else void navigate(`${TREE_PATH}?focus=${hit.key}`);
+  } else {
+    showTaxonOnMap(hit, { destination: id, richnessGroup, isOnMap });
+    // Without its view, the link has the map go to the taxon's records.
+    if (!isOnMap) void navigate(hrefWith('/', id === 'explore' ? { view: null } : {}));
+  }
 }
 
-/** Applies a species or group pick as the page's mode says (see SearchMode). */
-async function pickTaxon(hit: NameHit) {
-  if (props.mode === 'about') {
-    openAbout(hit);
-    return;
-  }
+/** Opens a result somewhere. Explore stands in for Richness when that has no map of it. */
+async function openIn(hit: NameHit, id: OpeningId) {
+  const typed = query.value;
+  const richnessGroup = id === 'richness' ? await richnessGroupOf(hit).catch(() => null) : null;
+  if (query.value !== typed) return;
+  rememberTaxon(hit);
   finishPick();
-  // The tree browses on its own; only "View on map" there touches the filter.
-  if (props.mode === 'tree') {
-    $treeFocus.set(hit.key);
+  followOpening(hit, id === 'richness' && !richnessGroup ? 'explore' : id, richnessGroup);
+}
+
+/** One of the preview's choices was picked; About is a link and goes there itself. */
+function onOpeningPicked(hit: NameHit, id: OpeningId) {
+  if (id !== 'about') {
+    void openIn(hit, id);
     return;
   }
-  // With About open, the pick is the next thing to read about.
-  if ($openAboutKey.get() !== null) {
-    openAboutPanel(hit.key);
-    return;
-  }
-  replaceTaxa(taxonFromHit(hit));
-  // Just the picked taxon's records, under the other filters.
-  if (shouldFitTaxa()) void flyToRecords({ ...$occurrenceFilter.get(), taxonKeys: [hit.key] });
+  rememberTaxon(hit);
+  close();
 }
 
 /** Shows a place on the map, going to the map first from other pages. */
 function pickPlace(place: Place) {
+  rememberPlace(place);
   finishPick();
   if (props.mode !== 'map') {
     // The map comes back as it was left, and a Near me panel left open would hold it on its own spot.
@@ -278,22 +302,37 @@ function pickPlace(place: Place) {
   );
 }
 
-/** Acts on a row: pick a result, or switch between species and places. */
+/** Goes to a mode or page. From other pages the map opens as it was left, in the mode picked. */
+function goTo(id: DestinationId) {
+  finishPick();
+  if (id === 'tree') {
+    if (props.mode !== 'tree') void navigate(TREE_PATH);
+    return;
+  }
+  showMapDestination(id);
+  if (props.mode !== 'map') void navigate(hrefWith('/'));
+}
+
+/** Acts on a row: go to a page, pick a result, or switch between species and places. */
 function choose(option: Option | undefined) {
   if (!option) return;
-  if (option.kind === 'taxon') void pickTaxon(option.hit);
+  if (option.kind === 'destination') goTo(option.destination.id);
+  else if (option.kind === 'taxon') void openIn(option.hit, mainOpening(option.hit));
   else if (option.kind === 'place') pickPlace(option.place);
   else if (option.kind === 'place-search') showPlaces();
   else showSpecies();
 }
 
-/** Set on pointerdown: Safari's click events don't say whether a finger or a mouse made them. */
-let lastPointerType = '';
-
-/** Phones have no hover, so a tap on another species row previews it first; tapping it again (or the preview's buttons) picks it. */
-function onRowClick(option: Option, index: number) {
-  if (lastPointerType === 'touch' && option.kind === 'taxon' && index !== active.value) active.value = index;
+/** Phones have no hover, so a tap on another species previews it first; tapping it again (or the preview's buttons) picks it. */
+function onRowPick(option: Option, index: number, pointerType: string) {
+  if (pointerType === 'touch' && option.kind === 'taxon' && index !== active.value) active.value = index;
   else choose(option);
+}
+
+/** Picks the highlighted row, or opens the previewed taxon's About page. */
+function pickActive(isAboutWanted: boolean) {
+  if (isAboutWanted && previewHit.value) void openIn(previewHit.value, 'about');
+  else choose(options.value[active.value]);
 }
 
 /** Enter picks the highlighted row; with Cmd/Ctrl it opens the About page, and with Shift too it switches search. */
@@ -305,27 +344,48 @@ async function onEnter(event: KeyboardEvent) {
     else showPlaces();
     return;
   }
+  // Modes, pages and recent searches never wait for an answer.
+  if (isIdle.value || options.value[active.value]?.kind === 'destination') {
+    pickActive(isModified);
+    return;
+  }
   const typed = query.value;
   // The list may still hold the previous text's results, so answer what's typed before picking.
   if (!inPlaces.value) await settle();
   if (query.value !== typed) return;
-  const option = options.value[active.value];
-  if (isModified && previewHit.value) openAbout(previewHit.value);
-  else if (option) choose(option);
+  if (options.value[active.value]) pickActive(isModified);
   // Nothing to pick yet (still loading, or no matches): look for a place now.
   else if (inPlaces.value) flushPlaces();
   else showPlaces();
 }
 
+/** Opens the preview's numbered choice, for what's typed rather than an earlier text's result, as Enter does. */
+async function onChoiceKey(event: KeyboardEvent, number: number) {
+  if (!open.value || !previewHit.value) return;
+  // Option and a number would otherwise type a symbol.
+  event.preventDefault();
+  const typed = query.value;
+  await settle();
+  const opening = openings.value[number - 1];
+  if (query.value !== typed || !previewHit.value || !opening) return;
+  if (opening.id === 'richness' && hasNoRichness.value) return;
+  void openIn(previewHit.value, opening.id);
+}
+
 /** Moves the highlight by `delta` rows, wrapping at either end. */
 function stepActive(delta: number) {
   const count = options.value.length;
-  active.value = count ? (active.value + delta + count) % count : 0;
+  // From no highlight (a touch screen's idle list), up starts at the last row as down does at the first.
+  const from = active.value < 0 && delta < 0 ? 0 : active.value;
+  active.value = count ? (from + delta + count) % count : 0;
 }
 
-/** Combobox keys: arrows move, Enter picks, Escape closes the list and then clears the box. */
+/** Combobox keys: arrows move, Enter picks, Option or Alt and a number opens one of the preview's choices, Escape closes the list and then clears the box. */
 function onKeydown(event: KeyboardEvent) {
-  if (event.key === 'ArrowDown') {
+  const number = choiceNumber(event);
+  if (number !== null) {
+    void onChoiceKey(event, number);
+  } else if (event.key === 'ArrowDown') {
     event.preventDefault();
     if (!open.value) reopen();
     stepActive(1);
@@ -355,17 +415,16 @@ const isShown = computed(
 /** Keeps the dropdown above an on-screen keyboard. */
 const fitHeight = useKeyboardFit(dropdown, isShown, { minHeight: MIN_DROPDOWN_HEIGHT, margin: DROPDOWN_MARGIN });
 
-// Search for anything typed before hydration (see query).
+// Catch up with a box focused or typed in before hydration (see query).
 onMounted(() => {
-  if (!query.value) return;
   if (document.activeElement === input.value) onFocus();
-  onInput();
+  if (query.value) onInput();
 });
 </script>
 
 <template>
   <div class="omnibox relative w-full max-w-xl" data-tour="search" @focusout="onBlur">
-    <label for="omnibox-input" class="sr-only">Search species or places</label>
+    <label for="omnibox-input" class="sr-only">Search species, places or pages</label>
     <div
       class="flex items-center gap-2 rounded-[var(--radius)] border border-border bg-surface px-3 shadow-panel transition-colors duration-200 has-[input:focus]:border-accent has-[input:focus]:outline has-[input:focus]:outline-2 has-[input:focus]:outline-[var(--focus)]"
     >
@@ -387,7 +446,8 @@ onMounted(() => {
           v-if="!query"
           class="pointer-events-none absolute inset-0 truncate text-sm leading-[calc(var(--header-height)-2px)] text-subtle"
           aria-hidden="true"
-          >Search species or places…</span
+          ><span class="max-sm:hidden">Search species, places or pages…</span
+          ><span class="sm:hidden">Search or go to…</span></span
         >
         <SearchInput
           id="omnibox-input"
@@ -405,9 +465,11 @@ onMounted(() => {
           :aria-activedescendant="activeId"
           @input="onInput"
           @focus="onFocus"
+          @click="open || reopen()"
           @keydown="onKeydown"
         />
       </div>
+      <KeyHint v-if="shortcutHint && !query" :keys="shortcutHint" class="shortcut-hint shrink-0" aria-hidden="true" />
     </div>
 
     <!-- One floating panel 6 px under the bar, as the filter summary sits: the results, and beside them the preview. -->
@@ -436,27 +498,31 @@ onMounted(() => {
           </button>
         </div>
         <!-- The switch to places (or species) sits below the scrolling rows, so it never moves as they scroll. -->
-        <div
-          id="omnibox-listbox"
-          role="listbox"
-          :aria-label="inPlaces ? 'Places' : 'Species and places'"
-          class="flex min-h-0 min-w-0 flex-1 flex-col"
-        >
+        <div id="omnibox-listbox" role="listbox" :aria-label="listLabel" class="flex min-h-0 min-w-0 flex-1 flex-col">
           <ul v-if="hasRows" role="presentation" class="max-h-[60vh] min-h-0 overflow-auto overscroll-contain py-1">
-            <!-- Hover highlights for mice only: iOS treats a tap whose mousemove changes the page as a hover, and holds back the click. -->
-            <li
-              v-for="(option, index) in listOptions"
-              :id="option.id"
-              :key="option.id"
-              role="option"
-              :aria-selected="index === active"
-              class="flex min-h-9 cursor-pointer items-center gap-3 py-1.5 pl-5 pr-4 text-sm aria-selected:bg-surface-2"
-              @mousedown.prevent
-              @pointerdown="lastPointerType = $event.pointerType"
-              @click="onRowClick(option, index)"
-              @pointermove="$event.pointerType === 'mouse' && (active = index)"
-            >
-              <OmniboxResult :option="option" />
+            <li v-for="group in groups" :key="group.id" role="presentation" :class="{ 'px-1.5': isIdle }">
+              <ListSection
+                v-if="group.label"
+                :id="`omni-group-${group.id}`"
+                :title="group.label"
+                class="group-label"
+                :class="{ 'is-inset': isIdle }"
+              />
+              <ul
+                :role="group.label ? 'group' : 'presentation'"
+                :aria-labelledby="group.label && `omni-group-${group.id}`"
+              >
+                <OmniboxRow
+                  v-for="(option, index) in group.options"
+                  :id="option.id"
+                  :key="option.id"
+                  :option="option"
+                  :is-active="group.start + index === active"
+                  :is-inset="isIdle"
+                  @pick="onRowPick(option, group.start + index, $event)"
+                  @highlight="active = group.start + index"
+                />
+              </ul>
             </li>
             <!-- Placeholder rows where results will land, so nothing jumps when they arrive. -->
             <OmniboxPlaceholderRow v-for="row in placeholderRows" :key="`skel-${row}`" :row="row" />
@@ -497,9 +563,9 @@ onMounted(() => {
           Live species search is busy; showing saved names only.
         </p>
         <OmniboxHintBar
-          v-if="options.length"
+          v-if="options.length && !isIdle"
           :enter-label="enterLabel"
-          :can-open-about="!!previewHit && !!selectLabel()"
+          :can-open-about="!!previewHit && openings[0]?.id !== 'about'"
           :switch-label="isSwitchHighlighted ? undefined : inPlaces ? 'Species' : 'Places'"
         />
       </div>
@@ -508,14 +574,13 @@ onMounted(() => {
         class="preview-panel"
         :hit="previewHit"
         :href="aboutHref(previewHit)"
-        :about-label="'About'"
-        :select="SELECT_ACTIONS[mode]"
-        @select="pickTaxon(previewHit)"
-        @about="close"
+        :openings="openings"
+        :has-no-richness="hasNoRichness"
+        @open="onOpeningPicked(previewHit, $event)"
       />
     </div>
     <p class="sr-only" aria-live="polite">
-      {{ open ? `${taxa.length} species ${pluralise(taxa.length, 'result')}` : '' }}
+      {{ open && !isIdle ? `${taxa.length} species ${pluralise(taxa.length, 'result')}` : '' }}
     </p>
   </div>
 </template>
@@ -541,6 +606,25 @@ onMounted(() => {
   box-shadow: var(--shadow);
 }
 
+.group-label {
+  padding: 0.5rem 1.25rem 0.25rem;
+}
+
+.group-label.is-inset {
+  padding-inline: 0.625rem;
+}
+
+/* Only where there is likely a keyboard, as the hint bar. Doubled, to win over the hint's own display. */
+.shortcut-hint.shortcut-hint {
+  display: none;
+}
+
+@media (min-width: 640px) and (hover: hover) {
+  .shortcut-hint.shortcut-hint {
+    display: inline-grid;
+  }
+}
+
 .preview-panel {
   border-top: 1px solid var(--border);
 }
@@ -554,6 +638,8 @@ onMounted(() => {
   .preview-panel {
     flex: none;
     width: 13rem;
+    overflow-y: auto; /* a short window can't fit every choice */
+    overscroll-behavior: contain;
     border-top: 0;
     border-left: 1px solid var(--border);
   }

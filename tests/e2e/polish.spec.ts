@@ -37,7 +37,7 @@ test.describe(() => {
     await page.goto('/');
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.reload(); // now controlled by the service worker
-    await page.getByRole('combobox', { name: 'Search species or places' }).fill('robin');
+    await page.getByRole('combobox', { name: 'Search species, places or pages' }).fill('robin');
     await expect(page.getByRole('option', { name: /^European Robin/i }).first()).toBeVisible();
     const isSaved = (path: string) =>
       page.evaluate(async (wanted) => {

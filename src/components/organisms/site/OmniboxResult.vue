@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** A species, group or place result in the header search: its names, and a taxon's rank tag beside its record count. */
+/** A species, group or place result in the header search: its names, and a taxon's record count, then its rank tag at the right edge. */
 import DotTag from '~/components/atoms/DotTag.vue';
 import NameSkeleton from '~/components/molecules/NameSkeleton.vue';
 import { compact, RANK_LABELS } from '~/lib/format';
@@ -21,10 +21,10 @@ defineProps<{ option: Extract<OmniboxOption, { kind: 'taxon' | 'place' }> }>();
       }}</span>
     </span>
     <span class="flex shrink-0 items-center gap-2.5">
-      <DotTag>{{ RANK_LABELS[option.hit.rank] ?? option.hit.rank }}</DotTag>
-      <span v-if="option.hit.count" class="w-10 text-right text-[0.8125rem] text-subtle tabular-nums">{{
+      <span v-if="option.hit.count" class="text-[0.8125rem] text-subtle tabular-nums">{{
         compact(option.hit.count)
       }}</span>
+      <DotTag>{{ RANK_LABELS[option.hit.rank] ?? option.hit.rank }}</DotTag>
     </span>
   </template>
   <span v-else class="min-w-0 flex-1">

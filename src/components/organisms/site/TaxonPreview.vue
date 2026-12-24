@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Preview of the highlighted header-search result: photo (its licence and credit in a strip at the foot), record count
- * and up to two actions (add/select if offered, and its About page, for any rank). Data loads after a short
+ * and where it can open (TaxonOpenings). Data loads after a short
  * pause on a result, so arrowing through the list stays cheap, and moving to another result cancels
  * what the last one was still asking for. Requests go through the cached client.
  */
@@ -13,20 +13,23 @@ import UiIcon from '~/components/atoms/UiIcon.vue';
 import { compact } from '~/lib/format';
 import { occurrenceFacets, type NameHit, type UsableImage } from '~/lib/gbif';
 import { LICENCE_URLS } from '~/lib/gbif/licence';
+import type { Opening, OpeningId } from '~/lib/openings';
 import { leadPhotos } from '~/lib/photos/taxon-photos';
 import { debounce } from '~/lib/util/debounce';
+import TaxonOpenings from './TaxonOpenings.vue';
 
 /** Pause on a result before asking for its data. */
 const LOAD_DELAY_MS = 300;
 
 const props = defineProps<{
   hit: NameHit;
+  /** Its About page. */
   href: string;
-  aboutLabel: string;
-  /** Picking the result in place: full label for screen readers, short caption beside or under the icon. */
-  select?: { label: string; caption: string; icon: 'globe' | 'tree' } | undefined;
+  openings: Opening[];
+  /** Richness has no map of it. */
+  hasNoRichness: boolean;
 }>();
-const emit = defineEmits<{ select: []; about: [] }>();
+const emit = defineEmits<{ open: [id: OpeningId] }>();
 
 const image = ref<UsableImage>();
 const liveCount = ref<number | null>(null);
@@ -111,24 +114,13 @@ onBeforeUnmount(() => {
         <SkeletonBlock v-else-if="isCountLoading" width="4.5rem" height="0.6rem" label="Loading record count" />
       </p>
     </div>
-    <div class="actions">
-      <button
-        v-if="select"
-        type="button"
-        class="row-action"
-        :aria-label="select.label"
-        @mousedown.prevent
-        @click="emit('select')"
-      >
-        <span class="action-icon"><UiIcon :name="select.icon" /></span>
-        <span class="action-caption" aria-hidden="true">{{ select.caption }}</span>
-      </button>
-      <a :href="href" class="row-action about-link" @mousedown.prevent @click="emit('about')">
-        <span class="action-icon"><UiIcon name="info" /></span>
-        <span class="action-caption" aria-hidden="true">{{ aboutLabel }}</span>
-        <span class="sr-only">{{ aboutLabel }} {{ name }}</span>
-      </a>
-    </div>
+    <TaxonOpenings
+      class="openings"
+      :openings="openings"
+      :about-href="href"
+      :has-no-richness="hasNoRichness"
+      @pick="emit('open', $event)"
+    />
     <p v-if="image && imageShown" class="credit">
       <UiIcon name="camera" />
       <span v-if="photoCredit" class="min-w-0 truncate">{{ photoCredit }}</span>
@@ -150,7 +142,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* Phones: a compact row under the results. From 640 px: a panel beside them, photo on top, buttons at the foot. */
+/* Phones: a compact row under the results. From 640 px: a panel beside them, photo on top, its choices at the foot. */
 .taxon-preview {
   display: flex;
   flex-wrap: wrap;
@@ -188,12 +180,6 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
-.actions {
-  display: flex;
-  flex-shrink: 0;
-  gap: 0.375rem;
-}
-
 /* The photo's credit and licence, in a quiet band across the preview's foot rather than over the photo. */
 .credit {
   display: flex;
@@ -225,52 +211,6 @@ onBeforeUnmount(() => {
   text-decoration: underline;
 }
 
-/* Phones: an icon tile over a short caption, like the filter rail, so both fit beside the names. */
-@media (max-width: 639.98px) {
-  .actions {
-    gap: 0.5rem;
-  }
-
-  .actions .row-action {
-    flex-direction: column;
-    gap: 0.1875rem;
-    min-width: 2.75rem;
-    min-height: 0;
-    padding: 0;
-    border: 0;
-    background: none;
-    text-decoration: none;
-  }
-
-  .action-icon {
-    display: grid;
-    place-items: center;
-    width: 2.25rem;
-    height: 2.25rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    transition:
-      border-color var(--dur-fast) var(--ease),
-      background-color var(--dur-fast) var(--ease);
-  }
-
-  .action-icon svg {
-    width: 1.125rem;
-    height: 1.125rem;
-  }
-
-  .about-link .action-icon {
-    border-color: var(--accent);
-    background: var(--accent-soft);
-  }
-
-  .action-caption {
-    font-size: 0.6875rem;
-    line-height: 1;
-    color: var(--text-muted);
-  }
-}
-
 @media (min-width: 640px) {
   .taxon-preview {
     flex-direction: column;
@@ -282,7 +222,7 @@ onBeforeUnmount(() => {
   .thumb {
     width: 100%;
     height: auto;
-    aspect-ratio: 4 / 3;
+    aspect-ratio: 2 / 1; /* shallow, so the choices below keep the panel short */
     border-radius: 0;
   }
 
@@ -293,40 +233,15 @@ onBeforeUnmount(() => {
     padding: 0.75rem 0.875rem;
   }
 
-  .actions {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+  .openings {
     margin-top: auto;
-    padding: 0 0.875rem 0.875rem;
+    padding: 0 0.25rem 0.25rem;
   }
 
   .credit {
     flex-basis: auto;
     margin: 0;
     padding: 0 0.875rem;
-  }
-
-  /* 32 px here, though a phone's row actions grow to 44 px. */
-  .actions .row-action {
-    min-height: 2rem;
-  }
-
-  .action-icon {
-    display: contents;
-  }
-
-  /* The main action, in accent: the foot's ⌘↵. */
-  .about-link {
-    border-color: var(--accent);
-    background: var(--accent);
-    color: var(--accent-contrast);
-    text-decoration: none;
-  }
-}
-
-@media (min-width: 640px) and (hover: hover) {
-  .about-link:hover {
-    background: var(--accent-hover);
   }
 }
 </style>

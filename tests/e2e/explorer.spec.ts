@@ -11,7 +11,7 @@ test(
   async ({ page }, info) => {
     await page.goto('/?taxon=212');
     // The header search replaces what is applied, from the baked name index.
-    const box = page.getByRole('combobox', { name: 'Search species or places' });
+    const box = page.getByRole('combobox', { name: 'Search species, places or pages' });
     await box.fill('european robin');
     await page
       .getByRole('option', { name: /^European Robin/i })
@@ -35,7 +35,7 @@ test(
 
 test('Enter straight after typing picks what is typed, not the results still on screen', async ({ page }) => {
   await page.goto('/');
-  const box = page.getByRole('combobox', { name: 'Search species or places' });
+  const box = page.getByRole('combobox', { name: 'Search species, places or pages' });
   await box.fill('european robin');
   await expect(page.getByRole('option', { name: /^European Robin/i }).first()).toBeVisible();
   // Inside the debounce, while the robin is still the highlighted row.
@@ -67,7 +67,7 @@ const heightOf = async (locator: Locator) => (await locator.boundingBox())?.heig
 test('a live result holds its name’s place until iNaturalist answers, without moving', async ({ page }) => {
   const release = await holdNameLookups(page);
   await page.goto('/');
-  await page.getByRole('combobox', { name: 'Search species or places' }).fill('robin');
+  await page.getByRole('combobox', { name: 'Search species, places or pages' }).fill('robin');
   const robin = page.getByRole('option', { name: /Erithacus rubecula/i }).first();
   // An option's children are presentational, so the placeholder isn't in the accessibility tree there.
   const skeleton = robin.locator('.skeleton');
@@ -101,7 +101,7 @@ test('moving to another result cancels what the preview was still asking for', a
     request.url().includes('limit=1') &&
     !request.url().includes('taxonKey=2492462');
   await page.goto('/');
-  await page.getByRole('combobox', { name: 'Search species or places' }).fill('robin');
+  await page.getByRole('combobox', { name: 'Search species, places or pages' }).fill('robin');
   const asked = await page.waitForRequest(isPreviewLookup);
   const cancelled = page.waitForEvent('requestfailed', (request) => request.url() === asked.url());
   await page
@@ -134,7 +134,7 @@ test(
   async ({ page }, info) => {
     test.skip(info.project.name !== 'mobile', 'mice preview on hover instead');
     await page.goto('/');
-    await page.getByRole('combobox', { name: 'Search species or places' }).fill('robin');
+    await page.getByRole('combobox', { name: 'Search species, places or pages' }).fill('robin');
     const robin = page.getByRole('option', { name: /^European Robin/i }).first();
     await expect(page.getByRole('region', { name: 'Preview: Robins' })).toBeVisible();
     await robin.tap();
@@ -147,10 +147,10 @@ test(
 
 test('a place search moves the map there', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('combobox', { name: 'Search species or places' }).fill('london');
+  await page.getByRole('combobox', { name: 'Search species, places or pages' }).fill('london');
   await page.getByRole('option', { name: /Search places for/ }).click();
   // Typing more stays on places, with a way back to species.
-  await page.getByRole('combobox', { name: 'Search species or places' }).pressSequentially(' city');
+  await page.getByRole('combobox', { name: 'Search species, places or pages' }).pressSequentially(' city');
   await expect(page.getByRole('option', { name: /Search species for “london city”/ })).toBeVisible();
   await page.getByRole('option', { name: /^London/ }).click();
   // The view follows the camera (rounded, replace-throttled).
@@ -558,7 +558,7 @@ test('the header search steps with the arrows, switches to places and back, and 
   page,
 }) => {
   await page.goto('/');
-  const box = page.getByRole('combobox', { name: 'Search species or places' });
+  const box = page.getByRole('combobox', { name: 'Search species, places or pages' });
   await box.fill('european robin');
   await expect(page.getByRole('option', { name: /^European Robin/i }).first()).toBeVisible();
   await box.press('ArrowDown');
@@ -573,7 +573,7 @@ test('the header search steps with the arrows, switches to places and back, and 
     .getByRole('option', { name: /^European Robin/i })
     .first()
     .hover();
-  await page.getByRole('button', { name: 'Filter on map' }).click();
+  await page.getByRole('button', { name: 'Explore', exact: true }).click();
   await expect(page).toHaveURL(/taxon=2492462/);
   // Ctrl+Enter opens the highlighted result's About instead.
   await box.fill('common blackbird');
@@ -700,7 +700,7 @@ test('a live search result’s preview counts its records when its photo search 
   );
   await page.route(/\/graphql/, (route) => route.fulfill({ status: 500, body: '' }));
   await page.goto('/');
-  await page.getByRole('combobox', { name: 'Search species or places' }).fill('robin');
+  await page.getByRole('combobox', { name: 'Search species, places or pages' }).fill('robin');
   await page
     .getByRole('option', { name: /Erithacus rubecula/i })
     .first()
