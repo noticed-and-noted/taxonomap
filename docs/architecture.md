@@ -21,7 +21,7 @@ The build itself makes no external requests. `pnpm bake` fetches the data the bu
 | `src/styles`      | Design tokens and global CSS                                                           |
 | `integrations`    | Astro integrations (the module preloads and the service worker)                        |
 | `functions`       | Cloudflare Pages Functions (the photo proxy for the share image)                       |
-| `scripts`         | Command-line scripts (`pnpm bake`, `pnpm ioc-names`)                                   |
+| `scripts`         | Command-line scripts (`pnpm bake`, `pnpm ioc-names`, `pnpm patient-zero`)              |
 | `tests/unit`      | Vitest tests for everything in `src/**/*.ts`                                           |
 | `tests/e2e`       | Playwright journeys against a fake GBIF (`tests/e2e/fake`)                             |
 | `tests/contract`  | Live checks that GBIF still answers the way the client expects (weekly in CI)          |
@@ -34,6 +34,7 @@ The build itself makes no external requests. `pnpm bake` fetches the data the bu
 | `/tree`                 | `tree.astro`                 | Tree of Life: `AppShell` with the map hidden, plus `TreeExplorer`     |
 | `/near`                 | `near.astro`                 | What's near you                                                       |
 | `/species/{key}/{slug}` | `species/[key]/[slug].astro` | The map with that species' About open (top `SPECIES_PRERENDER_COUNT`) |
+| `/play/patient-zero`    | `play/patient-zero.astro`    | The Patient Zero game (`src/lib/patient-zero/README.md`)              |
 | `/data/*.json`          | `data/[snapshot].json.ts`, … | Baked snapshots the browser loads                                     |
 | `/og/species/{key}.png` | `og/species/[key].png.ts`    | Open Graph cards, drawn with satori at build                          |
 | `/icons/*.png`          | `icons/[name].png.ts`        | App icon cuts, drawn from `docs/brand/app-icon.svg`                   |
@@ -72,7 +73,7 @@ There are three kinds:
    - `history: 'push'` (the default) makes each change a back-button step. `'replace'` (the map view) is throttled and adds none.
    - `scope: 'map'` keys belong to `/`. Other pages leave them out of their URL but keep them, and put them back on the way to the map.
    - Defaults are left out of the URL.
-2. **Viewer preferences** (`ramp.ts`, `hex-opacity.ts`, `reading.ts`, `onboarding.ts`, `fit-search.ts`, `release-dot.ts` for the version whose release the viewer has seen). Saved in `localStorage`; wrap every read and write in `try`/`catch`, as the existing stores do.
+2. **Viewer preferences** (`ramp.ts`, `hex-opacity.ts`, `reading.ts`, `onboarding.ts`, `fit-search.ts`, `release-dot.ts` for the version whose release the viewer has seen, `patient-zero.ts` for a game in progress and the bests). Saved in `localStorage`; wrap every read and write in `try`/`catch`, as the existing stores do.
 3. **Messages between islands** (`map-messages.ts`). Plain atoms one island publishes and another listens to: the selected hex's geometry, the map bounds, one-shot requests such as `$flyTo`.
 
 The explorer's URL state is in `src/stores/explorer.ts`, and the filter list built on it in `src/stores/filters.ts`.
@@ -144,6 +145,8 @@ Every base address can be overridden in `.env` (see `.env.example`). Adding a ho
 | `species-pages` | The data each pre-rendered species page is built from            |
 
 `years`, `names` and `tree` are also served to the browser as `/data/{name}.json` (`src/pages/data/[snapshot].json.ts`). The browser loads them with `loadSnapshot` in `src/lib/data/load.ts`, which resolves `null` when a snapshot is missing so the caller can ask GBIF live instead. A build with nothing baked still works, just slower.
+
+Patient Zero's world is baked by hand and committed as `public/data/patient-zero/world.json`, because it only changes with the game. `src/lib/patient-zero/README.md` says how.
 
 ## Offline and caching
 
