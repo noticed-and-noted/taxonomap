@@ -3,6 +3,7 @@
  * month, loaded by an occurrence layer of the hidden map's own, or Spread's cells for the year.
  */
 import type { GeoJSONSource, Map as MlMap } from 'maplibre-gl';
+import { isMapFlat } from '~/stores/map-shape';
 import { createOccLayer, type OccLayer, type OccLayerOptions, type TileSource } from './occLayer';
 import type { HexTile } from './hexTile';
 import { SWITCH_ZOOM_PRECISION, zoomPastLevel } from './occGrid';
@@ -48,7 +49,10 @@ interface FrameState {
   hexFrame: HexFrame | null;
   /** The grid level held; undefined follows the view. */
   heldLevel: number | undefined;
-  /** Where the map opened, whose hex size it keeps: it is flat, so moving up or down changes no size on screen. */
+  /**
+   * The latitude whose hex size it keeps, as it is flat, so moving up or down changes no size on screen: where the map
+   * opened, or the equator for a flat page map, whose hexes are that size everywhere.
+   */
   latitude: number;
   isLoading: boolean;
   /**
@@ -89,7 +93,7 @@ function occurrenceOptions(state: FrameState, isStill: boolean): OccLayerOptions
       return () => (state.onFilterChange = null);
     },
     heldLevel: () => state.heldLevel,
-    latitude: state.latitude,
+    latitude: () => state.latitude,
     finerLevels: SHARE_FINER_LEVELS,
     onShown: () => (state.isDrawn = true),
     // Its cells carry their level, and with it their bins.
@@ -124,7 +128,7 @@ export function createFrameLayers(map: MlMap, { isStill = false } = {}): FrameLa
     map,
     hexFrame: null,
     heldLevel: undefined,
-    latitude: map.getCenter().lat,
+    latitude: isMapFlat() ? 0 : map.getCenter().lat,
     isLoading: false,
     isDrawn: true,
     onFilterChange: null,

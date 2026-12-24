@@ -3,10 +3,12 @@
  * response fields the app reads. Run with `pnpm test:contract`.
  * Not part of default CI (network-dependent); a scheduled job runs them weekly.
  */
+import { loadAreaSpecies, loadAreaSummary } from '~/lib/areas/data';
 import {
   BACKBONE_DATASET_KEY,
   circleToWkt,
   configureHttp,
+  facetsBySearches,
   findImages,
   getOccurrence,
   getOrganization,
@@ -18,6 +20,7 @@ import {
   occurrenceFacets,
   occurrenceTileTemplate,
   searchVernacular,
+  speciesYearCounts,
   suggestSpecies,
   thumbnailUrl,
 } from '~/lib/gbif';
@@ -60,6 +63,17 @@ describe('maps', () => {
     const response = await fetch(url);
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toBe('image/png');
+  });
+
+  it('areas: named facets and distinct species over a drawn outline', async () => {
+    const outline = 'POLYGON((-3.6 50.6,-3.3 50.6,-3.3 50.8,-3.6 50.8,-3.6 50.6))';
+    const present = await loadAreaSummary({ geometry: outline });
+    const species = await loadAreaSpecies({ geometry: outline });
+    expect(present.records).toBeGreaterThan(0);
+    expect(present.months.reduce((sum, count) => sum + count, 0)).toBeGreaterThan(0);
+    // GBIF's distinct count is an estimate, near the number listed.
+    expect(present.species / species.counts.length).toBeGreaterThan(0.9);
+    expect(present.species / species.counts.length).toBeLessThan(1.1);
   });
 
   describe('hex counts agree with an occurrence search over the same cell', () => {
@@ -197,6 +211,26 @@ describe('occurrences', () => {
       facetLimit: 10,
     });
     expect(result.facets['speciesKey']?.length).toBeGreaterThan(0);
+  });
+
+  it('every species of an area at once, past REST’s 1,000 a page, for several searches', async () => {
+    const geometry = circleToWkt(51.507, -0.128, 10);
+    const species = { filter: { geometry }, field: 'speciesKey', size: 200_000 } as const;
+    const [all, threatened, countries] = await facetsBySearches([
+      species,
+      { ...species, filter: { geometry, iucn: ['VU'] } },
+      { ...species, field: 'country', size: 1 },
+    ]);
+    expect(all!.length).toBeGreaterThan(1000);
+    expect(threatened!.length).toBeGreaterThan(0);
+    expect(threatened!.length).toBeLessThan(all!.length);
+    expect(countries![0]?.name).toBe('GB');
+  });
+
+  it('several species’ records by year', async () => {
+    const counts = await speciesYearCounts([ROBIN, SPARROW], { geometry: circleToWkt(51.507, -0.128, 10) });
+    expect(counts.get(ROBIN)?.years.get(2020)).toBeGreaterThan(0);
+    expect(counts.get(SPARROW)?.years.size).toBeGreaterThan(1);
   });
 
   it('images with media[] and licences', async () => {

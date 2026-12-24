@@ -1,18 +1,18 @@
 <script setup lang="ts">
 /**
  * Results for the selected cell, or for every record the filters match when no cell is selected:
- * a stats strip, Species and Records tabs, and a foot hinting that the arrow keys step through the open list's rows.
+ * a stats strip, Species, Records and Stats tabs, and a foot hinting that the arrow keys step through the open list's rows.
  * It fills a flush panel: the stats, tabs, search and bar stay put and only the list scrolls.
  * It is the `results` size container, so the stats can fold to one line when the panel is short (a half bottom sheet),
  * and contains layout, so the filter and sort menus' phone layer (`fixed`) fills the panel rather than the screen.
  * On touch screens the arrow-key foot is hidden, and on sheets the tabs split the width at full touch height.
- * Each tab's search band holds a group (class) filter, which both tabs share, and the records tab's sort too.
+ * The Species and Records tabs' search band holds a group (class) filter, which both share, and the records tab's sort too.
  * Near me passes its own `area` and `tabStore`, its radius menu in the `band-actions` slot and its own `empty` state,
  * and hears the area's record count through `summarised` for the header's summary.
  */
 import { useStore } from '@nanostores/vue';
 import type { WritableAtom } from 'nanostores';
-import { computed, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, ref, watch } from 'vue';
 import KeyHint from '~/components/atoms/KeyHint.vue';
 import PanelFoot from '~/components/atoms/PanelFoot.vue';
 import PanelTabs, { type PanelTab } from '~/components/atoms/PanelTabs.vue';
@@ -25,13 +25,15 @@ import ResultsStats from '~/components/molecules/ResultsStats.vue';
 import { useHexSummary } from '~/composables/useHexSummary';
 import type { OccurrenceFilter } from '~/lib/gbif';
 import type { ListSort, SortField } from '~/lib/list-sort';
-import { $hexTab, $openRecord, $selectedHex } from '~/stores/explorer';
+import { $hexTab, $openRecord, $selectedHex, type ResultsTab } from '~/stores/explorer';
 import { $resultsFilter } from '~/stores/filters';
 import { $hexGeometry } from '~/stores/map-messages';
 import HexRecords, { type RecordSortField } from './HexRecords.vue';
 import ResultsSpeciesList from './ResultsSpeciesList.vue';
 
-type Tab = 'species' | 'records';
+/** Its charts and lists load only when the tab is opened. */
+const StatsPanel = defineAsyncComponent(() => import('~/components/organisms/stats/StatsPanel.vue'));
+
 const RECORD_SORTS: readonly SortField<RecordSortField>[] = [
   { value: 'date', label: 'Date', ascending: 'Oldest', descending: 'Newest', startsDescending: true },
   { value: 'name', label: 'Name', ascending: 'A to Z', descending: 'Z to A', startsDescending: false },
@@ -41,7 +43,7 @@ const props = defineProps<{
   /** Another area to list instead of the selected cell's (or all results). */
   area?: OccurrenceFilter | null;
   /** Where the open tab is kept, the results panel's by default. */
-  tabStore?: WritableAtom<Tab>;
+  tabStore?: WritableAtom<ResultsTab>;
 }>();
 const emit = defineEmits<{ summarised: [count: number | null, hasFailed: boolean] }>();
 
@@ -59,8 +61,8 @@ const tabStore = props.tabStore ?? $hexTab;
 // A link or reload with a record open opens the records on it.
 if ($openRecord.get() !== null) tabStore.set('records');
 const storedTab = useStore(tabStore);
-const tab = computed<Tab>({ get: () => storedTab.value, set: (next) => tabStore.set(next) });
-watch(tab, (mode) => mode === 'species' && $openRecord.set(null));
+const tab = computed<ResultsTab>({ get: () => storedTab.value, set: (next) => tabStore.set(next) });
+watch(tab, (mode) => mode !== 'records' && $openRecord.set(null));
 
 /** The species the records tab lists, or '' for all. */
 const recordsSpecies = ref<number | ''>('');
@@ -88,9 +90,10 @@ watch(
   },
 );
 
-const TABS: readonly PanelTab<Tab>[] = [
+const TABS: readonly PanelTab<ResultsTab>[] = [
   { value: 'species', label: 'Species' },
   { value: 'records', label: 'Records' },
+  { value: 'stats', label: 'Stats' },
 ];
 </script>
 
@@ -120,7 +123,7 @@ const TABS: readonly PanelTab<Tab>[] = [
         <div class="px-4">
           <SearchInput
             model-value=""
-            :placeholder="tab === 'species' ? 'Search species' : 'Search records'"
+            :placeholder="tab === 'records' ? 'Search records' : 'Search species'"
             aria-label="Search"
             strip
             disabled
@@ -164,6 +167,15 @@ const TABS: readonly PanelTab<Tab>[] = [
               <FilterMenu v-model="group" v-bind="groupFilter" :disabled="loading" />
             </template>
           </ResultsSpeciesList>
+        </div>
+        <div
+          v-else-if="tab === 'stats'"
+          id="results-panel-stats"
+          class="flex min-h-0 flex-1 flex-col"
+          role="tabpanel"
+          aria-labelledby="results-tab-stats"
+        >
+          <StatsPanel v-if="area" :area="area" :cell="hasOwnArea ? null : geometry" />
         </div>
         <div
           v-else

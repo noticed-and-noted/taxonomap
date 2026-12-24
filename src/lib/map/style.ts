@@ -39,6 +39,8 @@ export const RECORD_DOT_DIAMETER_PX = RECORD_DOT_RADIUS_PX * 2;
 const RECORD_DOT_STROKE_PX = 3;
 /** Marks the record's feature in the `selected` source, so its area isn't drawn as the cell outline. */
 const RECORD_PART = 'record';
+/** Marks the outline of the hexagon the Stats tab rates. */
+const RATED_PART = 'rated';
 const IS_RECORD_AREA: ExpressionSpecification = [
   'all',
   ['in', ['geometry-type'], ['literal', ['Polygon', 'MultiPolygon']]],
@@ -91,6 +93,7 @@ const LAYERS_OF_SOURCE: Readonly<Record<string, readonly string[]>> = {
   hover: ['hover-line'],
   selected: ['selected-line', 'record-area', 'record-edge', 'selected-record'],
   near: ['near-area', 'near-edge', 'near-pin'],
+  areas: ['areas-fill', 'areas-edge', 'areas-draft', 'areas-corner', 'areas-name'],
 };
 
 /**
@@ -313,7 +316,7 @@ export function spreadFillColor(theme: Theme = 'dark', level = SPREAD_GRID_LEVEL
 }
 
 /** The sources our layers draw, whatever the basemap. */
-export const OVERLAY_SOURCES: readonly string[] = ['occ', 'occ-next', 'spread', 'hover', 'selected', 'near'];
+export const OVERLAY_SOURCES: readonly string[] = ['occ', 'occ-next', 'spread', 'hover', 'selected', 'near', 'areas'];
 
 /** GBIF's credit, on each source that draws its records: MapLibre credits only the sources whose layers show. */
 const GBIF_ATTRIBUTION = 'Occurrence data © <a href="https://www.gbif.org">GBIF.org</a> and data publishers';
@@ -342,6 +345,8 @@ function overlaySources(data: OverlayData): StyleSpecification['sources'] {
     hover: { type: 'geojson', data: EMPTY },
     selected: { type: 'geojson', data: data.selected },
     near: { type: 'geojson', data: data.near },
+    // Filled in once the style loads, by the areas' own drawing (see areaMap.ts).
+    areas: { type: 'geojson', data: EMPTY },
   };
 }
 
@@ -399,18 +404,76 @@ function recordLayers(accent: string, bg: string): LayerSpecification[] {
   ];
 }
 
+/** OpenFreeMap's text face, which its glyph server and every basemap style have. */
+const AREA_NAME_FONT = ['Noto Sans Regular'];
+
+/** What a feature of the `areas` source draws: an area, the area being drawn, or one of its corners so far. */
+export type AreaPart = 'area' | 'draft' | 'corner';
+
+const isAreaPart = (part: AreaPart): ExpressionSpecification => ['==', ['get', 'part'], part];
+const byAreaSelected = <Value>(selected: Value, other: Value): ExpressionSpecification =>
+  ['case', ['get', 'isSelected'], selected, other] as unknown as ExpressionSpecification;
+
+/** Areas mode's areas (the selected one in accent, with a heavier edge), named, and the one being drawn, dashed. */
+function areaLayers({ accent, bg, text }: Pick<MapColors, 'accent' | 'bg' | 'text'>): LayerSpecification[] {
+  const layer = (part: AreaPart) => ({ source: 'areas', filter: isAreaPart(part) });
+  const colour = byAreaSelected(accent, text);
+  return [
+    { ...layer('area'), id: 'areas-fill', type: 'fill', paint: { 'fill-color': colour, 'fill-opacity': 0.1 } },
+    {
+      ...layer('area'),
+      id: 'areas-edge',
+      type: 'line',
+      paint: { 'line-color': colour, 'line-width': byAreaSelected(3, 1.5) },
+    },
+    {
+      ...layer('draft'),
+      id: 'areas-draft',
+      type: 'line',
+      paint: { 'line-color': accent, 'line-width': 2, 'line-dasharray': [2, 1.5] },
+    },
+    {
+      ...layer('corner'),
+      id: 'areas-corner',
+      type: 'circle',
+      paint: { 'circle-color': bg, 'circle-radius': 5, 'circle-stroke-color': accent, 'circle-stroke-width': 2 },
+    },
+    {
+      ...layer('area'),
+      id: 'areas-name',
+      type: 'symbol',
+      layout: { 'text-field': ['get', 'name'], 'text-font': AREA_NAME_FONT, 'text-size': 13 },
+      paint: { 'text-color': text, 'text-halo-color': bg, 'text-halo-width': 1.6 },
+    },
+  ];
+}
+
+/** The outline of the hexagon the Stats tab rates: dashed, as the picked cell inside it has the solid line. */
+function ratedLayer(text: string): LayerSpecification {
+  return {
+    id: 'rated-line',
+    type: 'line',
+    source: 'selected',
+    filter: ['==', ['get', 'part'], RATED_PART],
+    paint: { 'line-color': text, 'line-width': 2, 'line-dasharray': [2, 1.5] },
+  };
+}
+
 /** The outline of the hex under the pointer. */
 export const HOVER_LAYER = 'hover-line';
+/** The outline of the picked hex. */
+export const SELECTED_LAYER = 'selected-line';
 
 /** Hover, selection and "near me" layers, drawn above everything. */
 function topLayers({ accent, bg, text }: MapColors): LayerSpecification[] {
   return [
     { id: HOVER_LAYER, type: 'line', source: 'hover', paint: { 'line-color': text, 'line-width': 1.5 } },
+    ratedLayer(text),
     {
-      id: 'selected-line',
+      id: SELECTED_LAYER,
       type: 'line',
       source: 'selected',
-      filter: ['all', ['==', ['geometry-type'], 'Polygon'], ['!=', ['get', 'part'], RECORD_PART]],
+      filter: ['all', ['==', ['geometry-type'], 'Polygon'], ['!', ['has', 'part']]],
       paint: { 'line-color': accent, 'line-width': 3 },
     },
     {
@@ -434,6 +497,7 @@ function topLayers({ accent, bg, text }: MapColors): LayerSpecification[] {
       filter: ['==', ['geometry-type'], 'Point'],
       paint: { 'circle-color': accent, 'circle-radius': 7, 'circle-stroke-color': bg, 'circle-stroke-width': 3 },
     },
+    ...areaLayers({ accent, bg, text }),
     ...recordLayers(accent, bg),
   ];
 }
@@ -658,13 +722,23 @@ export function nearGeoJson(at: { lat: number; lng: number } | null, radiusKm: n
   };
 }
 
-/** Outline of the selected cell, and the place of the record expanded in its list (lib/map/recordPlace.ts). */
+/**
+ * Outline of the selected cell, the place of the record expanded in its list (lib/map/recordPlace.ts), and the hexagon
+ * its Stats tab rates.
+ */
 export function selectedGeoJson(
-  geometry: HexGeometry | null,
+  geometry: Pick<HexGeometry, 'ring'> | null,
   record: RecordPlace | null = null,
+  ratedRing: [number, number][] | null = null,
 ): GeoJSON.FeatureCollection {
-  if (!geometry && !record) return EMPTY;
+  if (!geometry && !record && !ratedRing) return EMPTY;
   const features: GeoJSON.Feature[] = [];
+  if (ratedRing)
+    features.push({
+      type: 'Feature',
+      properties: { part: RATED_PART },
+      geometry: { type: 'Polygon', coordinates: [ratedRing] },
+    });
   if (geometry)
     features.push({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [geometry.ring] } });
   // The area goes first so the dot draws over its edge.
@@ -694,5 +768,6 @@ function buildGeometry(feature: HexFeature): HexGeometry | null {
         : undefined;
   if (!ring || ring.length < 4) return null;
   const points = ring.map((position) => [position[0] as number, position[1] as number] as [number, number]);
-  return { ring: points, wkt: polygonToWkt(points), tileTotal: Number(feature.properties['total'] ?? 0) };
+  const { total = 0, level = 0 } = feature.properties;
+  return { ring: points, wkt: polygonToWkt(points), level: Number(level), tileTotal: Number(total) };
 }
