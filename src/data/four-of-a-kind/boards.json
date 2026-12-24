@@ -1,0 +1,1983 @@
+[
+  [
+    {
+      "title": "Invasive in Britain",
+      "tiles": [
+        {
+          "key": 2498305,
+          "label": "Ruddy Duck"
+        },
+        {
+          "key": 5219681,
+          "label": "Eastern Grey Squirrel"
+        },
+        {
+          "key": 2479226,
+          "label": "Rose-ringed Parakeet"
+        },
+        {
+          "key": 4989904,
+          "label": "Harlequin Ladybird"
+        }
+      ]
+    },
+    {
+      "title": "Ducks",
+      "tiles": [
+        {
+          "key": 9761484,
+          "label": "Mallard"
+        },
+        {
+          "key": 9362027,
+          "label": "Gadwall"
+        },
+        {
+          "key": 2498352,
+          "label": "Common Eider"
+        },
+        {
+          "key": 2498285,
+          "label": "Smew"
+        }
+      ],
+      "alsoFits": ["Ruddy Duck"]
+    },
+    {
+      "title": "Add “moth”",
+      "tiles": [
+        {
+          "key": 1732416,
+          "label": "Fox",
+          "name": "Fox Moth"
+        },
+        {
+          "key": 5101394,
+          "label": "Goat",
+          "name": "Goat Moth"
+        },
+        {
+          "key": 5118996,
+          "label": "Lobster",
+          "name": "Lobster Moth"
+        },
+        {
+          "key": 1867820,
+          "label": "Emperor",
+          "name": "Emperor Moth"
+        }
+      ]
+    },
+    {
+      "title": "Nearly all records are in Australia",
+      "tiles": [
+        {
+          "key": 2440012,
+          "label": "Koala"
+        },
+        {
+          "key": 2479598,
+          "label": "Galah"
+        },
+        {
+          "key": 2440149,
+          "label": "Swamp Wallaby"
+        },
+        {
+          "key": 2475648,
+          "label": "Laughing Kookaburra"
+        }
+      ]
+    }
+  ],
+  [
+    {
+      "title": "Named after a person",
+      "tiles": [
+        {
+          "key": 2440938,
+          "label": "Père David’s Deer"
+        },
+        {
+          "key": 2476674,
+          "label": "Anna’s Hummingbird"
+        },
+        {
+          "key": 7261427,
+          "label": "Thomson’s Gazelle"
+        },
+        {
+          "key": 2480445,
+          "label": "Steller’s Sea Eagle"
+        }
+      ]
+    },
+    {
+      "title": "Deer",
+      "tiles": [
+        {
+          "key": 2440940,
+          "label": "Moose"
+        },
+        {
+          "key": 5220114,
+          "label": "Reindeer"
+        },
+        {
+          "key": 2440934,
+          "label": "Chital"
+        },
+        {
+          "key": 2440911,
+          "label": "Pudu",
+          "name": "Southern Pudu"
+        }
+      ],
+      "alsoFits": ["Père David’s Deer"]
+    },
+    {
+      "title": "Hummingbirds",
+      "tiles": [
+        {
+          "key": 2476607,
+          "label": "Green Hermit"
+        },
+        {
+          "key": 2476195,
+          "label": "White-necked Jacobin"
+        },
+        {
+          "key": 5228474,
+          "label": "Sparkling Violetear"
+        },
+        {
+          "key": 2476351,
+          "label": "Booted Racket-tail"
+        }
+      ],
+      "alsoFits": ["Anna’s Hummingbird"]
+    },
+    {
+      "title": "Antelopes",
+      "tiles": [
+        {
+          "key": 2441144,
+          "label": "Impala"
+        },
+        {
+          "key": 2441064,
+          "label": "Springbok"
+        },
+        {
+          "key": 5220166,
+          "label": "Gemsbok"
+        },
+        {
+          "key": 2441105,
+          "label": "Blue Wildebeest"
+        }
+      ],
+      "alsoFits": ["Thomson’s Gazelle"]
+    }
+  ],
+  [
+    {
+      "title": "Crow family",
+      "tiles": [
+        {
+          "key": 2482513,
+          "label": "Rook"
+        },
+        {
+          "key": 6100954,
+          "label": "Jackdaw",
+          "name": "Western Jackdaw"
+        },
+        {
+          "key": 5229490,
+          "label": "Magpie",
+          "name": "Eurasian Magpie"
+        },
+        {
+          "key": 2482552,
+          "label": "Chough",
+          "name": "Red-billed Chough"
+        }
+      ]
+    },
+    {
+      "title": "Add “orchid”",
+      "tiles": [
+        {
+          "key": 2792998,
+          "label": "Bee",
+          "name": "Bee Orchid"
+        },
+        {
+          "key": 2792588,
+          "label": "Fly",
+          "name": "Fly Orchid"
+        },
+        {
+          "key": 2812415,
+          "label": "Monkey",
+          "name": "Monkey Orchid"
+        },
+        {
+          "key": 5324951,
+          "label": "Lizard",
+          "name": "Lizard Orchid"
+        }
+      ]
+    },
+    {
+      "title": "Nearly all records are in New Zealand",
+      "tiles": [
+        {
+          "key": 2479593,
+          "label": "Kea"
+        },
+        {
+          "key": 2487029,
+          "label": "Tūī"
+        },
+        {
+          "key": 2474535,
+          "label": "Weka"
+        },
+        {
+          "key": 5227650,
+          "label": "Tuatara"
+        }
+      ]
+    },
+    {
+      "title": "Weasel family",
+      "tiles": [
+        {
+          "key": 5218987,
+          "label": "Weasel",
+          "name": "Least Weasel"
+        },
+        {
+          "key": 2433753,
+          "label": "Otter",
+          "name": "Eurasian Otter"
+        },
+        {
+          "key": 2433875,
+          "label": "Badger",
+          "name": "Eurasian Badger"
+        },
+        {
+          "key": 5219073,
+          "label": "Wolverine"
+        }
+      ]
+    }
+  ],
+  [
+    {
+      "title": "Add “berry”",
+      "tiles": [
+        {
+          "key": 2986185,
+          "label": "Goose",
+          "name": "Gooseberry"
+        },
+        {
+          "key": 3029817,
+          "label": "Straw",
+          "name": "Wild Strawberry"
+        },
+        {
+          "key": 2993094,
+          "label": "Rasp",
+          "name": "Raspberry"
+        },
+        {
+          "key": 2882940,
+          "label": "Cran",
+          "name": "Cranberry"
+        }
+      ],
+      "alsoFits": ["Black"]
+    },
+    {
+      "title": "Add “weed”",
+      "tiles": [
+        {
+          "key": 2867589,
+          "label": "Duck",
+          "name": "Common Duckweed"
+        },
+        {
+          "key": 5384604,
+          "label": "Chick",
+          "name": "Common Chickweed"
+        },
+        {
+          "key": 3170247,
+          "label": "Milk",
+          "name": "Common Milkweed"
+        },
+        {
+          "key": 8002952,
+          "label": "Rag",
+          "name": "Common Ragweed"
+        }
+      ]
+    },
+    {
+      "title": "Add “bird”",
+      "tiles": [
+        {
+          "key": 2494936,
+          "label": "Cat",
+          "name": "Grey Catbird"
+        },
+        {
+          "key": 2490719,
+          "label": "Black",
+          "name": "Common Blackbird"
+        },
+        {
+          "key": 2488980,
+          "label": "Lyre",
+          "name": "Superb Lyrebird"
+        },
+        {
+          "key": 5231677,
+          "label": "Mocking",
+          "name": "Northern Mockingbird"
+        }
+      ]
+    },
+    {
+      "title": "Add “fish”",
+      "tiles": [
+        {
+          "key": 2397850,
+          "label": "Sword",
+          "name": "Swordfish"
+        },
+        {
+          "key": 2334438,
+          "label": "Lion",
+          "name": "Red Lionfish"
+        },
+        {
+          "key": 2415075,
+          "label": "Angler",
+          "name": "Anglerfish"
+        },
+        {
+          "key": 5212106,
+          "label": "Clown",
+          "name": "Ocellaris Clownfish"
+        }
+      ],
+      "alsoFits": ["Black", "Milk", "Goose", "Cat", "Rag"]
+    }
+  ],
+  [
+    {
+      "title": "Mac operating systems",
+      "note": "Mac OS X 10.1, 10.2, 10.4 and 10.6.",
+      "tiles": [
+        {
+          "key": 2435099,
+          "label": "Puma"
+        },
+        {
+          "key": 5219426,
+          "label": "Jaguar"
+        },
+        {
+          "key": 5219416,
+          "label": "Tiger"
+        },
+        {
+          "key": 2435238,
+          "label": "Snow Leopard"
+        }
+      ]
+    },
+    {
+      "title": "Other cats",
+      "tiles": [
+        {
+          "key": 2434982,
+          "label": "Ocelot"
+        },
+        {
+          "key": 2435172,
+          "label": "Serval"
+        },
+        {
+          "key": 2435010,
+          "label": "Caracal"
+        },
+        {
+          "key": 2435246,
+          "label": "Bobcat"
+        }
+      ],
+      "alsoFits": ["Puma", "Jaguar", "Tiger", "Snow Leopard"]
+    },
+    {
+      "title": "Extinct",
+      "tiles": [
+        {
+          "key": 2496198,
+          "label": "Dodo"
+        },
+        {
+          "key": 2435474,
+          "label": "Thylacine"
+        },
+        {
+          "key": 5229273,
+          "label": "Great Auk"
+        },
+        {
+          "key": 2495898,
+          "label": "Passenger Pigeon"
+        }
+      ]
+    },
+    {
+      "title": "Nearly all records are in Madagascar",
+      "tiles": [
+        {
+          "key": 2436412,
+          "label": "Ring-tailed Lemur"
+        },
+        {
+          "key": 5219587,
+          "label": "Aye-aye"
+        },
+        {
+          "key": 2433516,
+          "label": "Fossa"
+        },
+        {
+          "key": 2436432,
+          "label": "Indri"
+        }
+      ]
+    }
+  ],
+  [
+    {
+      "title": "Invasive in Australia",
+      "tiles": [
+        {
+          "key": 5216933,
+          "label": "Cane Toad"
+        },
+        {
+          "key": 5219243,
+          "label": "Red Fox"
+        },
+        {
+          "key": 2436940,
+          "label": "European Rabbit"
+        },
+        {
+          "key": 2489005,
+          "label": "Common Myna"
+        }
+      ]
+    },
+    {
+      "title": "Dog family",
+      "tiles": [
+        {
+          "key": 2434450,
+          "label": "Maned Wolf"
+        },
+        {
+          "key": 5219153,
+          "label": "Coyote"
+        },
+        {
+          "key": 5219219,
+          "label": "Golden Jackal"
+        },
+        {
+          "key": 2434317,
+          "label": "Dhole"
+        }
+      ],
+      "alsoFits": ["Red Fox"]
+    },
+    {
+      "title": "Rabbits, hares and pikas",
+      "tiles": [
+        {
+          "key": 2436756,
+          "label": "Mountain Hare"
+        },
+        {
+          "key": 2436794,
+          "label": "Snowshoe Hare"
+        },
+        {
+          "key": 2436886,
+          "label": "Eastern Cottontail"
+        },
+        {
+          "key": 2436982,
+          "label": "American Pika"
+        }
+      ],
+      "alsoFits": ["European Rabbit"]
+    },
+    {
+      "title": "Toads",
+      "tiles": [
+        {
+          "key": 5217160,
+          "label": "Common Toad"
+        },
+        {
+          "key": 2422507,
+          "label": "Natterjack",
+          "name": "Natterjack Toad"
+        },
+        {
+          "key": 2422872,
+          "label": "American Toad"
+        },
+        {
+          "key": 9529916,
+          "label": "Green Toad"
+        }
+      ],
+      "alsoFits": ["Cane Toad"]
+    }
+  ],
+  [
+    {
+      "title": "Add “shark”",
+      "tiles": [
+        {
+          "key": 2417919,
+          "label": "Lemon",
+          "name": "Lemon Shark"
+        },
+        {
+          "key": 2417495,
+          "label": "Nurse",
+          "name": "Nurse Shark"
+        },
+        {
+          "key": 2418036,
+          "label": "Bull",
+          "name": "Bull Shark"
+        },
+        {
+          "key": 2417522,
+          "label": "Whale",
+          "name": "Whale Shark"
+        }
+      ]
+    },
+    {
+      "title": "Add “seal”",
+      "tiles": [
+        {
+          "key": 2434801,
+          "label": "Harp",
+          "name": "Harp Seal"
+        },
+        {
+          "key": 2434762,
+          "label": "Crabeater",
+          "name": "Crabeater Seal"
+        },
+        {
+          "key": 5219378,
+          "label": "Hooded",
+          "name": "Hooded Seal"
+        },
+        {
+          "key": 2434784,
+          "label": "Weddell",
+          "name": "Weddell Seal"
+        }
+      ]
+    },
+    {
+      "title": "Add “gull”",
+      "tiles": [
+        {
+          "key": 2481202,
+          "label": "Ivory",
+          "name": "Ivory Gull"
+        },
+        {
+          "key": 6065844,
+          "label": "Laughing",
+          "name": "Laughing Gull"
+        },
+        {
+          "key": 2481139,
+          "label": "Herring",
+          "name": "European Herring Gull"
+        },
+        {
+          "key": 2481127,
+          "label": "Glaucous",
+          "name": "Glaucous Gull"
+        }
+      ]
+    },
+    {
+      "title": "Add “owl”",
+      "tiles": [
+        {
+          "key": 2497921,
+          "label": "Barn",
+          "name": "Western Barn Owl"
+        },
+        {
+          "key": 9282206,
+          "label": "Tawny",
+          "name": "Tawny Owl"
+        },
+        {
+          "key": 5959143,
+          "label": "Snowy",
+          "name": "Snowy Owl"
+        },
+        {
+          "key": 2497240,
+          "label": "Burrowing",
+          "name": "Burrowing Owl"
+        }
+      ],
+      "alsoFits": ["Laughing"]
+    }
+  ],
+  [
+    {
+      "title": "Royalty and nobility",
+      "tiles": [
+        {
+          "key": 5133088,
+          "label": "Monarch"
+        },
+        {
+          "key": 1934693,
+          "label": "Duke of Burgundy"
+        },
+        {
+          "key": 5211452,
+          "label": "Queen Angelfish"
+        },
+        {
+          "key": 2469850,
+          "label": "King Cobra"
+        }
+      ]
+    },
+    {
+      "title": "Butterflies",
+      "tiles": [
+        {
+          "key": 1898286,
+          "label": "Red Admiral"
+        },
+        {
+          "key": 7622059,
+          "label": "Gatekeeper"
+        },
+        {
+          "key": 1896841,
+          "label": "Ringlet"
+        },
+        {
+          "key": 1919712,
+          "label": "Orange-tip"
+        }
+      ],
+      "alsoFits": ["Monarch", "Duke of Burgundy"]
+    },
+    {
+      "title": "Fish",
+      "tiles": [
+        {
+          "key": 2334438,
+          "label": "Red Lionfish"
+        },
+        {
+          "key": 2374663,
+          "label": "Moorish Idol"
+        },
+        {
+          "key": 5212106,
+          "label": "Ocellaris Clownfish"
+        },
+        {
+          "key": 2407133,
+          "label": "Titan Triggerfish"
+        }
+      ],
+      "alsoFits": ["Queen Angelfish"]
+    },
+    {
+      "title": "Snakes",
+      "tiles": [
+        {
+          "key": 8054654,
+          "label": "Black Mamba"
+        },
+        {
+          "key": 5960862,
+          "label": "Adder",
+          "name": "Common Adder"
+        },
+        {
+          "key": 5225712,
+          "label": "Green Anaconda"
+        },
+        {
+          "key": 9260388,
+          "label": "Reticulated Python"
+        }
+      ],
+      "alsoFits": ["King Cobra"]
+    }
+  ],
+  [
+    {
+      "title": "Eat insects",
+      "tiles": [
+        {
+          "key": 5421410,
+          "label": "Venus Flytrap"
+        },
+        {
+          "key": 3191030,
+          "label": "Round-leaved Sundew"
+        },
+        {
+          "key": 5421389,
+          "label": "Purple Pitcher Plant"
+        },
+        {
+          "key": 5415065,
+          "label": "Common Butterwort"
+        }
+      ]
+    },
+    {
+      "title": "Animal in the name",
+      "note": "Fox, cow, ox and viper.",
+      "tiles": [
+        {
+          "key": 5414995,
+          "label": "Foxglove"
+        },
+        {
+          "key": 8377689,
+          "label": "Cowslip"
+        },
+        {
+          "key": 8848598,
+          "label": "Oxeye Daisy"
+        },
+        {
+          "key": 2925892,
+          "label": "Viper’s Bugloss"
+        }
+      ],
+      "alsoFits": ["Venus Flytrap"]
+    },
+    {
+      "title": "Add “oak”",
+      "tiles": [
+        {
+          "key": 2879411,
+          "label": "Cork",
+          "name": "Cork Oak"
+        },
+        {
+          "key": 2879098,
+          "label": "Holm",
+          "name": "Holm Oak"
+        },
+        {
+          "key": 8313153,
+          "label": "Pin",
+          "name": "Pin Oak"
+        },
+        {
+          "key": 2878213,
+          "label": "Bur",
+          "name": "Bur Oak"
+        }
+      ]
+    },
+    {
+      "title": "Nearly all records are in South Africa",
+      "tiles": [
+        {
+          "key": 5637947,
+          "label": "King Protea"
+        },
+        {
+          "key": 2783834,
+          "label": "Red Disa"
+        },
+        {
+          "key": 2777789,
+          "label": "Bitter Aloe"
+        },
+        {
+          "key": 5638376,
+          "label": "Silver Tree"
+        }
+      ]
+    }
+  ],
+  [
+    {
+      "title": "Add “spider”",
+      "tiles": [
+        {
+          "key": 2150955,
+          "label": "Raft",
+          "name": "Raft Spider"
+        },
+        {
+          "key": 5170994,
+          "label": "Wasp",
+          "name": "Wasp Spider"
+        },
+        {
+          "key": 2161710,
+          "label": "Huntsman",
+          "name": "Pantropical Huntsman Spider"
+        },
+        {
+          "key": 4553016,
+          "label": "Ladybird",
+          "name": "Ladybird Spider"
+        }
+      ],
+      "alsoFits": ["Grass", "Hermit", "Corn"]
+    },
+    {
+      "title": "Add “snake”",
+      "tiles": [
+        {
+          "key": 2455615,
+          "label": "Corn",
+          "name": "Corn Snake"
+        },
+        {
+          "key": 6161347,
+          "label": "Grass",
+          "name": "Grass Snake"
+        },
+        {
+          "key": 5224503,
+          "label": "Milk",
+          "name": "Eastern Milk Snake"
+        },
+        {
+          "key": 5959617,
+          "label": "Smooth",
+          "name": "Smooth Snake"
+        }
+      ],
+      "alsoFits": ["Horseshoe"]
+    },
+    {
+      "title": "Add “crab”",
+      "tiles": [
+        {
+          "key": 2224231,
+          "label": "Hermit",
+          "name": "Common Hermit Crab"
+        },
+        {
+          "key": 4311512,
+          "label": "Coconut",
+          "name": "Coconut Crab"
+        },
+        {
+          "key": 1010610,
+          "label": "Horseshoe",
+          "name": "Atlantic Horseshoe Crab"
+        },
+        {
+          "key": 2222085,
+          "label": "Edible",
+          "name": "Edible Crab"
+        }
+      ]
+    },
+    {
+      "title": "Add “frog”",
+      "tiles": [
+        {
+          "key": 2426654,
+          "label": "Pool",
+          "name": "Pool Frog"
+        },
+        {
+          "key": 2426789,
+          "label": "Moor",
+          "name": "Moor Frog"
+        },
+        {
+          "key": 2428946,
+          "label": "Goliath",
+          "name": "Goliath Frog"
+        },
+        {
+          "key": 2427056,
+          "label": "Pickerel",
+          "name": "Pickerel Frog"
+        }
+      ],
+      "alsoFits": ["Grass", "Milk"]
+    }
+  ],
+  [
+    {
+      "title": "Marsupials",
+      "tiles": [
+        {
+          "key": 2440110,
+          "label": "Quokka"
+        },
+        {
+          "key": 2439923,
+          "label": "Virginia Opossum"
+        },
+        {
+          "key": 2435451,
+          "label": "Tasmanian Devil"
+        },
+        {
+          "key": 2440301,
+          "label": "Common Wombat"
+        }
+      ]
+    },
+    {
+      "title": "North American sports teams",
+      "note": "Baltimore Orioles, Toronto Blue Jays, St. Louis Cardinals and Baltimore Ravens.",
+      "tiles": [
+        {
+          "key": 2484340,
+          "label": "Baltimore Oriole"
+        },
+        {
+          "key": 2482593,
+          "label": "Blue Jay"
+        },
+        {
+          "key": 2490384,
+          "label": "Northern Cardinal"
+        },
+        {
+          "key": 2482492,
+          "label": "Common Raven"
+        }
+      ],
+      "alsoFits": ["Tasmanian Devil"]
+    },
+    {
+      "title": "Named after the wrong animal",
+      "note": "A dolphin, a legless lizard, a colugo and a knifefish.",
+      "tiles": [
+        {
+          "key": 2440483,
+          "label": "Killer Whale"
+        },
+        {
+          "key": 2468095,
+          "label": "Slow Worm"
+        },
+        {
+          "key": 2432087,
+          "label": "Flying Lemur"
+        },
+        {
+          "key": 2401958,
+          "label": "Electric Eel"
+        }
+      ]
+    },
+    {
+      "title": "Critically Endangered",
+      "tiles": [
+        {
+          "key": 5220111,
+          "label": "Black Rhinoceros"
+        },
+        {
+          "key": 8841716,
+          "label": "Hawksbill Turtle"
+        },
+        {
+          "key": 2431950,
+          "label": "Axolotl"
+        },
+        {
+          "key": 2441360,
+          "label": "Gharial"
+        }
+      ]
+    }
+  ],
+  [
+    {
+      "title": "Named after a body part",
+      "note": "Lung, tooth, navel and kidney.",
+      "tiles": [
+        {
+          "key": 5341204,
+          "label": "Lungwort"
+        },
+        {
+          "key": 3738478,
+          "label": "Toothwort"
+        },
+        {
+          "key": 7334368,
+          "label": "Navelwort"
+        },
+        {
+          "key": 5352367,
+          "label": "Kidney Vetch"
+        }
+      ],
+      "alsoFits": ["Hart’s-tongue"]
+    },
+    {
+      "title": "Ferns",
+      "tiles": [
+        {
+          "key": 2650669,
+          "label": "Hart’s-tongue"
+        },
+        {
+          "key": 5275012,
+          "label": "Bracken"
+        },
+        {
+          "key": 5274951,
+          "label": "Common Polypody"
+        },
+        {
+          "key": 2650625,
+          "label": "Wall-rue"
+        }
+      ]
+    },
+    {
+      "title": "Pea family",
+      "tiles": [
+        {
+          "key": 2951984,
+          "label": "Gorse"
+        },
+        {
+          "key": 5354656,
+          "label": "Broom"
+        },
+        {
+          "key": 5358748,
+          "label": "White Clover"
+        },
+        {
+          "key": 5356345,
+          "label": "Laburnum"
+        }
+      ],
+      "alsoFits": ["Kidney Vetch"]
+    },
+    {
+      "title": "Starts with food or drink",
+      "note": "Butter, honey, milk and sugar.",
+      "tiles": [
+        {
+          "key": 9490132,
+          "label": "Butterbur"
+        },
+        {
+          "key": 5334277,
+          "label": "Honeysuckle"
+        },
+        {
+          "key": 3145214,
+          "label": "Milk Thistle"
+        },
+        {
+          "key": 3189859,
+          "label": "Sugar Maple"
+        }
+      ],
+      "alsoFits": ["Kidney Vetch"]
+    }
+  ],
+  [
+    {
+      "title": "Named after a US state",
+      "tiles": [
+        {
+          "key": 6093586,
+          "label": "Kentucky Warbler"
+        },
+        {
+          "key": 2480719,
+          "label": "Mississippi Kite"
+        },
+        {
+          "key": 5228080,
+          "label": "California Quail"
+        },
+        {
+          "key": 2474825,
+          "label": "Virginia Rail"
+        }
+      ]
+    },
+    {
+      "title": "New World warblers",
+      "tiles": [
+        {
+          "key": 2489590,
+          "label": "Ovenbird"
+        },
+        {
+          "key": 2489985,
+          "label": "American Redstart"
+        },
+        {
+          "key": 2489670,
+          "label": "Common Yellowthroat"
+        },
+        {
+          "key": 6093856,
+          "label": "Northern Waterthrush"
+        }
+      ],
+      "alsoFits": ["Kentucky Warbler"]
+    },
+    {
+      "title": "Rail family",
+      "tiles": [
+        {
+          "key": 5228199,
+          "label": "Common Moorhen"
+        },
+        {
+          "key": 2474377,
+          "label": "Eurasian Coot"
+        },
+        {
+          "key": 4408498,
+          "label": "Corn Crake"
+        },
+        {
+          "key": 2474639,
+          "label": "Sora"
+        }
+      ],
+      "alsoFits": ["Virginia Rail"]
+    },
+    {
+      "title": "Woodpecker family",
+      "tiles": [
+        {
+          "key": 2478259,
+          "label": "Northern Flicker"
+        },
+        {
+          "key": 8012314,
+          "label": "Eurasian Wryneck"
+        },
+        {
+          "key": 2478605,
+          "label": "Yellow-bellied Sapsucker"
+        },
+        {
+          "key": 2478133,
+          "label": "Acorn Woodpecker"
+        }
+      ]
+    }
+  ],
+  [
+    {
+      "title": "Falcons",
+      "tiles": [
+        {
+          "key": 9813242,
+          "label": "Merlin"
+        },
+        {
+          "key": 2481035,
+          "label": "Hobby",
+          "name": "Eurasian Hobby"
+        },
+        {
+          "key": 9616058,
+          "label": "Kestrel",
+          "name": "Common Kestrel"
+        },
+        {
+          "key": 8069880,
+          "label": "Gyrfalcon"
+        }
+      ]
+    },
+    {
+      "title": "Also verbs",
+      "tiles": [
+        {
+          "key": 9515886,
+          "label": "Swallow",
+          "name": "Barn Swallow"
+        },
+        {
+          "key": 2474156,
+          "label": "Quail",
+          "name": "Common Quail"
+        },
+        {
+          "key": 2474950,
+          "label": "Crane",
+          "name": "Common Crane"
+        },
+        {
+          "key": 2433875,
+          "label": "Badger",
+          "name": "Eurasian Badger"
+        }
+      ],
+      "alsoFits": ["Peacock"]
+    },
+    {
+      "title": "Butterflies",
+      "tiles": [
+        {
+          "key": 4535827,
+          "label": "Peacock",
+          "name": "Peacock Butterfly"
+        },
+        {
+          "key": 1898544,
+          "label": "Comma"
+        },
+        {
+          "key": 1920712,
+          "label": "Brimstone"
+        },
+        {
+          "key": 4299368,
+          "label": "Painted Lady"
+        }
+      ]
+    },
+    {
+      "title": "Parrots",
+      "tiles": [
+        {
+          "key": 2479798,
+          "label": "Budgerigar"
+        },
+        {
+          "key": 2479977,
+          "label": "Cockatiel"
+        },
+        {
+          "key": 2479593,
+          "label": "Kea"
+        },
+        {
+          "key": 2479407,
+          "label": "Monk Parakeet"
+        }
+      ]
+    }
+  ],
+  [
+    {
+      "title": "Nearly all records are in Ecuador",
+      "tiles": [
+        {
+          "key": 5224602,
+          "label": "Marine Iguana"
+        },
+        {
+          "key": 2481900,
+          "label": "Flightless Cormorant"
+        },
+        {
+          "key": 6065848,
+          "label": "Lava Gull"
+        },
+        {
+          "key": 5231025,
+          "label": "Small Ground Finch"
+        }
+      ]
+    },
+    {
+      "title": "Nearly all records are in New Zealand",
+      "tiles": [
+        {
+          "key": 5228153,
+          "label": "Takahē",
+          "name": "South Island Takahē"
+        },
+        {
+          "key": 2495905,
+          "label": "Kererū"
+        },
+        {
+          "key": 2487200,
+          "label": "Bellbird",
+          "name": "New Zealand Bellbird"
+        },
+        {
+          "key": 5529608,
+          "label": "Silver Fern"
+        }
+      ]
+    },
+    {
+      "title": "Nearly all records are in Madagascar",
+      "tiles": [
+        {
+          "key": 2448847,
+          "label": "Parson’s Chameleon"
+        },
+        {
+          "key": 5216573,
+          "label": "Tomato Frog"
+        },
+        {
+          "key": 5231781,
+          "label": "Helmet Vanga"
+        },
+        {
+          "key": 5219530,
+          "label": "Verreaux’s Sifaka"
+        }
+      ]
+    },
+    {
+      "title": "Nearly all records are in the United States",
+      "tiles": [
+        {
+          "key": 2775592,
+          "label": "Joshua Tree"
+        },
+        {
+          "key": 2481920,
+          "label": "California Condor"
+        },
+        {
+          "key": 2441370,
+          "label": "American Alligator"
+        },
+        {
+          "key": 5959240,
+          "label": "Greater Sage-Grouse"
+        }
+      ]
+    }
+  ],
+  [
+    {
+      "title": "Starts with a metal",
+      "note": "Gold, silver, copper and iron.",
+      "tiles": [
+        {
+          "key": 2494686,
+          "label": "Goldfinch",
+          "name": "European Goldfinch"
+        },
+        {
+          "key": 1421091,
+          "label": "Silverfish"
+        },
+        {
+          "key": 9215881,
+          "label": "Copperhead",
+          "name": "Eastern Copperhead"
+        },
+        {
+          "key": 2974564,
+          "label": "Ironwood",
+          "name": "Desert Ironwood"
+        }
+      ]
+    },
+    {
+      "title": "Finches",
+      "tiles": [
+        {
+          "key": 2494543,
+          "label": "Bullfinch",
+          "name": "Eurasian Bullfinch"
+        },
+        {
+          "key": 5845582,
+          "label": "Greenfinch",
+          "name": "European Greenfinch"
+        },
+        {
+          "key": 8104397,
+          "label": "Linnet",
+          "name": "Common Linnet"
+        },
+        {
+          "key": 2494441,
+          "label": "Brambling"
+        }
+      ],
+      "alsoFits": ["Goldfinch"]
+    },
+    {
+      "title": "A fish that isn’t a fish",
+      "note": "An echinoderm, a mollusc, a crustacean and a cnidarian.",
+      "tiles": [
+        {
+          "key": 7765831,
+          "label": "Starfish",
+          "name": "Common Starfish"
+        },
+        {
+          "key": 2290849,
+          "label": "Cuttlefish",
+          "name": "Common Cuttlefish"
+        },
+        {
+          "key": 2226990,
+          "label": "Crayfish",
+          "name": "Signal Crayfish"
+        },
+        {
+          "key": 2264442,
+          "label": "Jellyfish",
+          "name": "Moon Jellyfish"
+        }
+      ],
+      "alsoFits": ["Silverfish"]
+    },
+    {
+      "title": "Vipers",
+      "tiles": [
+        {
+          "key": 8901465,
+          "label": "Puff Adder"
+        },
+        {
+          "key": 9105722,
+          "label": "Cottonmouth",
+          "name": "Northern Cottonmouth"
+        },
+        {
+          "key": 8486323,
+          "label": "Bushmaster",
+          "name": "South American Bushmaster"
+        },
+        {
+          "key": 2444468,
+          "label": "Rattlesnake",
+          "name": "Timber Rattlesnake"
+        }
+      ],
+      "alsoFits": ["Copperhead"]
+    }
+  ],
+  [
+    {
+      "title": "Book publishers and imprints",
+      "note": "Puffin and Pelican are imprints of Penguin; Kingfisher makes children’s books.",
+      "tiles": [
+        {
+          "key": 2481353,
+          "label": "Atlantic Puffin"
+        },
+        {
+          "key": 5229158,
+          "label": "Brown Pelican"
+        },
+        {
+          "key": 2481661,
+          "label": "Emperor Penguin"
+        },
+        {
+          "key": 2475532,
+          "label": "Common Kingfisher"
+        }
+      ]
+    },
+    {
+      "title": "Flightless birds",
+      "tiles": [
+        {
+          "key": 2495150,
+          "label": "Ostrich",
+          "name": "Common Ostrich"
+        },
+        {
+          "key": 2495134,
+          "label": "Emu"
+        },
+        {
+          "key": 2479236,
+          "label": "Kākāpō"
+        },
+        {
+          "key": 5231783,
+          "label": "Southern Cassowary"
+        }
+      ],
+      "alsoFits": ["Emperor Penguin"]
+    },
+    {
+      "title": "Named after its call",
+      "tiles": [
+        {
+          "key": 2493091,
+          "label": "Chiffchaff",
+          "name": "Common Chiffchaff"
+        },
+        {
+          "key": 2480320,
+          "label": "Killdeer"
+        },
+        {
+          "key": 5231918,
+          "label": "Common Cuckoo"
+        },
+        {
+          "key": 2498415,
+          "label": "Hoopoe",
+          "name": "Eurasian Hoopoe"
+        }
+      ]
+    },
+    {
+      "title": "Birds of prey",
+      "tiles": [
+        {
+          "key": 5229168,
+          "label": "Red Kite"
+        },
+        {
+          "key": 2480446,
+          "label": "Bald Eagle"
+        },
+        {
+          "key": 2480482,
+          "label": "Marsh Harrier"
+        },
+        {
+          "key": 2480589,
+          "label": "Northern Goshawk"
+        }
+      ]
+    }
+  ],
+  [
+    {
+      "title": "Add “penguin”",
+      "tiles": [
+        {
+          "key": 2481660,
+          "label": "King",
+          "name": "King Penguin"
+        },
+        {
+          "key": 2481666,
+          "label": "Gentoo",
+          "name": "Gentoo Penguin"
+        },
+        {
+          "key": 2481643,
+          "label": "Macaroni",
+          "name": "Macaroni Penguin"
+        },
+        {
+          "key": 2481664,
+          "label": "Chinstrap",
+          "name": "Chinstrap Penguin"
+        }
+      ],
+      "alsoFits": ["Royal", "Little"]
+    },
+    {
+      "title": "Add “eagle”",
+      "tiles": [
+        {
+          "key": 2480506,
+          "label": "Golden",
+          "name": "Golden Eagle"
+        },
+        {
+          "key": 2480446,
+          "label": "Bald",
+          "name": "Bald Eagle"
+        },
+        {
+          "key": 2480516,
+          "label": "Harpy",
+          "name": "Harpy Eagle"
+        },
+        {
+          "key": 2480426,
+          "label": "Martial",
+          "name": "Martial Eagle"
+        }
+      ],
+      "alsoFits": ["Little"]
+    },
+    {
+      "title": "Add “duck”",
+      "tiles": [
+        {
+          "key": 2498261,
+          "label": "Tufted",
+          "name": "Tufted Duck"
+        },
+        {
+          "key": 2498388,
+          "label": "Mandarin",
+          "name": "Mandarin Duck"
+        },
+        {
+          "key": 2498387,
+          "label": "Wood",
+          "name": "Wood Duck"
+        },
+        {
+          "key": 2498224,
+          "label": "Harlequin",
+          "name": "Harlequin Duck"
+        }
+      ]
+    },
+    {
+      "title": "Add “tern”",
+      "tiles": [
+        {
+          "key": 5229230,
+          "label": "Arctic",
+          "name": "Arctic Tern"
+        },
+        {
+          "key": 2481240,
+          "label": "Sandwich",
+          "name": "Sandwich Tern"
+        },
+        {
+          "key": 5789279,
+          "label": "Little",
+          "name": "Little Tern"
+        },
+        {
+          "key": 5789281,
+          "label": "Royal",
+          "name": "Royal Tern"
+        }
+      ]
+    }
+  ],
+  [
+    {
+      "title": "Sounds like another word",
+      "note": "You, beach, place and muscle.",
+      "tiles": [
+        {
+          "key": 5284517,
+          "label": "Yew",
+          "name": "Common Yew"
+        },
+        {
+          "key": 2882316,
+          "label": "Beech",
+          "name": "European Beech"
+        },
+        {
+          "key": 7700106,
+          "label": "Plaice",
+          "name": "European Plaice"
+        },
+        {
+          "key": 8288896,
+          "label": "Mussel",
+          "name": "Blue Mussel"
+        }
+      ]
+    },
+    {
+      "title": "Trees",
+      "tiles": [
+        {
+          "key": 2876213,
+          "label": "Alder",
+          "name": "Common Alder"
+        },
+        {
+          "key": 2875818,
+          "label": "Hornbeam",
+          "name": "European Hornbeam"
+        },
+        {
+          "key": 3189870,
+          "label": "Sycamore"
+        },
+        {
+          "key": 3189815,
+          "label": "Horse Chestnut"
+        }
+      ],
+      "alsoFits": ["Yew", "Beech"]
+    },
+    {
+      "title": "Fish",
+      "tiles": [
+        {
+          "key": 2409418,
+          "label": "Turbot"
+        },
+        {
+          "key": 2415822,
+          "label": "Haddock"
+        },
+        {
+          "key": 8084280,
+          "label": "Cod",
+          "name": "Atlantic Cod"
+        },
+        {
+          "key": 2415788,
+          "label": "Whiting"
+        }
+      ],
+      "alsoFits": ["Plaice"]
+    },
+    {
+      "title": "First names",
+      "tiles": [
+        {
+          "key": 2882482,
+          "label": "Heather"
+        },
+        {
+          "key": 2492462,
+          "label": "Robin",
+          "name": "European Robin"
+        },
+        {
+          "key": 3117424,
+          "label": "Daisy",
+          "name": "Common Daisy"
+        },
+        {
+          "key": 5229493,
+          "label": "Jay",
+          "name": "Eurasian Jay"
+        }
+      ]
+    }
+  ],
+  [
+    {
+      "title": "Chinese zodiac animals",
+      "note": "Dragon, rat, rabbit and snake.",
+      "tiles": [
+        {
+          "key": 2470854,
+          "label": "Komodo Dragon"
+        },
+        {
+          "key": 2439261,
+          "label": "Brown Rat"
+        },
+        {
+          "key": 2436940,
+          "label": "European Rabbit"
+        },
+        {
+          "key": 6161347,
+          "label": "Grass Snake"
+        }
+      ]
+    },
+    {
+      "title": "Lizards",
+      "tiles": [
+        {
+          "key": 2459658,
+          "label": "Green Iguana"
+        },
+        {
+          "key": 2460817,
+          "label": "Gila Monster"
+        },
+        {
+          "key": 2466435,
+          "label": "Thorny Devil"
+        },
+        {
+          "key": 5221283,
+          "label": "Leopard Gecko"
+        }
+      ],
+      "alsoFits": ["Komodo Dragon"]
+    },
+    {
+      "title": "Rodents",
+      "tiles": [
+        {
+          "key": 5786666,
+          "label": "Capybara"
+        },
+        {
+          "key": 4409131,
+          "label": "Beaver",
+          "name": "Eurasian Beaver"
+        },
+        {
+          "key": 2439658,
+          "label": "Dormouse",
+          "name": "Hazel Dormouse"
+        },
+        {
+          "key": 4264680,
+          "label": "Coypu"
+        }
+      ],
+      "alsoFits": ["Brown Rat"]
+    },
+    {
+      "title": "Nightshade family",
+      "tiles": [
+        {
+          "key": 2930137,
+          "label": "Tomato"
+        },
+        {
+          "key": 2932737,
+          "label": "Bittersweet"
+        },
+        {
+          "key": 3802655,
+          "label": "Belladonna",
+          "name": "Deadly Nightshade"
+        },
+        {
+          "key": 2928751,
+          "label": "Jimsonweed"
+        }
+      ]
+    }
+  ],
+  [
+    {
+      "title": "Football club nicknames",
+      "note": "Newcastle United, Leicester City, Swansea City and Norwich City.",
+      "tiles": [
+        {
+          "key": 5229490,
+          "label": "Eurasian Magpie"
+        },
+        {
+          "key": 5219243,
+          "label": "Red Fox"
+        },
+        {
+          "key": 2498343,
+          "label": "Mute Swan"
+        },
+        {
+          "key": 2494303,
+          "label": "Atlantic Canary"
+        }
+      ]
+    },
+    {
+      "title": "Finches",
+      "tiles": [
+        {
+          "key": 2494422,
+          "label": "Chaffinch",
+          "name": "Common Chaffinch"
+        },
+        {
+          "key": 6092830,
+          "label": "Siskin",
+          "name": "Eurasian Siskin"
+        },
+        {
+          "key": 2494329,
+          "label": "Hawfinch"
+        },
+        {
+          "key": 9629160,
+          "label": "Common Crossbill"
+        }
+      ],
+      "alsoFits": ["Atlantic Canary"]
+    },
+    {
+      "title": "Whales, dolphins and porpoises",
+      "tiles": [
+        {
+          "key": 5220008,
+          "label": "Narwhal"
+        },
+        {
+          "key": 5220003,
+          "label": "Beluga"
+        },
+        {
+          "key": 2440669,
+          "label": "Harbour Porpoise"
+        },
+        {
+          "key": 2440665,
+          "label": "Vaquita"
+        }
+      ]
+    },
+    {
+      "title": "Nearly all records are in Australia",
+      "tiles": [
+        {
+          "key": 2487516,
+          "label": "Superb Fairywren"
+        },
+        {
+          "key": 2433378,
+          "label": "Echidna",
+          "name": "Short-beaked Echidna"
+        },
+        {
+          "key": 2462522,
+          "label": "Shingleback"
+        },
+        {
+          "key": 2440062,
+          "label": "Ringtail Possum",
+          "name": "Common Ringtail Possum"
+        }
+      ]
+    }
+  ]
+]

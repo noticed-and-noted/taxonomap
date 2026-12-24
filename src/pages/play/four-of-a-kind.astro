@@ -1,0 +1,15 @@
+---
+import FourOfAKind from '~/components/views/FourOfAKind.vue';
+import AppShell from '~/layouts/AppShell.astro';
+import BaseLayout from '~/layouts/BaseLayout.astro';
+---
+
+<BaseLayout
+  title="Four of a Kind"
+  description="A daily puzzle: sort 16 species into four hidden groups, then see each group light up on the map."
+>
+  <AppShell map="full" search="about">
+    <h1 class="sr-only">Four of a Kind</h1>
+    <FourOfAKind client:only="vue" />
+  </AppShell>
+</BaseLayout>

@@ -33,6 +33,7 @@ The build itself makes no external requests. `pnpm bake` fetches the data the bu
 | `/`                     | `index.astro`                | The map explorer: `AppShell` plus the `ExplorerOverlay` view          |
 | `/tree`                 | `tree.astro`                 | Tree of Life: `AppShell` with the map hidden, plus `TreeExplorer`     |
 | `/near`                 | `near.astro`                 | What's near you                                                       |
+| `/play/four-of-a-kind`  | `play/four-of-a-kind.astro`  | A daily puzzle in a panel over the map                                |
 | `/species/{key}/{slug}` | `species/[key]/[slug].astro` | The map with that species' About open (top `SPECIES_PRERENDER_COUNT`) |
 | `/data/*.json`          | `data/[snapshot].json.ts`, … | Baked snapshots the browser loads                                     |
 | `/og/species/{key}.png` | `og/species/[key].png.ts`    | Open Graph cards, drawn with satori at build                          |
@@ -43,6 +44,8 @@ The site uses Astro's `ClientRouter`, so moving between pages swaps the page wit
 Islands don't import each other. They talk through stores.
 
 The map island is the wiring between those stores and MapLibre. What it does with the map lives in `src/lib/map` as functions that take the map (`camera.ts` for flights, `screen.ts` for what's in view, `recordZoom.ts`, `attribution.ts` and so on), so each is unit-tested with a stand-in map. Put new map behaviour there too, and keep `MapCanvas.vue` to listening and calling. The occurrence layer (`occLayer.ts`) loads the hex tiles in view, then a ring around them, and keeps them by URL; it asks nothing for a tile inside a coarser tile of the same records that came back empty (a tile and its padding lie within any coarser one's), nor, from level 4, for a tile more than two cells from any recorded cell in the records' world tile (one zoom-0 tile of about 90 km cells per filter, asked for once and shared by layers with the same tile cache; read on the hex worker into one flag per world cell; `src/lib/map/worldCells.ts`), so Explore and Near me skip oceans and places a filter has no records, and nothing at all while Spread draws the map in its place (`isIdle`, from `$spreadDrawsMap`).
+
+Four of a Kind (`FourOfAKind.vue`) borrows the map: `borrowMap` (`src/stores/borrowed-map.ts`) sets the map's URL params to their defaults (`borrowMapState` in `url-sync.ts`), turns off picking cells (`$mapMode` of `look`), lights up the species of each group found through the taxon filter, and puts everything back as the viewer leaves. Its rules are in `src/lib/play/four-of-a-kind.ts`, its guesses and streak in `localStorage` (`src/stores/four-of-a-kind.ts`), and its boards in `src/data/four-of-a-kind`, whose README says how to write one.
 
 ### How the hexes reach the map
 

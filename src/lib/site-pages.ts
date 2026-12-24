@@ -15,6 +15,11 @@ export const APP_PAGES: SitePage[] = [
     label: 'Tree of Life',
     icon: 'M12 21V11M12 11c0-4 3-6 7-6 0 4-3 6-7 6zM12 14c0-3-2.5-5-6-5 0 3 2.5 5 6 5z',
   },
+  {
+    href: '/play/four-of-a-kind/',
+    label: 'Four of a Kind',
+    icon: 'M5 4h5v6H5zM14 4h5v6h-5zM5 14h5v6H5zM14 14h5v6h-5z',
+  },
 ];
 
 /** The main site's Releases page, which the logo menu marks with a dot while this version's release is unseen. */

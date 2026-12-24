@@ -581,12 +581,13 @@ function onClick(event: MapMouseEvent) {
   pickAt(event.point, event.lngLat);
 }
 
-/** A click or Enter on the map: drops Near me's pin, or acts on the cell there as the mode does. */
+/** A click or Enter on the map: drops Near me's pin, does nothing in a game, or acts on the cell there as the mode does. */
 function pickAt(point: ScreenPoint, lngLat: LngLatPoint) {
   if ($mapMode.get() === 'pin') {
     setNearLocation(lngLat.lat, lngLat.lng);
     return;
   }
+  if ($mapMode.get() === 'look') return;
   // Analyse has no cell panel: with a species, a click (a tap on phones) pins the cell's details; without, the tip.
   if ($analyseFilter.get()) {
     pinTip(point, lngLat);
