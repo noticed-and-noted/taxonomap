@@ -1,0 +1,59 @@
+---
+import ThemeToggle from '~/components/atoms/ThemeToggle.astro';
+import Wordmark from '~/components/atoms/Wordmark.astro';
+import MysteryHexGame from '~/components/views/MysteryHexGame.vue';
+import BaseLayout from '~/layouts/BaseLayout.astro';
+---
+
+<BaseLayout
+  title="Mystery Hex"
+  description="A daily puzzle: find one hexagon on the globe from the animals recorded there."
+>
+  <main id="main" class="game-page" tabindex="-1">
+    {/* No search box, as looking a clue up on the map would give the answer. */}
+    <nav class="game-nav" aria-label="Taxonomap">
+      <a href="/" class="pill home" aria-label="Taxonomap, back to the map">
+        <Wordmark />
+      </a>
+      <div class="pill theme">
+        <ThemeToggle />
+      </div>
+    </nav>
+    <MysteryHexGame client:only="vue" />
+  </main>
+</BaseLayout>
+
+<style>
+  .game-page {
+    position: relative;
+    height: 100dvh;
+    overflow: clip;
+  }
+
+  .game-nav {
+    position: absolute;
+    inset: 0.75rem auto auto 0.75rem;
+    z-index: 5;
+    display: flex;
+    gap: 0.5rem;
+  }
+
+  .pill {
+    display: grid;
+    height: 2.75rem;
+    place-items: center;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    box-shadow: var(--shadow);
+  }
+
+  .home {
+    padding: 0 0.75rem;
+    font-size: 1.25rem;
+  }
+
+  .theme {
+    width: 2.75rem;
+  }
+</style>
