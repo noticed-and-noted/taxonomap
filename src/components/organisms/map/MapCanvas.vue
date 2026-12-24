@@ -8,9 +8,6 @@
  * (overlay, omnibox, panel) drive it without importing it.
  */
 import 'maplibre-gl/dist/maplibre-gl.css';
-// MapLibre derives its worker URL from import.meta.url, which breaks once
-// bundled; ship the self-contained worker as an asset instead.
-import mapWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { useStore } from '@nanostores/vue';
 import type { GeoJSONSource, Map as MlMap, MapMouseEvent } from 'maplibre-gl';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
@@ -29,7 +26,8 @@ import { easeToPoint, flyMap, flyToBounds } from '~/lib/map/camera';
 import { createOccLayer, type OccLayer, type OccLayerOptions } from '~/lib/map/occLayer';
 import { readMapColors } from '~/lib/map/mapColors';
 import { PIN_CURSOR } from '~/lib/map/pinCursors';
-import { answerHexTile, HEX_MAP_OPTIONS, HEX_PROTOCOL } from '~/lib/map/hexSource';
+import { HEX_MAP_OPTIONS } from '~/lib/map/hexSource';
+import { hasWebgl2, loadMapLibre, type MapLibre } from '~/lib/map/mapLibre';
 import { warmHexDecoder } from '~/lib/map/hexDecoder';
 import { createRecordFit } from '~/lib/map/recordFit';
 import { createLocateControl } from '~/lib/map/locateControl';
@@ -194,9 +192,6 @@ const pinnedTipClass = computed(() => {
 let map: MlMap | undefined;
 let occurrenceLayer: OccLayer | undefined;
 const cleanups: (() => void)[] = [];
-
-// MapLibre 6 renders with WebGL2 only; without it the constructor throws.
-const hasWebgl2 = () => Boolean(document.createElement('canvas').getContext('webgl2'));
 
 const hasSheetLayout = () => window.matchMedia(SHEET_QUERY).matches;
 const theme = (): 'dark' | 'light' => (document.documentElement.dataset['theme'] === 'light' ? 'light' : 'dark');
@@ -708,21 +703,11 @@ async function rebuildStyle() {
   if (map && mine === styleSeq) map.setStyle(style, { diff: false });
 }
 
-type MapLibre = typeof import('maplibre-gl');
-
 /** MapLibre's own tile and label cross-fade. */
 const MAP_FADE_MS = 200;
 
 /** Canvas pixels per CSS pixel while a lightbox hides the map. */
 const PAUSED_PIXEL_RATIO = 1;
-
-/** Loads MapLibre and points it at the bundled worker. */
-async function loadMapLibre(): Promise<MapLibre> {
-  const maplibre = await import('maplibre-gl');
-  maplibre.setWorkerUrl(mapWorkerUrl);
-  maplibre.addProtocol(HEX_PROTOCOL, answerHexTile);
-  return maplibre;
-}
 
 /** How the occurrence layer reads the filter and reports cells, level, progress and failure. */
 function occLayerOptions(): OccLayerOptions {

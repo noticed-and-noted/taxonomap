@@ -1,0 +1,14 @@
+---
+import RangeReveal from '~/components/views/RangeReveal.vue';
+import AppShell from '~/layouts/AppShell.astro';
+import BaseLayout from '~/layouts/BaseLayout.astro';
+---
+
+<BaseLayout
+  title="Range Reveal"
+  description="A daily game: name the species from the map of where it has been recorded. Six guesses, and a new species every day."
+>
+  <AppShell map="hidden" search="about">
+    <RangeReveal client:only="vue" />
+  </AppShell>
+</BaseLayout>
