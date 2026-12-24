@@ -9,3 +9,4 @@ coverage
 .claude
 # Baked data, kept as generated
 src/data/griis/griis.json
+public/data/patient-zero

@@ -94,6 +94,7 @@ The hexes are shaded on a log scale through 8 stops, `--ramp-0` to `--ramp-7`. T
 - Viewers can pick another ramp under Settings on the map's left rail (or in the phone filters sheet). The choice is saved in `localStorage` (`map-colours`) and written onto `<html>` as `--ramp-*` overrides.
 - Below the ramps, Hexagon opacity (`HexOpacitySetting.vue`) sets how opaque the hexes are zoomed out, from 20% to 100% (78% by default); closer in they fade 15% further, as before. It is saved in `localStorage` (`map-hex-opacity`, `src/stores/hex-opacity.ts`) and repaints the Explore and Spread layers; share images copy the page map, so they follow it.
 - Choices: Lichen to fern, Viridis, Forest to pollen, Cividis, Plasma, Mako, Batlow, Bamako.
+- Patient Zero's globe shades how full a cell is with the same stops, and turns them round on paper (stop 5 up to stop 1), so the fullest cells stand out in both themes (`CROWD_STOPS` in `src/lib/patient-zero/board.ts`).
 - A new ramp needs 8 stops that rise steadily in lightness from dark (few records) to light (many), so the order reads in greyscale. Its end stops must stay visible on both basemaps.
 
 ## Typography
