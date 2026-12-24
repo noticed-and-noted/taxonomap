@@ -34,6 +34,7 @@ The build itself makes no external requests. `pnpm bake` fetches the data the bu
 | `/tree`                 | `tree.astro`                 | Tree of Life: `AppShell` with the map hidden, plus `TreeExplorer`     |
 | `/near`                 | `near.astro`                 | What's near you                                                       |
 | `/species/{key}/{slug}` | `species/[key]/[slug].astro` | The map with that species' About open (top `SPECIES_PRERENDER_COUNT`) |
+| `/play/rewild`          | `play/rewild.astro`          | Rewild, a game about bringing a dead valley back to life              |
 | `/data/*.json`          | `data/[snapshot].json.ts`, … | Baked snapshots the browser loads                                     |
 | `/og/species/{key}.png` | `og/species/[key].png.ts`    | Open Graph cards, drawn with satori at build                          |
 | `/icons/*.png`          | `icons/[name].png.ts`        | App icon cuts, drawn from `docs/brand/app-icon.svg`                   |
@@ -144,6 +145,8 @@ Every base address can be overridden in `.env` (see `.env.example`). Adding a ho
 | `species-pages` | The data each pre-rendered species page is built from            |
 
 `years`, `names` and `tree` are also served to the browser as `/data/{name}.json` (`src/pages/data/[snapshot].json.ts`). The browser loads them with `loadSnapshot` in `src/lib/data/load.ts`, which resolves `null` when a snapshot is missing so the caller can ask GBIF live instead. A build with nothing baked still works, just slower.
+
+Rewild's data is different: `pnpm rewild` (`scripts/rewild.ts`) writes it to `public/data/rewild`, one file per valley, and it is committed, as it only changes when a cast does. The game's rules are plain functions in `src/lib/rewild`, whose [README](../src/lib/rewild/README.md) says what is real and how to change it; `useRewild` holds a run, and `src/stores/rewild.ts` keeps the run in progress (`rewild-run`) and the best scores (`rewild-best`) in `localStorage`. A finished valley is shared in the address after the `#`, as the moves that made it, so a change to a rule or a cast must raise `RULES_VERSION` (`link.ts`), or old links would grow a different valley.
 
 ## Offline and caching
 
