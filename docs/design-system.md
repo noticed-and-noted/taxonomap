@@ -277,6 +277,10 @@ Spread is the same frame by year, its bars matching the map's settings.
 
 ## Share card
 
+### Real or Ridiculous
+
+The name game's page (`organisms/real-or-ridiculous`) is one narrow column. Its buttons (`.game-button`, in `RealOrRidiculous.vue`) are 48 px tall and full width, with one filled in accent for the way forward; the two answers are never filled, so neither looks like the right one. The clock's bar is `--ramp-4`, turning `--danger` for the last two seconds beside its number. A verdict is `--gain` or `--danger` with a tick or cross and words, never colour alone. The share text's emoji are the exception to the icon set, as they are pasted into other apps.
+
 ### The share button
 
 - On desktop, Share this view is a quiet icon button (`ShareButton.vue`) in the title bar of Explore's panel, Near me's once an area is picked and Analyse's once a species is. On phones it sits in the bottom bar, disabled in Near me until an area is picked and in Analyse until a species is (`aria-disabled`, with the reason as its tooltip).

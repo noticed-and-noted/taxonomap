@@ -12,8 +12,8 @@ import { compact } from '~/lib/format';
 import { thumbnailUrl, type UsableImage } from '~/lib/gbif';
 import { userAgent } from '~/lib/gbif/node-transport';
 
-const WIDTH = 1200;
-const HEIGHT = 630;
+export const WIDTH = 1200;
+export const HEIGHT = 630;
 const VERSION = 5; // bump to re-render every card
 const CACHE = join(process.cwd(), '.cache');
 
@@ -24,8 +24,10 @@ export interface SpeciesCardInput {
   image?: UsableImage | undefined;
 }
 
-type El = { type: string; props: Record<string, unknown> };
-const element = (
+/** An element for satori. */
+export type El = { type: string; props: Record<string, unknown> };
+/** Makes an element for satori. */
+export const element = (
   type: string,
   style: Record<string, unknown>,
   children?: unknown,
@@ -104,7 +106,7 @@ async function photoDataUri(image: UsableImage): Promise<string | null> {
 }
 
 /** Satori cannot read CSS variables, so these mirror the dark theme in src/styles/tokens.css. */
-const COLOURS = {
+export const COLOURS = {
   bg: '#0c120f',
   text: '#f2ede2',
   muted: '#a8b8ae',
@@ -128,7 +130,7 @@ const ART_MARGIN = 12;
 const WORDMARK_GAP_BELOW = 24;
 
 /** The Taxonomap logo: the artwork from docs/brand/wordmark-dark.svg. */
-function wordmark(art: string): El {
+export function wordmark(art: string): El {
   const scale = WORDMARK_SIZE / ART_UNITS_PER_EM;
   return element(
     'img',
@@ -246,6 +248,19 @@ function card(input: SpeciesCardInput, photo: string | null, art: string): El {
 }
 
 /**
+ * Draws a card as PNG bytes.
+ * @param draw Lays the card out, given the wordmark's artwork.
+ */
+export async function renderCard(draw: (art: string) => El): Promise<Buffer> {
+  const svg = await satori(draw(await loadWordmark()) as unknown as Parameters<typeof satori>[0], {
+    width: WIDTH,
+    height: HEIGHT,
+    fonts: await loadFonts(),
+  });
+  return new Resvg(svg, { fitTo: { mode: 'width', value: WIDTH } }).render().asPng();
+}
+
+/**
  * The species' Open Graph card as PNG bytes, from the disk cache when the content is unchanged.
  * @param input Names, record count and optional lead photo to draw.
  * @returns The 1200×630 PNG.
@@ -267,12 +282,7 @@ export async function renderSpeciesCard(input: SpeciesCardInput): Promise<Buffer
     /* render */
   }
   const photo = input.image ? await photoDataUri(input.image) : null;
-  const svg = await satori(card(input, photo, await loadWordmark()) as unknown as Parameters<typeof satori>[0], {
-    width: WIDTH,
-    height: HEIGHT,
-    fonts: await loadFonts(),
-  });
-  const png = new Resvg(svg, { fitTo: { mode: 'width', value: WIDTH } }).render().asPng();
+  const png = await renderCard((art) => card(input, photo, art));
   await mkdir(join(CACHE, 'og'), { recursive: true });
   await writeFile(file, png);
   return png;
