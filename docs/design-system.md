@@ -358,6 +358,10 @@ Spread is the same frame by year, its bars matching the map's settings.
   - The line under the preview says "Drag and zoom the map to frame the image. The selected hexagon stays in view." It adds "Select a hexagon to show its species." until one is picked, and then holds "Unselect hex", a button in the house link style (44 px tall); clicking the hexagon again does the same.
 - **One species.** When the What filter picks one species (at species rank or below), its photo goes in the header and there is no foot, so the map takes the room.
 
+## Year Zero
+
+The daily game (`/play/year-zero/`) sits in the content pages' column: the map beside a 21rem panel, or above it on phones. The cells use Spread's two colours. A tag over the map's top left holds the year in the serif, `????` until the guess is in, over the hexagons reached. The panel has one accent button at a time (Play the spread, Guess, Next species, Copy result), with outlined buttons for watching again and the clue. How close a guess came is always in words beside its coloured mark. The film starts only when asked; with reduced motion it goes straight to its last year.
+
 ## Reading settings
 
 Viewers can change how text reads from the welcome card ("Reading and display options") or under Settings. `src/stores/reading.ts` saves the choices in `localStorage` (`reading`) and writes them onto `<html>` as data attributes, which the rules at the end of `global.css` style. An inline script in `BaseLayout.astro` applies them before first paint.

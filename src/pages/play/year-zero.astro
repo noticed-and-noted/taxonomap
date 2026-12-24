@@ -1,0 +1,25 @@
+---
+import YearZeroGame from '~/components/views/YearZeroGame.vue';
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import PageShell from '~/layouts/PageShell.astro';
+---
+
+<BaseLayout
+  title="Year Zero"
+  description="A daily game: watch a species spread across the map, then guess the year it stopped on. Three new species every day."
+>
+  <PageShell>
+    <div class="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
+      <h1 class="font-display text-3xl">Year Zero</h1>
+      <p class="mt-1 mb-5 text-muted">Watch a species spread across the map, then guess the year it stopped on.</p>
+      <YearZeroGame client:only="vue" />
+      <p class="mt-4 text-sm text-subtle">
+        Hexagons show where people had recorded a species at least twice, from{' '}
+        <a href="https://www.gbif.org" class="underline">
+          GBIF
+        </a>{' '}
+        records. It may have arrived a few years before anyone logged it.
+      </p>
+    </div>
+  </PageShell>
+</BaseLayout>

@@ -33,6 +33,7 @@ The build itself makes no external requests. `pnpm bake` fetches the data the bu
 | `/`                     | `index.astro`                | The map explorer: `AppShell` plus the `ExplorerOverlay` view          |
 | `/tree`                 | `tree.astro`                 | Tree of Life: `AppShell` with the map hidden, plus `TreeExplorer`     |
 | `/near`                 | `near.astro`                 | What's near you                                                       |
+| `/play/year-zero/`      | `play/year-zero.astro`       | Year Zero, the daily game: `PageShell` plus `YearZeroGame`            |
 | `/species/{key}/{slug}` | `species/[key]/[slug].astro` | The map with that species' About open (top `SPECIES_PRERENDER_COUNT`) |
 | `/data/*.json`          | `data/[snapshot].json.ts`, … | Baked snapshots the browser loads                                     |
 | `/og/species/{key}.png` | `og/species/[key].png.ts`    | Open Graph cards, drawn with satori at build                          |
@@ -158,6 +159,10 @@ The map page starts its downloads together rather than one after another, then l
 - The occurrence layer asks for its first tiles once the style is in, without waiting for the basemap's tiles.
 - Panels, tours and the share card load through `useLazyPanels`: when first shown, or once the map has drawn (`afterMapDrawn` in `src/lib/after-map.ts`), whichever comes first. Import a new panel of the map page that way, not statically.
 - On a first visit the service worker, whose install downloads the whole app, registers after the map has drawn too.
+
+### Year Zero's files
+
+The daily game reads neither baked data nor GBIF. `pnpm year-zero` (`scripts/year-zero.ts`) prepares each species listed in `src/lib/year-zero/puzzles.ts` once, into `public/data/year-zero/{id}.json`, which is committed: cell centres under the year each was first recorded. `cells.ts` turns them back into hexagons, `daily.ts` deals three species a day from the date alone, `scoring.ts` holds the points and the result text, and `src/stores/year-zero.ts` keeps the day's rounds and the streak in `localStorage`. `YearZeroMap.vue` makes a flat map of its own from `buildStyle` and draws the cells in its `spread` source, so the page's map and Analyse's stores are untouched. How the species were chosen is in the README beside `puzzles.ts`.
 
 ## Components
 

@@ -163,7 +163,7 @@ export function tilesFor(points: LngLat[], level: number): TileId[] {
 const TILE_POINT_STEPS = [0, 0.5, 1];
 
 /** Latitude of a Mercator tile row edge (fractional rows allowed). */
-function rowLatitude(row: number, tileCount: number): number {
+export function rowLatitude(row: number, tileCount: number): number {
   return (Math.atan(Math.sinh(Math.PI * (1 - (2 * row) / tileCount))) * 180) / Math.PI;
 }
 

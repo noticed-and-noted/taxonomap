@@ -9,3 +9,5 @@ coverage
 .claude
 # Baked data, kept as generated
 src/data/griis/griis.json
+# Year Zero's prepared map data, kept as generated
+public/data/year-zero
