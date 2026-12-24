@@ -1,0 +1,20 @@
+---
+import DeepRecordGame from '~/components/views/DeepRecordGame.vue';
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import PageShell from '~/layouts/PageShell.astro';
+---
+
+<BaseLayout
+  title="Deep Record"
+  description="A daily nature game. Name a species that fits the question: the fewer records it has, the deeper you dive."
+>
+  <PageShell>
+    <div class="mx-auto max-w-3xl px-4 py-8 sm:px-6">
+      <h1 class="font-display text-4xl">Deep Record</h1>
+      <p class="mt-2 mb-6 text-muted">
+        Name a species that fits the question. The fewer records it has, the deeper you dive.
+      </p>
+      <DeepRecordGame client:only="vue" />
+    </div>
+  </PageShell>
+</BaseLayout>

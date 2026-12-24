@@ -1,0 +1,27 @@
+{
+  "counted": "2026-12-24",
+  "answers": [
+    [8084280,"Atlantic Cod","Gadus morhua",2804342,["Cod","Haberdine","Rock Cod","Arctic Cod","Kil'din Cod","Hen","Pea","Fish"]],
+    [2415822,"Haddock","Melanogrammus aeglefinus",1365969,["Smokie","Pinwiddie"]],
+    [2415788,"Whiting","Merlangius merlangus",872788,["Spelding","English whiting","Golden Cutlet","European Whiting","North Sea Whiting"]],
+    [2415906,"Poor cod","Trisopterus minutus",237274,["Cepelan","Poor-cod","Poorcod"]],
+    [2415777,"Blue Whiting","Micromesistius poutassou",233383,["Poutassou","Couch's whiting","Putassu"]],
+    [2415923,"Norway Pout","Trisopterus esmarkii",191304],
+    [2415861,"Saithe","Pollachius virens",143727,["Coalfish","Billet","Glassan","Gloshan","Pollock","Sillock","Coley","Coal-fish"]],
+    [2415916,"Bib","Trisopterus luscus",99316,["Pouting","Pout","Whiting pout","=bib","Whiting-pout"]],
+    [2415769,"Walleye Pollock","Gadus chalcogrammus",81025,["Bigeye","Alaska pollock"]],
+    [2415853,"Pacific cod","Gadus macrocephalus",68597,["Pacific kod","Greenland cod"]],
+    [4284220,"Silvery Pout","Gadiculus argenteus",57096],
+    [2415774,"Southern blue whiting","Micromesistius australis",34143],
+    [2415752,"Polar cod","Boreogadus saida",28489,["Arctic cod"]],
+    [2415872,"Pollack","Pollachius pollachius",21559,["Lythe","Green pollack","Callagh","Coalfish","Greenfish","Dover Hake","Margate Hake","European pollock"]],
+    [2415888,"Pacific tomcod","Microgadus proximus",16175],
+    [2415893,"Atlantic Tomcod","Microgadus tomcod",4087,["Frostfish"]],
+    [4353056,"Gadiculus thori","Gadiculus thori",937],
+    [5214948,"Saffron cod","Eleginus gracilis",806,["Wachna cod"]],
+    [5214962,"Tadpole fish","Raniceps raninus",625,["Tadpole-fish","Lesser forkbeard","Trifurcated hake","Lesser Fork-beard","Tommy Noddy"]],
+    [7193745,"Capelin","Trisopterus capelanus",618,["Mediterranean poor cod"]],
+    [2415882,"Polar cod","Arctogadus glacialis",475,["Arctic cod","Toothed cod"]],
+    [5214950,"Navaga","Eleginus nawaga",24,["Wachna cod","Atlantic navaga"]]
+  ]
+}

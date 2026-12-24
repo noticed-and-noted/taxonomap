@@ -21,22 +21,24 @@ The build itself makes no external requests. `pnpm bake` fetches the data the bu
 | `src/styles`      | Design tokens and global CSS                                                           |
 | `integrations`    | Astro integrations (the module preloads and the service worker)                        |
 | `functions`       | Cloudflare Pages Functions (the photo proxy for the share image)                       |
-| `scripts`         | Command-line scripts (`pnpm bake`, `pnpm ioc-names`)                                   |
+| `scripts`         | Command-line scripts (`pnpm bake`, `pnpm deep-record`, …)                              |
 | `tests/unit`      | Vitest tests for everything in `src/**/*.ts`                                           |
 | `tests/e2e`       | Playwright journeys against a fake GBIF (`tests/e2e/fake`)                             |
 | `tests/contract`  | Live checks that GBIF still answers the way the client expects (weekly in CI)          |
 
 ## Pages and islands
 
-| Route                   | Page                         | What it is                                                            |
-| ----------------------- | ---------------------------- | --------------------------------------------------------------------- |
-| `/`                     | `index.astro`                | The map explorer: `AppShell` plus the `ExplorerOverlay` view          |
-| `/tree`                 | `tree.astro`                 | Tree of Life: `AppShell` with the map hidden, plus `TreeExplorer`     |
-| `/near`                 | `near.astro`                 | What's near you                                                       |
-| `/species/{key}/{slug}` | `species/[key]/[slug].astro` | The map with that species' About open (top `SPECIES_PRERENDER_COUNT`) |
-| `/data/*.json`          | `data/[snapshot].json.ts`, … | Baked snapshots the browser loads                                     |
-| `/og/species/{key}.png` | `og/species/[key].png.ts`    | Open Graph cards, drawn with satori at build                          |
-| `/icons/*.png`          | `icons/[name].png.ts`        | App icon cuts, drawn from `docs/brand/app-icon.svg`                   |
+| Route                      | Page                                  | What it is                                                            |
+| -------------------------- | ------------------------------------- | --------------------------------------------------------------------- |
+| `/`                        | `index.astro`                         | The map explorer: `AppShell` plus the `ExplorerOverlay` view          |
+| `/tree`                    | `tree.astro`                          | Tree of Life: `AppShell` with the map hidden, plus `TreeExplorer`     |
+| `/near`                    | `near.astro`                          | What's near you                                                       |
+| `/play/deep-record`        | `play/deep-record.astro`              | Deep Record, the daily rarity game: `PageShell` plus `DeepRecordGame` |
+| `/species/{key}/{slug}`    | `species/[key]/[slug].astro`          | The map with that species' About open (top `SPECIES_PRERENDER_COUNT`) |
+| `/data/*.json`             | `data/[snapshot].json.ts`, …          | Baked snapshots the browser loads                                     |
+| `/data/deep-record/*.json` | `data/deep-record/[question].json.ts` | The answers to each Deep Record question                              |
+| `/og/species/{key}.png`    | `og/species/[key].png.ts`             | Open Graph cards, drawn with satori at build                          |
+| `/icons/*.png`             | `icons/[name].png.ts`                 | App icon cuts, drawn from `docs/brand/app-icon.svg`                   |
 
 The site uses Astro's `ClientRouter`, so moving between pages swaps the page without a reload. `AppShell` puts the map island (`MapCanvas.vue`) in a `transition:persist` slot: the map, its WebGL context and its loaded tiles survive the move from `/` to `/tree` and back. The header and the page's own content sit over it in one `.floating-layer`, which on the map casts a single shadow for everything floating (see Shadow in `design-system.md`).
 
@@ -144,6 +146,15 @@ Every base address can be overridden in `.env` (see `.env.example`). Adding a ho
 | `species-pages` | The data each pre-rendered species page is built from            |
 
 `years`, `names` and `tree` are also served to the browser as `/data/{name}.json` (`src/pages/data/[snapshot].json.ts`). The browser loads them with `loadSnapshot` in `src/lib/data/load.ts`, which resolves `null` when a snapshot is missing so the caller can ask GBIF live instead. A build with nothing baked still works, just slower.
+
+## Deep Record
+
+A daily game (`src/lib/deep-record`): five questions such as "Name a species of owl", where the fewer records an answer has, the deeper it dives. It makes no GBIF request to judge an answer.
+
+- **Questions** are in `questions.ts`, in five themes of equal length. `diveQuestions` in `dive.ts` takes one from each by the player's own date, so nothing needs publishing daily. Adding questions means adding one to every theme, which also changes which day gets which.
+- **Answers** are in `src/data/deep-record/{id}.json`, committed rather than baked, as a person has to read them. `pnpm deep-record [id…]` rebuilds them from GBIF: species with at least `MIN_RECORDS` records since `FIRST_YEAR`, leaving out fossils, living specimens, and records of a species looked for and not found. Run it after a `pnpm bake`, so species keep the names the app's search uses. Then read the lists for single countries and add any escapee or mistake to the question's `strays`.
+- **Judging** (`matching.ts`) takes any of a species' names, asks again when a name fits several species, and forgives one wrong letter.
+- **Play** is `useDeepDive`. The dive, the streak and the timer choice are kept in `localStorage` (`src/stores/deep-record.ts`).
 
 ## Offline and caching
 
