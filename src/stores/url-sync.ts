@@ -115,14 +115,12 @@ function schedule(requested: 'push' | 'replace'): void {
 /** Whether the stores are being set from the URL (a link, back or forward) rather than by the viewer. */
 export const isApplyingUrl = (): boolean => applyingFromUrl;
 
-/** Re-read all stores from the current URL without writing back. */
-export function syncFromUrl(search = isBrowser() ? addressParams(window.location).toString() : ''): void {
-  const params = new URLSearchParams(search);
-  const mapToo = !isBrowser() || isMapPath(window.location.pathname);
+/** Sets the stores `only` picks from `params`, without writing back. */
+function readStores(params: URLSearchParams, only: (codec: UrlCodec<unknown>) => boolean): void {
   applyingFromUrl = true;
   try {
     for (const { codec, store } of registry.values()) {
-      if (!mapToo && isMapParam(codec)) continue;
+      if (!only(codec)) continue;
       const next = readValue(codec, params);
       if (!(codec.equals ?? defaultEquals)(next, store.get())) store.set(next);
     }
@@ -131,10 +129,29 @@ export function syncFromUrl(search = isBrowser() ? addressParams(window.location
   }
 }
 
+/** Re-read all stores from the current URL without writing back. */
+export function syncFromUrl(search = isBrowser() ? addressParams(window.location).toString() : ''): void {
+  const params = new URLSearchParams(search);
+  const mapToo = !isBrowser() || isMapPath(window.location.pathname);
+  readStores(params, (codec) => mapToo || !isMapParam(codec));
+}
+
 /** Puts every store as a link on this page has it, as one back-button step. */
 export function visitLink(href: string): void {
   syncFromUrl(new URL(href, window.location.href).search);
   schedule('push');
+}
+
+/**
+ * Sets the map's params to their defaults, for a page that shows the map its own way.
+ * @param exceptKeys Params to leave as they are.
+ * @returns Puts them back as they were.
+ */
+export function borrowMapState(exceptKeys: readonly string[]): () => void {
+  const isBorrowed = (codec: UrlCodec<unknown>) => isMapParam(codec) && !exceptKeys.includes(codec.key);
+  const kept = writeParams(new URLSearchParams(), isBorrowed);
+  readStores(new URLSearchParams(), isBorrowed);
+  return () => readStores(kept, isBorrowed);
 }
 
 /**

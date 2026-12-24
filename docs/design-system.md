@@ -275,6 +275,15 @@ Spread is the same frame by year, its bars matching the map's settings.
 - The pinned tip opens below the cell in the map's top half and keeps clear of the sides. It closes on a click off it (which pins nothing new), a zoom or Escape. A new step (a click on its chart, the panel's controls or playing) keeps it open, its count shimmering until the step's arrives and its details following.
 - Below 768 px the details take the Analyse sheet's body, full width, under its title bar, without their own title bar (country and close), and View in Explore sits in the body under the sources rather than in a `--surface-2` foot: the sheet's subtitle gives where the cell was picked after the years ("2000–2026 · 52.50° N, 1.50° W") and its back button returns to the analysis rather than the picker. The sheet opens for them (and closes again with them if it was closed), and the map glides, at its zoom, to put the cell's outline in the middle of the map above the sheet when the sheet covers it. Panning and zooming keep them; a tap on another cell opens that one in their place, and a tap off the cells, the back button or sliding the sheet away closes them.
 
+## Four of a Kind
+
+A daily puzzle in the usual side panel or bottom sheet, with the map beside it. Its parts are in `organisms/play`.
+
+- **Tiles** (`TileGrid.vue`): four to a row, 60 px tall (52 px on phones, so a whole board fits the half-height sheet), `--surface-2` on a `--border` hairline; picked, `--accent-soft` with an accent border. A long word shrinks to stay on one line.
+- **Groups found** (`FoundGroup.vue`): a `--surface-2` block with the group's mark, its serif title, a note where it needs one, its species as links to their About, and a globe button that lights them up on the map (`--accent-soft` while they are).
+- **Marks**: 🌿 🐾 🐚 🍄, one per group. They are the one place the app uses emoji, as the result is text to paste elsewhere; four shapes, so the result reads without colour.
+- **Buttons**: Shuffle and Clear outlined, Submit filled in accent (`.tour-btn`), dimmed until four tiles are picked and kept at the panel's foot as it scrolls.
+
 ## Share card
 
 ### The share button

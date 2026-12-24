@@ -34,8 +34,8 @@ export type FlyRequest =
     }
   | { kind: 'point'; lng: number; lat: number; zoom: number };
 
-/** What a click on the map does: select a hex (explorer) or drop a pin (near me). */
-export const $mapMode = atom<'explore' | 'pin'>('explore');
+/** What a click on the map does: select a hex (explorer), drop a pin (near me), or nothing (a game showing its answers). */
+export const $mapMode = atom<'explore' | 'pin' | 'look'>('explore');
 
 /** Current map bounds [west, south, east, north], published by MapCanvas. */
 export const $mapBounds = atom<readonly [number, number, number, number] | null>(null);
