@@ -148,7 +148,6 @@ describe('the areas', () => {
     expect(stores.$countedFilter.get()).toEqual({
       taxonKeys: [212],
       geometry: 'POLYGON((0 0,1 0,1 1,0 1,0 0))',
-      presentOnly: true,
     });
   });
 });

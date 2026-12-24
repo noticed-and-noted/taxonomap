@@ -1,13 +1,13 @@
 /**
  * What Areas mode asks GBIF about an area. A summary is one facet request, and one more for threatened species; the
- * species list compared between areas is one request for each thousand species.
+ * species list compared between areas is one request too, however many species there are.
  */
 import {
-  FACET_PAGE_SIZE,
+  facetsBySearches,
+  MAX_FACET_SPECIES,
   monthCounts,
   MONTHS_IN_YEAR,
   namedOccurrenceFacets,
-  occurrenceFacets,
   type FacetCount,
   type IucnCategory,
   type OccurrenceFilter,
@@ -24,12 +24,6 @@ const THREATENED: readonly IucnCategory[] = ['CR', 'EN', 'VU'];
 const YEAR_LIMIT = 600;
 const GROUP_LIMIT = 12;
 const DATASET_LIMIT = 6;
-
-/** Pages of species read for a comparison: enough for almost any area someone would draw. */
-const MAX_SPECIES_PAGES = 5;
-
-/** The most species of an area a comparison reads. */
-export const MAX_COMPARED_SPECIES = MAX_SPECIES_PAGES * FACET_PAGE_SIZE;
 
 /** What an area holds, under the map's filters. */
 export interface AreaSummary {
@@ -51,13 +45,13 @@ export interface AreaSummary {
 /** An area's species with their records, most recorded first. */
 export interface AreaSpecies {
   counts: FacetCount[];
-  /** False when the area holds more species than are read. */
+  /** False when the area holds more species than one answer can. */
   isWhole: boolean;
 }
 
-/** An area's records under the map's filters, leaving out those of species looked for and not found. */
+/** An area's records under the map's filters. */
 export function areaFilter(shape: AreaShape, filter: OccurrenceFilter): OccurrenceFilter {
-  return { ...filter, geometry: areaWkt(shape), presentOnly: true };
+  return { ...filter, geometry: areaWkt(shape) };
 }
 
 /** How many threatened species a filter matches; its own Red List categories still apply. */
@@ -99,20 +93,10 @@ export async function loadAreaSummary(filter: OccurrenceFilter, signal?: AbortSi
 }
 
 /**
- * An area's species with their records, up to MAX_COMPARED_SPECIES of them.
+ * All of an area's species with their records, in one request.
  * @throws GbifRequestError or GbifUnavailableError when GBIF cannot answer.
  */
 export async function loadAreaSpecies(filter: OccurrenceFilter, signal?: AbortSignal): Promise<AreaSpecies> {
-  const counts: FacetCount[] = [];
-  for (let page = 0; page < MAX_SPECIES_PAGES; page++) {
-    const { facets } = await occurrenceFacets(filter, ['speciesKey'], {
-      facetLimit: FACET_PAGE_SIZE,
-      facetOffset: page * FACET_PAGE_SIZE,
-      ...(signal && { signal }),
-    });
-    const found = facets['speciesKey'] ?? [];
-    counts.push(...found);
-    if (found.length < FACET_PAGE_SIZE) return { counts, isWhole: true };
-  }
-  return { counts, isWhole: false };
+  const [counts] = await facetsBySearches([{ filter, field: 'speciesKey', size: MAX_FACET_SPECIES }], signal);
+  return { counts: counts!, isWhole: counts!.length < MAX_FACET_SPECIES };
 }

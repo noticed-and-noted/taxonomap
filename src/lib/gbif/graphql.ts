@@ -286,6 +286,9 @@ export async function speciesYearCounts(
   return new Map([...counts].map(([key, yearCounts]) => [Number(key), yearCounts]));
 }
 
+/** The most species to ask one facet for: more than all of Brazil's, and several megabytes to load. */
+export const MAX_FACET_SPECIES = 200_000;
+
 /** One of facetsBySearches' searches: the filter its records match, and the field to count them by. */
 export interface FacetSearch {
   filter: OccurrenceFilter;

@@ -168,6 +168,17 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: '3.13'
+      # The bake needs about 20 GB of disk and can pass 16 GB of memory, more than the machine has spare. So the largest
+      # toolchains it comes with go, and swap takes the overflow.
+      - name: Make room for the bake
+        if: steps.decide.outputs.bake
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /usr/share/swift /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          sudo fallocate --length 12G /swapfile-bake
+          sudo chmod 600 /swapfile-bake
+          sudo mkswap /swapfile-bake
+          sudo swapon /swapfile-bake
+          df --human-readable / && free --human
       - if: steps.decide.outputs.bake
         run: |
           pip install --requirement scripts/richness/requirements.txt

@@ -137,7 +137,13 @@ describe('namedOccurrenceFacets', () => {
     expect(query).toContain('countryCode(size: 200) { key count }');
     expect(query).toContain('datasetKey(size: 200) { key count dataset { title } }');
     expect(variables).toEqual({
-      predicate: { type: 'and', predicates: [{ type: 'equals', key: 'taxonKey', value: '212' }] },
+      predicate: {
+        type: 'and',
+        predicates: [
+          { type: 'equals', key: 'taxonKey', value: '212' },
+          { type: 'equals', key: 'occurrenceStatus', value: 'PRESENT' },
+        ],
+      },
     });
   });
 
@@ -214,6 +220,7 @@ describe('firstRecordsByTaxon', () => {
         predicates: [
           { type: 'in', key: 'taxonKey', values: ['7', '8'] },
           { type: 'equals', key: 'datasetKey', value: 'inat' },
+          { type: 'equals', key: 'occurrenceStatus', value: 'PRESENT' },
           { type: 'in', key: 'license', values: ['CC0_1_0'] },
         ],
       },
