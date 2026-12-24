@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
- * Place search for the near-me panel, as the window's search band: searched as you type (usePlaceSearch), matches
+ * Place search for the near-me panel and Birthday Beast's form, as the window's search band: searched as you type (usePlaceSearch), matches
  * listed under it as dense rows, to pick with the mouse or arrow keys; Enter picks the
- * highlighted match, or the first. ARIA 1.2 combobox with a listbox. Emits `picked` once a place is set; the
+ * highlighted match, or the first. ARIA 1.2 combobox with a listbox. Emits `picked` with the place; the
  * `isListing` model says while the box holds text with results shown (from the first results on), so the panel can swap its start rows for the results' foot.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
@@ -10,12 +10,11 @@ import ListRow from '~/components/atoms/ListRow.vue';
 import SearchInput from '~/components/molecules/SearchInput.vue';
 import { usePlaceSearch } from '~/composables/usePlaceSearch';
 import type { Place } from '~/lib/geocode';
-import { setNearLocation } from '~/stores/near';
 
 const uniqueId = useId();
 const listId = `${uniqueId}-places`;
 
-const emit = defineEmits<{ picked: [] }>();
+const emit = defineEmits<{ picked: [place: Place] }>();
 const isListing = defineModel<boolean>('isListing', { default: false });
 
 const query = ref('');
@@ -76,10 +75,9 @@ function onArrow(event: KeyboardEvent) {
 }
 
 function pick(place: Place) {
-  setNearLocation(place.lat, place.lng);
   reset();
   query.value = place.name;
-  emit('picked');
+  emit('picked', place);
 }
 
 function onInput() {

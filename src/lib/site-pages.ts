@@ -15,6 +15,11 @@ export const APP_PAGES: SitePage[] = [
     label: 'Tree of Life',
     icon: 'M12 21V11M12 11c0-4 3-6 7-6 0 4-3 6-7 6zM12 14c0-3-2.5-5-6-5 0 3 2.5 5 6 5z',
   },
+  {
+    href: '/beast/',
+    label: 'Birthday Beast',
+    icon: 'M12 3c3.5 0 6.5 5.5 6.5 10a6.5 6.5 0 0 1-13 0C5.5 8.5 8.5 3 12 3zM6 12l3 2 2.5-2.5 3 3 3.5-2.5',
+  },
 ];
 
 /** The main site's Releases page, which the logo menu marks with a dot while this version's release is unseen. */

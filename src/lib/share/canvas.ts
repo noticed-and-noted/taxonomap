@@ -12,6 +12,9 @@ export interface Drawing {
   layout: ShareLayout;
 }
 
+/** What a part drawn on its own needs, on the share image or any other card. */
+export type Brush = Pick<Drawing, 'context' | 'theme' | 'unit'>;
+
 /** A hairline's width, in hundredths of the image's. */
 export const HAIRLINE = 0.125;
 

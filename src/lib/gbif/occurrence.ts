@@ -62,6 +62,10 @@ export interface OccurrenceFilter extends Refinements {
   classKey?: number | undefined;
   year?: readonly [number, number] | null | undefined;
   month?: number | undefined;
+  /** Day of the month, 1–31, in any year; records dated only to a month or year have none. */
+  day?: number | undefined;
+  /** Record licences as GBIF spells them, OR'd (ALLOWED_LICENCE_ENUMS, say). */
+  licences?: readonly string[] | undefined;
   basisOfRecord?: readonly BasisOfRecord[] | undefined;
   country?: string | undefined;
   /** WKT polygon (already rounded via params helpers); several are OR'd. */
@@ -89,6 +93,8 @@ export function filterToParams(filter: OccurrenceFilter): Params {
     ...refinementParams(filter),
     // A single month (e.g. a chart drill-down) narrows any month refinement.
     month: filter.month ?? filter.months,
+    day: filter.day,
+    license: filter.licences,
     basisOfRecord: filter.basisOfRecord,
     country: filter.country,
     geometry: filter.geometry,

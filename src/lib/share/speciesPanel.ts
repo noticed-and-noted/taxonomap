@@ -5,7 +5,7 @@
  * hundredths of the image's width, as the rest of the image's.
  */
 import { compact, initials, pluralise } from '~/lib/format';
-import { fitText, fittedSize, font, HAIRLINE, setFittedFont, type Drawing } from './canvas';
+import { fitText, fittedSize, font, HAIRLINE, setFittedFont, type Brush, type Drawing } from './canvas';
 import type { RecordDetail } from './record';
 import { CENTRED_FOCUS, type PhotoFocus, type ShareSpecies } from './topSpecies';
 
@@ -82,7 +82,7 @@ export function draggedFocus(
  * The photo, cropped to cover a rounded box at its focus; the name's initials when there is none, or a plain block
  * while loading.
  */
-export function drawPhoto({ context, theme, unit }: Drawing, subject: PanelSubject | null, box: Box) {
+export function drawPhoto({ context, theme, unit }: Brush, subject: PanelSubject | null, box: Box) {
   const { left, top, width, height } = box;
   context.save();
   context.beginPath();

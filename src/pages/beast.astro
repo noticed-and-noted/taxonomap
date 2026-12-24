@@ -1,0 +1,16 @@
+---
+import BeastGame from '~/components/views/BeastGame.vue';
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import PageShell from '~/layouts/PageShell.astro';
+---
+
+<BaseLayout
+  title="Birthday Beast"
+  description="Which wild animal shares your birthday? Pick your day and a place, guess which creature was really recorded there, and hatch your card."
+>
+  <PageShell>
+    <section class="mx-auto w-full max-w-xl px-4 py-8 sm:py-12">
+      <BeastGame client:only="vue" />
+    </section>
+  </PageShell>
+</BaseLayout>
