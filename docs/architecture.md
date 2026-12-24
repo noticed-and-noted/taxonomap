@@ -21,22 +21,23 @@ The build itself makes no external requests. `pnpm bake` fetches the data the bu
 | `src/styles`      | Design tokens and global CSS                                                           |
 | `integrations`    | Astro integrations (the module preloads and the service worker)                        |
 | `functions`       | Cloudflare Pages Functions (the photo proxy for the share image)                       |
-| `scripts`         | Command-line scripts (`pnpm bake`, `pnpm ioc-names`)                                   |
+| `scripts`         | Command-line scripts (`pnpm bake`, `pnpm ioc-names`, `pnpm long-way`)                  |
 | `tests/unit`      | Vitest tests for everything in `src/**/*.ts`                                           |
 | `tests/e2e`       | Playwright journeys against a fake GBIF (`tests/e2e/fake`)                             |
 | `tests/contract`  | Live checks that GBIF still answers the way the client expects (weekly in CI)          |
 
 ## Pages and islands
 
-| Route                   | Page                         | What it is                                                            |
-| ----------------------- | ---------------------------- | --------------------------------------------------------------------- |
-| `/`                     | `index.astro`                | The map explorer: `AppShell` plus the `ExplorerOverlay` view          |
-| `/tree`                 | `tree.astro`                 | Tree of Life: `AppShell` with the map hidden, plus `TreeExplorer`     |
-| `/near`                 | `near.astro`                 | What's near you                                                       |
-| `/species/{key}/{slug}` | `species/[key]/[slug].astro` | The map with that species' About open (top `SPECIES_PRERENDER_COUNT`) |
-| `/data/*.json`          | `data/[snapshot].json.ts`, … | Baked snapshots the browser loads                                     |
-| `/og/species/{key}.png` | `og/species/[key].png.ts`    | Open Graph cards, drawn with satori at build                          |
-| `/icons/*.png`          | `icons/[name].png.ts`        | App icon cuts, drawn from `docs/brand/app-icon.svg`                   |
+| Route                   | Page                         | What it is                                                                 |
+| ----------------------- | ---------------------------- | -------------------------------------------------------------------------- |
+| `/`                     | `index.astro`                | The map explorer: `AppShell` plus the `ExplorerOverlay` view               |
+| `/tree`                 | `tree.astro`                 | Tree of Life: `AppShell` with the map hidden, plus `TreeExplorer`          |
+| `/near`                 | `near.astro`                 | What's near you                                                            |
+| `/play/long-way/`       | `play/long-way.astro`        | The Long Way, a migration survival game (see `src/lib/long-way/README.md`) |
+| `/species/{key}/{slug}` | `species/[key]/[slug].astro` | The map with that species' About open (top `SPECIES_PRERENDER_COUNT`)      |
+| `/data/*.json`          | `data/[snapshot].json.ts`, … | Baked snapshots the browser loads                                          |
+| `/og/species/{key}.png` | `og/species/[key].png.ts`    | Open Graph cards, drawn with satori at build                               |
+| `/icons/*.png`          | `icons/[name].png.ts`        | App icon cuts, drawn from `docs/brand/app-icon.svg`                        |
 
 The site uses Astro's `ClientRouter`, so moving between pages swaps the page without a reload. `AppShell` puts the map island (`MapCanvas.vue`) in a `transition:persist` slot: the map, its WebGL context and its loaded tiles survive the move from `/` to `/tree` and back. The header and the page's own content sit over it in one `.floating-layer`, which on the map casts a single shadow for everything floating (see Shadow in `design-system.md`).
 

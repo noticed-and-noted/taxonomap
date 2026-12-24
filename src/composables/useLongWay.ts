@@ -2,7 +2,7 @@
 import { computed, ref, shallowRef, type ShallowRef } from 'vue';
 import { advise } from '~/lib/long-way/advice';
 import { loadWildlife, loadWorld } from '~/lib/long-way/data';
-import { decide, newGame, spendStop, travel, type Table } from '~/lib/long-way/game';
+import { decide, learn, newGame, setOff, spendStop, travel, type Table } from '~/lib/long-way/game';
 import { JOURNEYS, journeyOf } from '~/lib/long-way/journeys';
 import { readRace, tidyName, type Ghost } from '~/lib/long-way/link';
 import { hash } from '~/lib/long-way/random';
@@ -71,6 +71,8 @@ function useRun(table: ShallowRef<Table | null>) {
     go: (cell: number) => advance((run, board) => travel(run, board, cell)),
     decide: (index: number) => advance((run, board) => decide(run, board, index)),
     spend: (index: number) => advance((run, board) => spendStop(run, board, index)),
+    learn: (index: number) => advance((run, board) => learn(run, board, index)),
+    leaveStop: () => advance(setOff),
   };
 }
 
@@ -87,9 +89,9 @@ export function useLongWay() {
     return choose(id);
   }
 
-  function setOff(name: string, gift: GiftId, seed: number): void {
-    const { journey } = table.value!;
-    const game = newGame(journey, seed, tidyName(name) || journey.names[0]!, gift);
+  function begin(name: string, gift: GiftId, seed: number): void {
+    const { names } = table.value!.journey;
+    const game = newGame(table.value!, seed, tidyName(name) || names[0]!, gift);
     unfinished.value = null;
     run.show(game);
     saveRun(game);
@@ -115,5 +117,5 @@ export function useLongWay() {
     unfinished.value = savedRun();
   }
 
-  return { ...run, table, hasFailed, journeyId, unfinished, ghost, open, pickJourney, setOff, resume, leave };
+  return { ...run, table, hasFailed, journeyId, unfinished, ghost, open, pickJourney, begin, resume, leave };
 }

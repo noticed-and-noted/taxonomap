@@ -38,7 +38,7 @@ describe('race links', () => {
   });
 
   it('checks every part', () => {
-    const good = [1, 'tern', 7, 'Pip', 0, '', 60, 900, '6v.5k'];
+    const good = [2, 'tern', 7, 'Pip', 0, '', 60, 900, '6v.5k'];
     expect(readRace(holding(good))).not.toBeNull();
     const bad: [number, unknown][] = [
       ...([
@@ -63,7 +63,7 @@ describe('race links', () => {
 
   it('cleans names and causes', () => {
     expect(tidyName('  <b>Pip\u0000   the  Extraordinarily Long')).toBe('bPip the Extraor');
-    const race = (kind: number, cause: string) => readRace(holding([1, 'tern', 7, '<>', kind, cause, 60, 900, '6v']))!;
+    const race = (kind: number, cause: string) => readRace(holding([2, 'tern', 7, '<>', kind, cause, 60, 900, '6v']))!;
     expect(race(3, '<img>')).toMatchObject({ name: 'Somebody', ending: { by: 'img' } });
     expect(race(3, '!').ending).toEqual({ kind: 'hunted', by: 'something' });
     expect(race(4, '!').ending).toEqual({ kind: 'lost', to: 'the weather' });
@@ -150,12 +150,13 @@ describe('a game on the page', () => {
     const play = useLongWay();
     await play.open('');
     expect(play.journeyId.value).toBe('tern');
-    play.setOff('  ', 'wings', 7);
+    play.begin('  ', 'wings', 7);
     expect(play.game.value!.name).toBe('Pip');
     expect(play.look(0)).toBeNull();
     expect(play.trip.value).toBeUndefined();
     play.go(0);
-    expect(play.game.value!.turn).toBe(0);
+    expect(play.game.value!).toMatchObject({ turn: 0, phase: 'stop' });
+    play.leaveStop();
 
     const { cell } = play.advice.value[0]!;
     play.look(cell);
@@ -171,8 +172,10 @@ describe('a game on the page', () => {
     await play.resume();
     for (let step = 0; step < 500 && play.game.value!.phase !== 'over'; step++) {
       if (play.game.value!.phase === 'roam') play.go(play.advice.value[0]!.cell);
+      play.learn(0);
       play.decide(0);
       play.spend(0);
+      play.leaveStop();
     }
     expect(play.game.value!.phase).toBe('over');
     expect(pageOf($journal.get(), 'tern').runs).toBe(1);

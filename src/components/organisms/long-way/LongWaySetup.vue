@@ -5,6 +5,7 @@ import { sentenceName } from '~/lib/long-way/encounters';
 import { headline, kmToGo } from '~/lib/long-way/score';
 import { JOURNEYS, journeyOf } from '~/lib/long-way/journeys';
 import { MAX_NAME_LENGTH, type Ghost } from '~/lib/long-way/link';
+import { GIFTS } from '~/lib/long-way/powers';
 import { SHAPE_VIEW_BOX, SHAPES } from '~/lib/long-way/shapes';
 import { startCell } from '~/lib/long-way/travel';
 import type { Game, GiftId, JourneyId } from '~/lib/long-way/types';
@@ -18,12 +19,6 @@ const props = defineProps<{
   journal: Journal;
 }>();
 defineEmits<{ pick: [id: JourneyId]; start: [name: string, gift: GiftId]; resume: []; forget: [] }>();
-
-const GIFTS: { id: GiftId; name: string; note: string }[] = [
-  { id: 'wings', name: 'Stamina', note: 'Travel costs 12% less' },
-  { id: 'eyes', name: 'Sharp eyes', note: 'Better odds of a meal' },
-  { id: 'luck', name: 'Quick wits', note: 'Better odds of an escape' },
-];
 
 const journey = computed(() => journeyOf(props.journeyId));
 const distance = computed(() =>
@@ -88,6 +83,18 @@ watch(() => props.journeyId, suggest, { immediate: true });
       From {{ journey.from.name }} to {{ journey.to.name }}: {{ distance }} km in {{ journey.deadlineDays }} days
     </p>
     <p class="mt-2">{{ journey.intro }}</p>
+
+    <details class="mt-4 rounded-lg border border-border px-3 py-2 text-sm">
+      <summary class="cursor-pointer">How to stay alive</summary>
+      <ul class="mt-2 list-disc space-y-1 pl-4 text-muted">
+        <li>At each stop you can eat, rest and join others for as long as you dare, then set off.</li>
+        <li>Every meal draws notice, leaves less behind and uses up the season.</li>
+        <li>Too little energy and you starve. Too much and you are heavy: slower, dearer to move, easier to catch.</li>
+        <li>Travel tires you. Tired animals miss meals, and worn-out ones get hurt.</li>
+        <li>You can push on past your usual reach. Your company won’t follow.</li>
+        <li>Three times on the way, you learn something that lasts.</li>
+      </ul>
+    </details>
 
     <form class="mt-5 space-y-4" @submit.prevent="$emit('start', name, gift)">
       <label class="block">

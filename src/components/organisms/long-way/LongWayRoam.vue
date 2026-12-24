@@ -10,8 +10,10 @@ import type { Table } from '~/lib/long-way/game';
 import { grid } from '~/lib/long-way/grid';
 import { headingOnCanvas, projector } from '~/lib/long-way/globe';
 import { canFeed, danger, dangerWord, hasKin, isUncharted, presentIn } from '~/lib/long-way/stop';
-import { tailwind, weatherAt, windSpeed, type Trip } from '~/lib/long-way/travel';
+import { keepsCompany, windOn, type Trip } from '~/lib/long-way/travel';
+import { WORN_OUT } from '~/lib/long-way/turn';
 import type { Game } from '~/lib/long-way/types';
+import LongWayShape from './LongWayShape.vue';
 import LongWaySpeciesPhoto from './LongWaySpeciesPhoto.vue';
 
 const props = defineProps<{
@@ -48,15 +50,22 @@ const place = computed(() => {
   };
 });
 
-/** The wind on the way: which way it blows on the globe, and whether it helps. */
+const inWords = (help: number) => {
+  const word = help > 0 ? 'Tailwind' : 'Headwind';
+  return `${Math.abs(help) < NOTICEABLE_WIND ? 'Crosswind' : word}, ${Math.round(Math.abs(help) * 3.6)} km/h`;
+};
+
+/** How far the wind helps on the way, and what it will be if the traveller waits a turn. */
 const wind = computed(() => {
   const { trip, table, game } = props;
-  if (!trip?.steps.length || table.journey.windPower === 0) return null;
-  const weather = weatherAt(game, table.journey, table.world, game.cell);
-  const help = tailwind(weather, game.cell, trip.steps[0]!);
-  const word = help > 0 ? 'Tailwind' : 'Headwind';
-  return `${Math.abs(help) < NOTICEABLE_WIND ? 'Crosswind' : word}, ${Math.round(windSpeed(weather) * 3.6)} km/h`;
+  const now = trip && windOn(game, table, trip);
+  if (trip === undefined || now === null || now === undefined) return null;
+  return { now: inWords(now), later: inWords(windOn(game, table, trip, 1)!) };
 });
+const isParting = computed(
+  () => props.game.company > 0 && !!props.trip && !keepsCompany(props.table.journey, props.game.cell, props.trip),
+);
+const willWearOut = computed(() => !!props.trip && props.game.tired + props.trip.tired >= WORN_OUT);
 
 const larderLine = computed(() => {
   if (!place.value) return '';
@@ -80,12 +89,15 @@ function arrowTo(cell: number): string {
   <section aria-label="Where next">
     <template v-if="trip && place">
       <h2 class="font-display text-xl first-letter:uppercase">
-        {{ isStaying ? `Stay in ${place.name}` : place.name }}
+        {{ isStaying ? `Wait in ${place.name}` : place.name }}
       </h2>
       <p class="mt-1 flex flex-wrap gap-1.5">
         <DotTag v-if="place.canFeed">{{ place.danger }}</DotTag>
-        <DotTag v-if="wind">{{ wind }}</DotTag>
+        <DotTag v-if="wind">{{ wind.now }}</DotTag>
         <DotTag v-if="place.hasKin">Others of your kind</DotTag>
+        <DotTag>{{ trip.tired < 0 ? `Tiredness −${-trip.tired}` : `Tiredness +${trip.tired}` }}</DotTag>
+        <DotTag v-if="trip.isPushed">Pushing on</DotTag>
+        <DotTag v-if="isParting">Leaves the {{ table.journey.company!.word }}</DotTag>
       </p>
       <div class="mt-3 flex items-center gap-3">
         <span v-if="place.foods.length" class="flex -space-x-2">
@@ -98,6 +110,7 @@ function arrowTo(cell: number): string {
         </span>
         <p class="text-sm text-muted">{{ larderLine }}</p>
       </div>
+      <p v-if="wind" class="mt-2 text-sm text-muted">Wind that way if you wait a turn: {{ wind.later }}.</p>
       <button
         type="button"
         class="mt-4 w-full rounded-md bg-accent px-4 py-3 font-medium text-accent-contrast"
@@ -105,10 +118,11 @@ function arrowTo(cell: number): string {
       >
         {{ isStaying ? verbs.stay : verbs.move }}
         <span class="font-normal tabular-nums"
-          >· {{ Math.round(trip.cost) }} energy, {{ table.journey.turnDays }}
-          {{ pluralise(table.journey.turnDays, 'day') }}</span
+          >· {{ Math.round(trip.cost) }} energy, {{ table.journey.travelDays }}
+          {{ pluralise(table.journey.travelDays, 'day') }}</span
         >
       </button>
+      <p v-if="willWearOut" class="mt-2 text-sm text-danger">This would wear you out, and cost you a wound.</p>
       <p v-if="trip.cost >= game.energy" class="mt-2 text-sm text-danger">
         You don’t have the energy to get there alive.
       </p>
@@ -116,8 +130,8 @@ function arrowTo(cell: number): string {
     <template v-else>
       <h2 class="font-display text-xl">Where next?</h2>
       <p class="mt-1 text-sm text-muted">
-        Tap an outlined hexagon. Brighter ones had more of your food recorded in {{ monthName(month) }}; white dots are
-        others of your kind.
+        Tap an outlined hexagon; dashed ones mean pushing on. Brighter ones had more of your food recorded in
+        {{ monthName(month) }}; white dots are others of your kind.
       </p>
     </template>
     <ul class="mt-3 flex flex-wrap gap-2">
@@ -141,10 +155,11 @@ function arrowTo(cell: number): string {
           :aria-pressed="isStaying"
           @click="$emit('look', stay.cell)"
         >
-          Stay put
+          Wait
         </button>
       </li>
     </ul>
+    <LongWayShape class="mt-4" :game="game" :journey="table.journey" />
   </section>
 </template>
 

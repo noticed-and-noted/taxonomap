@@ -1,8 +1,20 @@
 # The Long Way
 
 A migration survival game at `/play/long-way/`. The rules are plain functions in this folder: a run is one `Game`
-object, and each choice (`travel`, `spendStop`, `decide` in `game.ts`) returns the next one. Chance comes from the run's
+object, and each choice (`travel`, `spendStop`, `setOff`, `decide`, `learn` in `game.ts`) returns the next one. Chance comes from the run's
 seed and turn, never from `Math.random()`, so two people with the same link get the same weather and odds.
+
+## A turn
+
+1. **Choose where** (`travel.ts`): wind, weather, weight, tiredness and company set the cost. Pushing on reaches one cell
+   further, tires more and loses any company.
+2. **Learn** (`powers.ts`): at three points on the way, one of three lessons that last for the run.
+3. **Something may happen** (`happenings.ts`).
+4. **Stop** (`stop.ts`, `feeding.ts`): eat, rest or join others as often as it dares, then set off. Each thing takes days;
+   each meal draws notice, which raises the risk of a hunter or thief, and leaves less to eat.
+
+`condition.ts` holds what ties these together: above 70 energy it is heavy, and above 50 tiredness it is weary, and both
+cost it on the way and in an escape.
 
 ## The data
 
@@ -24,7 +36,8 @@ pnpm long-way world .cache/long-way/climate.json land-50m.json land-110m.json   
 ```
 
 Answers are kept in `.cache/long-way`; delete it to ask again. After changing a cost, an odd or a cast, run
-`pnpm exec tsx scripts/long-way/simulate.ts` to see how often a hasty and a careful player arrive.
+`pnpm exec tsx scripts/long-way/simulate.ts` to see how often a hasty, a greedy and a careful player arrive. None of the three is
+clever, so a person can do better.
 
 ## What is real
 
@@ -36,7 +49,7 @@ invented. The page says so under "What is real, and what isn’t".
 
 1. Add its animal, route and costs to `journeys.ts`, its silhouette to `shapes.ts` and its events to `happenings.ts`.
 2. Add its cast to `scripts/long-way/cast.ts` and bake it.
-3. Simulate it until both players arrive about as often as you want.
+3. Simulate it until the players arrive about as often as you want.
 
 ## Sources and licences
 

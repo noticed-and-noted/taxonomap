@@ -1,6 +1,13 @@
 <script setup lang="ts">
-/** One thing to do next, as a full-width button: a photo if it has one, a name, a line under it and its odds. */
-defineProps<{ label: string; note: string; odds?: string | undefined; gain?: string | undefined }>();
+/** One thing to do next, as a full-width button: a photo if it has one, a name, a line under it and its odds and risk. */
+defineProps<{
+  label: string;
+  note: string;
+  odds?: string | undefined;
+  gain?: string | undefined;
+  risk?: string | undefined;
+  isRisky?: boolean;
+}>();
 </script>
 
 <template>
@@ -16,6 +23,7 @@ defineProps<{ label: string; note: string; odds?: string | undefined; gain?: str
     <span v-if="odds || gain" class="shrink-0 text-right text-sm tabular-nums">
       <span v-if="gain" class="block font-medium">{{ gain }}</span>
       <span v-if="odds" class="block text-muted">{{ odds }}</span>
+      <span v-if="risk" class="block text-xs" :class="isRisky ? 'text-danger' : 'text-muted'">{{ risk }}</span>
     </span>
   </button>
 </template>

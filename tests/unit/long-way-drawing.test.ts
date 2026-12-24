@@ -104,7 +104,15 @@ describe('what moves over the board', () => {
   const far = grid().find((cell) => Math.abs(cell.lng) > 175 && Math.abs(cell.lat) < 5)!.index;
   const [start, next, last] = [near[0]!.index, near[0]!.neighbours[0]!, near[0]!.neighbours[1]!];
   const scene: Scene = {
-    ...{ traveller: 'tern', track: [start, next], moved: 1, reach: [last, far], preview: [last], beat: 0.5 },
+    ...{
+      traveller: 'tern',
+      track: [start, next],
+      moved: 1,
+      reach: [last, far],
+      pushes: [far],
+      preview: [last],
+      beat: 0.5,
+    },
     ...{ kin: [start, far], goal: last, ghost: [start, last] },
   };
 
@@ -138,7 +146,8 @@ describe('what moves over the board', () => {
     expect(named('rotate')).toHaveLength(1);
     const unpicked = notingContext();
     drawOverlay(unpicked.context, VIEW, { ...scene, preview: [], ghost: [] }, COLOURS);
-    expect(unpicked.named('setLineDash')).toHaveLength(0);
+    // Only the cells it would have to push on for: on, and off again.
+    expect(unpicked.named('setLineDash')).toHaveLength(2);
   });
 
   it('draws nothing behind the globe', () => {

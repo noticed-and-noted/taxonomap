@@ -7,6 +7,7 @@ import LongWayGlobe from '~/components/organisms/long-way/LongWayGlobe.vue';
 import LongWayHappening from '~/components/organisms/long-way/LongWayHappening.vue';
 import LongWayHud from '~/components/organisms/long-way/LongWayHud.vue';
 import LongWayJournal from '~/components/organisms/long-way/LongWayJournal.vue';
+import LongWayLesson from '~/components/organisms/long-way/LongWayLesson.vue';
 import LongWayNotes from '~/components/organisms/long-way/LongWayNotes.vue';
 import LongWayResult from '~/components/organisms/long-way/LongWayResult.vue';
 import LongWayRoam from '~/components/organisms/long-way/LongWayRoam.vue';
@@ -27,11 +28,11 @@ const isReady = computed(() => table.value?.journey.id === journeyId.value);
 const isOver = computed(() => game.value?.phase === 'over');
 const ghostPath = computed(() => (ghost.value?.journey === journeyId.value ? ghost.value.path : null));
 
-const start = (name: string, gift: GiftId) => play.setOff(name, gift, ghost.value?.seed ?? todaysSeed());
+const start = (name: string, gift: GiftId) => play.begin(name, gift, ghost.value?.seed ?? todaysSeed());
 
 function again(isSameWeather: boolean): void {
   const { name, gift, seed } = game.value!;
-  play.setOff(name, gift, isSameWeather ? seed : Math.floor(Math.random() * 2 ** 32));
+  play.begin(name, gift, isSameWeather ? seed : Math.floor(Math.random() * 2 ** 32));
 }
 
 onMounted(() => play.open(window.location.hash));
@@ -62,7 +63,7 @@ watch(
         v-if="game && table && !isOver"
         :game="game"
         :journey="table.journey"
-        :cost="trip?.cost ?? null"
+        :trip="trip"
         @leave="play.leave"
       />
     </div>
@@ -85,12 +86,19 @@ watch(
           @again="again"
         />
         <p v-else-if="isMoving" class="py-6 text-center font-display text-xl text-muted">
-          {{ table.journey.turnDays === 1 ? 'A day passes…' : `${table.journey.turnDays} days pass…` }}
+          {{ table.journey.travelDays === 1 ? 'A day passes…' : `${table.journey.travelDays} days pass…` }}
         </p>
         <div v-else>
           <LongWayResult v-if="game.result" :result="game.result" />
           <LongWayHappening v-if="game.happening" :happening="game.happening" :table="table" @decide="play.decide" />
-          <LongWayStop v-else-if="game.phase === 'stop'" :game="game" :table="table" @spend="play.spend" />
+          <LongWayLesson v-else-if="game.phase === 'lesson'" :game="game" @learn="play.learn" />
+          <LongWayStop
+            v-else-if="game.phase === 'stop'"
+            :game="game"
+            :table="table"
+            @spend="play.spend"
+            @leave="play.leaveStop"
+          />
           <LongWayRoam
             v-else
             :game="game"

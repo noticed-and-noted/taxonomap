@@ -71,7 +71,10 @@ const kin = computed(() =>
     .map((cell) => cell.index)
     .filter((cell) => hasKin(props.table.wildlife, cell, month.value)),
 );
-const reach = computed(() => [...props.trips.keys()].filter((cell) => cell !== props.game?.cell));
+const reach = computed(() =>
+  [...props.trips.values()].filter((trip) => trip.steps.length && !trip.isPushed).map((trip) => trip.cell),
+);
+const pushes = computed(() => [...props.trips.values()].filter((trip) => trip.isPushed).map((trip) => trip.cell));
 
 /** This turn's weather in each cell, worked out as it is asked for. */
 const weatherOf = computed(() => {
@@ -149,6 +152,7 @@ function drawTop(time: number): void {
       track: props.game ? shownTrack : [start],
       moved,
       reach: reach.value,
+      pushes: pushes.value,
       preview: props.selected === null ? [] : (props.trips.get(props.selected)?.steps ?? []),
       kin: kin.value,
       goal: goal.value,

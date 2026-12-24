@@ -51,9 +51,11 @@ export function plainTable(id: JourneyId, species: Species[] = [], world = plain
   return { journey: journeyOf(id), world, wildlife: { kin: new Map(), species } };
 }
 
-/** A run that has just begun, with anything about it changed. */
+/** A run that has just left its first stop, with anything about it changed. */
 export const run = (table: Table, changes: Partial<Game> = {}): Game => ({
-  ...newGame(table.journey, 7, 'Pip', 'wings'),
+  ...newGame(table, 7, 'Pip', 'wings'),
+  phase: 'roam',
+  options: [],
   ...changes,
 });
 

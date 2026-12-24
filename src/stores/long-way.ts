@@ -17,7 +17,7 @@ export type Journal = Readonly<Partial<Record<JourneyId, Readonly<JournalPage>>>
 const RUN_KEY = 'long-way-run';
 const JOURNAL_KEY = 'long-way-journal';
 /** Bump when a saved run no longer fits the rules. */
-const RUN_VERSION = 1;
+const RUN_VERSION = 2;
 
 /** A saved value, or null if there is none, it is damaged, or storage is blocked. */
 function read(key: string): unknown {

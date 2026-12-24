@@ -6,8 +6,8 @@ import { grid } from './grid';
 import { JOURNEYS } from './journeys';
 import type { Ending, Game, JourneyId } from './types';
 
-/** Bump when the board or the shape of a link changes: older links then read as unknown rather than wrongly. */
-const VERSION = 1;
+/** Bump when the board, the rules or the shape of a link changes: older links then read as unknown rather than wrongly. */
+const VERSION = 2;
 const HASH_KEY = 'race=';
 export const MAX_NAME_LENGTH = 16;
 const MAX_TURNS = 200;

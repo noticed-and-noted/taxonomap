@@ -15,6 +15,8 @@ export interface Scene {
   /** Where it is between the track's last two cells, 0 to 1, as it moves. */
   moved: number;
   reach: readonly number[];
+  /** Cells it can only get to by pushing on. */
+  pushes: readonly number[];
   /** The way to the cell being looked at, from where the traveller is; empty for none. */
   preview: readonly number[];
   kin: readonly number[];
@@ -142,6 +144,11 @@ function drawChoices(context: CanvasRenderingContext2D, project: Projector, scen
   context.lineWidth = 1.5;
   outlineCells(context, project, scene.reach);
   context.stroke();
+  context.lineWidth = 1;
+  context.setLineDash([2, 3]);
+  outlineCells(context, project, scene.pushes);
+  context.stroke();
+  context.setLineDash([]);
   const target = scene.preview.at(-1);
   if (target === undefined) return;
   context.strokeStyle = colours.accent;

@@ -17,7 +17,10 @@ const TERN: Journey = {
   arrivalSteps: 2,
   start: { month: 8, day: 1 },
   deadlineDays: 125,
-  turnDays: 5,
+  travelDays: 3,
+  stopDays: 1,
+  tiring: 8,
+  company: { word: 'flock', lift: 0.94 },
   reach: 3,
   moveCost: 5,
   startEnergy: 80,
@@ -27,7 +30,7 @@ const TERN: Journey = {
   comfort: [-8, 30],
   seaPenalty: 0,
   floats: true,
-  verbs: { move: 'Fly here', stay: 'Stay and fish', feed: 'Dive for it', dodge: 'Twist and climb' },
+  verbs: { move: 'Fly here', stay: 'Wait here', feed: 'Dive for it', dodge: 'Twist and climb' },
 };
 
 const SWALLOW: Journey = {
@@ -46,9 +49,12 @@ const SWALLOW: Journey = {
   arrivalSteps: 1,
   start: { month: 9, day: 12 },
   deadlineDays: 100,
-  turnDays: 4,
+  travelDays: 2,
+  stopDays: 1,
+  tiring: 12,
+  company: { word: 'flock', lift: 0.94 },
   reach: 2,
-  moveCost: 9.2,
+  moveCost: 10.2,
   startEnergy: 75,
   medium: 'air',
   feedsOn: 'land',
@@ -56,7 +62,7 @@ const SWALLOW: Journey = {
   comfort: [6, 33],
   seaPenalty: 7,
   floats: false,
-  verbs: { move: 'Fly here', stay: 'Stay and hunt', feed: 'Chase it', dodge: 'Jink and dive' },
+  verbs: { move: 'Fly here', stay: 'Wait here', feed: 'Chase it', dodge: 'Jink and dive' },
 };
 
 const MONARCH: Journey = {
@@ -75,7 +81,10 @@ const MONARCH: Journey = {
   arrivalSteps: 0,
   start: { month: 8, day: 28 },
   deadlineDays: 90,
-  turnDays: 5,
+  travelDays: 2,
+  stopDays: 1,
+  tiring: 20,
+  company: { word: 'cloud', lift: 1 },
   reach: 1,
   moveCost: 17,
   startEnergy: 65,
@@ -85,7 +94,7 @@ const MONARCH: Journey = {
   comfort: [12, 32],
   seaPenalty: 16,
   floats: false,
-  verbs: { move: 'Fly here', stay: 'Stay and sip', feed: 'Land and drink', dodge: 'Tumble away' },
+  verbs: { move: 'Fly here', stay: 'Wait here', feed: 'Land and drink', dodge: 'Tumble away' },
 };
 
 const GODWIT: Journey = {
@@ -104,9 +113,12 @@ const GODWIT: Journey = {
   arrivalSteps: 1,
   start: { month: 8, day: 20 },
   deadlineDays: 45,
-  turnDays: 1,
+  travelDays: 1,
+  stopDays: 2,
+  tiring: 2,
+  company: { word: 'flock', lift: 0.86 },
   reach: 4,
-  moveCost: 3.1,
+  moveCost: 2.6,
   startEnergy: 45,
   medium: 'air',
   feedsOn: 'land',
@@ -114,7 +126,7 @@ const GODWIT: Journey = {
   comfort: [-5, 32],
   seaPenalty: 0,
   floats: false,
-  verbs: { move: 'Fly here', stay: 'Stay and fatten up', feed: 'Probe for it', dodge: 'Burst away low' },
+  verbs: { move: 'Fly here', stay: 'Wait here', feed: 'Probe for it', dodge: 'Burst away low' },
 };
 
 const HUMPBACK: Journey = {
@@ -132,8 +144,11 @@ const HUMPBACK: Journey = {
   to: { name: 'the Antarctic Peninsula', lng: -64, lat: -64.5 },
   arrivalSteps: 1,
   start: { month: 9, day: 25 },
-  deadlineDays: 110,
-  turnDays: 6,
+  deadlineDays: 125,
+  travelDays: 3,
+  stopDays: 2,
+  tiring: 11,
+  company: { word: 'pod', lift: 1 },
   reach: 2,
   moveCost: 8.4,
   startEnergy: 70,
@@ -143,7 +158,7 @@ const HUMPBACK: Journey = {
   comfort: [-12, 32],
   seaPenalty: 0,
   floats: true,
-  verbs: { move: 'Swim here', stay: 'Stay and feed', feed: 'Lunge', dodge: 'Swing your tail' },
+  verbs: { move: 'Swim here', stay: 'Wait here', feed: 'Lunge', dodge: 'Swing your tail' },
 };
 
 const LEATHERBACK: Journey = {
@@ -162,7 +177,10 @@ const LEATHERBACK: Journey = {
   arrivalSteps: 1,
   start: { month: 7, day: 20 },
   deadlineDays: 285,
-  turnDays: 10,
+  travelDays: 6,
+  stopDays: 2,
+  tiring: 11,
+  company: null,
   reach: 2,
   moveCost: 5.4,
   startEnergy: 75,
@@ -172,7 +190,7 @@ const LEATHERBACK: Journey = {
   comfort: [11, 32],
   seaPenalty: 0,
   floats: true,
-  verbs: { move: 'Swim here', stay: 'Stay and graze', feed: 'Go for it', dodge: 'Turn your shell to it' },
+  verbs: { move: 'Swim here', stay: 'Wait here', feed: 'Go for it', dodge: 'Turn your shell to it' },
 };
 
 /** Every journey, in the order they are offered. */

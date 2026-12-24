@@ -78,9 +78,14 @@ export interface Journey {
   arrivalSteps: number;
   start: { month: number; day: number };
   deadlineDays: number;
-  /** Days that pass in each turn. */
-  turnDays: number;
-  /** Cells it can cross in a turn. */
+  /** Days each leg of travel takes, and each thing done at a stop. */
+  travelDays: number;
+  stopDays: number;
+  /** Tiredness, of 100, from each cell crossed. */
+  tiring: number;
+  /** What it calls the others it can travel with, and what they make of each step's cost; null if it goes alone. */
+  company: { word: string; lift: number } | null;
+  /** Cells it can cross in a turn without pushing itself. */
   reach: number;
   /** Energy to cross one cell in still air. */
   moveCost: number;
@@ -99,6 +104,18 @@ export interface Journey {
 }
 
 export type GiftId = 'wings' | 'eyes' | 'luck';
+
+/** What a traveller can learn on the way. */
+export type LessonId =
+  | 'gliding'
+  | 'reserves'
+  | 'second-wind'
+  | 'deep-sleep'
+  | 'soft-approach'
+  | 'strong-stomach'
+  | 'thick-skin'
+  | 'slippery'
+  | 'good-company';
 
 /** How a run ended, if it has. */
 export type Ending =
@@ -149,13 +166,15 @@ export interface Happening {
   cause?: string;
 }
 
-/** One way to spend a stop. */
+/** One way to spend some of a stop. */
 export interface StopOption {
-  kind: 'food' | 'blind' | 'rest';
+  kind: 'food' | 'blind' | 'rest' | 'join';
   label: string;
   note: string;
   chance: number;
   energy: number;
+  /** Chance that somebody turns up while it is at it. */
+  risk: number;
   speciesKey?: number;
 }
 
@@ -165,18 +184,33 @@ export interface Game {
   seed: number;
   name: string;
   gift: GiftId;
-  phase: 'roam' | 'event' | 'stop' | 'over';
+  phase: 'roam' | 'lesson' | 'event' | 'stop' | 'over';
   turn: number;
   day: number;
   cell: number;
   energy: number;
   health: number;
-  /** The cell at the end of each turn, the start first. */
+  /** 0 fresh to 100 worn out. */
+  tired: number;
+  /** How many travel with it, and how many more things they will wait for at this stop. */
+  company: number;
+  patience: number;
+  /** How much notice its feeding here has drawn: about one for each try. */
+  notice: number;
+  /** Things done at this stop. */
+  deeds: number;
+  /** Keys of what it has eaten in this cell, 0 for something unnamed. */
+  plate: number[];
+  /** How often it has caught each species, by key. */
+  practice: Record<string, number>;
+  lessons: LessonId[];
+  /** Lessons to choose from now. */
+  offers: LessonId[];
+  /** The cell at the end of each turn, the start first, and the day it got there. */
   path: number[];
+  dates: number[];
   /** Every cell passed through, for drawing. */
   track: number[];
-  /** Turns in a row spent in this cell. */
-  stays: number;
   /** Keys of species eaten or met. */
   met: number[];
   eaten: number[];

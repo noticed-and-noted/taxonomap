@@ -19,8 +19,8 @@ const photos = computed(() => props.table.wildlife.species.filter((species) => s
       </p>
       <p>
         <strong class="font-medium text-text">Made up:</strong> who eats whom is our own list, from general natural
-        history, as GBIF doesn’t record it. The energy, the odds, the daily gusts and everything that happens to you on
-        the way are invented too.
+        history, as GBIF doesn’t record it. The energy, the tiredness, the odds, the company you keep, the daily gusts
+        and everything that happens to you on the way are invented too.
       </p>
       <p>
         <strong class="font-medium text-text">Not empty, just blank:</strong> an uncharted hexagon has fewer than 100

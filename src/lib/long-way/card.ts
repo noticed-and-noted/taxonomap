@@ -67,7 +67,7 @@ function drawRoute(
 ): void {
   const view = viewOfRoute(game.path, GLOBE_RADIUS, [CARD_SIZE.width / 2, GLOBE_MIDDLE]);
   drawBoard(context, view, world, state, colours);
-  const still = { moved: 1, reach: [], preview: [], kin: [], ghost: null, beat: 0 };
+  const still = { moved: 1, reach: [], pushes: [], preview: [], kin: [], ghost: null, beat: 0 };
   const scene = { ...still, traveller: game.journey, track: game.track, goal: endCell(journey) };
   drawOverlay(context, view, scene, colours);
 }

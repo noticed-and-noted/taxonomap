@@ -1,14 +1,18 @@
 /** Meetings with the species that hunt the traveller or rob it, while it is feeding. */
+import { escapeShape } from './condition';
 import type { Game, Happening, Journey, Outcome, Species, StopOption } from './types';
 
 const DODGE_CHANCE = 0.66;
-const DODGE_LUCK = 0.12;
 /** What each step of a hunter's trouble (1 to 3) takes off the chance of dodging it. */
 const DODGE_PER_TROUBLE = 0.05;
 const HIDE_CHANCE = 0.82;
 const HOLD_CHANCE = 0.5;
 
-const helped = (game: Game, odds: number) => odds + (game.gift === 'luck' ? DODGE_LUCK : 0);
+const WORST = 0.1;
+const BEST = 0.95;
+
+/** The odds of an escape in the shape the traveller is in. */
+const helped = (game: Game, odds: number) => Math.max(WORST, Math.min(BEST, odds + escapeShape(game)));
 
 /** A species' English name with its article: "an Arctic skua". */
 export const withArticle = (name: string) => `${/^(?!eu)[aeiou]/i.test(name) ? 'an' : 'a'} ${sentenceName(name)}`;

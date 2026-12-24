@@ -17,30 +17,34 @@ const panel = (page: Page) => ({
   roam: page.getByRole('region', { name: 'Where next' }),
   stop: page.getByRole('region', { name: 'This stop' }),
   happening: page.getByRole('region', { name: 'Something happens' }),
+  lesson: page.getByRole('region', { name: 'Something learnt' }),
   story: page.getByRole('heading', { name: /^The story of/ }),
 });
 
 async function setOff(page: Page, name: string): Promise<void> {
   await page.getByLabel(/^Name your/).fill(name);
   await page.getByRole('button', { name: 'Set off' }).click();
-  await expect(panel(page).roam).toBeVisible();
+  await expect(panel(page).stop).toBeVisible();
 }
 
 /** Goes to a suggested place. */
 async function goOn(page: Page): Promise<void> {
-  const { roam } = panel(page);
+  const { roam, stop } = panel(page);
+  if (await stop.isVisible()) await stop.getByRole('button', { name: 'Set off' }).click();
   await roam.getByRole('listitem').getByRole('button').first().click();
   await roam.getByRole('button', { name: /energy, \d+ days/ }).click();
 }
 
-/** Takes the first of whatever is on offer until the run is over. */
+/** Eats only when hungry, and otherwise takes the first of whatever is on offer, until the run is over. */
 async function playToTheEnd(page: Page): Promise<void> {
-  const { roam, stop, happening, story } = panel(page);
+  const { roam, stop, happening, lesson, story } = panel(page);
+  const energy = page.getByRole('meter', { name: 'Energy' });
   for (let choice = 0; choice < MOST_CHOICES; choice++) {
-    await expect(roam.or(stop).or(happening).or(story)).toBeVisible();
+    await expect(roam.or(stop).or(happening).or(lesson).or(story)).toBeVisible();
     if (await story.isVisible()) return;
-    if (await roam.isVisible()) await goOn(page);
-    else await stop.or(happening).getByRole('listitem').getByRole('button').first().click();
+    const isFed = Number(await energy.getAttribute('aria-valuenow')) > 30;
+    if ((await roam.isVisible()) || (isFed && (await stop.isVisible()))) await goOn(page);
+    else await stop.or(happening).or(lesson).getByRole('listitem').getByRole('button').first().click();
   }
   throw new Error('The run never ended');
 }
@@ -87,7 +91,8 @@ test('a run is picked up where it was left', async ({ page }) => {
 test('the globe is played with the keyboard', async ({ page }) => {
   await page.goto(PAGE);
   await setOff(page, 'Pip');
-  const { roam } = panel(page);
+  const { roam, stop } = panel(page);
+  await stop.getByRole('button', { name: 'Set off' }).click();
   await page.getByRole('application', { name: /^Globe/ }).focus();
   await page.keyboard.press('ArrowDown');
   await expect(roam.getByRole('button', { name: /energy, \d+ days/ })).toBeVisible();

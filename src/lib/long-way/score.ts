@@ -61,9 +61,10 @@ export const scoreOf = (game: Game, journey: Journey): number =>
 
 /** Hours of daylight seen, day by day, at the latitude of each turn's stop. */
 export function daylightSeen(game: Game, journey: Journey): number {
-  const hours = game.path
-    .slice(1)
-    .map((cell, index) => daylightHours(journey, index * journey.turnDays, grid()[cell]!.lat) * journey.turnDays);
+  const hours = game.path.slice(1).map((cell, index) => {
+    const [left, arrived] = [game.dates[index]!, game.dates[index + 1]!];
+    return daylightHours(journey, left, grid()[cell]!.lat) * Math.max(0, arrived - left);
+  });
   return Math.round(hours.reduce((sum, value) => sum + value, 0));
 }
 

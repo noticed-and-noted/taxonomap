@@ -1,7 +1,7 @@
 /** The Long Way's rules: moving, feeding, meetings, happenings, endings and scores. */
 import { advise } from '~/lib/long-way/advice';
 import { encounter, sentenceName, withArticle } from '~/lib/long-way/encounters';
-import { decide, newGame, spendStop, travel, type Table } from '~/lib/long-way/game';
+import { decide, learn, newGame, setOff, spendStop, travel, type Table } from '~/lib/long-way/game';
 import { grid } from '~/lib/long-way/grid';
 import { happeningFor, settingOf, type Setting } from '~/lib/long-way/happenings';
 import { JOURNEYS, journeyOf } from '~/lib/long-way/journeys';
@@ -44,9 +44,10 @@ describe('travelling', () => {
     const table = plainTable('tern');
     const game = run(table);
     const trips = tripsFrom(game, table.journey, table.world);
-    expect(trips.size).toBe(37);
-    expect(trips.get(game.cell)).toMatchObject({ cost: 2, steps: [] });
-    expect(Math.max(...[...trips.values()].map((trip) => trip.steps.length))).toBe(3);
+    expect(trips.size).toBe(61);
+    expect([...trips.values()].filter((trip) => !trip.isPushed)).toHaveLength(37);
+    expect(trips.get(game.cell)).toMatchObject({ cost: 2, steps: [], tired: -15, isPushed: false });
+    expect([...trips.values()].every((trip) => trip.isPushed === trip.steps.length > 3)).toBe(true);
   });
 
   it('costs less downwind than upwind', () => {
@@ -119,7 +120,7 @@ describe('travelling', () => {
     expect(travel(late, table, late.cell).ending).toEqual({ kind: 'late' });
   });
 
-  it('notes the equator once, and counts the turns it stays', () => {
+  it('notes the equator once', () => {
     const table = plainTable('tern');
     const north = grid().find((cell) => cell.lat > 0.5 && cell.neighbours.some((other) => grid()[other]!.lat < 0))!;
     const south = north.neighbours.find((other) => grid()[other]!.lat < 0)!;
@@ -128,8 +129,6 @@ describe('travelling', () => {
     expect(crossed.diary.at(-1)!.text).toBe('Pip crossed the equator.');
     const back = travel({ ...crossed, phase: 'roam', energy: 90 }, table, north.index);
     expect(back.marks).toEqual(['equator']);
-    const stayed = travel({ ...crossed, phase: 'roam', energy: 90 }, table, south);
-    expect(stayed.stays).toBe(1);
   });
 });
 
@@ -152,7 +151,7 @@ describe('advice', () => {
 });
 
 describe('a stop', () => {
-  it('offers three foods and a rest, less each turn it stays', () => {
+  it('offers three foods and a rest, less after each meal and less again of the same', () => {
     const table = plainTable(
       'tern',
       [1, 2, 3, 4].map((key) => everywhere({ key, english: `Fish ${key}` })),
@@ -161,8 +160,9 @@ describe('a stop', () => {
     expect(options.map((option) => option.kind)).toEqual(['food', 'food', 'food', 'rest']);
     expect(options[0]).toMatchObject({ energy: 20, note: 'Recorded here this month' });
     expect(options[0]!.chance).toBeCloseTo(0.6);
-    const second = stopOptions(run(table, { stays: 1 }), table.journey, table.world, table.wildlife);
-    expect(second[0]!.energy).toBe(16);
+    const plate = [options[0]!.speciesKey!];
+    const second = stopOptions(run(table, { plate }), table.journey, table.world, table.wildlife);
+    expect(second.slice(0, 2).map((option) => option.energy)).toEqual([15, 18]);
   });
 
   it('gives worse odds for food recorded in other months, better with sharp eyes and company', () => {
@@ -187,9 +187,7 @@ describe('a stop', () => {
     const inland = plainTable('tern', [fish], plainWorld({ land: 9 }));
     expect(larder(inland.journey, inland.world, inland.wildlife, 5, 8)).toBe(0);
     const atSea = plainTable('swallow', [fish]);
-    const options = stopOptions(run(atSea), atSea.journey, atSea.world, atSea.wildlife);
-    expect(options).toHaveLength(1);
-    expect(options[0]).toMatchObject({ kind: 'rest', energy: 0 });
+    expect(stopOptions(run(atSea), atSea.journey, atSea.world, atSea.wildlife)).toEqual([]);
   });
 
   it('weighs danger by who was recorded there, less in company', () => {
@@ -212,7 +210,15 @@ describe('spending a stop', () => {
   it('eats what it catches, once in the list of kinds', () => {
     const caught = firstRun(table, { energy: 40 }, (game) => spendStop(stopped(game), table, 0).energy === 60);
     const fed = spendStop(stopped(caught), table, 0);
-    expect(fed).toMatchObject({ phase: 'roam', eaten: [1], met: [1] });
+    expect(fed).toMatchObject({
+      phase: 'stop',
+      eaten: [1],
+      met: [1],
+      plate: [1],
+      practice: { 1: 1 },
+      day: 1,
+      notice: 1,
+    });
     expect(fed.result!.text).toBe('Pip fed on test fish in the Test Sea.');
     expect(spendStop(stopped({ ...caught, eaten: [1], met: [1] }), table, 0).eaten).toEqual([1]);
   });
@@ -237,7 +243,7 @@ describe('spending a stop', () => {
     const mended = firstRun(table, { energy: 40, health: 2 }, (game) => rest(game).health === 3);
     expect(rest(mended).result!.text).toContain('a wound mended');
     const unmended = firstRun(table, { energy: 40, health: 2 }, (game) => rest(game).health === 2);
-    expect(rest(unmended).energy).toBe(45);
+    expect(rest(unmended).energy).toBe(43);
   });
 
   it('ignores a choice that is not there', () => {
@@ -255,13 +261,13 @@ describe('spending a stop', () => {
       const after = spendStop(stopped(game, robbed), robbed, 0);
       return visitor(game, robbed.journey, robbed.wildlife) !== undefined && after.eaten.length === 0;
     });
-    expect(spendStop(stopped(quiet, robbed), robbed, 0).phase).toBe('roam');
+    expect(spendStop(stopped(quiet, robbed), robbed, 0).phase).toBe('stop');
   });
 });
 
 describe('meetings', () => {
   const table = plainTable('tern', [fish, hunter, thief]);
-  const caught = { kind: 'food', label: 'Test fish', note: '', chance: 1, energy: 20 } as const;
+  const caught = { kind: 'food', label: 'Test fish', note: '', chance: 1, energy: 20, risk: 0 } as const;
 
   it('reads names as they stand in a sentence', () => {
     expect(['Great skua', 'Arctic skua', 'Eurasian hobby', 'Orca'].map(withArticle)).toEqual([
@@ -387,12 +393,14 @@ describe('happenings', () => {
 describe('whole runs', () => {
   /** Plays to the end, always taking the same kind of choice. */
   function play(table: Table, seed: number, pick: (count: number) => number): Game {
-    let game = newGame(table.journey, seed, 'Pip', 'luck');
+    let game = newGame(table, seed, 'Pip', 'luck');
     for (let step = 0; step < 1000 && !game.ending; step++) {
       if (game.phase === 'roam') {
         const [first] = advise(game, table, tripsFrom(game, table.journey, table.world));
         game = travel(game, table, first!.cell);
       } else if (game.phase === 'event') game = decide(game, table, pick(game.happening!.choices.length));
+      else if (game.phase === 'lesson') game = learn(game, table, pick(game.offers.length));
+      else if (game.deeds > 1) game = setOff(game, table);
       else game = spendStop(game, table, pick(game.options.length));
     }
     return game;
@@ -447,7 +455,7 @@ describe('the end', () => {
   it('adds up distance and daylight', () => {
     const [from, to] = [247, grid()[247]!.neighbours[0]!];
     expect(kmTravelled([from, to, from])).toBeGreaterThan(580);
-    const hours = daylightSeen(over({ kind: 'late' }, { path: [from, to, from] }), table.journey);
+    const hours = daylightSeen(over({ kind: 'late' }, { path: [from, to, from], dates: [0, 5, 10] }), table.journey);
     expect(hours).toBeGreaterThan(140);
     expect(hours).toBeLessThan(180);
   });
