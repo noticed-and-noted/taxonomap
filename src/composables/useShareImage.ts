@@ -25,7 +25,7 @@ import {
   type ShareTheme,
   type ShareUiScale,
 } from '~/lib/share/compose';
-import { SHARE_FORMATS, type ShareFormat } from '~/lib/share/format';
+import { encodeCanvas, SHARE_FORMATS, type ShareFormat } from '~/lib/share/format';
 import { startGif } from '~/lib/share/gif';
 import { $analyseView } from '~/stores/analyse';
 import { $shareSource } from '~/stores/map-messages';
@@ -92,16 +92,6 @@ async function drawFrame(
   const caption = { ...job.words, legend: job.legendAt(job.renderer.gridLevel()), ...step };
   drawShareImage(context, map, caption, job.theme, job.size);
   return { canvas, context };
-}
-
-/** The canvas as a file in the format (at the browser's default quality for the lossy ones). */
-function encodeCanvas(canvas: HTMLCanvasElement, format: ShareFormat): Promise<Blob> {
-  return new Promise((resolve, reject) =>
-    canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error('The image could not be saved'))),
-      SHARE_FORMATS[format].type,
-    ),
-  );
 }
 
 /**

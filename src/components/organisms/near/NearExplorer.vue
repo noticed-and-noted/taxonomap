@@ -186,7 +186,10 @@ onBeforeUnmount(() => {
         </template>
 
         <section v-if="showsStart" class="flex min-h-0 flex-1 flex-col" aria-label="Pick an area">
-          <NearPlaceSearch v-model:is-listing="isListingPlaces" />
+          <NearPlaceSearch
+            v-model:is-listing="isListingPlaces"
+            @picked="(place) => setNearLocation(place.lat, place.lng)"
+          />
           <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4">
             <template v-if="!isListingPlaces">
               <ListSection title="Start here" heading-tag="h3" class="mt-2" />

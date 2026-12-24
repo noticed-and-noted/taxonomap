@@ -3,7 +3,7 @@
  * serif over its details, and on a GIF frame the month or year at the right.
  */
 import { BALL, COIL, COIL_STROKE_WIDTH, LEAF, MARK_VIEWBOX } from '~/lib/wordmark';
-import { fitText, fittedSize, font, type Context, type Drawing } from './canvas';
+import { fitText, fittedSize, font, type Brush, type Context, type Drawing } from './canvas';
 import type { ShareRecord } from './record';
 import { drawPhoto, type Box, type PanelSubject } from './speciesPanel';
 
@@ -68,7 +68,7 @@ function headerWords({ caption }: Drawing): HeaderWords {
 }
 
 /** The fern mark, `height` px tall, its top left at `left` px across and `top` px down; returns its width. */
-function drawMark({ context, theme }: Drawing, left: number, top: number, height: number): number {
+export function drawMark({ context, theme }: Brush, left: number, top: number, height: number): number {
   const scale = height / MARK_VIEW_HEIGHT;
   context.save();
   context.translate(left, top);

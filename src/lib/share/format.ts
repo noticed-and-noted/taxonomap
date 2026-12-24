@@ -24,3 +24,13 @@ export function encodableFormats(): ShareFormat[] {
     probe.toDataURL(SHARE_FORMATS[name].type).startsWith(`data:${SHARE_FORMATS[name].type}`),
   );
 }
+
+/** The canvas as a file in the format (at the browser's default quality for the lossy ones). */
+export function encodeCanvas(canvas: HTMLCanvasElement, format: ShareFormat): Promise<Blob> {
+  return new Promise((resolve, reject) =>
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error('The image could not be saved'))),
+      SHARE_FORMATS[format].type,
+    ),
+  );
+}
