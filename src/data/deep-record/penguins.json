@@ -1,0 +1,24 @@
+{
+  "counted": "2026-12-24",
+  "answers": [
+    [2481646,"Little Penguin","Eudyptula minor",551458,["Blue Penguin","Fairy Penguin","Korora","Little Blue Penguin"]],
+    [2481660,"King Penguin","Aptenodytes patagonicus",196029],
+    [2481663,"Adelie Penguin","Pygoscelis adeliae",190237,["Adélie penguin"]],
+    [2481661,"Emperor Penguin","Aptenodytes forsteri",130477],
+    [2481643,"Macaroni Penguin","Eudyptes chrysolophus",82169],
+    [5229385,"Magellanic Penguin","Spheniscus magellanicus",35171],
+    [2481666,"Gentoo Penguin","Pygoscelis papua",27274],
+    [5229384,"African Penguin","Spheniscus demersus",14466,["Jackass Penguin","Black-footed Penguin","Afpe","Cape penguin","South African penguin"]],
+    [2481664,"Chinstrap Penguin","Pygoscelis antarcticus",12656,["Bearded penguin"]],
+    [5229386,"Humboldt Penguin","Spheniscus humboldti",10838,["Peruvian Penguin","Humboldt's penguin"]],
+    [5229383,"Galapagos Penguin","Spheniscus mendiculus",9626,["Galápagos penguin"]],
+    [2481632,"Yellow-eyed Penguin","Megadyptes antipodes",5604,["Yellow Eyed Penguin","Yellow-crowned Penguin"]],
+    [2481635,"Southern Rockhopper Penguin","Eudyptes chrysocome",4323,["Rockhopper Penguin","Western Rockhopper Penguin","Western"]],
+    [2481641,"Royal Penguin","Eudyptes schlegeli",4307],
+    [2481634,"Fiordland Penguin","Eudyptes pachyrhynchus",3836,["Fiordland Crested Penguin","Victoria penguin"]],
+    [4844854,"Eastern Rockhopper Penguin","Eudyptes filholi",1123,["Southern Rockhopper Penguin","Eastern"]],
+    [2481644,"Snares Penguin","Eudyptes robustus",830,["Snares Island Penguin","Snares Crested Penguin","Snares Islands Penguin"]],
+    [2481642,"Erect-crested Penguin","Eudyptes sclateri",689,["Big-crested Penguin","Erect Crested Penguin"]],
+    [4352338,"Northern Rockhopper Penguin","Eudyptes moseleyi",490,["Pinnamin","Tristan Penguin","Moseley's Rockhopper Penguin"]]
+  ]
+}

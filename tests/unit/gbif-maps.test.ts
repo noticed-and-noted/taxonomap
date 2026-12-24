@@ -142,6 +142,12 @@ describe('datasets and organisations', () => {
 });
 
 describe('occurrence filters', () => {
+  it('leaves out records of a species looked for and not found only when asked', async () => {
+    const api = await gbif();
+    expect(api.filterToParams({ isDetected: true }).occurrenceStatus).toBe('PRESENT');
+    expect(api.filterToParams({}).occurrenceStatus).toBeUndefined();
+  });
+
   it('limits to georeferenced records, and passes a signal', async () => {
     stubNetwork(() => ({ count: 3, results: [] }));
     const api = await gbif();
