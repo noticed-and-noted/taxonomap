@@ -82,7 +82,11 @@ export function draggedFocus(
  * The photo, cropped to cover a rounded box at its focus; the name's initials when there is none, or a plain block
  * while loading.
  */
-export function drawPhoto({ context, theme, unit }: Drawing, subject: PanelSubject | null, box: Box) {
+export function drawPhoto(
+  { context, theme, unit }: Pick<Drawing, 'context' | 'theme' | 'unit'>,
+  subject: PanelSubject | null,
+  box: Box,
+) {
   const { left, top, width, height } = box;
   context.save();
   context.beginPath();

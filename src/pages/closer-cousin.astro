@@ -1,0 +1,24 @@
+---
+import CloserCousin from '~/components/views/CloserCousin.vue';
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import PageShell from '~/layouts/PageShell.astro';
+---
+
+<BaseLayout
+  title="Closer Cousin"
+  description="Is a mushroom more closely related to you or to an oak? Keep your streak alive, and see every answer on the tree of life."
+  ogImage="/images/closer-cousin-og.jpg"
+>
+  <PageShell>
+    <div class="mx-auto max-w-3xl px-4 py-6 sm:px-6">
+      <h1 class="font-display text-lg text-muted">Closer Cousin</h1>
+      <div class="mt-2 min-h-dvh">
+        <CloserCousin client:only="vue">
+          <p slot="fallback" class="text-muted">
+            Shuffling the tree of life…
+          </p>
+        </CloserCousin>
+      </div>
+    </div>
+  </PageShell>
+</BaseLayout>
