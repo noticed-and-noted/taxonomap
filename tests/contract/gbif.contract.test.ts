@@ -18,6 +18,8 @@ import {
   occurrenceFacets,
   occurrenceTileTemplate,
   searchVernacular,
+  speciesCountsBySearches,
+  speciesDateCounts,
   suggestSpecies,
   thumbnailUrl,
 } from '~/lib/gbif';
@@ -214,5 +216,23 @@ describe('occurrences', () => {
     expect(record).toMatchObject({ key: images[0]!.occurrenceKey, datasetKey: expect.any(String) });
     const organization = await getOrganization(record.publishingOrgKey as string);
     expect(organization).toMatchObject({ key: record.publishingOrgKey, title: expect.any(String) });
+  });
+});
+
+describe('GraphQL species counts and dates (Turf War)', () => {
+  it('nests each species’ months and years in one answer', async () => {
+    const dates = await speciesDateCounts([ROBIN, SPARROW], { geometry: circleToWkt(51.5, -0.12, 5) });
+    expect([...dates.keys()].toSorted()).toEqual([ROBIN, SPARROW].toSorted());
+    for (const { months, years } of dates.values()) {
+      expect(months).toHaveLength(12);
+      expect(years.every(({ name, count }) => /^\d{4}$/.test(name) && count > 0)).toBe(true);
+    }
+  });
+
+  it('answers several searches for species at once', async () => {
+    const area = { geometry: circleToWkt(51.5, -0.12, 5) };
+    const [birds, all] = await speciesCountsBySearches([{ ...area, taxonKeys: [AVES] }, area], 20);
+    expect([birds?.length, all?.length]).toEqual([20, 20]);
+    expect(birds?.every(({ name, count }) => Number(name) > 0 && count > 0)).toBe(true);
   });
 });

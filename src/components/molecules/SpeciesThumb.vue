@@ -4,9 +4,14 @@ import { ref, watch } from 'vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import ThumbImage from '~/components/atoms/ThumbImage.vue';
 import { initials } from '~/lib/format';
-import type { UsableImage } from '~/lib/gbif';
+import type { ThumbSize, UsableImage } from '~/lib/gbif';
 
-const props = defineProps<{ image: UsableImage | undefined; pending: boolean; name: string }>();
+const { size = '200x', ...props } = defineProps<{
+  image: UsableImage | undefined;
+  pending: boolean;
+  name: string;
+  size?: ThumbSize;
+}>();
 
 const isBroken = ref(false);
 watch(
@@ -21,7 +26,7 @@ watch(
     <ThumbImage
       v-else-if="image && !isBroken"
       :image="image"
-      size="200x"
+      :size="size"
       alt=""
       class="size-full object-cover"
       @broken="isBroken = true"
