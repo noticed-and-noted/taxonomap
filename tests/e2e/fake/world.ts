@@ -442,6 +442,9 @@ function speciesSearch(params: URLSearchParams) {
 
 /* ---------- Tiles, images and sounds ---------- */
 
+/** Where iNaturalist keeps its open photos; Closer Cousin's are named in the app itself. */
+const OPEN_PHOTO_HOST = 'inaturalist-open-data.s3.amazonaws.com';
+
 /** A 1 × 1 transparent PNG: every raster tile and photo. */
 const PNG = Uint8Array.from(
   atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='),
@@ -563,7 +566,8 @@ export function answer(url: URL): FakeResponse | undefined {
   // Wiktionary knows only "merula", so the blackbird's page means "blackbird" and no other page has meanings.
   if (url.hostname === 'en.wiktionary.org')
     return json({ query: { pages: params.get('titles') === 'merula' ? [{ extract: MERULA_ENTRY }] : [] } });
-  if (url.hostname === 'tile.gbif.org' || url.hostname === 'photos.example') return png();
+  if (url.hostname === 'tile.gbif.org' || url.hostname === 'photos.example' || url.hostname === OPEN_PHOTO_HOST)
+    return png();
   if (url.hostname === 'sounds.example') return { status: 200, contentType: 'audio/wav', body: WAV };
   if (path === '/geocode')
     return json(

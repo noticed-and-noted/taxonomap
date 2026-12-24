@@ -1,0 +1,1697 @@
+{
+  "you": {
+    "key": 2436436
+  },
+  "chimpanzee": {
+    "key": 5219534,
+    "photo": {
+      "id": 13411377,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/13411377/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Scott Bowers"
+    }
+  },
+  "gorilla": {
+    "key": 2436441,
+    "photo": {
+      "id": 310691530,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/310691530/square.png",
+      "licence": "CC-BY-NC",
+      "creator": "Royle Safaris"
+    }
+  },
+  "orangutan": {
+    "key": 5219532,
+    "photo": {
+      "id": 251457903,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/251457903/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "Zoltan BAGOSI"
+    }
+  },
+  "gibbon": {
+    "key": 5219553,
+    "photo": {
+      "id": 265476979,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/265476979/square.jpg",
+      "licence": "CC-BY-SA",
+      "creator": "Ladislav Král"
+    }
+  },
+  "baboon": {
+    "key": 5707341,
+    "photo": {
+      "id": 167939972,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/167939972/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Ad Konings"
+    }
+  },
+  "spiderMonkey": {
+    "key": 2436643,
+    "photo": {
+      "id": 216610095,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/216610095/square.jpeg",
+      "licence": "CC0",
+      "creator": "relet"
+    }
+  },
+  "tarsier": {
+    "key": 8008808,
+    "photo": {
+      "id": 51885186,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/51885186/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "hdmiller"
+    }
+  },
+  "ringTailedLemur": {
+    "key": 2436412,
+    "photo": {
+      "id": 52039011,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/52039011/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "sammatey"
+    }
+  },
+  "ayeAye": {
+    "key": 5219587,
+    "photo": {
+      "id": 4582836,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/4582836/square.jpg",
+      "licence": "CC-BY",
+      "creator": "Frank Vassen"
+    }
+  },
+  "colugo": {
+    "key": 2432087,
+    "photo": {
+      "id": 30169837,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/30169837/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "Michael Barth"
+    }
+  },
+  "squirrel": {
+    "key": 5219681,
+    "photo": {
+      "id": 22144449,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/22144449/square.jpg",
+      "licence": "CC-BY-SA",
+      "creator": "Diliff"
+    }
+  },
+  "mouse": {
+    "key": 7429082,
+    "photo": {
+      "id": 451428449,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/451428449/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "Ty Smith"
+    }
+  },
+  "brownRat": {
+    "key": 2439261,
+    "photo": {
+      "id": 1937462,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/1937462/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Mark Philpott"
+    }
+  },
+  "nakedMoleRat": {
+    "key": 5219654,
+    "photo": {
+      "id": 1090719,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/1090719/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "snowfox creations"
+    }
+  },
+  "crestedPorcupine": {
+    "key": 5219888,
+    "photo": {
+      "id": 172896141,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/172896141/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "a_calabrese"
+    }
+  },
+  "guineaPig": {
+    "key": 5219704,
+    "photo": {
+      "id": 70955,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/70955/square.jpg",
+      "licence": "CC-BY-NC-SA",
+      "creator": "Cláudio Dias Timm"
+    }
+  },
+  "capybara": {
+    "key": 5786666,
+    "photo": {
+      "id": 91546944,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/91546944/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Carlos Sanchez"
+    }
+  },
+  "beaver": {
+    "key": 4409131,
+    "photo": {
+      "id": 262862372,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/262862372/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "jamesbot"
+    }
+  },
+  "rabbit": {
+    "key": 2436940,
+    "photo": {
+      "id": 520690657,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/520690657/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "jitensha2021"
+    }
+  },
+  "hedgehog": {
+    "key": 5219616,
+    "photo": {
+      "id": 132296376,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/132296376/square.jpg",
+      "licence": "CC-BY-SA",
+      "creator": "Michael Gäbler"
+    }
+  },
+  "mole": {
+    "key": 7872906,
+    "photo": {
+      "id": 79276172,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/79276172/square.jpg",
+      "licence": "CC-BY-NC-SA",
+      "creator": "Bogdan V. Kryzhatyuk"
+    }
+  },
+  "flyingFox": {
+    "key": 5218655,
+    "photo": {
+      "id": 57256182,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/57256182/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Jack Morgan"
+    }
+  },
+  "pangolin": {
+    "key": 5219630,
+    "photo": {
+      "id": 590689448,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/590689448/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Michael 2020"
+    }
+  },
+  "wildcat": {
+    "key": 7964291,
+    "photo": {
+      "id": 40361708,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/40361708/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Javisa Hun"
+    }
+  },
+  "lion": {
+    "key": 5219404,
+    "photo": {
+      "id": 27579558,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/27579558/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Greg Lasley"
+    }
+  },
+  "meerkat": {
+    "key": 2434126,
+    "photo": {
+      "id": 626719914,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/626719914/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "魔笛"
+    }
+  },
+  "hyena": {
+    "key": 5218781,
+    "photo": {
+      "id": 29273851,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/29273851/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "copper"
+    }
+  },
+  "wolf": {
+    "key": 5219173,
+    "photo": {
+      "id": 43410580,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/43410580/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Brian Starzomski"
+    }
+  },
+  "walrus": {
+    "key": 5218819,
+    "photo": {
+      "id": 218134551,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/218134551/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "jfavery"
+    }
+  },
+  "polarBear": {
+    "key": 2433451,
+    "photo": {
+      "id": 102785980,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/102785980/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Peter K"
+    }
+  },
+  "giantPanda": {
+    "key": 2433399,
+    "photo": {
+      "id": 150277588,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/150277588/square.jpg",
+      "licence": "CC-BY-NC-SA",
+      "creator": "Joachim S. Müller"
+    }
+  },
+  "redPanda": {
+    "key": 5219446,
+    "photo": {
+      "id": 26989188,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/26989188/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "pfaucher"
+    }
+  },
+  "raccoon": {
+    "key": 5218786,
+    "photo": {
+      "id": 290431922,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/290431922/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "Kat Halsey"
+    }
+  },
+  "horse": {
+    "key": 2440886,
+    "photo": {
+      "id": 23672580,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/23672580/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "copper"
+    }
+  },
+  "tapir": {
+    "key": 2440898,
+    "photo": {
+      "id": 217394473,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/217394473/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Robin Gwen Agarwal"
+    }
+  },
+  "rhino": {
+    "key": 2440880,
+    "photo": {
+      "id": 57287523,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/57287523/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "janaohrner"
+    }
+  },
+  "wildBoar": {
+    "key": 7705930,
+    "photo": {
+      "id": 259197247,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/259197247/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Paolo Mazzei"
+    }
+  },
+  "hippo": {
+    "key": 2441247,
+    "photo": {
+      "id": 13896177,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/13896177/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Mathias D'haen"
+    }
+  },
+  "blueWhale": {
+    "key": 2440735,
+    "photo": {
+      "id": 144016335,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/144016335/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "azure27014"
+    }
+  },
+  "dolphin": {
+    "key": 2440447,
+    "photo": {
+      "id": 611231392,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/611231392/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Frank Krasovec"
+    }
+  },
+  "giraffe": {
+    "key": 2441205,
+    "photo": {
+      "id": 103812012,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/103812012/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "Oumarou HAMADOU"
+    }
+  },
+  "muskOx": {
+    "key": 2441108,
+    "photo": {
+      "id": 348194143,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/348194143/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Yinan Li"
+    }
+  },
+  "ibex": {
+    "key": 2441055,
+    "photo": {
+      "id": 109112986,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/109112986/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Fabrizio Gottardi"
+    }
+  },
+  "bison": {
+    "key": 2441176,
+    "photo": {
+      "id": 297923496,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/297923496/square.jpg",
+      "licence": "CC0",
+      "creator": "Kathlin Simpkins"
+    }
+  },
+  "asianElephant": {
+    "key": 5219461,
+    "photo": {
+      "id": 2035244,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/2035244/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Mousam Ray"
+    }
+  },
+  "africanElephant": {
+    "key": 2435350,
+    "photo": {
+      "id": 93674728,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/93674728/square.jpg",
+      "licence": "CC-BY",
+      "creator": "dhfischer"
+    }
+  },
+  "mammoth": {
+    "key": 4825833,
+    "photo": {
+      "id": 293741612,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/293741612/square.jpeg",
+      "licence": "CC0",
+      "creator": "mionectes"
+    }
+  },
+  "manatee": {
+    "key": 2435296,
+    "photo": {
+      "id": 17174106,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/17174106/square.jpg",
+      "licence": "CC-BY",
+      "creator": "U.S. Fish and Wildlife Service Headquarters"
+    }
+  },
+  "hyrax": {
+    "key": 5219598,
+    "photo": {
+      "id": 448591913,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/448591913/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Liam Oosthuizen"
+    }
+  },
+  "aardvark": {
+    "key": 5218416,
+    "photo": {
+      "id": 175359469,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/175359469/square.jpg",
+      "licence": "CC0",
+      "creator": "Kelly Abram"
+    }
+  },
+  "tenrec": {
+    "key": 2432143,
+    "photo": {
+      "id": 3494400,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/3494400/square.jpg",
+      "licence": "CC-BY",
+      "creator": "Nigel Voaden"
+    }
+  },
+  "giantAnteater": {
+    "key": 2436346,
+    "photo": {
+      "id": 108811809,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/108811809/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Andy Jones"
+    }
+  },
+  "sloth": {
+    "key": 2436353,
+    "photo": {
+      "id": 670559580,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/670559580/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Fabrizio Migliore"
+    }
+  },
+  "armadillo": {
+    "key": 2440779,
+    "photo": {
+      "id": 528221418,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/528221418/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "javierluque89"
+    }
+  },
+  "redKangaroo": {
+    "key": 5219963,
+    "photo": {
+      "id": 164668615,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/164668615/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Nik Borrow"
+    }
+  },
+  "koala": {
+    "key": 2440012,
+    "photo": {
+      "id": 446727684,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/446727684/square.jpeg",
+      "licence": "CC-BY-SA",
+      "creator": "jirau"
+    }
+  },
+  "sugarGlider": {
+    "key": 2440043,
+    "photo": {
+      "id": 119464446,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/119464446/square.jpeg",
+      "licence": "CC-BY-SA",
+      "creator": "Greg Tasney"
+    }
+  },
+  "thylacine": {
+    "key": 2435474,
+    "photo": {
+      "id": 68881,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/68881/square.jpg",
+      "licence": "CC-BY",
+      "creator": "Kelly Garbato"
+    }
+  },
+  "platypus": {
+    "key": 2433376,
+    "photo": {
+      "id": 430934363,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/430934363/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "Alec Karcz"
+    }
+  },
+  "echidna": {
+    "key": 2433378,
+    "photo": {
+      "id": 49252622,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/49252622/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "deborod"
+    }
+  },
+  "ostrich": {
+    "key": 2495150,
+    "photo": {
+      "id": 28996791,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/28996791/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Alex"
+    }
+  },
+  "emu": {
+    "key": 2495134,
+    "photo": {
+      "id": 390986664,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/390986664/square.jpg",
+      "licence": "CC-BY-NC-SA",
+      "creator": "jimchurches"
+    }
+  },
+  "kiwiBird": {
+    "key": 2495144,
+    "photo": {
+      "id": 534304980,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/534304980/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Caiden"
+    }
+  },
+  "chicken": {
+    "key": 9326020,
+    "photo": {
+      "id": 3784873,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/3784873/square.jpg",
+      "licence": "CC-BY",
+      "creator": "Julien Renoult"
+    }
+  },
+  "mallard": {
+    "key": 9761484,
+    "photo": {
+      "id": 95268822,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/95268822/square.jpg",
+      "licence": "CC-BY-SA",
+      "creator": "anonymous"
+    }
+  },
+  "flamingo": {
+    "key": 4352332,
+    "photo": {
+      "id": 187242272,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/187242272/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "cog2022"
+    }
+  },
+  "grebe": {
+    "key": 2482054,
+    "photo": {
+      "id": 556162413,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/556162413/square.jpg",
+      "licence": "CC-BY",
+      "creator": "caroline legg"
+    }
+  },
+  "greyHeron": {
+    "key": 9797180,
+    "photo": {
+      "id": 73516715,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/73516715/square.jpg",
+      "licence": "CC-BY",
+      "creator": "Frank Sengpiel"
+    }
+  },
+  "hummingbird": {
+    "key": 5228514,
+    "photo": {
+      "id": 221352761,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/221352761/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Kent Ross"
+    }
+  },
+  "swift": {
+    "key": 5228676,
+    "photo": {
+      "id": 40612214,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/40612214/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Алексей Эбель"
+    }
+  },
+  "swallow": {
+    "key": 9515886,
+    "photo": {
+      "id": 122469139,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/122469139/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Ad Konings"
+    }
+  },
+  "penguin": {
+    "key": 2481660,
+    "photo": {
+      "id": 602978114,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/602978114/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "meta4"
+    }
+  },
+  "albatross": {
+    "key": 2481410,
+    "photo": {
+      "id": 171871704,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/171871704/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "aeb95f"
+    }
+  },
+  "puffin": {
+    "key": 2481353,
+    "photo": {
+      "id": 63139388,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/63139388/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Paul Steeves"
+    }
+  },
+  "herringGull": {
+    "key": 2481139,
+    "photo": {
+      "id": 198439202,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/198439202/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "Andrew Thompson"
+    }
+  },
+  "falcon": {
+    "key": 2481047,
+    "photo": {
+      "id": 188188183,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/188188183/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "nautiboy"
+    }
+  },
+  "macaw": {
+    "key": 5959227,
+    "photo": {
+      "id": 233350330,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/233350330/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Matthew Patchett"
+    }
+  },
+  "goldenEagle": {
+    "key": 2480506,
+    "photo": {
+      "id": 465326450,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/465326450/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Jef-B"
+    }
+  },
+  "americanRobin": {
+    "key": 9510564,
+    "photo": {
+      "id": 34859026,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/34859026/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "John D Reynolds"
+    }
+  },
+  "blackbird": {
+    "key": 2490719,
+    "photo": {
+      "id": 356885346,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/356885346/square.jpg",
+      "licence": "CC-BY",
+      "creator": "Luiz Lapa"
+    }
+  },
+  "europeanRobin": {
+    "key": 2492462,
+    "photo": {
+      "id": 104940884,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/104940884/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "naturpel"
+    }
+  },
+  "tyrannosaurus": {
+    "key": 4822633,
+    "photo": {
+      "id": 609173470,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/609173470/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Mario Aliana Pedrosa"
+    }
+  },
+  "triceratops": {
+    "key": 8972709,
+    "photo": {
+      "id": 217959607,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/217959607/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "amphibians_are_cool"
+    }
+  },
+  "crocodile": {
+    "key": 2441341,
+    "photo": {
+      "id": 288027350,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/288027350/square.jpg",
+      "licence": "CC-BY-SA",
+      "creator": "Stephen Temple"
+    }
+  },
+  "greenTurtle": {
+    "key": 2442225,
+    "photo": {
+      "id": 197457958,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/197457958/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "MARC MARTIN SOLA"
+    }
+  },
+  "tuatara": {
+    "key": 5227650,
+    "photo": {
+      "id": 31712982,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/31712982/square.jpg",
+      "licence": "CC-BY-NC-SA",
+      "creator": "digitaltrails"
+    }
+  },
+  "komodoDragon": {
+    "key": 2470854,
+    "photo": {
+      "id": 1892238,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/1892238/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "M. Ewell Young"
+    }
+  },
+  "slowWorm": {
+    "key": 2468095,
+    "photo": {
+      "id": 85497911,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/85497911/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "royc614"
+    }
+  },
+  "grassSnake": {
+    "key": 6161347,
+    "photo": {
+      "id": 349334990,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/349334990/square.jpg",
+      "licence": "CC-BY-SA",
+      "creator": "Andreas Eichler"
+    }
+  },
+  "commonFrog": {
+    "key": 2426805,
+    "photo": {
+      "id": 54599133,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/54599133/square.jpg",
+      "licence": "CC-BY",
+      "creator": "H. Krisp"
+    }
+  },
+  "axolotl": {
+    "key": 2431950,
+    "photo": {
+      "id": 225927301,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/225927301/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "fbarry591"
+    }
+  },
+  "caecilian": {
+    "key": 2430946,
+    "photo": {
+      "id": 762377356,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/762377356/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "henio"
+    }
+  },
+  "lungfish": {
+    "key": 2441266,
+    "photo": {
+      "id": 59064200,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/59064200/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Jan Stefka"
+    }
+  },
+  "coelacanth": {
+    "key": 2441273,
+    "photo": {
+      "id": 242640271,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/242640271/square.png",
+      "licence": "CC-BY-NC",
+      "creator": "wrecklessmarine"
+    }
+  },
+  "salmon": {
+    "key": 7595433,
+    "photo": {
+      "id": 771652830,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/771652830/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "joelgillespie"
+    }
+  },
+  "tuna": {
+    "key": 2373980,
+    "photo": {
+      "id": 161933338,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/161933338/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "Sylvain Le Bris"
+    }
+  },
+  "seahorse": {
+    "key": 5201064,
+    "photo": {
+      "id": 359030814,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/359030814/square.jpg",
+      "licence": "CC-BY-SA",
+      "creator": "\nMare Per Sempre"
+    }
+  },
+  "sunfish": {
+    "key": 5213725,
+    "photo": {
+      "id": 216346730,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/216346730/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "blacktip"
+    }
+  },
+  "porcupinefish": {
+    "key": 5213374,
+    "photo": {
+      "id": 229031599,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/229031599/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "François Libert"
+    }
+  },
+  "electricEel": {
+    "key": 2401958,
+    "photo": {
+      "id": 668738,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/668738/square.jpg",
+      "licence": "CC-BY",
+      "creator": "istolethetv"
+    }
+  },
+  "europeanEel": {
+    "key": 5212973,
+    "photo": {
+      "id": 21512695,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/21512695/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Mattia"
+    }
+  },
+  "piranha": {
+    "key": 2352479,
+    "photo": {
+      "id": 84709831,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/84709831/square.jpg",
+      "licence": "CC-BY",
+      "creator": "Marco Verch"
+    }
+  },
+  "whiteShark": {
+    "key": 2420694,
+    "photo": {
+      "id": 145303,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/145303/square.jpg",
+      "licence": "CC-BY-NC-SA",
+      "creator": "Ken Bondy"
+    }
+  },
+  "mantaRay": {
+    "key": 9241141,
+    "photo": {
+      "id": 606763998,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/606763998/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "salty_borg"
+    }
+  },
+  "seaLamprey": {
+    "key": 8236498,
+    "photo": {
+      "id": 449161,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/449161/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "NOAA Great Lakes Environmental Research Laboratory"
+    }
+  },
+  "seaSquirt": {
+    "key": 2329622,
+    "photo": {
+      "id": 175647677,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/175647677/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "Tara McEvoy-Wilding"
+    }
+  },
+  "lancelet": {
+    "key": 5227671,
+    "photo": {
+      "id": 14958565,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/14958565/square.jpg",
+      "licence": "CC-BY-SA",
+      "creator": "Hans Hillewaert"
+    }
+  },
+  "octopus": {
+    "key": 2289671,
+    "photo": {
+      "id": 177557549,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/177557549/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Kaila Wheatley Kornblum"
+    }
+  },
+  "vampireSquid": {
+    "key": 2290924,
+    "photo": {
+      "id": 340146733,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/340146733/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "aggieofalltrades"
+    }
+  },
+  "squid": {
+    "key": 2290374,
+    "photo": {
+      "id": 102663129,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/102663129/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "josepvilanova"
+    }
+  },
+  "nautilus": {
+    "key": 2289202,
+    "photo": {
+      "id": 528405042,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/528405042/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Glen Whisson"
+    }
+  },
+  "gardenSnail": {
+    "key": 5858758,
+    "photo": {
+      "id": 16302570,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/16302570/square.jpg",
+      "licence": "CC-BY-NC-SA",
+      "creator": "Ferran Turmo Gort"
+    }
+  },
+  "limpet": {
+    "key": 5190391,
+    "photo": {
+      "id": 9015964,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/9015964/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Alison Young"
+    }
+  },
+  "shipworm": {
+    "key": 2288847,
+    "photo": {
+      "id": 151633519,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/151633519/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "George Manavopoulos"
+    }
+  },
+  "mussel": {
+    "key": 8288896,
+    "photo": {
+      "id": 1374801,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/1374801/square.jpg",
+      "licence": "CC-BY-NC-SA",
+      "creator": "National Museums Northern Ireland and its licensors"
+    }
+  },
+  "earthworm": {
+    "key": 4410657,
+    "photo": {
+      "id": 369071390,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/369071390/square.jpeg",
+      "licence": "CC-BY",
+      "creator": "alicia penney"
+    }
+  },
+  "horseshoeCrab": {
+    "key": 1010610,
+    "photo": {
+      "id": 4753306,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/4753306/square.jpg",
+      "licence": "CC-BY-NC-SA",
+      "creator": "John Beetham"
+    }
+  },
+  "gardenSpider": {
+    "key": 2160133,
+    "photo": {
+      "id": 156036389,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/156036389/square.jpg",
+      "licence": "CC-BY-SA",
+      "creator": "hedera.baltica"
+    }
+  },
+  "scorpion": {
+    "key": 6894611,
+    "photo": {
+      "id": 344669761,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/344669761/square.jpeg",
+      "licence": "CC-BY",
+      "creator": "Jan Ebr & Ivana Ebrová"
+    }
+  },
+  "houseCentipede": {
+    "key": 5179027,
+    "photo": {
+      "id": 98501891,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/98501891/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Марина Горбунова-Ëлкина"
+    }
+  },
+  "edibleCrab": {
+    "key": 2222085,
+    "photo": {
+      "id": 29905995,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/29905995/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "jim-anderson"
+    }
+  },
+  "kingCrab": {
+    "key": 2224359,
+    "photo": {
+      "id": 158690742,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/158690742/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "hannahrjp"
+    }
+  },
+  "hermitCrab": {
+    "key": 2224231,
+    "photo": {
+      "id": 6221181,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/6221181/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "Stefan"
+    }
+  },
+  "lobster": {
+    "key": 5972003,
+    "photo": {
+      "id": 88240797,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/88240797/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "luismartinezartola"
+    }
+  },
+  "woodlouse": {
+    "key": 5176315,
+    "photo": {
+      "id": 5656249,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/5656249/square.jpg",
+      "licence": "CC-BY",
+      "creator": "Katja Schulz"
+    }
+  },
+  "barnacle": {
+    "key": 2115784,
+    "photo": {
+      "id": 41373988,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/41373988/square.jpeg",
+      "licence": "CC0",
+      "creator": "hitchco"
+    }
+  },
+  "honeybee": {
+    "key": 1341976,
+    "photo": {
+      "id": 389898647,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/389898647/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "Lê Thanh Hoa"
+    }
+  },
+  "woodAnt": {
+    "key": 1315132,
+    "photo": {
+      "id": 152889803,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/152889803/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Татьяна Дензанова"
+    }
+  },
+  "termite": {
+    "key": 2007366,
+    "photo": {
+      "id": 599597197,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/599597197/square.jpg",
+      "licence": "CC-BY",
+      "creator": "Sam Kieschnick"
+    }
+  },
+  "cockroach": {
+    "key": 2000152,
+    "photo": {
+      "id": 50490584,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/50490584/square.jpg",
+      "licence": "CC-BY-SA",
+      "creator": "Len Worthington"
+    }
+  },
+  "mantis": {
+    "key": 6258028,
+    "photo": {
+      "id": 180063407,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/180063407/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Ryszard"
+    }
+  },
+  "cricket": {
+    "key": 1716462,
+    "photo": {
+      "id": 157317382,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/157317382/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Ryszard"
+    }
+  },
+  "moonJelly": {
+    "key": 2264442,
+    "photo": {
+      "id": 492583365,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/492583365/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Bianca Bahlert"
+    }
+  },
+  "portugueseManOWar": {
+    "key": 2264734,
+    "photo": {
+      "id": 544306293,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/544306293/square.jpg",
+      "licence": "CC-BY",
+      "creator": "Jan Ebr & Ivana Ebrová"
+    }
+  },
+  "staghornCoral": {
+    "key": 5184681,
+    "photo": {
+      "id": 48297800,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/48297800/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "John C."
+    }
+  },
+  "seaAnemone": {
+    "key": 2256559,
+    "photo": {
+      "id": 60993449,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/60993449/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "Stefan"
+    }
+  },
+  "combJelly": {
+    "key": 2501248,
+    "photo": {
+      "id": 9566101,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/9566101/square.jpg",
+      "licence": "CC-BY-NC-SA",
+      "creator": "Vidar@aqua-photos"
+    }
+  },
+  "flyAgaric": {
+    "key": 8168319,
+    "photo": {
+      "id": 111494893,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/111494893/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Federico Calledda"
+    }
+  },
+  "truffle": {
+    "key": 5258468,
+    "photo": {
+      "id": 467823766,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/467823766/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "Javier Marcos Martínez"
+    }
+  },
+  "morel": {
+    "key": 2594602,
+    "photo": {
+      "id": 194781537,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/194781537/square.jpg",
+      "licence": "CC-BY-NC-SA",
+      "creator": "k_eper"
+    }
+  },
+  "chanterelle": {
+    "key": 5249504,
+    "photo": {
+      "id": 309948593,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/309948593/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Federico Calledda"
+    }
+  },
+  "slimeMould": {
+    "key": 5426027,
+    "photo": {
+      "id": 33421817,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/33421817/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Dougal Townsend"
+    }
+  },
+  "kelp": {
+    "key": 5422328,
+    "photo": {
+      "id": 176638285,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/176638285/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "kade"
+    }
+  },
+  "potatoBlight": {
+    "key": 3203716,
+    "photo": {
+      "id": 2274217,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/2274217/square.jpg",
+      "licence": "CC-BY-SA",
+      "creator": "Rasbak"
+    }
+  },
+  "seaLettuce": {
+    "key": 5273309,
+    "photo": {
+      "id": 412792345,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/412792345/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "artzerphotog"
+    }
+  },
+  "haircapMoss": {
+    "key": 2683084,
+    "photo": {
+      "id": 172315396,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/172315396/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "gaforestwatch"
+    }
+  },
+  "bracken": {
+    "key": 5275012,
+    "photo": {
+      "id": 64559686,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/64559686/square.jpg",
+      "licence": "CC-BY-NC-SA",
+      "creator": "c michael hogan"
+    }
+  },
+  "horsetail": {
+    "key": 7924597,
+    "photo": {
+      "id": 72732098,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/72732098/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "rochelle77"
+    }
+  },
+  "ginkgo": {
+    "key": 2687885,
+    "photo": {
+      "id": 397250612,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/397250612/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "鐦鍆錒/锎钔锕（Man Hoimoon）"
+    }
+  },
+  "sagoPalm": {
+    "key": 2683217,
+    "photo": {
+      "id": 347845271,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/347845271/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "kuqi_baba"
+    }
+  },
+  "scotsPine": {
+    "key": 5285637,
+    "photo": {
+      "id": 171073483,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/171073483/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "vyatka"
+    }
+  },
+  "coconutPalm": {
+    "key": 2735117,
+    "photo": {
+      "id": 117245085,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/117245085/square.jpeg",
+      "licence": "CC-BY",
+      "creator": "Tiziano Luka Pesci Rubilar"
+    }
+  },
+  "waterLily": {
+    "key": 2882437,
+    "photo": {
+      "id": 169681028,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/169681028/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "Kristin A. Bakkegard"
+    }
+  },
+  "lotus": {
+    "key": 2882449,
+    "photo": {
+      "id": 116385724,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/116385724/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "Inessa Ermolina"
+    }
+  },
+  "planeTree": {
+    "key": 3152816,
+    "photo": {
+      "id": 163750681,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/163750681/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "voyageurs_lyonnais"
+    }
+  },
+  "avocado": {
+    "key": 3034046,
+    "photo": {
+      "id": 101361005,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/101361005/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "taylorrmp"
+    }
+  },
+  "blackPepper": {
+    "key": 3086357,
+    "photo": {
+      "id": 173104307,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/173104307/square.jpeg",
+      "licence": "CC-BY-NC-SA",
+      "creator": "Nuno Veríssimo P."
+    }
+  },
+  "chilli": {
+    "key": 2932944,
+    "photo": {
+      "id": 81790849,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/81790849/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "bigdannyb"
+    }
+  },
+  "pear": {
+    "key": 5362573,
+    "photo": {
+      "id": 2074793,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/2074793/square.JPG",
+      "licence": "CC-BY-NC",
+      "creator": "rodrigo alcaraz"
+    }
+  },
+  "vanilla": {
+    "key": 2803398,
+    "photo": {
+      "id": 130156340,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/130156340/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "Ariel Salinas Seq."
+    }
+  },
+  "onion": {
+    "key": 2857697,
+    "photo": {
+      "id": 136608703,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/136608703/square.jpg",
+      "licence": "CC-BY-NC-SA",
+      "creator": "Monteregina (Nicole)"
+    }
+  },
+  "pineapple": {
+    "key": 5288819,
+    "photo": {
+      "id": 179291263,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/179291263/square.jpeg",
+      "licence": "CC-BY",
+      "creator": "Diogo Luiz"
+    }
+  },
+  "wheat": {
+    "key": 7795888,
+    "photo": {
+      "id": 424620294,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/424620294/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "jackheijnemans"
+    }
+  },
+  "bamboo": {
+    "key": 4145704,
+    "photo": {
+      "id": 115624910,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/115624910/square.jpg",
+      "licence": "CC-BY-NC-SA",
+      "creator": "Reuben C. J. Lim"
+    }
+  },
+  "oak": {
+    "key": 2878688,
+    "photo": {
+      "id": 110607739,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/110607739/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "Felix Riegel"
+    }
+  },
+  "titanArum": {
+    "key": 2871508,
+    "photo": {
+      "id": 1731393,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/1731393/square.JPG",
+      "licence": "CC-BY-NC-SA",
+      "creator": "save_titan_arum_project"
+    }
+  },
+  "rafflesia": {
+    "key": 7279683,
+    "photo": {
+      "id": 101228662,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/101228662/square.jpg",
+      "licence": "CC-BY",
+      "creator": "shankar s."
+    }
+  },
+  "poinsettia": {
+    "key": 3066465,
+    "photo": {
+      "id": 467993798,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/467993798/square.jpeg",
+      "licence": "CC-BY",
+      "creator": "nmoorhatch"
+    }
+  },
+  "saguaro": {
+    "key": 5384200,
+    "photo": {
+      "id": 77029090,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/77029090/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Marianne Skov Jensen"
+    }
+  },
+  "venusFlytrap": {
+    "key": 5421410,
+    "photo": {
+      "id": 293878659,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/293878659/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Galen Green"
+    }
+  },
+  "pitcherPlant": {
+    "key": 5421389,
+    "photo": {
+      "id": 56349988,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/56349988/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "Rick Nirschl"
+    }
+  },
+  "beet": {
+    "key": 8971274,
+    "photo": {
+      "id": 11321686,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/11321686/square.jpeg",
+      "licence": "CC-BY",
+      "creator": "Michael Bakker Paiva"
+    }
+  },
+  "kiwifruit": {
+    "key": 3189694,
+    "photo": {
+      "id": 134180580,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/134180580/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "rubecula"
+    }
+  },
+  "bilberry": {
+    "key": 2882833,
+    "photo": {
+      "id": 191246192,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/191246192/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "Дмитрий Власов"
+    }
+  },
+  "mango": {
+    "key": 3190638,
+    "photo": {
+      "id": 678085908,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/678085908/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "Adel Liebenberg"
+    }
+  },
+  "papaya": {
+    "key": 2874484,
+    "photo": {
+      "id": 113841397,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/113841397/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "annalake99"
+    }
+  },
+  "cabbage": {
+    "key": 3042845,
+    "photo": {
+      "id": 2057374,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/2057374/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "JJ Johnson"
+    }
+  },
+  "cacao": {
+    "key": 3152205,
+    "photo": {
+      "id": 306622911,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/306622911/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "Mikaeel"
+    }
+  },
+  "cotton": {
+    "key": 3152661,
+    "photo": {
+      "id": 121677327,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/121677327/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "Riley Fortier"
+    }
+  },
+  "coffee": {
+    "key": 2895345,
+    "photo": {
+      "id": 224058295,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/224058295/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "Andrea Talone Rìo"
+    }
+  },
+  "potato": {
+    "key": 2930262,
+    "photo": {
+      "id": 171954168,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/171954168/square.jpeg",
+      "licence": "CC-BY-NC",
+      "creator": "dmitry tretjakov"
+    }
+  },
+  "tomato": {
+    "key": 2930137,
+    "photo": {
+      "id": 24450155,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/24450155/square.jpeg",
+      "licence": "CC-BY-NC-SA",
+      "creator": "Reiner Richter"
+    }
+  },
+  "sweetPotato": {
+    "key": 2928551,
+    "photo": {
+      "id": 64415778,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/64415778/square.jpeg",
+      "licence": "CC0",
+      "creator": "葉子"
+    }
+  },
+  "peanut": {
+    "key": 5353770,
+    "photo": {
+      "id": 105026294,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/105026294/square.jpeg",
+      "licence": "CC0",
+      "creator": "葉子"
+    }
+  },
+  "pea": {
+    "key": 5347846,
+    "photo": {
+      "id": 154111183,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/154111183/square.jpg",
+      "licence": "CC-BY-NC-SA",
+      "creator": "CGIAR Genebank Platform"
+    }
+  },
+  "walnut": {
+    "key": 3054368,
+    "photo": {
+      "id": 146867462,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/146867462/square.jpg",
+      "licence": "CC-BY",
+      "creator": "Ed Alverson"
+    }
+  },
+  "cannabis": {
+    "key": 5361880,
+    "photo": {
+      "id": 71843,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/71843/square.jpg",
+      "licence": "CC-BY-NC-SA",
+      "creator": "Dinesh Valke"
+    }
+  },
+  "fig": {
+    "key": 5361909,
+    "photo": {
+      "id": 87770239,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/87770239/square.jpg",
+      "licence": "CC-BY-NC",
+      "creator": "richardpatters"
+    }
+  }
+}
