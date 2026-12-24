@@ -157,9 +157,8 @@ watch(activeId, (id) => {
   if (id) void nextTick(() => document.getElementById(id)?.scrollIntoView({ block: 'nearest' }));
 });
 
-/** The result to preview: the highlighted species/group (the first, if the highlight's row has gone). */
+/** The result or recent search to preview: the highlighted species/group (the first, if the highlight's row has gone). */
 const previewHit = computed<NameHit | null>(() => {
-  if (inPlaces.value || isIdle.value) return null;
   const option = options.value[active.value] ?? options.value[0];
   return option?.kind === 'taxon' ? option.hit : null;
 });
@@ -324,11 +323,16 @@ function choose(option: Option | undefined) {
   else showSpecies();
 }
 
-/** Phones have no hover, so a tap on another species result previews it first; tapping it again (or the preview's buttons) picks it. */
+/** Phones have no hover, so a tap on another species previews it first; tapping it again (or the preview's buttons) picks it. */
 function onRowPick(option: Option, index: number, pointerType: string) {
-  const isPreviewed = option.kind === 'taxon' && !option.isRecent;
-  if (pointerType === 'touch' && isPreviewed && index !== active.value) active.value = index;
+  if (pointerType === 'touch' && option.kind === 'taxon' && index !== active.value) active.value = index;
   else choose(option);
+}
+
+/** Picks the highlighted row, or opens the previewed taxon's About page. */
+function pickActive(isAboutWanted: boolean) {
+  if (isAboutWanted && previewHit.value) void openIn(previewHit.value, 'about');
+  else choose(options.value[active.value]);
 }
 
 /** Enter picks the highlighted row; with Cmd/Ctrl it opens the About page, and with Shift too it switches search. */
@@ -340,19 +344,16 @@ async function onEnter(event: KeyboardEvent) {
     else showPlaces();
     return;
   }
-  const highlighted = options.value[active.value];
   // Modes, pages and recent searches never wait for an answer.
-  if (isIdle.value || highlighted?.kind === 'destination') {
-    choose(highlighted);
+  if (isIdle.value || options.value[active.value]?.kind === 'destination') {
+    pickActive(isModified);
     return;
   }
   const typed = query.value;
   // The list may still hold the previous text's results, so answer what's typed before picking.
   if (!inPlaces.value) await settle();
   if (query.value !== typed) return;
-  const option = options.value[active.value];
-  if (isModified && previewHit.value) void openIn(previewHit.value, 'about');
-  else if (option) choose(option);
+  if (options.value[active.value]) pickActive(isModified);
   // Nothing to pick yet (still loading, or no matches): look for a place now.
   else if (inPlaces.value) flushPlaces();
   else showPlaces();

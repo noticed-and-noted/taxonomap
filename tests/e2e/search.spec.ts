@@ -62,9 +62,43 @@ test('picks come back as recent searches, on this and later visits', { tag: '@mo
   await searchBox(page).click();
   const recent = page.getByRole('group', { name: 'Recent' }).getByRole('option', { name: /^European Robin/i });
   await expect(recent).toBeVisible();
-  if (info.project.name === 'mobile') await recent.tap();
-  else await recent.click();
+  if (info.project.name === 'mobile') {
+    // A first tap previews it, as a result's does.
+    await recent.tap();
+    await expect(page.getByRole('region', { name: /^Preview: European Robin/ })).toBeInViewport();
+    await recent.tap();
+  } else await recent.click();
   await expect(page).toHaveURL(/taxon=2492462/);
+});
+
+test('a recent species is previewed, and opens from there', async ({ page }) => {
+  await page.addInitScript(() => {
+    const taxon = { key: 2492462, scientificName: 'Erithacus rubecula', commonName: 'European Robin', rank: 'SPECIES' };
+    const place = { name: 'Kenya', detail: 'Country', lng: 37.9, lat: 0.02 };
+    const recent = [
+      { kind: 'taxon', taxon },
+      { kind: 'place', place },
+    ];
+    localStorage.setItem('recent-searches', JSON.stringify(recent));
+  });
+  const robin = page.getByRole('region', { name: /^Preview: European Robin/ });
+  await page.goto('/');
+  await searchBox(page).click();
+  await expect(robin).toBeHidden();
+  await page.getByRole('option', { name: /^European Robin/i }).hover();
+  await expect(robin).toContainText('records');
+  // Places have no preview.
+  await searchBox(page).press('ArrowDown');
+  await expect(robin).toBeHidden();
+  await searchBox(page).press('ArrowUp');
+  await expect(robin).toBeVisible();
+  await searchBox(page).press('Alt+2');
+  await expect(page).toHaveURL(/ak=2492462&analyse=1/);
+
+  await searchBox(page).click();
+  await page.getByRole('option', { name: /^European Robin/i }).hover();
+  await searchBox(page).press('Control+Enter');
+  await expect(page).toHaveURL(/panel=about/);
 });
 
 test('the open search has no axe violations', { tag: '@mobile' }, async ({ page }) => {

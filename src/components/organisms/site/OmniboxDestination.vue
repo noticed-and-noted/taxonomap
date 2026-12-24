@@ -12,10 +12,10 @@ defineProps<{ option: Extract<OmniboxOption, { kind: 'destination' }> }>();
     class="size-4 shrink-0"
     :class="option.isCurrent ? 'current' : 'text-subtle'"
   />
-  <span class="min-w-0 flex-1 truncate" :class="option.isCurrent ? 'current' : 'text-text'"
+  <span class="shrink-0 grow" :class="option.isCurrent ? 'current' : 'text-text'"
     >{{ option.destination.label }}<span v-if="option.isCurrent" class="sr-only"> (you’re here)</span></span
   >
-  <span class="truncate text-xs text-muted max-sm:hidden">{{ option.destination.description }}</span>
+  <span class="min-w-0 truncate text-xs text-muted max-sm:hidden">{{ option.destination.description }}</span>
 </template>
 
 <style scoped>
