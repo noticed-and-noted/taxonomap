@@ -551,7 +551,7 @@ const missing = (): FakeResponse => json({ message: 'not found' }, 404);
  * The answer to a request, or undefined for a URL nothing here serves.
  * Paths are matched whatever the host: the build points the GBIF bases and
  * basemaps at the fake server, and the browser's hard-coded hosts
- * (api.inaturalist.org, www.wikidata.org, en.wiktionary.org, tile.gbif.org) are routed here too.
+ * (api.inaturalist.org and its photos, www.wikidata.org, en.wiktionary.org, tile.gbif.org) are routed here too.
  */
 export function answer(url: URL): FakeResponse | undefined {
   const path = url.pathname;
@@ -563,7 +563,8 @@ export function answer(url: URL): FakeResponse | undefined {
   // Wiktionary knows only "merula", so the blackbird's page means "blackbird" and no other page has meanings.
   if (url.hostname === 'en.wiktionary.org')
     return json({ query: { pages: params.get('titles') === 'merula' ? [{ extract: MERULA_ENTRY }] : [] } });
-  if (url.hostname === 'tile.gbif.org' || url.hostname === 'photos.example') return png();
+  if (['tile.gbif.org', 'photos.example', 'inaturalist-open-data.s3.amazonaws.com'].includes(url.hostname))
+    return png();
   if (url.hostname === 'sounds.example') return { status: 200, contentType: 'audio/wav', body: WAV };
   if (path === '/geocode')
     return json(

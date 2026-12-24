@@ -1,0 +1,50 @@
+---
+import SiteHeader from '~/components/organisms/site/SiteHeader.astro';
+import LongWay from '~/components/views/LongWay.vue';
+import BaseLayout from '~/layouts/BaseLayout.astro';
+---
+
+<BaseLayout
+  title="The Long Way"
+  description="Migrate or die trying. Guide an Arctic tern, a monarch or a whale across a globe of real wildlife records, and see how far you get."
+>
+  <div class="game-shell">
+    <SiteHeader search="about" isInColumn />
+    <main id="main" tabindex="-1">
+      <LongWay client:only="vue" />
+    </main>
+  </div>
+</BaseLayout>
+
+<style>
+  .game-shell {
+    --column-width: 100%;
+    --column-pad: 0.75rem;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: var(--header-gap);
+    height: 100dvh;
+    overflow: clip;
+  }
+
+  main {
+    min-height: 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .game-shell :global(.app-header) {
+    position: relative;
+    z-index: 20;
+  }
+
+  /* On a phone the globe needs the room, so the header steps aside once a journey is under way. */
+  @media (max-width: 767.98px) {
+    .game-shell:has([data-playing]) {
+      grid-template-rows: minmax(0, 1fr);
+    }
+
+    .game-shell:has([data-playing]) :global(.app-header) {
+      display: none;
+    }
+  }
+</style>

@@ -17,6 +17,7 @@
   "scripts": {
     "dev": "astro dev --host",
     "bake": "tsx scripts/bake.ts",
+    "long-way": "tsx scripts/long-way.ts",
     "ioc-names": "tsx scripts/ioc-names.ts",
     "build": "astro build",
     "preview": "astro preview",

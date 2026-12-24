@@ -86,6 +86,8 @@ Always use the tokens (`var(--accent)`, or Tailwind's `bg-surface`, `text-muted`
 
 `--map-land` fills the plain basemap's land: `#2b3c33` (Moss) on forest, lifted off `--bg` so the map shows under the hexes, and `--bg` on paper. On the dark style, water drops to `--bg` so land reads lighter than sea, as on paper.
 
+`--map-ice` fills sea ice on The Long Way's globe: `#c3d0c9` on forest, white on paper.
+
 ### Map density ramps
 
 The hexes are shaded on a log scale through 8 stops, `--ramp-0` to `--ramp-7`. The map bins use stops 1 to 7. Unfiltered, the bins are fixed, so places compare worldwide; with filters on they fit the busiest cell loaded (`densityPeak` in `lib/ramp.ts`), so a month or a rare species still shows its pattern. Analyse keeps the fixed bins, so its months and years compare. Charts that want a single data colour use `var(--ramp-4)`.
