@@ -4,6 +4,7 @@
  */
 import {
   facetsBySearches,
+  MAX_FACET_SPECIES,
   speciesYearCounts,
   type BasisOfRecord,
   type FacetCount,
@@ -25,8 +26,6 @@ export interface ListedSpecies {
 const LEAST_NEARBY_RECORDS = 10;
 /** Records a species needs on one side of the year, so one stray record or mistake doesn't list it. */
 const LEAST_YEAR_RECORDS = 5;
-/** Past this many species, a place is too large to compare: more than all of Brazil's, and several megabytes to load. */
-const MOST_SPECIES = 200_000;
 /** GBIF's years start well after this. */
 const FIRST_YEAR = 1000;
 
@@ -49,7 +48,7 @@ const SEEN_IN_PLACE: readonly BasisOfRecord[] = [
 /** The place has more species than can be compared. */
 export class TooManySpeciesError extends Error {
   constructor() {
-    super(`More than ${MOST_SPECIES} species to compare`);
+    super(`More than ${MAX_FACET_SPECIES} species to compare`);
     this.name = 'TooManySpeciesError';
   }
 }
@@ -58,12 +57,12 @@ type SpeciesCounts = Map<number, number>;
 
 /** The search for every species in a place, most recorded first. */
 function speciesSearch(filter: OccurrenceFilter): FacetSearch {
-  return { filter, field: 'speciesKey', size: MOST_SPECIES };
+  return { filter, field: 'speciesKey', size: MAX_FACET_SPECIES };
 }
 
 /** A search's species with their records. A full answer may lack some, and would list species wrongly as missing. */
 function toSpeciesCounts(counts: readonly FacetCount[]): SpeciesCounts {
-  if (counts.length >= MOST_SPECIES) throw new TooManySpeciesError();
+  if (counts.length >= MAX_FACET_SPECIES) throw new TooManySpeciesError();
   return new Map(counts.map(({ name, count }) => [Number(name), count]));
 }
 
