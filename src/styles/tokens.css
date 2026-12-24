@@ -34,6 +34,8 @@
   --photo-placeholder: #1c2922;
   /* The plain basemap's land, lifted off --bg so the map under the hexes reads. */
   --map-land: #2b3c33;
+  /* Sea ice on The Long Way's globe. */
+  --map-ice: #c3d0c9;
   /* Spread's newly recorded cells: the ramp's lightest stop on forest, a mid stop on paper, where the lightest fades
      into the page. Keep in step with NEW_CELL_STOP in src/lib/map/style.ts. */
   --spread-new: var(--ramp-7);
@@ -74,6 +76,7 @@
   --shadow-drop: drop-shadow(0 8px 24px rgb(60 45 20 / 0.16));
   --photo-placeholder: #e2d8c4;
   --map-land: var(--bg);
+  --map-ice: #ffffff;
   --iucn-lc: #3f5c4c;
   --iucn-scale-lc: #45916a;
   --iucn-lc-text: #fffaf0;
