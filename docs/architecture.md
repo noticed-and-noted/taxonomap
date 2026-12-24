@@ -21,7 +21,7 @@ The build itself makes no external requests. `pnpm bake` fetches the data the bu
 | `src/styles`      | Design tokens and global CSS                                                           |
 | `integrations`    | Astro integrations (the module preloads and the service worker)                        |
 | `functions`       | Cloudflare Pages Functions (the photo proxy for the share image)                       |
-| `scripts`         | Command-line scripts (`pnpm bake`, `pnpm ioc-names`)                                   |
+| `scripts`         | Command-line scripts (`pnpm bake`, `pnpm ioc-names`, Mystery Hex's puzzles)            |
 | `tests/unit`      | Vitest tests for everything in `src/**/*.ts`                                           |
 | `tests/e2e`       | Playwright journeys against a fake GBIF (`tests/e2e/fake`)                             |
 | `tests/contract`  | Live checks that GBIF still answers the way the client expects (weekly in CI)          |
@@ -34,6 +34,7 @@ The build itself makes no external requests. `pnpm bake` fetches the data the bu
 | `/tree`                 | `tree.astro`                 | Tree of Life: `AppShell` with the map hidden, plus `TreeExplorer`     |
 | `/near`                 | `near.astro`                 | What's near you                                                       |
 | `/species/{key}/{slug}` | `species/[key]/[slug].astro` | The map with that species' About open (top `SPECIES_PRERENDER_COUNT`) |
+| `/play/mystery-hex`     | `play/mystery-hex.astro`     | Mystery Hex, the daily game: `BaseLayout` with its own small globe    |
 | `/data/*.json`          | `data/[snapshot].json.ts`, … | Baked snapshots the browser loads                                     |
 | `/og/species/{key}.png` | `og/species/[key].png.ts`    | Open Graph cards, drawn with satori at build                          |
 | `/icons/*.png`          | `icons/[name].png.ts`        | App icon cuts, drawn from `docs/brand/app-icon.svg`                   |
@@ -144,6 +145,10 @@ Every base address can be overridden in `.env` (see `.env.example`). Adding a ho
 | `species-pages` | The data each pre-rendered species page is built from            |
 
 `years`, `names` and `tree` are also served to the browser as `/data/{name}.json` (`src/pages/data/[snapshot].json.ts`). The browser loads them with `loadSnapshot` in `src/lib/data/load.ts`, which resolves `null` when a snapshot is missing so the caller can ask GBIF live instead. A build with nothing baked still works, just slower.
+
+### Mystery Hex's puzzles
+
+Mystery Hex (`/play/mystery-hex`, `MysteryHexGame.vue`) asks for no records as it is played. Its puzzles are `src/data/mystery-hex/puzzles.json`, kept in the repo and loaded as the game opens; the README beside it says how they were made and how to add more. `puzzleNumber` in `src/lib/mystery-hex/puzzles.ts` picks the day's by the viewer's own clock, and `round.ts` holds the rules. The globe (`guessMap.ts`) is a MapLibre map of its own on the app's basemap, not `MapCanvas`, as the game needs none of the explorer's layers. The day's guesses and the streak are in `localStorage` (`mystery-hex-round` and `mystery-hex-record`, `src/stores/mystery-hex.ts`).
 
 ## Offline and caching
 
