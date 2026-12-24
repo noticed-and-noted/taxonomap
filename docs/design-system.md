@@ -358,6 +358,15 @@ Spread is the same frame by year, its bars matching the map's settings.
   - The line under the preview says "Drag and zoom the map to frame the image. The selected hexagon stays in view." It adds "Select a hexagon to show its species." until one is picked, and then holds "Unselect hex", a button in the house link style (44 px tall); clicking the hexagon again does the same.
 - **One species.** When the What filter picks one species (at species rank or below), its photo goes in the header and there is no foot, so the map takes the room.
 
+## Range Reveal
+
+The daily game's page: a globe with one species' hexes beside a window titled "Range Reveal", with the puzzle's number and day after the hairline and earlier and later chevrons. On phones the globe takes the top 36% and the window scrolls beneath it.
+
+- **Playing**: a search band (`GuessInput.vue`), then the guesses left with Skip for a hint beside them, the hints and the guesses, newest first in both. The last turn can't be skipped.
+- **A guess** (`GuessList.vue`): its names, a bar of six steps filled as far as the closest group it shares with the answer, that group in words, then its records and busiest month, each with an arrow towards the answer's. The words carry everything the bar and arrows show.
+- **Finished** (`RangeResult.vue`): the species' photo with its credit, how it went, its names, Share result as the one primary button, Explore on the map, and the player's figures as a strip.
+- **The globe** has no hover tip or click, as either could name the species. It opens on the middle of the records, nearer the equator for a polar species on a small screen, so the globe isn't cut to a patch.
+
 ## Reading settings
 
 Viewers can change how text reads from the welcome card ("Reading and display options") or under Settings. `src/stores/reading.ts` saves the choices in `localStorage` (`reading`) and writes them onto `<html>` as data attributes, which the rules at the end of `global.css` style. An inline script in `BaseLayout.astro` applies them before first paint.
