@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Camera flights: to a point clear of the chrome, fitting a box, and keeping a box's size at another centre. */
 import type { Map as MlMap } from 'maplibre-gl';
-import { centreLatPlacing, easeToPoint, flyMap, flyToBounds } from '~/lib/map/camera';
+import { centreLatPlacing, easeClear, easeToPoint, flyMap, flyToBounds } from '~/lib/map/camera';
 import { zoomDrop } from '~/lib/map/occGrid';
 
 const motion = vi.hoisted(() => ({ isReduced: false }));
@@ -42,6 +42,15 @@ afterEach(() => {
   document.body.replaceChildren();
   motion.isReduced = false;
   shape.isFlat = false;
+});
+
+it('eases a place clear of the panels, or jumps there', () => {
+  const map = fakeMap();
+  easeClear(asMap(map), [2, 48], [30, -10]);
+  expect(map.easeTo).toHaveBeenLastCalledWith({ center: [2, 48], offset: [30, -10], duration: 600 });
+  motion.isReduced = true;
+  easeClear(asMap(map), [2, 48], [30, -10]);
+  expect(map.easeTo).toHaveBeenLastCalledWith(expect.objectContaining({ duration: 0 }));
 });
 
 describe('easeToPoint', () => {

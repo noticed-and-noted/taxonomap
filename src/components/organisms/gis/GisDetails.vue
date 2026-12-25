@@ -48,8 +48,9 @@ watch([draft, isReshaping], ([now, reshaping]) => {
     v-else
     class="gis-details side-panel pointer-events-auto absolute top-3 right-(--edge-right) bottom-3 z-20 flex w-(--panel-width) flex-col overflow-hidden rounded-lg border border-border bg-surface text-sm shadow-panel"
     :class="{ 'is-table': isTableOpen }"
-    aria-label="Details"
+    aria-labelledby="gis-details-title"
   >
+    <h2 id="gis-details-title" class="sr-only">Details</h2>
     <header class="flex min-h-15.5 shrink-0 items-center gap-1.5 border-b border-border pr-2 pl-4">
       <GisTitle class="flex-1" :view-count="viewCount" />
       <button

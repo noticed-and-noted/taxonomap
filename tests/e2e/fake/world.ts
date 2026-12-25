@@ -598,10 +598,6 @@ export function answer(url: URL): FakeResponse | undefined {
           ]
         : [],
     );
-  // The glyphs the map's own labels (Areas' names) are drawn with: an empty set, so none are.
-  if (url.hostname === 'tiles.openfreemap.org' && path.startsWith('/fonts/')) {
-    return { status: 200, contentType: 'application/x-protobuf', body: new Uint8Array() };
-  }
   // Basemaps: no vector style, so the map draws its plain fallback; raster tiles are blank.
   if (path.startsWith('/basemap/')) return path.endsWith('.json') ? missing() : png();
 

@@ -65,11 +65,10 @@ describe('buildStyle', () => {
       'near-area',
       'near-edge',
       'near-pin',
-      'areas-fill',
-      'areas-edge',
-      'areas-draft',
-      'areas-corner',
-      'areas-name',
+      'drawn-inside',
+      'drawn-halo',
+      'drawn-edge',
+      'drawn-draft',
       'record-area',
       'record-edge',
       'selected-record',
@@ -82,7 +81,7 @@ describe('buildStyle', () => {
       'hover',
       'selected',
       'near',
-      'areas',
+      'drawn',
     ]);
     expect(style.projection).toEqual({ type: 'globe' });
   });
