@@ -1,11 +1,12 @@
 /**
- * Which mode the map page is in: Explore (the filters and results), Near me, Analyse or Areas.
- * Near me keeps its own `?near=1` key so old links still work; Analyse adds `?analyse=1` and Areas `?areas=1`.
+ * Which mode the map page is in: Explore (the filters and results), Near me, Analyse or GIS.
+ * Near me keeps its own `?near=1` key so old links still work; Analyse adds `?analyse=1` and GIS `?gis=1`.
  */
 import { atom, computed } from 'nanostores';
 import { SIDE_PANEL_QUERY } from '~/lib/breakpoints';
+import { DEFAULT_LAYERS } from '~/lib/gis/layers';
 import { clearOtherTabs, keepAnalyse, resetAnalyse, restoreAnalyse, type AnalyseChoices } from './analyse';
-import { $areas, $areasMode, enterAreas, exitAreas } from './areas';
+import { $drawn } from './drawn';
 import { $mapView, $panel, $selectedHex, clearHexSelection, type MapView } from './explorer';
 import {
   clearFilters,
@@ -16,21 +17,22 @@ import {
   saveFilters,
   type FilterGroupId,
 } from './filters';
+import { $gisMode, $layers, enterGis, exitGis } from './gis';
 import { $railOpen } from './map-messages';
 import { $nearMode, exitNearMode } from './near';
 import { codecs, settleLink, urlAtom } from './url-sync';
 
-export const MAP_MODES = ['explore', 'near', 'analyse', 'areas'] as const;
+export const MAP_MODES = ['explore', 'near', 'analyse', 'gis'] as const;
 export type MapMode = (typeof MAP_MODES)[number];
 
 /** Analyse mode on the map page (`?analyse=1`). */
 export const $analyseMode = urlAtom(codecs.bool('analyse', { scope: 'map' }));
 
 /** The current mode; if a hand-written link sets several keys, Near me wins, then Analyse. */
-export const $mode = computed([$nearMode, $analyseMode, $areasMode], (isNear, isAnalyse, isAreas): MapMode => {
+export const $mode = computed([$nearMode, $analyseMode, $gisMode], (isNear, isAnalyse, isGis): MapMode => {
   if (isNear) return 'near';
   if (isAnalyse) return 'analyse';
-  return isAreas ? 'areas' : 'explore';
+  return isGis ? 'gis' : 'explore';
 });
 
 /**
@@ -59,8 +61,8 @@ interface LeftAnalyse {
 /** Analyse as it was last left this visit, put back on coming back to it; null until it has been left. */
 let leftAnalyse: LeftAnalyse | null = null;
 
-/** The filters as they were before Analyse cleared them, put back on leaving it; null outside Analyse. */
-let filtersBeforeAnalyse: unknown[] | null = null;
+/** The filters as they were before Analyse or GIS cleared them, put back on leaving it; null outside them. */
+let filtersBefore: unknown[] | null = null;
 
 /** The filters Analyse keeps (How less Citizen science only, and Where's accuracy). */
 const keptFilters = () => FILTERS.filter(isAnalyseFilter);
@@ -87,49 +89,50 @@ function returnToAnalyse(left: LeftAnalyse) {
  * Switches mode in one history step. Leaving Explore drops the selected cell and closes its panels,
  * as entering Near me always has; coming back opens Explore's results beside the map, where side panels are, as
  * Near me and Analyse open theirs. (A page that opens in Explore keeps its results closed.) Analyse comes back as it
- * was last left this visit, and leaving it puts back the filters it cleared. Areas brings its areas back too, under
- * whatever filters are on.
+ * was last left this visit, and leaving it puts back the filters it cleared. GIS does the same with its layers and what
+ * is drawn.
  */
 export function setMapMode(mode: MapMode): void {
   if (mode === $mode.get()) return;
-  const isLeavingAnalyse = $mode.get() === 'analyse';
-  if (isLeavingAnalyse) leftAnalyse = leaveAnalyse();
+  if ($mode.get() === 'analyse') leftAnalyse = leaveAnalyse();
   if ($nearMode.get()) exitNearMode();
-  if ($areasMode.get()) exitAreas();
+  if ($gisMode.get()) exitGis();
   if (mode !== 'explore') {
     clearHexSelection();
     $panel.set('none');
   }
-  if (mode === 'analyse') enterAnalyse();
-  else resetAnalyse();
-  if (isLeavingAnalyse) putBackFiltersBeforeAnalyse();
+  if (mode !== 'analyse') resetAnalyse();
+  putBackFilters();
+  if (mode === 'analyse' || mode === 'gis') setFiltersAside(mode);
   if (mode === 'explore' && window.matchMedia(SIDE_PANEL_QUERY).matches) $panel.set('results');
   $analysePanelOpen.set(true);
   $analyseMode.set(mode === 'analyse');
   if (mode === 'near') $nearMode.set(true);
-  if (mode === 'areas') enterAreas();
+  if (mode === 'gis') enterGis();
   if (mode === 'analyse' && leftAnalyse) returnToAnalyse(leftAnalyse);
 }
 
-/** Analyse starts from no filters, keeping them to put back on leaving, and closes a filter flyout it doesn't offer. */
-function enterAnalyse() {
-  filtersBeforeAnalyse = saveFilters();
+/** Clears the filters, keeping them to put back on leaving the mode, and closes a filter flyout it doesn't offer. */
+function setFiltersAside(mode: 'analyse' | 'gis') {
+  filtersBefore = saveFilters();
   clearFilters();
   const openGroup = $railOpen.get();
-  if (openGroup && openGroup !== 'settings' && !ANALYSE_FILTER_GROUPS.includes(openGroup)) $railOpen.set(null);
+  const isOffered =
+    mode === 'analyse' && openGroup && (openGroup === 'settings' || ANALYSE_FILTER_GROUPS.includes(openGroup));
+  if (!isOffered) $railOpen.set(null);
 }
 
-/** Puts back the filters Analyse cleared on the way in; a page that opened in Analyse has none to put back. */
-function putBackFiltersBeforeAnalyse() {
-  if (filtersBeforeAnalyse) restoreFilters(filtersBeforeAnalyse);
-  filtersBeforeAnalyse = null;
+/** Puts back the filters a mode set aside; a page that opened in that mode has none to put back. */
+function putBackFilters() {
+  if (filtersBefore) restoreFilters(filtersBefore);
+  filtersBefore = null;
 }
 
 /**
- * Tidies the link the map opened with, in place: Near me wins over Analyse, so Analyse's keys go, and areas go from any
- * mode but their own; Analyse drops the choices of the tab that isn't open, and the filters it doesn't offer, which
- * would otherwise count on the rail with no way to clear them; and every value the page couldn't take as written is
- * shown as it was read.
+ * Tidies the link the map opened with, in place: Near me wins over Analyse, so Analyse's keys go, and layers and
+ * drawings go from any mode but GIS, which has no filters; Analyse drops the choices of the tab that isn't open, and the
+ * filters it doesn't offer, which would otherwise count on the rail with no way to clear them; and every value the page
+ * couldn't take as written is shown as it was read.
  */
 export function settleModeLink(): void {
   settleLink(() => {
@@ -137,9 +140,11 @@ export function settleModeLink(): void {
       $analyseMode.set(false);
       resetAnalyse();
     }
-    if ($mode.get() !== 'areas') {
-      $areasMode.set(false);
-      $areas.set([]);
+    if ($mode.get() === 'gis') clearFilters();
+    else {
+      $gisMode.set(false);
+      $drawn.set([]);
+      $layers.set(DEFAULT_LAYERS);
     }
     if ($mode.get() === 'analyse') {
       clearFiltersAnalyseLacks();

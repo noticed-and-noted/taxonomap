@@ -1,4 +1,4 @@
-/** Areas as GeoJSON: saved for a GIS program such as QGIS, and read from a file one made. */
+/** Areas and lines as GeoJSON: saved for a GIS program such as QGIS, and read from a file one made. */
 import type { LngLat } from '~/lib/gbif/params';
 import { ringAreaKm2 } from '~/lib/map/ringArea';
 import { tidyName } from './codec';
@@ -6,25 +6,31 @@ import {
   MAX_AREAS,
   MAX_CORNERS,
   nearestTurn,
-  nextAreaName,
+  nextItemName,
   ringOf,
   shapeProblem,
   tidyShape,
   type AreaShape,
   type MapArea,
+  type MapItem,
+  isArea,
+  cornersOf,
 } from './model';
 import { simplify } from './simplify';
 
-/** Areas as a GeoJSON file, each with its name; a circle is saved as its outline, as GeoJSON has none. */
-export function toGeoJson(areas: readonly MapArea[]): GeoJSON.FeatureCollection<GeoJSON.Polygon, { name: string }> {
+/** What is drawn as a GeoJSON file, each with its name; a circle is saved as its outline, as GeoJSON has none. */
+export function toGeoJson(
+  items: readonly MapItem[],
+): GeoJSON.FeatureCollection<GeoJSON.Polygon | GeoJSON.LineString, { name: string }> {
   return {
     type: 'FeatureCollection',
-    features: areas.map(({ name, shape }) => ({
-      type: 'Feature',
-      properties: { name },
-      geometry: { type: 'Polygon', coordinates: [ringOf(shape)] },
-    })),
+    features: items.map((item) => ({ type: 'Feature', properties: { name: item.name }, geometry: geometryOf(item) })),
   };
+}
+
+function geometryOf(item: MapItem): GeoJSON.Polygon | GeoJSON.LineString {
+  if (isArea(item)) return { type: 'Polygon', coordinates: [ringOf(item.shape)] };
+  return { type: 'LineString', coordinates: cornersOf(item.shape).map((place) => [...place]) };
 }
 
 /** What a file held: the areas read, and what was changed or left out, in words for the viewer. */
@@ -99,7 +105,7 @@ function readShape(polygons: Rings[]): ReadShape | null {
   const outlines = polygons.map((rings) => cornersFrom(rings[0])).filter((corners) => corners !== null);
   const largest = outlines.sort((left, right) => ringAreaKm2(right) - ringAreaKm2(left))[0];
   if (!largest) return null;
-  const { corners } = tidyShape({ kind: 'polygon', corners: largest }) as Extract<AreaShape, { kind: 'polygon' }>;
+  const { corners } = tidyShape({ kind: 'polygon', corners: largest });
   const shape: AreaShape = { kind: 'polygon', corners: simplify(corners, MAX_CORNERS) };
   if (shapeProblem(shape)) return null;
   const hasHoles = polygons.some((rings) => rings.length > 1);
@@ -133,7 +139,7 @@ function parseJson(text: string): unknown {
  * @param existing The areas already on the map, which take up room and names.
  * @throws AreaImportError when there is nothing in it to analyse.
  */
-export function fromGeoJson(text: string, existing: readonly MapArea[]): ImportedAreas {
+export function fromGeoJson(text: string, existing: readonly MapItem[]): ImportedAreas {
   const features = featuresIn(parseJson(text));
   const read = features.map(({ name, polygons }) => ({ name, found: readShape(polygons) }));
   const usable = read.filter((entry): entry is { name: unknown; found: ReadShape } => entry.found !== null);
@@ -142,11 +148,11 @@ export function fromGeoJson(text: string, existing: readonly MapArea[]): Importe
       'No areas found. Choose a GeoJSON file with polygons in longitude and latitude (WGS 84).',
     );
   }
-  const kept = usable.slice(0, Math.max(0, MAX_AREAS - existing.length));
+  const kept = usable.slice(0, Math.max(0, MAX_AREAS - existing.filter(isArea).length));
   const areas: MapArea[] = [];
   for (const { name, found } of kept) {
     const givenName = typeof name === 'string' ? tidyName(name) : '';
-    areas.push({ name: givenName || nextAreaName([...existing, ...areas]), shape: found.shape });
+    areas.push({ name: givenName || nextItemName([...existing, ...areas]), shape: found.shape });
   }
   const notes = importNotes(
     kept.map((entry) => entry.found),

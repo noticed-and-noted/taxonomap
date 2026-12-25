@@ -18,6 +18,7 @@
     "dev": "astro dev --host",
     "bake": "tsx scripts/bake.ts",
     "ioc-names": "tsx scripts/ioc-names.ts",
+    "gis-land": "tsx scripts/gis-land.ts",
     "build": "astro build",
     "preview": "astro preview",
     "check": "astro check && vue-tsc --noEmit -p tsconfig.json",
@@ -70,6 +71,8 @@
     "@types/d3-shape": "^3.2.0",
     "@types/geojson": "^7946.0.16",
     "@types/node": "^26.6.12",
+    "@types/topojson-client": "^3.1.5",
+    "@types/topojson-specification": "^1.0.5",
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.17.0",
     "eslint-plugin-astro": "^3.2.3",
@@ -81,6 +84,7 @@
     "prettier": "^3.10.3",
     "prettier-plugin-astro": "^1.1.2",
     "satori": "^0.66.1",
+    "topojson-client": "^3.1.0",
     "tsx": "^4.23.16",
     "typescript": "~6.0",
     "typescript-eslint": "^8.76.0",
@@ -89,6 +93,7 @@
     "vue-eslint-parser": "^10.5.1",
     "vue-tsc": "^3.4.2",
     "workbox-build": "^7.4.1",
+    "world-atlas": "^2.0.2",
     "wrangler": "^4.174.0"
   }
 }

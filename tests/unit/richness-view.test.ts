@@ -37,14 +37,14 @@ describe('speciesBins', () => {
 
 describe('coloursFor', () => {
   it('spreads the steps along the ramp, each in its own bin', () => {
-    const { colours, bins, isByStep } = coloursFor('recorded', RAMP, [1]);
-    expect(isByStep).toBe(true);
+    const { colours, bins, measure } = coloursFor('recorded', RAMP, [1]);
+    expect(measure).toBe('step');
     const colourOf = (step: number) => colours[bins.filter((least) => step >= least).length];
     expect([1, 2, 3, 4].map(colourOf)).toEqual(stepColours(RAMP));
     expect(stepColours(RAMP)).toEqual(['a', 'c', 'e', 'g']);
   });
 
   it('gives species the whole ramp', () => {
-    expect(coloursFor('species', RAMP, [1, 2])).toEqual({ colours: RAMP, bins: [1, 2], isByStep: false });
+    expect(coloursFor('species', RAMP, [1, 2])).toEqual({ colours: RAMP, bins: [1, 2], measure: 'species' });
   });
 });

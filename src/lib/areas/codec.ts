@@ -1,6 +1,6 @@
 /**
- * Areas in the page's address (`?ag=`), so a view can be shared. Each area is its kind, its numbers and its name:
- * `p_{corners}_{name}` or `c_{centre and radius}_{name}`, joined by `*`. Corners are whole ten-thousandths of a degree,
+ * What is drawn in the page's address (`?ag=`), so a view can be shared. Each area or line is its kind, its numbers and
+ * its name: `p_{corners}_{name}`, `c_{centre and radius}_{name}` or `l_{places}_{name}`, joined by `*`. Corners are whole ten-thousandths of a degree,
  * each written as its distance from the last in base 36, which keeps a detailed outline short.
  */
 import { round, type LngLat } from '~/lib/gbif/params';
@@ -8,11 +8,13 @@ import {
   CORNER_DECIMALS,
   MAX_AREAS,
   MAX_CORNERS,
+  MAX_LINES,
   MAX_NAME_LENGTH,
   RADIUS_DECIMALS,
   shapeProblem,
-  type AreaShape,
-  type MapArea,
+  isArea,
+  type DrawnShape,
+  type MapItem,
 } from './model';
 
 const AREA_SEPARATOR = '*';
@@ -53,23 +55,26 @@ function placesFrom(steps: readonly number[]): LngLat[] {
   return places;
 }
 
+/** The letter each kind goes by. */
+const KIND_LETTERS = { polygon: 'p', circle: 'c', line: 'l' } as const satisfies Record<DrawnShape['kind'], string>;
+
 /** A shape's kind and numbers. */
-function encodeShape(shape: AreaShape): string {
-  const isCircle = shape.kind === 'circle';
-  const numbers = isCircle
-    ? [...placeSteps([shape.centre]), Math.round(shape.radiusKm * RADIUS_SCALE)]
-    : placeSteps(shape.corners);
+function encodeShape(shape: DrawnShape): string {
+  const numbers =
+    shape.kind === 'circle'
+      ? [...placeSteps([shape.centre]), Math.round(shape.radiusKm * RADIUS_SCALE)]
+      : placeSteps(shape.corners);
   const text = numbers.map((value) => value.toString(BASE)).join(NUMBER_SEPARATOR);
-  return `${isCircle ? 'c' : 'p'}${FIELD_SEPARATOR}${text}`;
+  return `${KIND_LETTERS[shape.kind]}${FIELD_SEPARATOR}${text}`;
 }
 
-/** Areas as the page's address holds them. */
-export function encodeAreas(areas: readonly MapArea[]): string {
-  return areas.map((area) => `${encodeShape(area.shape)}${FIELD_SEPARATOR}${area.name}`).join(AREA_SEPARATOR);
+/** What is drawn as the page's address holds it. */
+export function encodeItems(items: readonly MapItem[]): string {
+  return items.map((item) => `${encodeShape(item.shape)}${FIELD_SEPARATOR}${item.name}`).join(AREA_SEPARATOR);
 }
 
 /** A shape from its kind and numbers, or null when they don't make one. */
-function decodeShape(kind: string, text: string): AreaShape | null {
+function decodeShape(kind: string, text: string): DrawnShape | null {
   const parts = text.split(NUMBER_SEPARATOR);
   if (!parts.every((part) => NUMBER_PATTERN.test(part))) return null;
   const numbers = parts.map((part) => parseInt(part, BASE));
@@ -78,19 +83,26 @@ function decodeShape(kind: string, text: string): AreaShape | null {
     return { kind: 'circle', centre: centre!, radiusKm: numbers[NUMBERS_PER_PLACE]! / RADIUS_SCALE };
   }
   const isWhole = numbers.length % NUMBERS_PER_PLACE === 0 && numbers.length <= MAX_CORNERS * NUMBERS_PER_PLACE;
-  return kind === 'p' && isWhole ? { kind: 'polygon', corners: placesFrom(numbers) } : null;
+  if (!isWhole || (kind !== 'p' && kind !== 'l')) return null;
+  return { kind: kind === 'p' ? 'polygon' : 'line', corners: placesFrom(numbers) };
 }
 
-/** One area from the address, or null for one that can't be read or analysed. */
-function decodeArea(text: string): MapArea | null {
+/** One area or line from the address, or null for one that can't be read or analysed. */
+function decodeItem(text: string): MapItem | null {
   const [kind = '', numbers = '', ...nameParts] = text.split(FIELD_SEPARATOR);
   const shape = decodeShape(kind, numbers);
   const name = tidyName(nameParts.join(FIELD_SEPARATOR));
   return shape && name && !shapeProblem(shape) ? { name, shape } : null;
 }
 
-/** The areas in an address; any that can't be read are left out. */
-export function decodeAreas(text: string): MapArea[] {
-  const areas = text.split(AREA_SEPARATOR).map(decodeArea);
-  return areas.filter((area) => area !== null).slice(0, MAX_AREAS);
+/** What an address draws, areas and lines each up to their most; any that can't be read are left out. */
+export function decodeItems(text: string): MapItem[] {
+  const items = text.split(AREA_SEPARATOR).map(decodeItem);
+  return withinLimits(items.filter((item) => item !== null));
+}
+
+/** As many of these areas and lines as there can be at once, the first ones first. */
+export function withinLimits(items: readonly MapItem[]): MapItem[] {
+  const room = { areas: MAX_AREAS, lines: MAX_LINES };
+  return items.filter((item) => (isArea(item) ? room.areas-- > 0 : room.lines-- > 0));
 }

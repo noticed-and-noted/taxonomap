@@ -13,12 +13,12 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import mapWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { useStore } from '@nanostores/vue';
 import type { GeoJSONSource, Map as MlMap, MapMouseEvent, StyleSpecification } from 'maplibre-gl';
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { createChangeCounter, knownChange, type CellChange } from '~/lib/analyse/cellChange';
 import { SHEET_QUERY } from '~/lib/breakpoints';
 import { compact, MONTHS, pluralise } from '~/lib/format';
 import type { OccurrenceFilter } from '~/lib/gbif';
-import { createAreaDrawing, type AreaDrawing } from '~/lib/map/areaMap';
+import { createDrawnItems, type DrawnItems } from '~/lib/map/drawnMap';
 import { createHoverCounter, hasKnownEmpty, knownCount } from '~/lib/map/cellCounts';
 import { busiestInView, coveredEdges, ringBox } from '~/lib/map/chrome';
 import { globeFillsFromZoom } from '~/lib/map/globeView';
@@ -55,7 +55,9 @@ import {
   spreadFillColor,
 } from '~/lib/map/style';
 import { currentTheme } from '~/lib/theme';
+import type { GridHex } from '~/lib/richness/hexGrid';
 import type { ScreenBox } from '~/lib/tour';
+import { $draft, clearSelection, finishDraft, pickHex } from '~/stores/drawn';
 import {
   $basemap,
   clearHexSelection,
@@ -71,6 +73,7 @@ import { formatFineShare, formatRate, formatShare } from '~/lib/analyse/effort';
 import { densityPeak } from '~/lib/ramp';
 import {
   $analyseFilter,
+  $bakedMapsDrawn,
   $fitsColours,
   $mapBaseline,
   $mapFilter,
@@ -79,6 +82,7 @@ import {
   $richnessDrawsMap,
 } from '~/stores/map-filter';
 import { $richnessMap, pickRichnessHex } from '~/stores/richness';
+import { $gisSheet, $hoveredHex } from '~/stores/gis';
 import { $migrationMinRecords, $migrationRecordScale } from '~/stores/migration';
 import {
   $spreadCells,
@@ -130,7 +134,9 @@ import { $reading, mapPixelRatio, prefersReducedMotion } from '~/stores/reading'
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import RecordChange from '~/components/molecules/RecordChange.vue';
 import AnalyseCellTip from './AnalyseCellTip.vue';
+import { drawGis, type GisDrawing } from './drawGis';
 import { drawRichness, type RichnessDrawing } from './drawRichness';
+import GisMarks from './GisMarks.vue';
 import WebglNotice from './WebglNotice.vue';
 
 const container = ref<HTMLDivElement>();
@@ -203,9 +209,13 @@ const pinnedTipClass = computed(() => {
 });
 
 let map: MlMap | undefined;
+/** The map once it has been made, for what is placed over it. */
+const drawnOver = shallowRef<MlMap>();
+const mode = useStore($mode);
 let occurrenceLayer: OccLayer | undefined;
-let areaDrawing: AreaDrawing | undefined;
+let drawnItems: DrawnItems | undefined;
 let richness: RichnessDrawing | undefined;
+let gis: GisDrawing | undefined;
 const cleanups: (() => void)[] = [];
 
 // MapLibre 6 renders with WebGL2 only; without it the constructor throws.
@@ -249,13 +259,13 @@ function paintHexes() {
   map.setPaintProperty(SPREAD_LAYER, 'fill-opacity', opacity);
 }
 
-/** Spread's cells in place of the occurrence hexes while Analyse's Spread view has them; the hexes otherwise, but on Richness. */
+/** Spread's cells in place of the occurrence hexes while Analyse's Spread view has them; the hexes otherwise, but on Richness and in GIS. */
 function drawSpread(collection = $spreadMap.get()) {
   const source = map?.getSource('spread') as GeoJSONSource | undefined;
   if (source) drawSpreadCells(source, collection ?? EMPTY);
-  if (map) setHexesVisible(map, !collection && !$richnessDrawsMap.get());
-  // On Richness it shows empty: MapLibre credits only the sources it shows, and those hexagons are GBIF's records too.
-  if (map) showOverlay(map, 'spread', Boolean(collection) || $richnessDrawsMap.get());
+  if (map) setHexesVisible(map, !collection && !$bakedMapsDrawn.get());
+  // On those it shows empty: MapLibre credits only the sources it shows, and those hexagons are GBIF's records too.
+  if (map) showOverlay(map, 'spread', Boolean(collection) || $bakedMapsDrawn.get());
   // A new year or setting keeps a pinned Spread tip open, brought up to date.
   if (collection && tooltip.value?.pinned) refreshPinnedTip(tooltip.value);
   else clearHover();
@@ -276,9 +286,9 @@ function fitColours(totals: number[], level: number, known: number | null) {
   $densityPeak.set($fitsColours.get() ? densityPeak(totals, level, known) : null);
 }
 
-/** What the map outlines for the panel: the picked cell, its open record and the hexagon its stats rate; nothing on Richness, which outlines its own. */
+/** What the map outlines for the panel: the picked cell, its open record and the hexagon its stats rate; nothing on Richness and in GIS, which outline their own. */
 function selectedData() {
-  if ($richnessDrawsMap.get()) return EMPTY;
+  if ($bakedMapsDrawn.get()) return EMPTY;
   return selectedGeoJson($hexGeometry.get(), $recordPlace.get(), $ratedRing.get());
 }
 
@@ -293,7 +303,7 @@ function syncOverlays() {
   paintHexes();
   setData('selected', selectedData());
   setData('near', nearData());
-  setData('areas', areaDrawing?.data() ?? EMPTY);
+  setData('drawn', drawnItems?.data() ?? EMPTY);
   drawSpread();
   sizeRecordPlace();
   trimAtmosphere();
@@ -369,17 +379,18 @@ function placeUnder({ x, y }: ScreenPoint): [number, number] {
   return [lng, lat];
 }
 
-/** Draws Areas mode's areas; while one is being drawn the pointer is a pen, not a cell's. */
-function drawAreas(page: MlMap) {
-  areaDrawing = createAreaDrawing(
+/** Draws GIS mode's layers, areas and lines; while a shape is being drawn the pointer is a pen, not a cell's. */
+function startGis(page: MlMap) {
+  gis = drawGis(page);
+  drawnItems = createDrawnItems(
     page,
-    (data) => setData('areas', data),
+    (data) => setData('drawn', data),
     (isDrawing) => {
       clearHover();
       page.getCanvas().style.cursor = isDrawing ? 'crosshair' : '';
     },
   );
-  cleanups.push(areaDrawing.destroy);
+  cleanups.push(drawnItems.destroy, gis.stop, () => $hoveredHex.set(null));
 }
 
 /** The outline of the hex the tour or a hint points at, kept so its box can follow the map. */
@@ -523,8 +534,10 @@ function onMapFilter(filter: OccurrenceFilter, previous: OccurrenceFilter | unde
 }
 
 function onMove(event: { point: ScreenPoint }) {
-  // Drawing an area: its outline follows the pointer.
-  if ($mode.get() === 'areas' && areaDrawing?.move(placeUnder(event.point))) return;
+  if ($mode.get() === 'gis') {
+    moveInGis(event.point);
+    return;
+  }
   // Pin mode: no cell hover, the cursor says a click drops the pin.
   // Dragging: the tooltip stays hidden until the drag ends (dragstart clears it).
   // Pinned: the tip stays on its cell until a click elsewhere.
@@ -548,6 +561,26 @@ function onMove(event: { point: ScreenPoint }) {
   outlineHover(geometry.wkt, feature.geometry);
   showHexTip(event.point, feature, geometry);
   map!.getCanvas().style.cursor = 'pointer';
+}
+
+/** GIS mode: a shape being drawn follows the pointer; else the hexagon under it is outlined. */
+function moveInGis(point: ScreenPoint) {
+  if (offGlobe(point) || drawnItems!.move(placeUnder(point)) || map!.dragPan.isActive()) $hoveredHex.set(null);
+  else setHoveredHex(gis!.hexAt(placeUnder(point)) ?? null);
+}
+
+/** Sets the hexagon under the pointer, unless it is the one already there. */
+function setHoveredHex(hex: GridHex | null) {
+  const hovered = $hoveredHex.get();
+  if (hovered?.place !== hex?.place || hovered?.level !== hex?.level) $hoveredHex.set(hex);
+}
+
+/** GIS mode: a click goes to what is drawn first, else picks the hexagon under it. */
+function pickInGis(point: ScreenPoint, place: [number, number], isAdding: boolean) {
+  if (drawnItems!.pick(point, place)) return;
+  const hex = gis!.hexAt(place);
+  if (hex) pickHex(hex, isAdding);
+  $gisSheet.set('details');
 }
 
 /** Outlines the hovered cell, keyed by `key` so moving within the same cell skips resending it to the map worker. */
@@ -658,19 +691,26 @@ function firstYearText(firstYear: unknown, approximate: string): string | null {
   return year < firstIncluded ? `Recorded before ${firstIncluded}` : `First recorded in ${approximate}${year}`;
 }
 
+/** Whether the map was last worked by pointer: Enter then ends a shape being drawn, rather than adding a corner under the crosshair. */
+let isPointing = false;
+
 function onClick(event: MapMouseEvent) {
+  isPointing = true;
   if (!map || offGlobe(event.point)) return;
-  pickAt(event.point, event.lngLat.wrap());
+  pickAt(event.point, event.lngLat.wrap(), event.originalEvent.shiftKey);
 }
 
-/** A click or Enter on the map: drops Near me's pin, draws or picks an area, or acts on the cell there as the mode does. */
-function pickAt(point: ScreenPoint, lngLat: LngLatPoint) {
+/**
+ * A click or Enter on the map: drops Near me's pin, or acts on the cell there as the mode does.
+ * @param isAdding Shift is held, which adds to what GIS mode has picked.
+ */
+function pickAt(point: ScreenPoint, lngLat: LngLatPoint, isAdding = false) {
   if ($mapMode.get() === 'pin') {
     setNearLocation(lngLat.lat, lngLat.lng);
     return;
   }
-  if ($mode.get() === 'areas') {
-    areaDrawing?.pick(point, [lngLat.lng, lngLat.lat]);
+  if ($mode.get() === 'gis') {
+    pickInGis(point, [lngLat.lng, lngLat.lat], isAdding);
     return;
   }
   if ($richnessDrawsMap.get()) {
@@ -774,22 +814,29 @@ function showGridLevel(level: number, lng: number, lat: number) {
 
 /** The pointer left the map: drop the hover, unless the tip is pinned (the pointer may be on its way to it). */
 function onMouseOut() {
+  $hoveredHex.set(null);
   if (!tooltip.value?.pinned) clearHover();
 }
 
 function onKey(event: KeyboardEvent) {
   if (!map) return;
-  if (areaDrawing?.key(event.key)) {
+  if (event.key.startsWith('Arrow')) isPointing = false;
+  if ($mode.get() === 'gis' && drawnItems?.key(event.key)) {
     event.preventDefault();
   } else if (event.key === 'Enter' || event.key === ' ') {
     event.preventDefault();
     const canvas = map.getCanvas();
+    if ($draft.get() && isPointing) {
+      finishDraft();
+      return;
+    }
     const point = { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 };
     pickAt(point, map.unproject([point.x, point.y]).wrap());
   } else if (event.key === 'Escape') {
     clearHover();
     clearHexSelection();
     pickRichnessHex(null);
+    clearSelection();
   }
 }
 
@@ -832,11 +879,11 @@ function occLayerOptions(): OccLayerOptions {
         $mapBaseline.listen(onChange),
         $analysePlaying.listen(onChange),
         $spreadDrawsMap.listen(onChange),
-        $richnessDrawsMap.listen(onChange),
+        $bakedMapsDrawn.listen(onChange),
       ];
       return () => stops.forEach((stop) => stop());
     },
-    isIdle: () => $spreadDrawsMap.get() || $richnessDrawsMap.get(),
+    isIdle: () => $spreadDrawsMap.get() || $bakedMapsDrawn.get(),
     emptyCheck: () => (hasKnownEmpty($mapFilter.get()) ? knownEmpty : null),
     onCells: (totals, level) => fitColours(totals, level, null),
     onMoreCells: (totals, level) => fitColours(totals, level, $densityPeak.get()),
@@ -859,11 +906,15 @@ function publishBounds() {
   $spreadViewTiles.set({ level, tiles: occurrenceLayer.viewTiles(level) });
 }
 
-/** Once the map has settled and every hex tile is in: whether any cell is drawn in view, Spread's or Richness's in its place. */
+/** Once the map has settled and every hex tile is in: whether any cell is drawn in view, Spread's or Richness's in its place. GIS's panels say how its layers are getting on. */
 function publishEmpty() {
   if ($richnessDrawsMap.get()) {
     const { status } = $richnessMap.get();
     $viewCheck.set({ isEmpty: status === 'empty' || status === 'failed' });
+    return;
+  }
+  if ($mode.get() === 'gis') {
+    $viewCheck.set({ isEmpty: false });
     return;
   }
   if (!map || $mapLoad.get().loading) return;
@@ -904,7 +955,8 @@ function decorateMap(maplibre: MapLibre, element: HTMLElement) {
   map.addControl(shapeControl, 'bottom-right');
   cleanups.push($mapShape.listen(shapeControl.show));
   publishShareSource(maplibre.Map, map);
-  drawAreas(map);
+  startGis(map);
+  drawnOver.value = map;
   if (import.meta.env.DEV) (window as unknown as { __map?: MlMap }).__map = map;
   map.touchZoomRotate.disableRotation();
   map.getCanvas().setAttribute('aria-label', MAP_ARIA_LABEL);
@@ -964,7 +1016,7 @@ function startRichness(page: MlMap) {
   richness = drawRichness(page);
   cleanups.push(
     () => richness?.stop(),
-    $richnessDrawsMap.listen(() => drawSpread()),
+    $bakedMapsDrawn.listen(() => drawSpread()),
     $richnessMap.listen(publishEmpty),
   );
 }
@@ -995,7 +1047,7 @@ function listenToStores() {
     ...HEX_PAINT_STORES.map((store) => store.listen(() => paintHexes())),
     $spreadMap.listen((collection) => drawSpread(collection)),
     $mapView.listen(goToView),
-    ...[$hexGeometry, $recordPlace, $ratedRing, $richnessDrawsMap].map((store) =>
+    ...[$hexGeometry, $recordPlace, $ratedRing, $bakedMapsDrawn].map((store) =>
       store.listen(() => setData('selected', selectedData())),
     ),
     $selectedHex.listen((selected) => {
@@ -1149,6 +1201,7 @@ onBeforeUnmount(() => {
   hoverCounter.cancel();
   changeCounter.cancel();
   cleanups.forEach((cleanup) => cleanup());
+  drawnOver.value = undefined;
   map?.remove();
   map = undefined;
 });
@@ -1198,6 +1251,7 @@ onBeforeUnmount(() => {
         More info
       </p>
     </div>
+    <GisMarks v-if="drawnOver && mode === 'gis'" :map="drawnOver" />
     <WebglNotice v-if="unsupported" />
   </div>
 </template>

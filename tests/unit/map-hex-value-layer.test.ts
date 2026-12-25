@@ -12,7 +12,7 @@ const LOOK: HexLook = {
   bins: [1],
   bare: [1, 1, 1],
   opacity: 0.5,
-  isByStep: true,
+  measure: 'step',
 };
 
 function addLayer(doesCompile = true, map = fakeLayerMap()) {

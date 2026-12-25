@@ -7,6 +7,7 @@ import type { Map as MlMap } from 'maplibre-gl';
 
 import { globeView, type GlobeView } from './globeView';
 import type { LngLat } from './occGrid';
+import type { CoveredEdges } from './recordFit';
 import type { Bbox } from './taxonView';
 
 /** How far, in degrees, a place may drift on its way to the screen and back and still count as on the near side. */
@@ -66,23 +67,26 @@ export function isOnNearSide(map: MlMap, [lng, lat]: LngLat): boolean {
 /** Below this zoom the canvas corners miss the globe, so the extent is the whole world. */
 const WORLD_BOUNDS_MAX_ZOOM = 2.5;
 const MAX_MERCATOR_LAT = 85;
+const NOTHING_COVERED: CoveredEdges = { top: 0, right: 0, bottom: 0, left: 0 };
 const WORLD_BOUNDS: Bbox = [-180, -MAX_MERCATOR_LAT, 180, MAX_MERCATOR_LAT];
 
 /**
  * The visible extent, from the canvas corners and edge midpoints (getBounds() is world-wide under the globe
  * projection). At very low zoom, or before the canvas has a size, the corners miss the globe: the whole world.
+ * @param covered The edges to leave out, in px, as panels cover them.
  */
-export function viewBounds(map: Pick<MlMap, 'getCanvas' | 'getZoom' | 'unproject'>): Bbox {
+export function viewBounds(
+  map: Pick<MlMap, 'getCanvas' | 'getZoom' | 'unproject'>,
+  covered: CoveredEdges = NOTHING_COVERED,
+): Bbox {
   const { clientWidth: width, clientHeight: height } = map.getCanvas();
   if (map.getZoom() < WORLD_BOUNDS_MAX_ZOOM || !width || !height) return WORLD_BOUNDS;
-  const edgePoints: [number, number][] = [
-    [0, 0],
-    [width, 0],
-    [0, height],
-    [width, height],
-    [width / 2, 0],
-    [width / 2, height],
-  ];
+  const [left, right] = [covered.left, width - covered.right];
+  const [top, bottom] = [covered.top, height - covered.bottom];
+  const edgePoints: [number, number][] = [left, right, (left + right) / 2].flatMap((across): [number, number][] => [
+    [across, top],
+    [across, bottom],
+  ]);
   const places = edgePoints.map((point) => map.unproject(point));
   const lngs = places.map((place) => place.lng);
   const lats = places.map((place) => place.lat);

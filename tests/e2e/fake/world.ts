@@ -156,6 +156,15 @@ const SPLITS: Record<string, [string | number, number][]> = {
   ],
 };
 
+/** How records divide by a facet's values. A search of some years has records in those years alone. */
+function splitsFor(field: string, params: URLSearchParams): [string | number, number][] {
+  const range = params.get('year');
+  if (field !== 'year' || !range) return SPLITS[field] ?? [];
+  const [fromYear, toYear = fromYear] = range.split(',').map(Number);
+  const kept = YEARS.filter((year) => year >= fromYear! && year <= toYear!);
+  return kept.map((year) => [year, 1 / kept.length]);
+}
+
 /** The one threatened species, the song thrush; the rest are of least concern. */
 const THREATENED_KEY = 2490680;
 
@@ -217,7 +226,7 @@ function occurrenceSearch(params: URLSearchParams) {
       Rank | undefined;
     for (const taxon of species) {
       if (rank) add([...ancestors(taxon), taxon].find((ancestor) => ancestor.rank === rank)!.key, scaledRecords(taxon));
-      else for (const [key, part] of SPLITS[field] ?? []) add(key, scaledRecords(taxon) * part);
+      else for (const [key, part] of splitsFor(field, params)) add(key, scaledRecords(taxon) * part);
     }
     for (const [key, rawCount] of counts) counts.set(key, Math.round(rawCount));
     return facet(field, counts, Number(params.get(`${field}.facetLimit`) ?? facetLimit), offset);
@@ -347,8 +356,8 @@ function search(query: string, predicate: PredicatePart) {
     size: Number(size),
   }));
   const perTaxon = /documents\(size: (\d+)\) \{ results/.exec(query)?.[1];
-  // A facet nested in each bucket (countryYearCounts and speciesYearCounts: each one's records by year).
-  const nested = /occurrences \{ facet \{ (\w+)\(size: (\d+)\)/.exec(query);
+  // A facet nested in each bucket (countryYearCounts and yearFigures: each one's records by year or month).
+  const nested = /occurrences \{ (?:cardinality \{ speciesKey \} )?facet \{ (\w+)\(size: (\d+)\)/.exec(query);
   const facet: Record<string, unknown[]> = {};
   for (const { field, size } of fields) {
     const rest = REST_FACET[field] ?? field;
@@ -377,7 +386,10 @@ function nestedFacet(search: URLSearchParams, field: string, value: string, [, n
   bucketSearch.set('facet', nestedField!);
   bucketSearch.set(`${nestedField}.facetLimit`, size!);
   const counts = occurrenceSearch(bucketSearch).facets[0]?.counts ?? [];
-  return { facet: { [nestedField!]: counts.map(({ name, count }) => ({ key: Number(name), count })) } };
+  return {
+    cardinality: { speciesKey: speciesFor(bucketSearch).length },
+    facet: { [nestedField!]: counts.map(({ name, count }) => ({ key: Number(name), count })) },
+  };
 }
 
 /** The ranks a fake record carries flat, as GraphQL lists them under `classification`. */

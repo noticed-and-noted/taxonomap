@@ -51,6 +51,11 @@ function flyToPoint(map: MlMap, request: PointRequest): void {
   });
 }
 
+/** Eases the map until a place is so many pixels right of and below its middle, such as clear of a panel. */
+export function easeClear(map: MlMap, place: readonly [number, number], offset: [number, number]): void {
+  map.easeTo({ center: [...place], offset, duration: prefersReducedMotion() ? 0 : EASE_DURATION_MS });
+}
+
 /**
  * Glide to a point, centred in the band of map a phone's header and sheet leave clear, wherever it was. It keeps the map's zoom, so
  * details pinned to a cell stay open, unless the globe is too small at that zoom to reach the band: then it zooms in

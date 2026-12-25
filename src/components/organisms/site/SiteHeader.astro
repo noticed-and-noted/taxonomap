@@ -30,6 +30,9 @@ const path = trimSlash(Astro.url.pathname);
     </Omnibox>
   </div>
 
+  {/* GIS mode's toolbar is teleported in here by GisExplorer; empty otherwise. */}
+  <div id="header-tools" class="header-map header-tools"></div>
+
   {/* The map's own controls (its modes and basemap) are teleported in here by ExplorerOverlay, the tree's by TreeExplorer. */}
   <div id="header-end" class="header-end">
     {/* Ahead of the theme toggle, so it stays at the end; other pages leave this empty. */}
@@ -64,6 +67,7 @@ const path = trimSlash(Astro.url.pathname);
   /* The slots stretch past their contents; only the pills themselves are solid. */
   .app-header > .search-slot,
   .app-header > .header-end,
+  .app-header > .header-tools,
   .header-end > .header-map {
     pointer-events: none;
   }
@@ -144,6 +148,24 @@ const path = trimSlash(Astro.url.pathname);
 
     .in-column > .search-slot {
       max-width: 36rem;
+    }
+  }
+
+  /* GIS mode: the search over its layers panel, then its tools, whose menus open over the map's panels. */
+  @media (min-width: 768px) {
+    .app-header:has(> .header-tools > :global(*)) {
+      grid-template-columns: minmax(12rem, 20rem) max-content minmax(max-content, 1fr);
+    }
+
+    .app-header:has(> .header-tools > :global(*)) > .search-slot {
+      grid-column: 1;
+    }
+
+    .header-tools {
+      grid-column: 2;
+      height: 100%;
+      position: relative;
+      z-index: 30;
     }
   }
 

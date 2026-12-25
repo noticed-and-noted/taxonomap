@@ -1,5 +1,5 @@
 /**
- * The floating chrome over the map (header, side panel, bottom sheet and the phone's bottom bar), how much of the map it covers,
+ * The floating chrome over the map (header, side panels, bottom sheet and the phone's bottom bar), how much of the map it covers,
  * and where the tour and hints may point: the busiest cell near the middle and clear of it, facing the viewer on the globe.
  */
 import type { Map as MlMap } from 'maplibre-gl';
@@ -25,15 +25,17 @@ const MAX_SHEET_SHARE = 0.75;
 const PANEL_INSET = 12;
 const DEFAULT_PANEL_WIDTH = '400px';
 
-/** How much of the map the floating header, bottom sheet and side panel cover, in px per edge. */
+/** How much of the map the floating header, bottom sheet and side panels cover, in px per edge. */
 export function coveredEdges(map: MlMap): CoveredEdges {
   const box = map.getContainer().getBoundingClientRect();
   const header = document.querySelector('.app-header')?.getBoundingClientRect();
   const panel = document.querySelector('.side-panel:not(.collapsed)')?.getBoundingClientRect();
+  // GIS mode's layers, the only panel on the left.
+  const leftPanel = document.querySelector('.layers-panel')?.getBoundingClientRect();
   return {
     top: header ? Math.max(0, header.bottom - box.top) : 0,
     bottom: Math.min(sheetCover(), box.height * MAX_SHEET_SHARE),
-    left: 0,
+    left: leftPanel ? Math.max(0, leftPanel.right - box.left) : 0,
     right: panel ? Math.max(0, box.right - panel.left) : 0,
   };
 }
