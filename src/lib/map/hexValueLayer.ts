@@ -16,20 +16,27 @@ const programFor = createPrograms({ vertex: vertexShader, fragment: FRAGMENT_SHA
 /** A colour's red, green and blue, each 0 to 1. */
 export type Rgb = [number, number, number];
 
+/** What the hexes are coloured by, in the order of the numbers each one has. */
+export const HEX_MEASURES = ['species', 'step', 'records'] as const;
+export type HexMeasure = (typeof HEX_MEASURES)[number];
+
 /** How the hexes look: the ramp, where each colour after the first starts, and which value they show. */
 export interface HexLook {
   colours: Rgb[];
   bins: number[];
   /** Hexes with too few records to judge. */
   bare: Rgb;
+  /** What hexes drawn faintly fade into; black when left out. */
+  backdrop?: Rgb;
   opacity: number;
-  /** Coloured by the step on the recording scale, rather than by likely species. */
-  isByStep: boolean;
+  measure: HexMeasure;
+  /** How far each hex's corners are drawn in, in px, to show the map between hexes; not at all when left out. */
+  gap?: number;
 }
 
 /** The layer, and how to change it. */
 export interface HexValueLayer extends CustomLayerInterface {
-  /** Four numbers for each hex: likely species, step (`RECORDING_STEPS`), records and one unused. */
+  /** Four numbers for each hex: likely species, step (`RECORDING_STEPS`), records, and 1 to draw it faintly. */
   setValues: (values: Float32Array) => void;
   setLook: (look: HexLook) => void;
 }
@@ -79,13 +86,15 @@ function sendTable(gl: WebGL2RenderingContext, table: WebGLTexture, values: Floa
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
 }
 
-function setLookUniforms(gl: WebGL2RenderingContext, program: WebGLProgram, look: HexLook): void {
+function setLookUniforms(gl: WebGL2RenderingContext, program: WebGLProgram, look: HexLook, pixelRatio: number): void {
   const at = (name: string) => gl.getUniformLocation(program, name);
   gl.uniform3fv(at('colours'), look.colours.flat());
   gl.uniform1fv(at('bins'), look.bins);
   gl.uniform3fv(at('bare'), look.bare);
+  gl.uniform3fv(at('backdrop'), look.backdrop ?? [0, 0, 0]);
   gl.uniform1f(at('opacity'), look.opacity);
-  gl.uniform1i(at('isByStep'), Number(look.isByStep));
+  gl.uniform1i(at('measure'), HEX_MEASURES.indexOf(look.measure));
+  gl.uniform1f(at('gap'), (look.gap ?? 0) * pixelRatio);
   gl.uniform1i(at('table'), 0);
 }
 
@@ -143,7 +152,7 @@ export function createHexValueLayer(id: string, shapes: HexShapes): HexValueLaye
       if (!context || !values || !look) return;
       const { map, gl, buffers } = context;
       const program = programFor(gl, input);
-      setLookUniforms(gl, program, look);
+      setLookUniforms(gl, program, look, map.getPixelRatio());
       drawInEachWorld({ map, gl, program }, input, () => drawHexes(gl, buffers));
     },
     setValues(next) {

@@ -100,6 +100,7 @@ function onKey(event: KeyboardEvent) {
       <div class="sheet-content flex min-h-0 flex-1 flex-col">
         <WindowHeader class="sheet-header touch-none select-none" :title="title" :subtitle="subtitle" is-stacked>
           <template v-if="$slots.leading" #leading><slot name="leading" /></template>
+          <template v-if="$slots.title" #title><slot name="title" /></template>
           <template v-if="$slots.actions" #actions><slot name="actions" /></template>
         </WindowHeader>
         <!-- Fixed above the scrolling body (e.g. tabs). -->

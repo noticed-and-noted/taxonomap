@@ -105,7 +105,7 @@ it('loads the group in view, draws it under Spread’s cells and says what is at
   answer();
   expect(onState).toHaveBeenLastCalledWith({ status: 'ready', ...DRAWN });
   expect(addLayer).toHaveBeenCalledWith(expect.objectContaining({ id: RICHNESS_LAYER }), 'spread-fill');
-  expect(mocks.setLook).toHaveBeenCalledWith(expect.objectContaining({ isByStep: true }));
+  expect(mocks.setLook).toHaveBeenCalledWith(expect.objectContaining({ measure: 'step' }));
   expect(richnessHexAt(LONDON.lng, LONDON.lat, 5)).toEqual(CELL);
   expect(richnessHexAt(0, 89, 5)).toBeNull();
   expect(hexes.hexAt(LONDON.lng, LONDON.lat)).toEqual({ ...CELL, found: 120, step: 4 });

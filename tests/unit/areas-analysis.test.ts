@@ -1,10 +1,9 @@
-/** What Areas mode asks GBIF and works out from the answers. */
-import { equalDraw, speciesOverlap } from '~/lib/areas/compare';
-import { areaFilter, loadAreaSpecies, loadAreaSummary } from '~/lib/areas/data';
-import { namedSpecies } from '~/lib/areas/names';
+/** What GIS mode asks GBIF about areas, and works out from the answers. */
+import { countShared, equalDraw } from '~/lib/areas/compare';
+import { areaFilter, loadAreaFigures, loadAreaSpecies } from '~/lib/areas/data';
 import { rarefy } from '~/lib/areas/rarefy';
 import { MAX_FACET_SPECIES } from '~/lib/gbif';
-import { isGraphql, predicateOf, predicatesOf, searchFacets, stubNetwork } from './helpers/network';
+import { predicatesOf, searchFacets, stubNetwork } from './helpers/network';
 
 const SHAPE = {
   kind: 'polygon',
@@ -15,73 +14,34 @@ const SHAPE = {
   ],
 } as const;
 
-/** GBIF's answer to a summary's facets. */
-const summaryAnswer = (facet: object, species: number) => ({
-  data: { occurrenceSearch: { documents: { total: 90 }, facet, cardinality: { speciesKey: species } } },
-});
-const FACETS = {
-  year: [
-    { key: 2020, count: 50 },
-    { key: 1999, count: 40 },
-  ],
-  month: [{ key: 5, count: 90 }],
-  classKey: [
-    { key: 212, count: 80, taxon: { scientificName: 'Aves' } },
-    { key: 359, count: 10, taxon: { scientificName: 'Mammalia' } },
-  ],
-  datasetKey: [
-    { key: 'one', count: 60, dataset: { title: 'Bird survey' } },
-    { key: 'two', count: 30 },
-  ],
-};
-
-describe('loadAreaSummary', () => {
-  it('asks for present records only, and sums up the answer', async () => {
-    const calls = stubNetwork((url) => {
-      if (url.pathname === '/data/tree.json')
-        return { v: 1, generated: '', nodes: [{ k: 212, n: 'Aves', c: 'Birds', r: 'C' }] };
-      if (!isGraphql(url)) return undefined;
-      return 'iucnRedListCategory' in predicateOf(url)
-        ? summaryAnswer({ speciesKey: [] }, 3)
-        : summaryAnswer(FACETS, 25);
-    });
-    const summary = await loadAreaSummary(areaFilter(SHAPE, { taxonKeys: [1] }), new AbortController().signal);
-    expect(summary).toMatchObject({
-      records: 90,
-      species: 25,
-      threatened: 3,
-      years: [
-        [1999, 40],
-        [2020, 50],
-      ],
-      groups: [
-        { label: 'Birds', value: 80 },
-        { label: 'Mammalia', value: 10 },
-      ],
-      datasets: [
-        { label: 'Bird survey', value: 60, href: 'https://www.gbif.org/dataset/one' },
-        { label: 'two', value: 30, href: 'https://www.gbif.org/dataset/two' },
-      ],
-    });
-    expect(summary.months[4]).toBe(90);
-    for (const url of calls.filter(isGraphql)) {
-      expect(predicateOf(url)).toMatchObject({ occurrenceStatus: ['PRESENT'], taxonKey: ['1'] });
+it('loads an area’s totals, threatened species and whole list, from present records only', async () => {
+  const calls = stubNetwork((url) => {
+    const query = url.searchParams.get('query')!;
+    if (query.includes('cardinality')) {
+      return {
+        data: {
+          occurrenceSearch: { documents: { total: 90 }, facet: { speciesKey: [] }, cardinality: { speciesKey: 25 } },
+        },
+      };
     }
+    const isThreatened = url.searchParams.get('variables')!.includes('iucnRedListCategory');
+    if (!isThreatened) return searchFacets([['speciesKey', [[7, 80]]]]);
+    return searchFacets([
+      ['country', []],
+      ['speciesKey', [[8, 1]]],
+      ['speciesKey', []],
+      ['speciesKey', [[9, 2]]],
+    ]);
   });
-
-  it('keeps to the Red List categories already filtered by', async () => {
-    const asked: (string[] | undefined)[] = [];
-    stubNetwork((url) => {
-      if (!isGraphql(url)) return undefined;
-      asked.push(predicateOf(url)['iucnRedListCategory']);
-      return summaryAnswer(FACETS, 7);
-    });
-    const vulnerable = await loadAreaSummary(areaFilter(SHAPE, { iucn: ['VU', 'LC'], year: [2000, 2001] }));
-    expect(vulnerable.threatened).toBe(7);
-    expect(asked).toContainEqual(['VU']);
-    const safe = await loadAreaSummary(areaFilter(SHAPE, { iucn: ['LC'], year: [2000, 2002] }));
-    expect(safe.threatened).toBe(0);
+  const figures = await loadAreaFigures(areaFilter(SHAPE, {}), new AbortController().signal);
+  expect(figures).toEqual({
+    records: 90,
+    species: 25,
+    threatened: 2,
+    list: { counts: [{ name: '7', count: 80 }], isWhole: true },
   });
+  expect(calls).toHaveLength(3);
+  for (const url of calls) expect(url.searchParams.get('variables')).toContain('PRESENT');
 });
 
 describe('loadAreaSpecies', () => {
@@ -112,11 +72,7 @@ describe('loadAreaSpecies', () => {
     stubNetwork(() => answers.shift());
     const first = await loadAreaSpecies({ taxonKey: 103 });
     const second = await loadAreaSpecies({ taxonKey: 104 });
-    const overlap = speciesOverlap(first.counts, second.counts);
-    expect([overlap.onlyFirst, overlap.both, overlap.onlySecond].map((part) => part.length)).toEqual([
-      5000, 2500, 9500,
-    ]);
-    expect(overlap.similarity).toBeCloseTo(2500 / 17_000, 10);
+    expect(countShared([first, second])).toBe(2500);
 
     const equal = equalDraw([first, second])!;
     expect(equal.draw).toBe(15_000);
@@ -127,46 +83,10 @@ describe('loadAreaSpecies', () => {
   });
 });
 
-it('names species GBIF gave only keys for', async () => {
-  stubNetwork((url) => {
-    if (url.pathname === '/data/names.json') return undefined;
-    return url.pathname === '/v1/species/901' ? { key: 901, canonicalName: 'Erithacus rubecula' } : undefined;
-  });
-  const counts = [
-    { name: '901', count: 5 },
-    { name: '902', count: 4 },
-  ];
-  const rows = await namedSpecies(counts, new AbortController().signal);
-  expect(rows.map((row) => row.scientificName)).toEqual(['Erithacus rubecula', 'Species 902']);
-});
-
-describe('speciesOverlap', () => {
-  const first = [
-    { name: 'a', count: 9 },
-    { name: 'b', count: 5 },
-    { name: 'c', count: 1 },
-  ];
-  const second = [
-    { name: 'c', count: 20 },
-    { name: 'b', count: 2 },
-    { name: 'd', count: 1 },
-  ];
-
-  it('parts the species into shared and not, by records together', () => {
-    expect(speciesOverlap(first, second)).toEqual({
-      onlyFirst: [{ name: 'a', count: 9 }],
-      both: [
-        { name: 'c', count: 21 },
-        { name: 'b', count: 7 },
-      ],
-      onlySecond: [{ name: 'd', count: 1 }],
-      similarity: 0.5,
-    });
-  });
-
-  it('finds nothing alike in two empty areas', () => {
-    expect(speciesOverlap([], []).similarity).toBe(0);
-  });
+it('counts the species every area has', () => {
+  const list = (...names: string[]) => ({ counts: names.map((name) => ({ name, count: 1 })), isWhole: true });
+  expect(countShared([list('a', 'b', 'c'), list('c', 'b', 'd'), list('b')])).toBe(1);
+  expect(countShared([])).toBe(0);
 });
 
 describe('rarefy', () => {

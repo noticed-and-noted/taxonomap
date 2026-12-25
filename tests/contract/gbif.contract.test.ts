@@ -3,7 +3,7 @@
  * response fields the app reads. Run with `pnpm test:contract`.
  * Not part of default CI (network-dependent); a scheduled job runs them weekly.
  */
-import { loadAreaSpecies, loadAreaSummary } from '~/lib/areas/data';
+import { loadAreaSpecies } from '~/lib/areas/data';
 import {
   BACKBONE_DATASET_KEY,
   circleToWkt,
@@ -25,6 +25,7 @@ import {
   thumbnailUrl,
 } from '~/lib/gbif';
 import { userAgent } from '~/lib/gbif/node-transport';
+import { loadNewSpecies, loadTotals, loadYearComparison } from '~/lib/gis/figures';
 import { decodeHexes, HEX_PER_TILE, mergeHexes, type Hex } from '~/lib/map/occGrid';
 import { geometryOf } from '~/lib/map/style';
 
@@ -65,15 +66,22 @@ describe('maps', () => {
     expect(response.headers.get('content-type')).toBe('image/png');
   });
 
-  it('areas: named facets and distinct species over a drawn outline', async () => {
-    const outline = 'POLYGON((-3.6 50.6,-3.3 50.6,-3.3 50.8,-3.6 50.8,-3.6 50.6))';
-    const present = await loadAreaSummary({ geometry: outline });
-    const species = await loadAreaSpecies({ geometry: outline });
-    expect(present.records).toBeGreaterThan(0);
-    expect(present.months.reduce((sum, count) => sum + count, 0)).toBeGreaterThan(0);
+  it('GIS mode: totals, each year’s figures and each year’s species over a drawn outline', async () => {
+    const geometry = 'POLYGON((-3.6 50.6,-3.3 50.6,-3.3 50.8,-3.6 50.8,-3.6 50.6))';
+    const [totals, species, comparison, fresh] = await Promise.all([
+      loadTotals({ geometry }),
+      loadAreaSpecies({ geometry }),
+      loadYearComparison({ geometry }, 2020),
+      loadNewSpecies({ geometry }, 2020),
+    ]);
+    expect(totals.records).toBeGreaterThan(0);
     // GBIF's distinct count is an estimate, near the number listed.
-    expect(present.species / species.counts.length).toBeGreaterThan(0.9);
-    expect(present.species / species.counts.length).toBeLessThan(1.1);
+    expect(totals.species / species.counts.length).toBeGreaterThan(0.9);
+    expect(totals.species / species.counts.length).toBeLessThan(1.1);
+    expect(comparison.records.value).toBe(totals.years.get(2020));
+    expect(comparison.months.reduce((sum, month) => sum + month.value, 0)).toBeGreaterThan(0);
+    expect(comparison.species.value).toBeLessThanOrEqual(totals.species);
+    expect(fresh.usual).toBeGreaterThan(0);
   });
 
   describe('hex counts agree with an occurrence search over the same cell', () => {

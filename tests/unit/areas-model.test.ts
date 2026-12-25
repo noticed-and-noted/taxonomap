@@ -1,22 +1,25 @@
 /** Areas' shapes: measuring them, what makes one unusable, and names. */
 import {
+  areaKm2,
   areaWkt,
   contains,
   cornersOf,
   crossesItself,
   distanceKm,
-  measureShape,
-  nextAreaName,
+  nextItemName,
+  pathLengthKm,
   ringOf,
   shapeProblem,
   tidyShape,
   type AreaShape,
+  type DrawnShape,
 } from '~/lib/areas/model';
 import type { LngLat } from '~/lib/gbif/params';
-import { densityText, perimeterText, sizeText } from '~/lib/areas/words';
+import { densityText, lengthText, shapeText, sizeText } from '~/lib/areas/words';
 
 const polygon = (...corners: LngLat[]): AreaShape => ({ kind: 'polygon', corners });
 const SQUARE = polygon([0, 0], [1, 0], [1, 1], [0, 1]);
+const line = (...corners: LngLat[]): DrawnShape => ({ kind: 'line', corners });
 const circle = (centre: LngLat, radiusKm: number): AreaShape => ({ kind: 'circle', centre, radiusKm });
 
 describe('measuring', () => {
@@ -26,16 +29,15 @@ describe('measuring', () => {
     expect(distanceKm([179, 0], [-179, 0])).toBeCloseTo(222.39, 1);
   });
 
-  it('measures a degree square and its edge', () => {
-    const { km2, perimeterKm } = measureShape(SQUARE);
-    expect(km2).toBeCloseTo(12_363.7, 0);
-    expect(perimeterKm).toBeCloseTo(444.76, 1);
+  it('measures a degree square, and a line along two of its edges', () => {
+    expect(areaKm2(SQUARE)).toBeCloseTo(12_363.7, 0);
+    expect(pathLengthKm(cornersOf(SQUARE).slice(0, 3))).toBeCloseTo(222.39, 1);
   });
 
   it('draws a circle true to its radius away from the equator', () => {
     const shape = circle([10, 60], 25);
     for (const corner of cornersOf(shape)) expect(distanceKm([10, 60], corner)).toBeCloseTo(25, 6);
-    const { km2 } = measureShape(shape);
+    const km2 = areaKm2(shape);
     expect(km2 / (Math.PI * 25 ** 2)).toBeGreaterThan(0.99);
     expect(km2 / (Math.PI * 25 ** 2)).toBeLessThan(1.001);
   });
@@ -59,6 +61,8 @@ describe('shapeProblem', () => {
     [circle([0, 0], 0.01), 'too-small'],
     [circle([0, 0], 2000), 'too-large'],
     [circle([0, 85], 500), 'near-pole'],
+    [line([0, 0], [1, 1]), null],
+    [line([0, 0]), 'too-few-places'],
   ] as const)('%#: %o', (shape, problem) => {
     expect(shapeProblem(shape)).toBe(problem);
   });
@@ -80,18 +84,17 @@ describe('tidyShape', () => {
   it('rounds corners and drops ones that fall together, the last on the first included', () => {
     const tidy = tidyShape(polygon([0, 0], [1.000001, 0], [1.000002, 0], [1, 1], [0.00001, 0]));
     expect(tidy).toEqual(polygon([0, 0], [1, 0], [1, 1]));
+    // A walk may end where it starts.
+    expect(tidyShape(line([0, 0], [1, 0], [0, 0]))).toEqual(line([0, 0], [1, 0], [0, 0]));
     expect(tidyShape(circle([1.23456, 2.34567], 3.14159))).toEqual(circle([1.2346, 2.3457], 3.14));
   });
 });
 
-it('gives the next free letter as a name', () => {
-  expect(nextAreaName([])).toBe('Area A');
-  expect(
-    nextAreaName([
-      { name: 'Area A', shape: SQUARE },
-      { name: 'Area C', shape: SQUARE },
-    ]),
-  ).toBe('Area B');
+it('gives the next free number as a name, areas and lines apart', () => {
+  const items = ['Area 1', 'Area 3'].map((name) => ({ name, shape: SQUARE }));
+  expect(nextItemName([])).toBe('Area 1');
+  expect(nextItemName(items)).toBe('Area 2');
+  expect(nextItemName(items, 'line')).toBe('Line 1');
 });
 
 it('tells whether a place is inside, whichever turn of the globe it is on', () => {
@@ -106,6 +109,13 @@ it('writes sizes in hectares, km² and whole km² as they grow', () => {
   expect(sizeText(0.4213)).toBe('42.1 ha');
   expect(sizeText(12.345)).toBe('12.3 km²');
   expect(sizeText(12_345.6)).toBe('12,346 km²');
-  expect(perimeterText({ km2: 1, perimeterKm: 24.31 })).toBe('24.3 km around');
-  expect(densityText(0.4213)).toBe('0.421 per km²');
+  expect(sizeText(794_123)).toBe('794K km²');
+  expect(shapeText(circle([0, 0], 10))).toBe('313 km²');
+  expect(densityText(0.4213)).toBe('0.421');
+});
+
+it('writes lengths in metres, km and whole km as they grow', () => {
+  expect(lengthText(0.85)).toBe('850 m');
+  expect(lengthText(1204.4)).toBe('1,204 km');
+  expect(shapeText(line([0, 0], [0.5, 0]))).toBe('55.6 km');
 });

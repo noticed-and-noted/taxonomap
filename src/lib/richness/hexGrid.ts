@@ -86,7 +86,8 @@ function tileShape(level: HexLevel): { columns: number; rows: number; across: nu
   };
 }
 
-function toMercator([lng, lat]: LngLat): MercatorPoint {
+/** A place in Mercator units. */
+export function toMercator([lng, lat]: LngLat): MercatorPoint {
   const radians = (lat * Math.PI) / HALF_TURN;
   return [(lng + HALF_TURN) / FULL_TURN, (1 - Math.asinh(Math.tan(radians)) / Math.PI) / 2];
 }
@@ -102,6 +103,12 @@ const [, TOP] = toMercator([0, CLIP_LATITUDE]);
 export function tileSize(level: HexLevel): number {
   const { columns, rows } = tileShape(level);
   return columns * rows;
+}
+
+/** How many tiles a level has. */
+export function tilesOfLevel(level: HexLevel): number {
+  const { rows, across } = tileShape(level);
+  return across * Math.ceil(rowsAt(level) / rows);
 }
 
 /** The tile a place is in. */
@@ -152,6 +159,41 @@ export function outlineOf(hex: GridHex): { centre: MercatorPoint; corners: Merca
     cut(down + hexes / downInRows(hex.level)),
   ]);
   return { centre: [across, cut(down)], corners };
+}
+
+/** A hexagon's centre, lng/lat. */
+export function centreOf(hex: GridHex): LngLat {
+  return toLngLat(outlineOf(hex).centre);
+}
+
+/** The hexagons whose centres are in a rectangle, row by row. */
+export function hexesIn({ west, south, east, north }: GeoBox, level: HexLevel): GridHex[] {
+  const width = east < west ? east - west + FULL_TURN : Math.min(FULL_TURN, east - west);
+  const [left, top] = toMercator([west, Math.min(north, CLIP_LATITUDE)]);
+  const [, bottom] = toMercator([west, Math.max(south, -CLIP_LATITUDE)]);
+  const firstColumn = Math.ceil(left * columnsAt(level));
+  // Short of a whole turn, so that no column comes twice.
+  const columns = Math.min(
+    columnsAt(level),
+    Math.floor((left + width / FULL_TURN) * columnsAt(level)) - firstColumn + 1,
+  );
+  const firstRow = Math.max(0, Math.floor(top * downInRows(level)) - 1);
+  const lastRow = Math.min(rowsAt(level) - 1, Math.ceil(bottom * downInRows(level)));
+  const hexes: GridHex[] = [];
+  for (let row = firstRow; row <= lastRow; row++) {
+    for (let step = 0; step < columns; step++) {
+      const column = firstColumn + step;
+      const down = (row + dropOf(column)) / downInRows(level);
+      if (down < top || down > bottom) continue;
+      hexes.push({ level, place: placeOf({ column: wrap(column, columnsAt(level)), row }, level) });
+    }
+  }
+  return hexes;
+}
+
+/** Every hexagon of a level, row by row. */
+export function hexesOfLevel(level: HexLevel): GridHex[] {
+  return hexesIn({ west: -HALF_TURN, south: -CLIP_LATITUDE, east: HALF_TURN, north: CLIP_LATITUDE }, level);
 }
 
 /** A hexagon's outline, lng/lat and closed, on the same side of the antimeridian and copy of the world as `lng`. */

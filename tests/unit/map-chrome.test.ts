@@ -80,6 +80,11 @@ describe('coveredEdges', () => {
     expect(coveredEdges(flatMap()).bottom).toBe(HEIGHT * 0.75);
   });
 
+  it('measures the layers panel on the left', () => {
+    addElement('layers-panel', new DOMRect(12, 72, 288, 500));
+    expect(coveredEdges(flatMap()).left).toBe(300);
+  });
+
   it('ignores a collapsed side panel', () => {
     addElement('side-panel collapsed', new DOMRect(600, 0, 400, HEIGHT));
     expect(coveredEdges(flatMap()).right).toBe(0);
@@ -170,6 +175,11 @@ describe('screen', () => {
       unproject: ([pixelX, pixelY]: [number, number]) => ({ lng: pixelX / 10, lat: 100 - pixelY / 2 }),
     }) as MlMap;
     expect(viewBounds(at(4, tall))).toEqual([0, -85, 100, 85]);
+  });
+
+  it('leaves out the edges that panels cover', () => {
+    const map = Object.assign({}, flatMap(), { getZoom: () => 4 }) as MlMap;
+    expect(viewBounds(map, { top: 100, right: 200, bottom: 0, left: 300 })).toEqual([-20, -40, 30, 30]);
   });
 
   it('takes the whole world at low zoom or before the canvas has a size', () => {
