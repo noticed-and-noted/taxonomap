@@ -4,6 +4,7 @@ import type { Map as MlMap } from 'maplibre-gl';
 import {
   addDots,
   dotAt,
+  dotRadiusAt,
   DOT_LAYER,
   DOT_SOURCE,
   paintDots,
@@ -150,4 +151,14 @@ it('rings nothing while the dots are off', () => {
   const { map, calls } = fakeMap([]);
   ringDot(map, [-1.5, 52.5]);
   expect(calls.addLayer).not.toHaveBeenCalled();
+});
+
+it('sizes a glow as its dot: shared ones with their tile, and places by the steps between zooms', () => {
+  expect(dotRadiusAt(5, 5)).toBe(1.25);
+  expect(dotRadiusAt(6, 5)).toBe(2.5);
+  expect(dotRadiusAt(11, 12)).toBeCloseTo(1.2);
+  expect(dotRadiusAt(12, 12)).toBeCloseTo(1.8);
+  expect(dotRadiusAt(13.5, 12)).toBeGreaterThan(1.8);
+  expect(dotRadiusAt(13.5, 12)).toBeLessThan(4.5);
+  expect(dotRadiusAt(19, 12)).toBe(7);
 });

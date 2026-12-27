@@ -285,6 +285,7 @@ Spread is the same frame by year, its bars matching the map's settings.
 - **Legend** (`DotsLegend.vue`): "Records per dot" for the current zoom, with each colour as solid as its dots, then how many records and places there are and the snapshot's month.
 - **Tip**: the records there, then whether the dot is one place or several drawn as one.
 - **Picked dot**: a click opens the hexagons' panel, titled "Dot", on the records in the dot's square, and rings the dot in `--accent` (2 px, 9 px out). The area shows only for a shared dot.
+- **HDR glow** (a trial, dark theme only): on an HDR screen the last three steps shine at 1.6, 3 and 6 times the light of their ramp colour, with a faint glow 2.5 times the dot's radius. It is the one place a glow is allowed: the data's own light, never the chrome's. The colours are the ramp's, and the legend is unchanged.
 
 ## Stats tab
 

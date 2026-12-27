@@ -55,6 +55,17 @@ function dotRadius(): ExpressionSpecification {
   return ['interpolate', ['exponential', 2], ['zoom'], ...stops] as unknown as ExpressionSpecification;
 }
 
+/** The dots' radius at a zoom of the map, in px, for those drawn without MapLibre's expressions: as `dotRadius` has it. */
+export function dotRadiusAt(mapZoom: number, tileZoom: number): number {
+  if (tileZoom < FINEST_DOT_ZOOM) return SHARED_RADIUS_PX * 2 ** (mapZoom - tileZoom);
+  const next = PLACE_RADIUS_STOPS.findIndex(([zoom]) => zoom > mapZoom);
+  if (next === -1) return PLACE_RADIUS_STOPS.at(-1)![1];
+  const [toZoom, toRadius] = PLACE_RADIUS_STOPS[next]!;
+  const [fromZoom, fromRadius] = PLACE_RADIUS_STOPS[next - 1]!;
+  const progress = (2 ** (mapZoom - fromZoom) - 1) / (2 ** (toZoom - fromZoom) - 1);
+  return fromRadius + (toRadius - fromRadius) * progress;
+}
+
 function dotLayer(share: number): LayerSpecification {
   return {
     id: DOT_LAYER,

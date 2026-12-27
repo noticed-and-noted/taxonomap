@@ -212,6 +212,14 @@ bash scripts/dots/bake.sh python3.13
 
 The files, about 7 GB, are too many for the app's own site, so they are in a Cloudflare R2 bucket in western Europe, `taxonomap-dots-eu`, served at `https://dots.taxonomap.com`, which the app reads at `PUBLIC_DOTS_BASE`. `scripts/dots/upload.sh` uploads a bake, which the deployed app and every preview then read at once, so a new `FORMAT` needs an address of its own. The bucket lets any site read it (`scripts/dots/cors.json`, set with `wrangler r2 bucket cors set`), as previews have addresses of their own. CI neither bakes nor uploads the dots. `PUBLIC_DOTS_BASE` unset means `/dots`, which only a build with `DOTS_DIR` set has, as the e2e build does.
 
+#### The HDR glow
+
+"HDR glow" under the dots' switch (`?dots=1&hdr=1`, `src/stores/hdr.ts`) draws the dots of the last three colour steps again, brighter than white, in the dark theme. It is a trial. The switch shows only where the browser has WebGPU and the window is on a screen with room above white (`dynamic-range: high`), so mostly Chrome on an HDR screen. Anywhere else the dots are as they were.
+
+MapLibre draws with WebGL, whose canvas stops at white, so the glow has a WebGPU canvas of its own over the map (`glowScreen.ts`). `glowLayer.ts` is a MapLibre custom layer that draws nothing on the map: being one gets it the projection of every frame, so the two canvases move together. `glowShader.ts` repeats MapLibre's globe projection in WebGPU's language, so check it when MapLibre is upgraded. `busyTiles.ts` reads the busy dots from the same tile files, and `drawGlow.ts` beside `MapCanvas.vue` follows the stores, the theme and the screen, and loads all this only when the glow is on.
+
+Known limits: the glow lies over the place names, dots past 85° have none, and the share image leaves it out. Chromium without a graphics card can't show this kind of canvas (its graphics process stops), so CI has no journey for it.
+
 ## The Stats tab
 
 `StatsPanel.vue` is `HexPanel`'s third tab: how well recorded the picked cell is, or for one finer than the maps go the level 6 hexagon around it, which the map dashes (`useRecording`), the place's records by year and month, and how well each main group is recorded.

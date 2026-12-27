@@ -1,17 +1,26 @@
 <script setup lang="ts">
-/** Map setting: the dots trial, every place with a record as a dot in place of the hexagons. */
+/** Map setting: the dots trial, every place with a record as a dot in place of the hexagons, and the HDR trial on top. */
 import { useStore } from '@nanostores/vue';
 import { computed } from 'vue';
 import ToggleSwitch from '~/components/atoms/ToggleSwitch.vue';
 import { $dots } from '~/stores/dots';
+import { $canShowHdr, $hdr } from '~/stores/hdr';
 
 const DETAIL =
   'A trial, in Explore: one dot per place. Follows one group picked under What; any other filter brings the hexagons back.';
 
+const HDR_DETAIL = 'A trial, in the dark theme: the busiest dots shine brighter than white.';
+
 const current = useStore($dots);
 const isOn = computed({ get: () => current.value, set: (isPicked) => $dots.set(isPicked) });
+const canShowHdr = useStore($canShowHdr);
+const hdr = useStore($hdr);
+const isHdr = computed({ get: () => hdr.value, set: (isPicked) => $hdr.set(isPicked) });
 </script>
 
 <template>
-  <div class="px-2"><ToggleSwitch v-model="isOn" label="Dots, not hexagons" :detail="DETAIL" /></div>
+  <div class="px-2">
+    <ToggleSwitch v-model="isOn" label="Dots, not hexagons" :detail="DETAIL" />
+    <ToggleSwitch v-if="isOn && canShowHdr" v-model="isHdr" label="HDR glow" :detail="HDR_DETAIL" />
+  </div>
 </template>

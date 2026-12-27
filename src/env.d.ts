@@ -19,3 +19,7 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+/** WebGPU's flags, which TypeScript's own types leave out. */
+declare const GPUBufferUsage: Readonly<Record<'COPY_DST' | 'UNIFORM' | 'VERTEX', number>>;
+declare const GPUShaderStage: Readonly<Record<'FRAGMENT' | 'VERTEX', number>>;

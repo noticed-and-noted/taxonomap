@@ -134,6 +134,7 @@ import UiIcon from '~/components/atoms/UiIcon.vue';
 import RecordChange from '~/components/molecules/RecordChange.vue';
 import AnalyseCellTip from './AnalyseCellTip.vue';
 import { drawDots, type DotsDrawing } from './drawDots';
+import { drawGlow } from './drawGlow';
 import { drawRichness, type RichnessDrawing } from './drawRichness';
 import WebglNotice from './WebglNotice.vue';
 
@@ -1025,6 +1026,7 @@ function startDots(page: MlMap) {
   dots = drawDots(page);
   cleanups.push(
     () => dots?.stop(),
+    drawGlow(page),
     $dotsDrawMap.listen(() => {
       clearHover();
       clearHexSelection();

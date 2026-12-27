@@ -100,13 +100,22 @@ export const dotLabels = (tileZoom: number, share: number): string[] =>
 export const dotOpacities = (tileZoom: number): readonly number[] =>
   showsEveryPlace(tileZoom) ? PLACE_OPACITIES : SHARED_OPACITIES;
 
+/** The colour step at which a dot is busy enough to glow on an HDR screen (glowLayer.ts); there are three from it up. */
+export const FIRST_GLOW_STEP = 4;
+
+/** Which of the colours a dot takes, by its records, among tiles of a zoom. */
+export function dotStep(tileZoom: number, share: number): (records: number) => number {
+  const bins = binsAt(tileZoom, share);
+  return (records) => bins.filter((threshold) => records >= threshold).length;
+}
+
 /** How a dot drawn without MapLibre's expressions looks, by its records, among tiles of a zoom. */
 export function dotStyle(tileZoom: number, share: number): (records: number) => { colour: string; opacity: number } {
   const colours = rampColors();
-  const bins = binsAt(tileZoom, share);
+  const stepOf = dotStep(tileZoom, share);
   const opacities = dotOpacities(tileZoom);
   return (records) => {
-    const step = bins.filter((threshold) => records >= threshold).length;
+    const step = stepOf(records);
     return { colour: colours[step]!, opacity: opacities[step]! };
   };
 }
