@@ -59,6 +59,7 @@ The grid level changes during a zoom, not only at its end, and a fast zoom out l
 Anything on the map is drawn again on every frame it moves, so the work is kept to what shows:
 
 - MapLibre clips each visible source to its tiles twice a frame, even an empty source. Hover, selection, Near me's circle and Spread therefore have their layers hidden while they hold nothing: set their data with `drawOverlay` (`style.ts`), or call `showOverlay` where the data is set another way.
+- Map tiles end at 85° north and south, and MapLibre stretches whatever touches their edge on to the pole. `southPole.ts` covers the south's with ice, as a sliver of sea reaches the edge there.
 - The atmosphere is worked out for every pixel. `trimAtmosphere` in `MapCanvas.vue` turns it off for the zooms where the globe fills the canvas, as only the rim shows it.
 - Finding the tiles in view asks for hundreds of places while dragging. `viewOf` (`screen.ts`) answers from the globe's geometry (`globeView.ts`), and falls back to MapLibre's `project` and `unproject` on a flat or turned map.
 

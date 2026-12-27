@@ -25,6 +25,7 @@ import { DEFAULT_HEX_OPACITY } from '~/stores/hex-opacity';
 import type { HexGeometry } from '~/stores/map-messages';
 import { HEX_TILE_LAYER, MAX_LEVEL } from './occGrid';
 import type { RecordPlace } from './recordPlace';
+import { coverSouthPole } from './southPole';
 
 export const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 
@@ -564,14 +565,15 @@ function spliceOverlay(
   theme: Theme,
 ): StyleSpecification {
   const ours = overlay(colors, data);
-  const layers = base.layers.map((layer) => themeBasemapLayer(layer, colors, theme));
+  const themed = { ...base, layers: base.layers.map((layer) => themeBasemapLayer(layer, colors, theme)) };
+  const { sources, layers } = coverSouthPole(themed, colors.land);
   // Not a cut at the first label: OpenFreeMap's dark style puts water names before its roads and buildings.
   const shapes = layers.filter((layer) => layer.type !== 'symbol');
   const labels = layers.filter((layer) => layer.type === 'symbol');
   return {
     ...base,
     ...globeSettings(colors.bg),
-    sources: { ...base.sources, ...ours.sources },
+    sources: { ...sources, ...ours.sources },
     layers: [...shapes, ...ours.data, ...labels, ...ours.top],
   };
 }
