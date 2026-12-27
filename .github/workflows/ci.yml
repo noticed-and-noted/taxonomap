@@ -145,7 +145,7 @@ jobs:
       - id: uploaded
         if: steps.maps.outputs.cache-matched-key == ''
         continue-on-error: true
-        run: .github/scripts/import-richness.sh .cache/richness/site >> "$GITHUB_OUTPUT"
+        run: .github/scripts/import-baked.sh richness .cache/richness/site groups.json >> "$GITHUB_OUTPUT"
         env:
           SCRIPTS: ${{ steps.wanted.outputs.scripts }}
           GH_REPO: ${{ github.repository }}
@@ -194,18 +194,19 @@ jobs:
           key: richness-${{ steps.wanted.outputs.scripts }}-${{ steps.wanted.outputs.snapshot }}
 
   dots:
-    name: Bake the dots trial
-    # The UK's records as dots, from GBIF's monthly snapshot. Baked only when there are none made with its scripts, so
-    # a trial's dots keep the snapshot they were first baked from. The deploy goes ahead without them if this fails.
+    name: Fetch the dots trial
+    # The UK's records as dots. They are baked on someone's own machine, never here, and uploaded ("The dots trial" in
+    # docs/architecture.md). Without an upload for these scripts, the site deploys without them.
     if: github.event.schedule != '0 4 * * 1'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    permissions:
+      # Only to see the draft release with the uploaded dots, which GitHub hides from read-only tokens.
+      contents: write
     outputs:
       scripts: ${{ steps.wanted.outputs.scripts }}
     steps:
       - uses: actions/checkout@v5
         with:
-          # Keeps the token away from the packages the bake installs.
           persist-credentials: false
       - id: wanted
         run: echo "scripts=$(cat scripts/dots/*.{py,txt} | sha256sum | cut -c1-6)" >> "$GITHUB_OUTPUT"
@@ -215,19 +216,14 @@ jobs:
         with:
           path: .cache/dots/site
           key: dots-${{ steps.wanted.outputs.scripts }}
-      - if: steps.tiles.outputs.cache-hit != 'true'
-        uses: actions/setup-python@v6
-        with:
-          python-version: '3.13'
-      - if: steps.tiles.outputs.cache-hit != 'true'
-        run: |
-          pip install --requirement scripts/dots/requirements.txt
-          mkdir -p .cache/dots
-          snapshot=$(python scripts/dots/places.py .cache/dots/places.parquet)
-          python scripts/dots/bake.py .cache/dots/places.parquet .cache/dots/site "$snapshot" "$snapshot-$SCRIPTS"
+      - id: uploaded
+        if: steps.tiles.outputs.cache-hit != 'true'
+        run: .github/scripts/import-baked.sh dots .cache/dots/site 0/0-0.bin >> "$GITHUB_OUTPUT"
         env:
           SCRIPTS: ${{ steps.wanted.outputs.scripts }}
-      - if: steps.tiles.outputs.cache-hit != 'true'
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - if: steps.uploaded.outputs.snapshot
         uses: actions/cache/save@v4
         with:
           path: .cache/dots/site

@@ -183,7 +183,7 @@ COPYFILE_DISABLE=1 tar -cf richness.tar -C .cache/richness/site .
 gh release create "richness-$SCRIPTS" richness.tar --draft --title "Richness maps $SCRIPTS" --notes "Read by CI's richness job."
 ```
 
-When its cache has no maps from those scripts, the `richness` job takes the upload (`.github/scripts/import-richness.sh`) and keeps it in the cache. Later snapshots are baked in CI as usual. Leave the draft unpublished: only drafts are read. It can be deleted once `main` has deployed with its maps.
+When its cache has no maps from those scripts, the `richness` job takes the upload (`.github/scripts/import-baked.sh`) and keeps it in the cache. Later snapshots are baked in CI as usual. Leave the draft unpublished: only drafts are read. It can be deleted once `main` has deployed with its maps.
 
 For a local build, put maps in `.cache/richness/site` (`python scripts/richness/count.py SNAPSHOT .cache/richness/counts`, then `bake.py`; it needs about 10 GB of memory) and `integrations/baked-maps.ts` copies them in. Without them the Richness tab and the Stats tab's scale say they can't load.
 
@@ -201,7 +201,22 @@ Settings' "Dots, not hexagons" (`?dots=1`, `src/stores/dots.ts`) draws every pla
 2. `scripts/dots/bake.py` writes them as vector tiles, zooms 0 to 12. At 12 each place is a dot; at coarser zooms the places in a 2 px square share one, with their records added up. Tiles past zoom 10 are bundled in one file per zoom 10 tile, as Cloudflare Pages allows 20,000 files a site.
 3. `src/lib/map/dotTiles.ts` answers MapLibre's `dots://` tiles from those files, `dotLayer.ts` draws them, and `drawDots.ts` beside `MapCanvas.vue` follows the stores. A change to what `bake.py` writes needs `dotTiles.ts` changed, and `FORMAT` raised.
 
-CI's `dots` job bakes when the scripts change and keeps the result in the Actions cache; the deploy job adds it to the site as `/dots`. For a local build, put the tiles in `.cache/dots/site`.
+The dots are baked only on your own machine, never in CI. With Python 3.13 and `pip install --requirement scripts/dots/requirements.txt`:
+
+```sh
+SCRIPTS=$(cat scripts/dots/*.{py,txt} | shasum -a 256 | cut -c1-6)
+SNAPSHOT=$(python scripts/dots/places.py places.parquet)
+python scripts/dots/bake.py places.parquet .cache/dots/site "$SNAPSHOT" "$SNAPSHOT-$SCRIPTS"
+```
+
+That is enough for a local build. To deploy them, upload them as a draft release before pushing the scripts:
+
+```sh
+COPYFILE_DISABLE=1 tar -cf dots.tar -C .cache/dots/site .
+gh release create "dots-$SCRIPTS" dots.tar --draft --title "Dots $SCRIPTS" --notes "Read by CI's dots job."
+```
+
+CI's `dots` job takes the upload (`.github/scripts/import-baked.sh`) and keeps it in the Actions cache, and the deploy job adds it to the site as `/dots`. With neither an upload nor a cache for the scripts, the site deploys without the dots. A pull request's cache isn't shared with `main`, so `main` needs the upload.
 
 ## The Stats tab
 
