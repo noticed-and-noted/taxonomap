@@ -62,6 +62,10 @@ Anything on the map is drawn again on every frame it moves, so the work is kept 
 - The atmosphere is worked out for every pixel. `trimAtmosphere` in `MapCanvas.vue` turns it off for the zooms where the globe fills the canvas, as only the rim shows it.
 - Finding the tiles in view asks for hundreds of places while dragging. `viewOf` (`screen.ts`) answers from the globe's geometry (`globeView.ts`), and falls back to MapLibre's `project` and `unproject` on a flat or turned map.
 
+### The South Pole
+
+Map tiles end at about 85° north and south, and MapLibre's globe stretches whatever touches their edge on to the pole. The basemap has a sliver of sea there in the south, which showed as a dark wedge, so `southPole.ts` covers it with the basemap's own land and ice.
+
 ## State
 
 All shared state lives in Nano Stores atoms under `src/stores`. Components read them with `useStore` from `@nanostores/vue`.
