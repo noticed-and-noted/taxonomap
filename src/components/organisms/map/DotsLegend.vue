@@ -4,13 +4,16 @@ import { useStore } from '@nanostores/vue';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import LegendAction from '~/components/atoms/LegendAction.vue';
 import { compact, MONTHS } from '~/lib/format';
-import { DOT_LABELS } from '~/lib/map/dotLayer';
+import { dotLabels, dotOpacities } from '~/lib/map/dotScale';
 import { rampColors } from '~/lib/ramp';
-import { $dotsState, $isUkOutOfView, flyToUk, retryDots } from '~/stores/dots';
+import { $dotsState, $dotTileZoom, $isUkOutOfView, flyToUk, retryDots } from '~/stores/dots';
 import { $ramp } from '~/stores/ramp';
 
 const state = useStore($dotsState);
 const isUkOutOfView = useStore($isUkOutOfView);
+const dotZoom = useStore($dotTileZoom);
+const labels = computed(() => dotLabels(dotZoom.value));
+const opacities = computed(() => dotOpacities(dotZoom.value));
 const hasFailed = computed(() => state.value.status === 'failed');
 
 const ramp = ref(rampColors());
@@ -34,19 +37,19 @@ const snapshotMonth = computed(() => {
 
 <template>
   <div class="text-xs" data-testid="dots-legend">
-    <div role="img" :aria-label="`Records per dot, from ${DOT_LABELS[0]} to over ${DOT_LABELS.at(-1)}`">
+    <div role="img" :aria-label="`Records per dot, from ${labels[0]} to over ${labels.at(-1)}`">
       <p class="mb-1 font-medium text-muted">Records per dot</p>
       <div class="flex h-2.5 overflow-hidden rounded-sm">
         <span
           v-for="(colour, index) in ramp"
           :key="index"
           class="flex-1"
-          :style="{ background: hasFailed ? 'var(--border)' : colour }"
+          :style="{ background: hasFailed ? 'var(--border)' : colour, opacity: hasFailed ? 1 : opacities[index] }"
         ></span>
       </div>
       <!-- Each label starts under the colour it is the least of. -->
       <div class="mt-0.5 flex text-subtle tabular-nums" aria-hidden="true">
-        <span v-for="label in DOT_LABELS" :key="label" class="flex-1">{{ label }}</span>
+        <span v-for="label in labels" :key="label" class="flex-1">{{ label }}</span>
       </div>
     </div>
     <p v-if="state.index" class="mt-2 text-subtle tabular-nums">

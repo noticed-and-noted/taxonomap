@@ -12,7 +12,7 @@
  *  - Pages:      NetworkOnly; the offline page whenever the network fails
  *  - Baked data: StaleWhileRevalidate (/data/*.json, on demand)
  *  - Richness:   CacheFirst, 30 days, 60 files (/richness, on demand); its index NetworkFirst
- *  - Dots trial: CacheFirst, 30 days, 200 files (/dots, on demand); its index NetworkFirst
+ *  - Dots trial: CacheFirst, 30 days, 600 files (/dots, on demand); its index NetworkFirst
  *  - Precached:  the offline page and what it needs (JS/CSS, Latin font subsets)
  */
 import { existsSync } from 'node:fs';
@@ -104,7 +104,7 @@ function ownContentRules(): RuntimeCaching {
       handler: 'CacheFirst',
       options: {
         cacheName: 'dot-tiles',
-        expiration: { maxEntries: 200, maxAgeSeconds: 30 * SECONDS_PER_DAY, purgeOnQuotaError: true },
+        expiration: { maxEntries: 600, maxAgeSeconds: 30 * SECONDS_PER_DAY, purgeOnQuotaError: true },
         cacheableResponse: { statuses: [200] },
       },
     },

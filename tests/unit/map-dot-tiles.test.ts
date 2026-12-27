@@ -70,12 +70,12 @@ it('asks for nothing where there are no dots', async () => {
 });
 
 it('drops the file unused the longest once it holds enough', async () => {
-  const tiles = Array.from({ length: 49 }, (_unused, column) => `${column}-0`);
+  const tiles = Array.from({ length: 129 }, (_unused, column) => `${column}-0`);
   const { loadDotIndex, read } = await openPage({ ...INDEX, tiles });
   await loadDotIndex();
   for (const tile of tiles) await read(`10/${tile.replace('-', '/')}`);
   const before = askedFor().length;
-  await read('10/48/0');
+  await read('10/128/0');
   expect(askedFor()).toHaveLength(before);
   await read('10/0/0');
   expect(askedFor()).toHaveLength(before + 1);

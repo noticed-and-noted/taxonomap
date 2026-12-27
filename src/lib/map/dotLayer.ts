@@ -1,6 +1,6 @@
 /** The dots on a map: a source of baked tiles (dotTiles.ts) and a layer of circles, put in under the place names. */
-import type { ExpressionSpecification, LayerSpecification, Map as MlMap } from 'maplibre-gl';
-import { formatCount, rampColors } from '~/lib/ramp';
+import type { ExpressionSpecification, LayerSpecification, Map as MlMap, VectorTileSource } from 'maplibre-gl';
+import { DOT_TILE_PX, dotColour, dotOpacity } from './dotScale';
 import { DOT_TILES_URL, FINEST_DOT_ZOOM } from './dotTiles';
 import { GBIF_ATTRIBUTION, SPREAD_LAYER } from './style';
 
@@ -9,23 +9,19 @@ export const DOT_LAYER = 'dots';
 /** The layer inside the tiles, as `scripts/dots/bake.py` names it. */
 const DOT_TILE_LAYER = 'dots';
 
-/** The fewest records in each colour after the first. Most places have one record, so it has a colour of its own. */
-const DOT_THRESHOLDS = [2, 10, 100, 1_000, 10_000, 100_000] as const;
-/** Each colour's fewest records, as the legend says them. */
-export const DOT_LABELS = [1, ...DOT_THRESHOLDS].map(formatCount);
-
 /** The radius of the finest tiles' dots, each a place, in px by zoom: large enough close in to point at. */
 const PLACE_RADIUS_STOPS = [
-  [0, 1.5],
-  [12, 2.4],
+  [0, 1.2],
+  [11, 1.2],
+  [12, 1.8],
   [15, 4.5],
   [18, 7],
 ] as const;
 /**
- * The radius of coarser tiles' dots at their tile's own zoom, where they are 2 px apart: enough to leave no gaps between
- * neighbours, which would show as a grid. It grows with the tile as the map zooms.
+ * The radius of coarser tiles' dots at their tile's own zoom, where they are 2 px apart: just past touching, so that they
+ * keep the shape of a coast. It grows with the tile as the map zooms.
  */
-const SHARED_RADIUS_PX = 1.9;
+const SHARED_RADIUS_PX = 1.25;
 
 /** How far from the pointer a dot is still found, in px: more for a finger. */
 const REACH_PX = { fine: 3, coarse: 10 } as const;
@@ -38,13 +34,6 @@ export interface MapDot {
   records: number;
   /** Whether it is one place, not several drawn as one. */
   isPlace: boolean;
-}
-
-/** The dots' colours, by their records. */
-function dotColour(): ExpressionSpecification {
-  const [first, ...others] = rampColors();
-  const steps = DOT_THRESHOLDS.flatMap((threshold, index) => [threshold, others[index]!]);
-  return ['step', ['get', 'total'], first!, ...steps] as unknown as ExpressionSpecification;
 }
 
 /** The dots' radius, by the map's zoom and their tile's. */
@@ -65,7 +54,10 @@ function dotLayer(): LayerSpecification {
     'source-layer': DOT_TILE_LAYER,
     paint: {
       'circle-color': dotColour(),
+      'circle-opacity': dotOpacity(),
       'circle-radius': dotRadius(),
+      // One size all over the globe, not smaller where it curves away.
+      'circle-pitch-scale': 'viewport',
     },
   };
 }
@@ -80,6 +72,8 @@ export function addDots(map: MlMap): void {
     maxzoom: FINEST_DOT_ZOOM,
     attribution: GBIF_ATTRIBUTION,
   });
+  // MapLibre takes no size for vector tiles in the source's own options, though its circles follow one.
+  map.getSource<VectorTileSource>(DOT_SOURCE)!.tileSize = DOT_TILE_PX;
   // Every tile at one zoom: the globe's far side would otherwise take coarser ones, whose larger dots show as a seam.
   map.setSourceTileLodParams(1, 1, DOT_SOURCE);
   map.addLayer(dotLayer(), order[order.indexOf(SPREAD_LAYER) + 1]);

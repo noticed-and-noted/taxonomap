@@ -28,6 +28,9 @@ export interface DotsState {
 }
 export const $dotsState = atom<DotsState>({ status: 'loading', index: null });
 
+/** The zoom of the tiles the dots are drawn from, which sets what their colours stand for. */
+export const $dotTileZoom = atom(0);
+
 /** Counts the times the viewer has asked to try again. */
 export const $dotsAttempt = atom(0);
 

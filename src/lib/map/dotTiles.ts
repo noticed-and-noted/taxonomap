@@ -8,7 +8,7 @@ import type { RequestParameters } from 'maplibre-gl';
 /** The protocol of the dots' tile URLs, to register with MapLibre's `addProtocol` beside `answerDotTile`. */
 export const DOT_PROTOCOL = 'dots';
 export const DOT_TILES_URL = `${DOT_PROTOCOL}://{z}/{x}/{y}`;
-/** The finest tiles, where every place is a dot of its own; on coarser ones, places 2 px apart share one. */
+/** The finest tiles, where every place is a dot of its own; on coarser ones, close places share one. */
 export const FINEST_DOT_ZOOM = 12;
 
 const DATA_PATH = '/dots';
@@ -18,7 +18,7 @@ const FORMAT = 1;
 const BUNDLED_ZOOM = 10;
 const LENGTH_BYTES = 4;
 /** Files kept in memory: a few screens' worth. */
-const MOST_FILES = 48;
+const MOST_FILES = 128;
 
 /** Which files the bake wrote. */
 export interface DotIndex {

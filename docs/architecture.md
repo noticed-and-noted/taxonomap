@@ -198,8 +198,8 @@ Analyse's Richness tab maps a group (`src/stores/richness.ts`: the group `?rg=`,
 Settings' "Dots, not hexagons" (`?dots=1`, `src/stores/dots.ts`) draws every place with a record in the UK as a dot, in place of Explore's hexagons. It is a trial for one country, to see whether the whole world's dots are worth baking. The dots are baked from every record, so they can't be filtered: they draw only in Explore with no filter set (`$dotsDrawMap`), and the hexagons, idle meanwhile, come back otherwise. The share image still draws hexagons.
 
 1. `scripts/dots/places.py` reads GBIF's monthly snapshot and counts the records at each distinct place in the country, leaving out absences and records with a geospatial issue, as GBIF's own map does.
-2. `scripts/dots/bake.py` writes them as vector tiles, zooms 0 to 12. At 12 each place is a dot; at coarser zooms the places in a 2 px square share one, with their records added up. Tiles past zoom 10 are bundled in one file per zoom 10 tile, as Cloudflare Pages allows 20,000 files a site.
-3. `src/lib/map/dotTiles.ts` answers MapLibre's `dots://` tiles from those files, `dotLayer.ts` draws them, and `drawDots.ts` beside `MapCanvas.vue` follows the stores. A change to what `bake.py` writes needs `dotTiles.ts` changed, and `FORMAT` raised.
+2. `scripts/dots/bake.py` writes them as vector tiles, zooms 0 to 12. At 12 each place is a dot; at coarser zooms the places in a small square, 256 across a tile, share one, with their records added up. Tiles past zoom 10 are bundled in one file per zoom 10 tile, as Cloudflare Pages allows 20,000 files a site.
+3. `src/lib/map/dotTiles.ts` answers MapLibre's `dots://` tiles from those files, `dotLayer.ts` draws them (tiles at half MapLibre's usual size, so the dots are twice as fine), `dotScale.ts` colours them by records and zoom, and `drawDots.ts` beside `MapCanvas.vue` follows the stores. A change to what `bake.py` writes needs `dotTiles.ts` changed, and `FORMAT` raised.
 
 The dots are baked only on your own machine, never in CI. With Python 3.13 and `pip install --requirement scripts/dots/requirements.txt`:
 

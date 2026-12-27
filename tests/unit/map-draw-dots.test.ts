@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** The dots trial following its stores: when it draws, its status, and its own state. */
 import type { Map as MlMap } from 'maplibre-gl';
-import { $dots, $dotsDrawMap, $dotsState, $isUkOutOfView, retryDots, setDots } from '~/stores/dots';
+import { $dots, $dotsDrawMap, $dotsState, $dotTileZoom, $isUkOutOfView, retryDots, setDots } from '~/stores/dots';
 import { $taxonKeys } from '~/stores/explorer';
 import { $flyTo, $mapBounds } from '~/stores/map-messages';
 import { $analyseMode } from '~/stores/mode';
@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   paintDots: vi.fn(),
   dotAt: vi.fn(),
 }));
-vi.mock('~/lib/map/dotTiles', () => ({ loadDotIndex: mocks.load }));
+vi.mock('~/lib/map/dotTiles', () => ({ loadDotIndex: mocks.load, FINEST_DOT_ZOOM: 12 }));
 vi.mock('~/lib/map/dotLayer', () => ({ ...mocks, DOT_SOURCE: 'dots' }));
 
 const { drawDots } = await import('~/components/organisms/map/drawDots');
@@ -25,8 +25,9 @@ function fakeMap() {
   const listeners: Record<string, (event: object) => void> = {};
   const getSource = vi.fn();
   const off = vi.fn();
-  const map = { on: (name: string, listener: () => void) => (listeners[name] = listener), off, getSource };
-  return { map: map as unknown as MlMap, listeners, getSource, off };
+  const getZoom = vi.fn(() => 5);
+  const map = { on: (name: string, listener: () => void) => (listeners[name] = listener), off, getSource, getZoom };
+  return { map: map as unknown as MlMap, listeners, getSource, getZoom, off };
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -100,7 +101,7 @@ it('puts the dots on and takes them off, and says when their tiles are in', asyn
   $dots.set(false);
   expect(mocks.removeDots).toHaveBeenLastCalledWith(map);
   stop();
-  expect(off).toHaveBeenCalledTimes(3);
+  expect(off).toHaveBeenCalledTimes(4);
 });
 
 it('says when the dots can’t be loaded, and tries again', async () => {
@@ -126,4 +127,14 @@ it('looks further from a finger than from a mouse', () => {
   }
   drawing.stop();
   vi.unstubAllGlobals();
+});
+
+it('keeps the zoom of the tiles drawn, for the legend', () => {
+  const { map, listeners, getZoom } = fakeMap();
+  const drawing = drawDots(map);
+  expect($dotTileZoom.get()).toBe(6);
+  getZoom.mockReturnValue(8.5);
+  listeners['zoom']!({});
+  expect($dotTileZoom.get()).toBe(9);
+  drawing.stop();
 });

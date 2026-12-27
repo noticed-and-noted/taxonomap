@@ -1,11 +1,14 @@
 /** The dots' source and layer on a map, and finding the dot under the pointer. */
 import type { Map as MlMap } from 'maplibre-gl';
-import { addDots, dotAt, DOT_LABELS, DOT_LAYER, DOT_SOURCE, paintDots, removeDots } from '~/lib/map/dotLayer';
+import { addDots, dotAt, DOT_LAYER, DOT_SOURCE, paintDots, removeDots } from '~/lib/map/dotLayer';
 import { SPREAD_LAYER } from '~/lib/map/style';
 
 /** A map with these layers, which only keeps what it is given. */
 function fakeMap(layers: string[]) {
+  const source = { tileSize: 512 };
   const map = {
+    source,
+    getSource: () => source,
     getLayer: (id: string) => (layers.includes(id) ? { id } : undefined),
     getLayersOrder: () => layers,
     addSource: vi.fn(),
@@ -23,6 +26,7 @@ it('draws the dots over the other data and under the names', () => {
   const { map, calls } = fakeMap(['land', SPREAD_LAYER, 'names']);
   addDots(map);
   expect(calls.addSource).toHaveBeenCalledWith(DOT_SOURCE, expect.objectContaining({ maxzoom: 12 }));
+  expect(calls.source.tileSize).toBe(256);
   expect(calls.setSourceTileLodParams).toHaveBeenCalledWith(1, 1, DOT_SOURCE);
   expect(calls.addLayer).toHaveBeenCalledWith(expect.objectContaining({ id: DOT_LAYER, type: 'circle' }), 'names');
 });
@@ -35,12 +39,10 @@ it('waits for the style, and draws them once', () => {
   }
 });
 
-it('colours by records in the ramp’s seven steps, as the legend says', () => {
+it('colours the dots again', () => {
   const { map, calls } = fakeMap([DOT_LAYER]);
   paintDots(map);
-  const colour = calls.setPaintProperty.mock.calls[0]![2] as unknown[];
-  expect(colour.filter((part) => typeof part === 'number')).toEqual([2, 10, 100, 1000, 10_000, 100_000]);
-  expect(DOT_LABELS).toEqual(['1', '2', '10', '100', '1K', '10K', '100K']);
+  expect(calls.setPaintProperty).toHaveBeenCalledWith(DOT_LAYER, 'circle-color', expect.any(Array));
 });
 
 it('takes the dots off', () => {

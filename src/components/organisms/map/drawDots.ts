@@ -1,8 +1,9 @@
 /** Draws the dots trial on the page's map while it is on, as its stores ask. */
 import type { Map as MlMap } from 'maplibre-gl';
 import { addDots, DOT_SOURCE, dotAt, paintDots, removeDots, type MapDot } from '~/lib/map/dotLayer';
+import { dotTileZoom } from '~/lib/map/dotScale';
 import { loadDotIndex } from '~/lib/map/dotTiles';
-import { $dotsAttempt, $dotsDrawMap, $dotsState } from '~/stores/dots';
+import { $dotsAttempt, $dotsDrawMap, $dotsState, $dotTileZoom } from '~/stores/dots';
 import { $ramp } from '~/stores/ramp';
 
 /** The dots on the page's map. */
@@ -32,6 +33,14 @@ function followLoading(map: MlMap): () => void {
   };
 }
 
+/** Keeps the zoom of the tiles the dots are drawn from, for the legend, until stopped. */
+function followZoom(map: MlMap): () => void {
+  const onZoom = () => $dotTileZoom.set(dotTileZoom(map.getZoom()));
+  onZoom();
+  map.on('zoom', onZoom);
+  return () => map.off('zoom', onZoom);
+}
+
 /** Follows the stores until stopped. */
 export function drawDots(map: MlMap): DotsDrawing {
   function draw() {
@@ -53,6 +62,7 @@ export function drawDots(map: MlMap): DotsDrawing {
   map.on('style.load', draw);
   const stops = [
     followLoading(map),
+    followZoom(map),
     $dotsDrawMap.subscribe(follow),
     $dotsAttempt.listen(() => follow($dotsDrawMap.get())),
     $ramp.listen(() => paintDots(map)),
