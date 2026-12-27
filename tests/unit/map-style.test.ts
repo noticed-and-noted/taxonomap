@@ -54,6 +54,7 @@ describe('buildStyle', () => {
       'background',
       'road_major',
       'water',
+      'south-pole',
       'occ-fill',
       'occ-next-fill',
       'spread-fill',
@@ -68,7 +69,16 @@ describe('buildStyle', () => {
       'record-edge',
       'selected-record',
     ]);
-    expect(Object.keys(style.sources)).toEqual(['omt', 'occ', 'occ-next', 'spread', 'hover', 'selected', 'near']);
+    expect(Object.keys(style.sources)).toEqual([
+      'omt',
+      'south-pole',
+      'occ',
+      'occ-next',
+      'spread',
+      'hover',
+      'selected',
+      'near',
+    ]);
     expect(style.projection).toEqual({ type: 'globe' });
   });
 
@@ -76,7 +86,7 @@ describe('buildStyle', () => {
     const [background, road, water, ...labels] = vectorBase.layers;
     const labelFirst = { ...vectorBase, layers: [background!, ...labels, road!, water!] };
     const style = await buildStyle('plain', 'dark', COLORS, DATA, async () => labelFirst);
-    expect(ids(style).slice(0, 4)).toEqual(['background', 'road_major', 'water', 'occ-fill']);
+    expect(ids(style).slice(0, 5)).toEqual(['background', 'road_major', 'water', 'south-pole', 'occ-fill']);
   });
 
   it('themes the basemap: background, label colours, and roads and minor labels only up close', async () => {
@@ -145,8 +155,8 @@ describe('buildStyle', () => {
       layers: vectorBase.layers.filter((styleLayer) => styleLayer.type !== 'symbol'),
     };
     const style = await buildStyle('plain', 'dark', COLORS, DATA, async () => unlabelled);
-    expect(ids(style).slice(0, 3)).toEqual(['background', 'road_major', 'water']);
-    expect(ids(style).indexOf('occ-fill')).toBe(3);
+    expect(ids(style).slice(0, 4)).toEqual(['background', 'road_major', 'water', 'south-pole']);
+    expect(ids(style).indexOf('occ-fill')).toBe(4);
   });
 
   it('falls back to a plain background when the vector style cannot load', async () => {
