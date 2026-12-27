@@ -5,7 +5,7 @@ import sitemap from '@astrojs/sitemap';
 import tailwindcss from '@tailwindcss/vite';
 import { loadEnv } from 'vite';
 import modulePreloads from './integrations/module-preloads.ts';
-import richnessData from './integrations/richness-data.ts';
+import bakedMaps from './integrations/baked-maps.ts';
 import serviceWorker from './integrations/service-worker.ts';
 import packageJson from './package.json' with { type: 'json' };
 
@@ -36,7 +36,8 @@ export default defineConfig({
     sitemap({
       filter: (page) => !/\/(offline|near|404)/.test(page),
     }),
-    richnessData(process.env['RICHNESS_DIR'] ?? '.cache/richness/site'),
+    bakedMaps('richness', process.env['RICHNESS_DIR'] ?? '.cache/richness/site'),
+    bakedMaps('dots', process.env['DOTS_DIR'] ?? '.cache/dots/site'),
     // Before the service worker, which records each page's final contents.
     modulePreloads(),
     serviceWorker(),

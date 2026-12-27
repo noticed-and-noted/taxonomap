@@ -19,7 +19,7 @@ The build itself makes no external requests. `pnpm bake` fetches the data the bu
 | `src/composables` | Vue composables (`use*.ts`) shared by several components                               |
 | `src/lib`         | Framework-free logic, one folder per concern: `gbif`, `inat`, `map`, `photos`, `bake`… |
 | `src/styles`      | Design tokens and global CSS                                                           |
-| `integrations`    | Astro integrations (the module preloads, the service worker, the richness maps)        |
+| `integrations`    | Astro integrations (the module preloads, the service worker, the baked maps)           |
 | `functions`       | Cloudflare Pages Functions (the photo proxy for the share image)                       |
 | `scripts`         | Command-line scripts (`pnpm bake`, `pnpm ioc-names`)                                   |
 | `tests/unit`      | Vitest tests for everything in `src/**/*.ts`                                           |
@@ -185,13 +185,23 @@ gh release create "richness-$SCRIPTS" richness.tar --draft --title "Richness map
 
 When its cache has no maps from those scripts, the `richness` job takes the upload (`.github/scripts/import-richness.sh`) and keeps it in the cache. Later snapshots are baked in CI as usual. Leave the draft unpublished: only drafts are read. It can be deleted once `main` has deployed with its maps.
 
-For a local build, put maps in `.cache/richness/site` (`python scripts/richness/count.py SNAPSHOT .cache/richness/counts`, then `bake.py`; it needs about 10 GB of memory) and `integrations/richness-data.ts` copies them in. Without them the Richness tab and the Stats tab's scale say they can't load.
+For a local build, put maps in `.cache/richness/site` (`python scripts/richness/count.py SNAPSHOT .cache/richness/counts`, then `bake.py`; it needs about 10 GB of memory) and `integrations/baked-maps.ts` copies them in. Without them the Richness tab and the Stats tab's scale say they can't load.
 
 The bake also writes each tile's main groups (birds, insects, plants and so on) together as `{tile}-main.bin`, and `index.json` gives their places in the group list. Those places shift from bake to bake, so find any other group with `findGroup`, by name, rank and the groups around it.
 
 `src/lib/richness/recording.ts` turns the maps into the Stats tab's and the Richness tab's "how well recorded" (its steps are in `steps.ts`): the species found as a share of the estimate, in four steps (80, 60 and 40%), held down where records are thin. The cut-offs are a first proposal, not tested. It must never return the estimate itself. Groups go by the same English names in both tabs (`nameOf` in `groupSearch.ts`). The hexagon it rates goes to the map through `$ratedRing`.
 
 Analyse's Richness tab maps a group (`src/stores/richness.ts`: the group `?rg=`, its name, rank and the group around it, as `groupRef` in `catalogue.ts` writes it; the colouring `?rc=`; the hexagons' size `?rs=`, a grid level, left out when it follows the zoom; the picked hexagon `?rh=lng,lat,level`). `drawRichness.ts` beside `MapCanvas.vue` opens and closes the maps with the tab, loading `src/lib/map/richnessHexes.ts` the first time. That asks `groupHexes.worker.ts` for the group's hexagons in view, whose outlines and steps it works out, and `src/lib/map/hexValueLayer.ts` draws them on the graphics card, under Spread's layer. They are the same hexagons Explore shows, at the same zooms, down to level 6, and stop where Explore's do, at 85°. The outlines of the hovered and picked ones are our own layer too (`hexOutlineLayer.ts`), to meet the drawn edges exactly. The shaders smooth each edge themselves, since MapLibre's canvas has no antialiasing and turning it on would slow every map. Meanwhile the occurrence hexes are hidden and `occLayer` sits idle, as it does for Spread. The map reports how it is getting on, and the size it drew, through `$richnessMap`: a picked size about 8 px wide or less on screen gives way to the next one up (`hexLevelAt` in `view.ts`), as every hexagon in view is loaded and drawn at once.
+
+### The dots trial
+
+Settings' "Dots, not hexagons" (`?dots=1`, `src/stores/dots.ts`) draws every place with a record in the UK as a dot, in place of Explore's hexagons. It is a trial for one country, to see whether the whole world's dots are worth baking. The dots are baked from every record, so they can't be filtered: they draw only in Explore with no filter set (`$dotsDrawMap`), and the hexagons, idle meanwhile, come back otherwise. The share image still draws hexagons.
+
+1. `scripts/dots/places.py` reads GBIF's monthly snapshot and counts the records at each distinct place in the country, leaving out absences and records with a geospatial issue, as GBIF's own map does.
+2. `scripts/dots/bake.py` writes them as vector tiles, zooms 0 to 12. At 12 each place is a dot; at coarser zooms the places in a 2 px square share one, with their records added up. Tiles past zoom 10 are bundled in one file per zoom 10 tile, as Cloudflare Pages allows 20,000 files a site.
+3. `src/lib/map/dotTiles.ts` answers MapLibre's `dots://` tiles from those files, `dotLayer.ts` draws them, and `drawDots.ts` beside `MapCanvas.vue` follows the stores. A change to what `bake.py` writes needs `dotTiles.ts` changed, and `FORMAT` raised.
+
+CI's `dots` job bakes when the scripts change and keeps the result in the Actions cache; the deploy job adds it to the site as `/dots`. For a local build, put the tiles in `.cache/dots/site`.
 
 ## The Stats tab
 
@@ -247,7 +257,7 @@ Components sit in folders by atomic level. The level depends on how a component 
 | End to end (Playwright) | `pnpm test:e2e`      | Journeys through the built site, against the fake world                              |
 | Contract                | `pnpm test:contract` | Live GBIF answers still match the client's expectations                              |
 
-The e2e build (`pnpm build:e2e`) bakes from `tests/e2e/fake/world.ts`, a small fixed stand-in for GBIF, iNaturalist, the basemaps and the geocoder. The browser gets its answers from the same file, so baked and live data agree. The richness maps come from `tests/e2e/fake/richness.ts`. A new request the app makes needs an answer there, or the journeys will fail. `tests/unit/helpers` has fakes for the network, storage and tiles. Journeys on the drawn map share `tests/e2e/map.ts` (waiting for cells, reading a colour), and accessibility scans go through `expectNoViolations` in `tests/e2e/axe.ts`, which scans a page, or one part of it, in both themes: whole pages in `a11y.spec.ts`, what opens over them in `overlays-a11y.spec.ts`.
+The e2e build (`pnpm build:e2e`) bakes from `tests/e2e/fake/world.ts`, a small fixed stand-in for GBIF, iNaturalist, the basemaps and the geocoder. The browser gets its answers from the same file, so baked and live data agree. The richness maps come from `tests/e2e/fake/richness.ts`, the dots trial's tiles from `tests/e2e/fake/dots.ts`. A new request the app makes needs an answer there, or the journeys will fail. `tests/unit/helpers` has fakes for the network, storage and tiles. Journeys on the drawn map share `tests/e2e/map.ts` (waiting for cells, reading a colour), and accessibility scans go through `expectNoViolations` in `tests/e2e/axe.ts`, which scans a page, or one part of it, in both themes: whole pages in `a11y.spec.ts`, what opens over them in `overlays-a11y.spec.ts`.
 
 Unit tests run in Vitest's `vmThreads` pool, which reuses its workers, so jsdom isn't loaded again for every file. Each file still has its own globals and modules, but work a test leaves running can carry on into the next file: let it finish, or cancel it, before the test ends. Tests run in Node by default; add `// @vitest-environment jsdom` only to a file that needs the DOM.
 

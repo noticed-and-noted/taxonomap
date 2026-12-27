@@ -1,0 +1,97 @@
+/** The dots' baked tiles: which files are asked for, and how a tile is read out of one. */
+import { gzipSync } from 'node:zlib';
+
+const INDEX = {
+  format: 1,
+  version: 'v1',
+  snapshot: '2026-12-01',
+  places: 3,
+  records: 9,
+  tiles: ['500-330', '501-331'],
+};
+const encoder = new TextEncoder();
+
+/** A file as `bake.py` writes it: the length of each of its tiles, then the tiles. */
+function fileOf(tiles: Record<number, string>, count: number): Uint8Array<ArrayBuffer> {
+  const packed = Array.from({ length: count }, (_unused, place) =>
+    tiles[place] === undefined ? new Uint8Array(0) : new Uint8Array(gzipSync(encoder.encode(tiles[place]))),
+  );
+  const lengths = new Uint8Array(Uint32Array.from(packed, (tile) => tile.length).buffer);
+  return new Uint8Array(Buffer.concat([lengths, ...packed]));
+}
+
+const fetchFile = vi.fn<(path: string) => Promise<Response>>();
+const askedFor = () => fetchFile.mock.calls.map(([path]) => path);
+
+/** A page of its own, with nothing loaded yet. */
+async function openPage(index: object = INDEX) {
+  vi.resetModules();
+  fetchFile.mockReset();
+  fetchFile.mockImplementation(async (path) => {
+    if (path === '/dots/index.json') return Response.json(index);
+    if (path.startsWith('/dots/v1/12/')) return new Response(fileOf({ 6: 'fine' }, 16));
+    return new Response(fileOf({ 0: 'coarse' }, 1));
+  });
+  vi.stubGlobal('fetch', fetchFile);
+  const { answerDotTile, loadDotIndex } = await import('~/lib/map/dotTiles');
+  const read = async (tile: string) => new TextDecoder().decode((await answerDotTile({ url: `dots://${tile}` })).data);
+  return { loadDotIndex, read };
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+it('answers empty tiles until the list of files is in', async () => {
+  const { read } = await openPage();
+  expect(await read('10/500/330')).toBe('');
+  expect(fetchFile).not.toHaveBeenCalled();
+});
+
+it('reads a tile from its own file, and a fine one from the file it shares', async () => {
+  const { loadDotIndex, read } = await openPage();
+  expect(await loadDotIndex()).toEqual(INDEX);
+  expect(await read('10/500/330')).toBe('coarse');
+  expect(await read('5/15/10')).toBe('coarse');
+  // The bundle's seventh tile: row 1, column 2.
+  expect(await read('12/2002/1321')).toBe('fine');
+  expect(await read('12/2000/1320')).toBe('');
+  expect(askedFor()).toEqual([
+    '/dots/index.json',
+    '/dots/v1/10/500-330.bin',
+    '/dots/v1/5/15-10.bin',
+    '/dots/v1/12/500-330.bin',
+  ]);
+});
+
+it('asks for nothing where there are no dots', async () => {
+  const { loadDotIndex, read } = await openPage();
+  await loadDotIndex();
+  expect(await read('10/0/0')).toBe('');
+  expect(askedFor()).toEqual(['/dots/index.json']);
+});
+
+it('drops the file unused the longest once it holds enough', async () => {
+  const tiles = Array.from({ length: 49 }, (_unused, column) => `${column}-0`);
+  const { loadDotIndex, read } = await openPage({ ...INDEX, tiles });
+  await loadDotIndex();
+  for (const tile of tiles) await read(`10/${tile.replace('-', '/')}`);
+  const before = askedFor().length;
+  await read('10/48/0');
+  expect(askedFor()).toHaveLength(before);
+  await read('10/0/0');
+  expect(askedFor()).toHaveLength(before + 1);
+});
+
+it('asks again after a file or the list fails', async () => {
+  const { loadDotIndex, read } = await openPage();
+  fetchFile.mockResolvedValueOnce(new Response(null, { status: 503 }));
+  await expect(loadDotIndex()).rejects.toThrow('index.json answered 503');
+  await loadDotIndex();
+  fetchFile.mockRejectedValueOnce(new Error('offline'));
+  await expect(read('10/500/330')).rejects.toThrow('offline');
+  expect(await read('10/500/330')).toBe('coarse');
+});
+
+it('refuses a format it can’t read', async () => {
+  const { loadDotIndex } = await openPage({ ...INDEX, format: 2 });
+  await expect(loadDotIndex()).rejects.toThrow('format 2 is not supported');
+});

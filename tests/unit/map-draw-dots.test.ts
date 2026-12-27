@@ -1,0 +1,129 @@
+// @vitest-environment jsdom
+/** The dots trial following its stores: when it draws, its status, and its own state. */
+import type { Map as MlMap } from 'maplibre-gl';
+import { $dots, $dotsDrawMap, $dotsState, $isUkOutOfView, retryDots, setDots } from '~/stores/dots';
+import { $taxonKeys } from '~/stores/explorer';
+import { $flyTo, $mapBounds } from '~/stores/map-messages';
+import { $analyseMode } from '~/stores/mode';
+import { setRamp } from '~/stores/ramp';
+
+const INDEX = { places: 3, records: 9, snapshot: '2026-12-01' };
+const mocks = vi.hoisted(() => ({
+  load: vi.fn(),
+  addDots: vi.fn(),
+  removeDots: vi.fn(),
+  paintDots: vi.fn(),
+  dotAt: vi.fn(),
+}));
+vi.mock('~/lib/map/dotTiles', () => ({ loadDotIndex: mocks.load }));
+vi.mock('~/lib/map/dotLayer', () => ({ ...mocks, DOT_SOURCE: 'dots' }));
+
+const { drawDots } = await import('~/components/organisms/map/drawDots');
+
+/** A map that only passes events on. */
+function fakeMap() {
+  const listeners: Record<string, (event: object) => void> = {};
+  const getSource = vi.fn();
+  const off = vi.fn();
+  const map = { on: (name: string, listener: () => void) => (listeners[name] = listener), off, getSource };
+  return { map: map as unknown as MlMap, listeners, getSource, off };
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.load.mockResolvedValue(INDEX);
+  $dots.set(false);
+  $analyseMode.set(false);
+  $taxonKeys.set([]);
+  $dotsState.set({ status: 'loading', index: null });
+});
+
+it('draws in Explore with no filters only', () => {
+  $dots.set(true);
+  expect($dotsDrawMap.get()).toBe(true);
+  $taxonKeys.set([212]);
+  expect($dotsDrawMap.get()).toBe(false);
+  $taxonKeys.set([]);
+  $analyseMode.set(true);
+  expect($dotsDrawMap.get()).toBe(false);
+});
+
+it('goes to the UK when turned on, and stays put when turned off', () => {
+  $flyTo.set(null);
+  setDots(true);
+  expect($flyTo.get()).toMatchObject({ kind: 'bounds' });
+  $flyTo.set(null);
+  setDots(false);
+  expect($flyTo.get()).toBeNull();
+});
+
+it('knows when the UK is out of view', () => {
+  $mapBounds.set(null);
+  expect($isUkOutOfView.get()).toBe(false);
+  $mapBounds.set([-10, 45, 10, 62]);
+  expect($isUkOutOfView.get()).toBe(false);
+  for (const bounds of [
+    [10, 45, 20, 62],
+    [-30, 45, -20, 62],
+    [-10, 65, 10, 70],
+    [-10, 30, 10, 40],
+  ] as const) {
+    $mapBounds.set(bounds);
+    expect($isUkOutOfView.get()).toBe(true);
+  }
+});
+
+it('puts the dots on and takes them off, and says when their tiles are in', async () => {
+  const { map, listeners, getSource, off } = fakeMap();
+  const { stop } = drawDots(map);
+  listeners['style.load']!({});
+  listeners['idle']!({});
+  expect(mocks.addDots).not.toHaveBeenCalled();
+
+  $dots.set(true);
+  await settle();
+  expect(mocks.addDots).toHaveBeenCalledWith(map);
+  getSource.mockReturnValue({});
+  listeners['idle']!({});
+  expect($dotsState.get()).toEqual({ status: 'ready', index: INDEX });
+  listeners['sourcedataloading']!({ sourceId: 'near' });
+  expect($dotsState.get().status).toBe('ready');
+  listeners['sourcedataloading']!({ sourceId: 'dots' });
+  expect($dotsState.get().status).toBe('loading');
+
+  listeners['style.load']!({});
+  expect(mocks.addDots).toHaveBeenCalledTimes(2);
+  setRamp('viridis');
+  expect(mocks.paintDots).toHaveBeenCalledWith(map);
+  $dots.set(false);
+  expect(mocks.removeDots).toHaveBeenLastCalledWith(map);
+  stop();
+  expect(off).toHaveBeenCalledTimes(3);
+});
+
+it('says when the dots can’t be loaded, and tries again', async () => {
+  mocks.load.mockRejectedValueOnce(new Error('offline'));
+  const { stop } = drawDots(fakeMap().map);
+  $dots.set(true);
+  await settle();
+  expect($dotsState.get().status).toBe('failed');
+  retryDots();
+  await settle();
+  expect(mocks.addDots).toHaveBeenCalledOnce();
+  stop();
+});
+
+it('looks further from a finger than from a mouse', () => {
+  const { map } = fakeMap();
+  const drawing = drawDots(map);
+  const point = { x: 1, y: 2 };
+  for (const matches of [false, true]) {
+    vi.stubGlobal('matchMedia', () => ({ matches }));
+    drawing.dotAt(point);
+    expect(mocks.dotAt).toHaveBeenLastCalledWith(map, point, matches ? 'coarse' : 'fine');
+  }
+  drawing.stop();
+  vi.unstubAllGlobals();
+});

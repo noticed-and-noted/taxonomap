@@ -21,6 +21,7 @@ import FilterSheetSettings from '~/components/organisms/filters/FilterSheetSetti
 import FilterSheetTabs from '~/components/organisms/filters/FilterSheetTabs.vue';
 import MapLegend from '~/components/organisms/map/MapLegend.vue';
 import SpreadLegend from '~/components/organisms/map/SpreadLegend.vue';
+import DotsLegend from '~/components/organisms/map/DotsLegend.vue';
 import RichnessLegend from '~/components/organisms/richness/RichnessLegend.vue';
 import MapProgress from '~/components/organisms/map/MapProgress.vue';
 import ModeSwitcher from '~/components/organisms/site/ModeSwitcher.vue';
@@ -47,6 +48,7 @@ import {
 import { $areaCountFailed, $areas, $areasPanelOpen, $areaTotal } from '~/stores/areas';
 import { clearHexSelection, $panel, $selectedHex, $taxonKey, type Panel } from '~/stores/explorer';
 import { $occurrenceFilter, clearFilters } from '~/stores/filters';
+import { $dotsDrawMap } from '~/stores/dots';
 import { $richnessDrawsMap } from '~/stores/map-filter';
 import { $spreadHeatShowing, $spreadMap } from '~/stores/spread';
 import { $hexGeometry, $mapUnsupported, $railOpen, $viewCheck } from '~/stores/map-messages';
@@ -113,6 +115,7 @@ const isExplore = computed(() => mode.value === 'explore');
 const isAnalyse = computed(() => mode.value === 'analyse');
 const isAreas = computed(() => mode.value === 'areas');
 const isRichness = useStore($richnessDrawsMap);
+const isDots = useStore($dotsDrawMap);
 
 const allResultsOpen = computed(() => panel.value === 'results');
 const resultsOpen = computed(
@@ -473,6 +476,7 @@ onBeforeUnmount(() => {
         </svg>
       </button>
       <RichnessLegend v-if="isRichness" class="w-full max-w-60" />
+      <DotsLegend v-else-if="isDots" class="w-full max-w-60" data-tour="legend" />
       <!-- Spread by first record colours cells new or existing, not by density. -->
       <MapLegend v-else-if="!spreadMap || isSpreadHeat" class="w-full max-w-60" data-tour="legend" />
       <SpreadLegend v-else class="w-full max-w-60" />

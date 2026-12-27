@@ -1,15 +1,17 @@
-/** The integration that adds the baked richness maps to a build. */
+/** The integration that adds baked maps to a build. */
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import richnessData from '../../integrations/richness-data';
+import bakedMaps from '../../integrations/baked-maps';
 
 let folder: string;
 const logger = { info: vi.fn() };
 
 function build(maps: string) {
-  const hook = richnessData(join(folder, maps)).hooks['astro:build:done'] as unknown as (options: object) => void;
+  const hook = bakedMaps('richness', join(folder, maps)).hooks['astro:build:done'] as unknown as (
+    options: object,
+  ) => void;
   hook({ dir: pathToFileURL(`${folder}/dist/`), logger });
 }
 

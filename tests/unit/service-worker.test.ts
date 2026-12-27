@@ -98,6 +98,8 @@ describe('service worker', () => {
     expect(handler('https://app.test/data/names.json')).toBe('StaleWhileRevalidate');
     expect(handler('https://app.test/richness/v1/5/12-main.bin')).toBe('CacheFirst');
     expect(handler('https://app.test/richness/index.json')).toBe('NetworkFirst');
+    expect(handler('https://app.test/dots/v1/12/500-330.bin')).toBe('CacheFirst');
+    expect(handler('https://app.test/dots/index.json')).toBe('NetworkFirst');
     expect(handler('https://app.test/species/robin', { mode: 'navigate' })).toBe('NetworkOnly');
     expect(handler('https://api.gbif.org/v2/map/occurrence/density/0/0/0@1x.png')).toBe('CacheFirst');
     expect(ruleFor(config, 'https://api.gbif.org/v1/occurrence/search')?.options?.cacheName).toBe('gbif-json');

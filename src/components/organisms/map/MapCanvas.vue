@@ -28,6 +28,7 @@ import { spreadLevel } from '~/lib/analyse/spread';
 import { tameAttribution } from '~/lib/map/attribution';
 import { easeToPoint, flyMap, flyToBounds } from '~/lib/map/camera';
 import { createOccLayer, type OccLayer, type OccLayerOptions } from '~/lib/map/occLayer';
+import { answerDotTile, DOT_PROTOCOL } from '~/lib/map/dotTiles';
 import { readMapColors } from '~/lib/map/mapColors';
 import { PIN_CURSOR } from '~/lib/map/pinCursors';
 import { answerHexTile, HEX_MAP_OPTIONS, HEX_PROTOCOL } from '~/lib/map/hexSource';
@@ -78,6 +79,7 @@ import {
   $mapUpcoming,
   $richnessDrawsMap,
 } from '~/stores/map-filter';
+import { $dotsDrawMap } from '~/stores/dots';
 import { $richnessMap, pickRichnessHex } from '~/stores/richness';
 import { $migrationMinRecords, $migrationRecordScale } from '~/stores/migration';
 import {
@@ -130,6 +132,7 @@ import { $reading, mapPixelRatio, prefersReducedMotion } from '~/stores/reading'
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import RecordChange from '~/components/molecules/RecordChange.vue';
 import AnalyseCellTip from './AnalyseCellTip.vue';
+import { drawDots, type DotsDrawing } from './drawDots';
 import { drawRichness, type RichnessDrawing } from './drawRichness';
 import WebglNotice from './WebglNotice.vue';
 
@@ -206,6 +209,7 @@ let map: MlMap | undefined;
 let occurrenceLayer: OccLayer | undefined;
 let areaDrawing: AreaDrawing | undefined;
 let richness: RichnessDrawing | undefined;
+let dots: DotsDrawing | undefined;
 const cleanups: (() => void)[] = [];
 
 // MapLibre 6 renders with WebGL2 only; without it the constructor throws.
@@ -249,11 +253,11 @@ function paintHexes() {
   map.setPaintProperty(SPREAD_LAYER, 'fill-opacity', opacity);
 }
 
-/** Spread's cells in place of the occurrence hexes while Analyse's Spread view has them; the hexes otherwise, but on Richness. */
+/** Spread's cells in place of the occurrence hexes while Analyse's Spread view has them; the hexes otherwise, but on Richness or the dots. */
 function drawSpread(collection = $spreadMap.get()) {
   const source = map?.getSource('spread') as GeoJSONSource | undefined;
   if (source) drawSpreadCells(source, collection ?? EMPTY);
-  if (map) setHexesVisible(map, !collection && !$richnessDrawsMap.get());
+  if (map) setHexesVisible(map, !collection && !$richnessDrawsMap.get() && !$dotsDrawMap.get());
   // On Richness it shows empty: MapLibre credits only the sources it shows, and those hexagons are GBIF's records too.
   if (map) showOverlay(map, 'spread', Boolean(collection) || $richnessDrawsMap.get());
   // A new year or setting keeps a pinned Spread tip open, brought up to date.
@@ -537,6 +541,10 @@ function onMove(event: { point: ScreenPoint }) {
     showSpreadTip(event.point);
     return;
   }
+  if ($dotsDrawMap.get()) {
+    showDotTip(event.point);
+    return;
+  }
   const feature = hexAt(event.point);
   const geometry = feature && geometryOf(feature);
   // A cell counted at 0 stays drawn until the map's next draw drops it; until then it is no cell to tip.
@@ -620,6 +628,19 @@ function showRichnessTip(point: ScreenPoint) {
   tooltip.value = { x: point.x, y: point.y, wkt: String(hex.place), text, detail: RECORDING_LABELS[hex.step] };
 }
 
+/** The dots' tip: the records at the place under the pointer, or in a dot that several places share. */
+function showDotTip(point: ScreenPoint) {
+  const dot = dots?.dotAt(point);
+  map!.getCanvas().style.cursor = '';
+  if (!dot) {
+    clearHover();
+    return;
+  }
+  const text = records(dot.records, dot.records.toLocaleString('en-GB'));
+  const detail = dot.isPlace ? 'At this exact place' : 'Zoom in to split this dot into places';
+  tooltip.value = { x: point.x, y: point.y, wkt: '', text, detail };
+}
+
 /** Picks Richness's hexagon at a point for the panel, or drops the picked one. */
 function pickRichness(point: ScreenPoint, { lng, lat }: LngLatPoint) {
   const hex = richnessAt(point);
@@ -675,6 +696,11 @@ function pickAt(point: ScreenPoint, lngLat: LngLatPoint) {
   }
   if ($richnessDrawsMap.get()) {
     pickRichness(point, lngLat);
+    return;
+  }
+  // A dot has no panel: a tap shows its tip.
+  if ($dotsDrawMap.get()) {
+    showDotTip(point);
     return;
   }
   // Time series has no cell panel: with a species, a click (a tap on phones) pins the cell's details; without, the tip.
@@ -814,6 +840,7 @@ async function loadMapLibre(): Promise<MapLibre> {
   const maplibre = await import('maplibre-gl');
   maplibre.setWorkerUrl(mapWorkerUrl);
   maplibre.addProtocol(HEX_PROTOCOL, answerHexTile);
+  maplibre.addProtocol(DOT_PROTOCOL, answerDotTile);
   return maplibre;
 }
 
@@ -833,10 +860,11 @@ function occLayerOptions(): OccLayerOptions {
         $analysePlaying.listen(onChange),
         $spreadDrawsMap.listen(onChange),
         $richnessDrawsMap.listen(onChange),
+        $dotsDrawMap.listen(onChange),
       ];
       return () => stops.forEach((stop) => stop());
     },
-    isIdle: () => $spreadDrawsMap.get() || $richnessDrawsMap.get(),
+    isIdle: () => $spreadDrawsMap.get() || $richnessDrawsMap.get() || $dotsDrawMap.get(),
     emptyCheck: () => (hasKnownEmpty($mapFilter.get()) ? knownEmpty : null),
     onCells: (totals, level) => fitColours(totals, level, null),
     onMoreCells: (totals, level) => fitColours(totals, level, $densityPeak.get()),
@@ -864,6 +892,11 @@ function publishEmpty() {
   if ($richnessDrawsMap.get()) {
     const { status } = $richnessMap.get();
     $viewCheck.set({ isEmpty: status === 'empty' || status === 'failed' });
+    return;
+  }
+  // The dots' legend says itself when the UK is out of view.
+  if ($dotsDrawMap.get()) {
+    $viewCheck.set({ isEmpty: false });
     return;
   }
   if (!map || $mapLoad.get().loading) return;
@@ -938,6 +971,7 @@ function listenToMap() {
   map.on('click', onClick);
   map.on('style.load', syncOverlays);
   startRichness(map);
+  startDots(map);
   map.getCanvas().addEventListener('keydown', onKey);
   cleanups.push(() => map?.getCanvas().removeEventListener('keydown', onKey));
 }
@@ -966,6 +1000,19 @@ function startRichness(page: MlMap) {
     () => richness?.stop(),
     $richnessDrawsMap.listen(() => drawSpread()),
     $richnessMap.listen(publishEmpty),
+  );
+}
+
+/** Draws the dots trial while it is on, in place of the records' hexes. */
+function startDots(page: MlMap) {
+  dots = drawDots(page);
+  cleanups.push(
+    () => dots?.stop(),
+    $dotsDrawMap.listen(() => {
+      clearHover();
+      clearHexSelection();
+      drawSpread();
+    }),
   );
 }
 

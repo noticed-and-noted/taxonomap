@@ -319,7 +319,7 @@ export function spreadFillColor(theme: Theme = 'dark', level = SPREAD_GRID_LEVEL
 export const OVERLAY_SOURCES: readonly string[] = ['occ', 'occ-next', 'spread', 'hover', 'selected', 'near', 'areas'];
 
 /** GBIF's credit, on each source that draws its records: MapLibre credits only the sources whose layers show. */
-const GBIF_ATTRIBUTION = 'Occurrence data © <a href="https://www.gbif.org">GBIF.org</a> and data publishers';
+export const GBIF_ATTRIBUTION = 'Occurrence data © <a href="https://www.gbif.org">GBIF.org</a> and data publishers';
 
 /**
  * How far past its edge, in px, each map tile takes in cells: enough for their outlines' antialiasing. MapLibre's own

@@ -193,6 +193,46 @@ jobs:
           path: .cache/richness/site
           key: richness-${{ steps.wanted.outputs.scripts }}-${{ steps.wanted.outputs.snapshot }}
 
+  dots:
+    name: Bake the dots trial
+    # The UK's records as dots, from GBIF's monthly snapshot. Baked only when there are none made with its scripts, so
+    # a trial's dots keep the snapshot they were first baked from. The deploy goes ahead without them if this fails.
+    if: github.event.schedule != '0 4 * * 1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      scripts: ${{ steps.wanted.outputs.scripts }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # Keeps the token away from the packages the bake installs.
+          persist-credentials: false
+      - id: wanted
+        run: echo "scripts=$(cat scripts/dots/*.{py,txt} | sha256sum | cut -c1-6)" >> "$GITHUB_OUTPUT"
+      # Fetched in full, not just looked up: GitHub deletes a cache that goes a week unread.
+      - uses: actions/cache/restore@v4
+        id: tiles
+        with:
+          path: .cache/dots/site
+          key: dots-${{ steps.wanted.outputs.scripts }}
+      - if: steps.tiles.outputs.cache-hit != 'true'
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - if: steps.tiles.outputs.cache-hit != 'true'
+        run: |
+          pip install --requirement scripts/dots/requirements.txt
+          mkdir -p .cache/dots
+          snapshot=$(python scripts/dots/places.py .cache/dots/places.parquet)
+          python scripts/dots/bake.py .cache/dots/places.parquet .cache/dots/site "$snapshot" "$snapshot-$SCRIPTS"
+        env:
+          SCRIPTS: ${{ steps.wanted.outputs.scripts }}
+      - if: steps.tiles.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/dots/site
+          key: dots-${{ steps.wanted.outputs.scripts }}
+
   build:
     name: Build
     # Waits for a manual bake so the deploy uses its data; bake is skipped on every other run.
@@ -327,7 +367,7 @@ jobs:
 
   deploy:
     name: Deploy to Cloudflare Pages
-    needs: [build, richness]
+    needs: [build, richness, dots]
     # A skipped bake upstream would skip this job under the default success() check.
     # Pull requests deploy a preview; those from forks are skipped, as they get no secrets.
     if: >-
@@ -362,6 +402,11 @@ jobs:
             richness-${{ needs.richness.outputs.scripts || 'none' }}-
             richness-
       - run: if [ -d .cache/richness/site ]; then mv .cache/richness/site dist/richness; fi
+      - uses: actions/cache/restore@v4
+        with:
+          path: .cache/dots/site
+          key: dots-${{ needs.dots.outputs.scripts || 'none' }}
+      - run: if [ -d .cache/dots/site ]; then mv .cache/dots/site dist/dots; fi
       - uses: cloudflare/wrangler-action@v3
         id: pages
         with:
