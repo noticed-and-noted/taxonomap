@@ -10,6 +10,9 @@ which is the least that keeps the files under MOST_FILES. Sea takes few files an
 A file, VERSION/zoom/over/x-y.bin, where `over` is the zoom of the tile that covers it, starts with how many tiles it
 holds. Then come each one's place in the file's square, row by row, and its length, then the tiles. Every number is 32
 bits, low byte first. index.json names the files. `src/lib/map/dotTiles.ts` reads them.
+
+A group of life's files are packed the same way, in a folder of its own with its own index, VERSION/birds/index.json.
+The main index names those folders.
 """
 
 import json
@@ -18,8 +21,11 @@ from pathlib import Path
 
 import numpy as np
 
+from bake import EVERYTHING, GROUPS
+
 FORMAT = 2
 FINEST = 12
+# For all the dots, and again for the groups' together.
 MOST_FILES = 18_000
 # The least worth a request of its own.
 LEAST_LIMIT = 100_000
@@ -93,20 +99,42 @@ def smallest_limit(zooms: list[Zoom]) -> int:
     return limit
 
 
-def pack(source: Path, output: Path, snapshot: str, version: str) -> None:
-    """Writes every zoom's files, then the index that names them."""
-    zooms = [Zoom(source / str(zoom), zoom) for zoom in range(FINEST + 1)]
-    limit = smallest_limit(zooms)
+def zooms_of(source: Path) -> list[Zoom]:
+    """Every zoom's tiles of a set."""
+    return [Zoom(source / str(zoom), zoom) for zoom in range(FINEST + 1)]
+
+
+def write_set(zooms: list[Zoom], limit: int, source: Path, folder: Path) -> dict:
+    """Writes the files of a set's every zoom, and gives what its index says: its totals and its files' names."""
     names = {}
     for tiles in zooms:
-        names[tiles.zoom] = write_zoom(tiles, limit, output / version / str(tiles.zoom))
+        names[tiles.zoom] = write_zoom(tiles, limit, folder / str(tiles.zoom))
         count = sum(map(len, names[tiles.zoom].values()))
-        print(f'zoom {tiles.zoom}: {len(tiles.length):,} tiles, {count:,} files, {tiles.length.sum() / 1e6:.1f} MB,')
-        print(f'  largest tile {tiles.length.max() / 1e3:.0f} kB', flush=True)
-    totals = json.loads((source / 'totals.json').read_text())
-    index = dict(format=FORMAT, version=version, snapshot=snapshot, **totals, files=names)
-    (output / 'index.json').write_text(json.dumps(index, separators=(',', ':')))
-    print(f'files filled to {limit / 1e3:.0f} kB')
+        size = f'{tiles.length.sum() / 1e6:.1f} MB, largest tile {tiles.length.max() / 1e3:.0f} kB'
+        print(f'{source.name} zoom {tiles.zoom}: {len(tiles.length):,} tiles, {count:,} files, {size}', flush=True)
+    return dict(json.loads((source / 'totals.json').read_text()), files=names)
+
+
+def write_json(path: Path, content: dict) -> None:
+    """Writes JSON with no spaces."""
+    path.write_text(json.dumps(content, separators=(',', ':')))
+
+
+def pack(source: Path, output: Path, snapshot: str, version: str) -> None:
+    """Writes the files of all the dots and of each group's, then the index that names them."""
+    zooms = zooms_of(source / EVERYTHING)
+    everything = write_set(zooms, smallest_limit(zooms), source / EVERYTHING, output / version)
+
+    groups = {name: zooms_of(source / name) for name in GROUPS}
+    limit = smallest_limit([tiles for zooms in groups.values() for tiles in zooms])
+    folders = {name: f'{version}/{name}' for name in groups}
+    for name, group_zooms in groups.items():
+        index = write_set(group_zooms, limit, source / name, output / folders[name])
+        write_json(output / folders[name] / 'index.json', index)
+
+    write_json(
+        output / 'index.json', dict(format=FORMAT, version=version, snapshot=snapshot, **everything, groups=folders)
+    )
 
 
 if __name__ == '__main__':

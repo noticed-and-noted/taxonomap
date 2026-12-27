@@ -12,9 +12,11 @@ cd "$scripts/../../.cache/dots"
 venv/bin/pip install --quiet --requirement "$scripts/requirements.txt"
 version=$(cat "$scripts"/*.{py,txt} | shasum -a 256 | cut -c1-6)
 
-[ -f counted ] || { venv/bin/python -B "$scripts/places.py" places > counted.part && mv counted.part counted; }
-snapshot=$(cat counted)
-venv/bin/python -B "$scripts/bake.py" places tiles
+# A count is kept until places.py changes.
+places=places-$(shasum -a 256 "$scripts/places.py" | cut -c1-6)
+[ -f "$places.done" ] || { venv/bin/python -B "$scripts/places.py" "$places" > "$places.part" && mv "$places.part" "$places.done"; }
+snapshot=$(cat "$places.done")
+venv/bin/python -B "$scripts/bake.py" "$places" tiles
 rm -rf site
 mkdir site
 venv/bin/python -B "$scripts/pack.py" tiles site "$snapshot" "$snapshot-$version"

@@ -1,5 +1,6 @@
 """Finds every distinct place with a record in the world, and how many records each has, from GBIF's snapshot.
-Also how many of those are `exact`, not rounded to the middle of a grid square or vaguer.
+Also how many of those are `exact`, not rounded to the middle of a grid square or vaguer. A place's records are counted
+apart for each `kind` of life, so that each group the site can filter by has dots of its own.
 
 Usage: python places.py PLACES_DIR [PART...]
 
@@ -34,11 +35,32 @@ PIECES = 128
 # What GBIF counts as a geospatial issue. Its own map leaves these records out, as Explore does.
 ISSUES = ('ZERO_COORDINATE', 'COORDINATE_INVALID', 'COORDINATE_OUT_OF_RANGE', 'COUNTRY_COORDINATE_MISMATCH')
 
+# The kinds of life counted apart: the What filter's quick groups on the site, by the snapshot's names. A record is of the
+# first kind that fits, and of none, 0, when none does. Mosses are apart from the other plants, whose group has both.
+KINDS = {
+    'mosses': "phylum = 'Bryophyta'",
+    'plants': "kingdom = 'Plantae'",
+    'fungi': "kingdom = 'Fungi'",
+    'molluscs': "phylum = 'Mollusca'",
+    'birds': "class = 'Aves'",
+    'mammals': "class = 'Mammalia'",
+    'reptiles': "class = 'Reptilia'",
+    'amphibians': "class = 'Amphibia'",
+    # The ray-finned fishes, a class of their own on the site.
+    'fish': "class in ('Teleostei', 'Holostei', 'Chondrostei', 'Cladistii')",
+    'insects': "class = 'Insecta'",
+    'arachnids': "class = 'Arachnida'",
+    'crustaceans': "class = 'Malacostraca'",
+}
+KIND_NUMBERS = {name: number for number, name in enumerate(KINDS, 1)}
+KIND = f"case {' '.join(f'when {test} then {KIND_NUMBERS[name]}' for name, test in KINDS.items())} else 0 end"
+
 PIECE_SHIFT = PLACE_BITS - PIECE_ZOOM
 COUNT = f"""with places as (
         select floor((decimallongitude + 180) / 360 * {1 << PLACE_BITS})::uinteger as x,
             floor((0.5 - ln(tan(pi() / 4 + radians(decimallatitude) / 2)) / (2 * pi())) * {1 << PLACE_BITS})::uinteger
                 as y,
+            ({KIND})::utinyint as kind,
             count(*)::uinteger as total,
             count(*) filter (coalesce(coordinateuncertaintyinmeters, 0) < {LEAST_ROUNDED})::uinteger as exact
         from read_parquet($parts)

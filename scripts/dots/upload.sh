@@ -38,6 +38,10 @@ for batch in "$batches"/*.json; do
   left=$((batch_seconds - SECONDS + started))
   if [ "$left" -gt 0 ]; then sleep "$left"; fi
 done
+for index in site/"$version"/*/index.json; do
+  wrangler r2 object put "$bucket/${index#site/}" --remote --file "$index" --content-type application/json \
+    --cache-control 'public, max-age=31536000, immutable'
+done
 wrangler r2 object put "$bucket/index.json" --remote --file site/index.json --content-type application/json \
   --cache-control no-cache
 echo "Uploaded $version"

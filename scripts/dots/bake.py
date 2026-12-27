@@ -2,6 +2,8 @@
 
 Usage: python bake.py PLACES_DIR TILES_DIR
 
+TILES_DIR gets a folder for each set of dots: `all`, and one for each group of life, which count only its records.
+
 PLACES_DIR is places.py's output. pack.py then packs TILES_DIR into the files the site serves. A tile is a gzipped
 Mapbox vector tile, whose features are multi-points, one per number of records (`total`), the busiest last so that they
 draw on top. Each also has its tile's `zoom`, which sets how large its dots are drawn.
@@ -26,9 +28,14 @@ from pathlib import Path
 import duckdb
 import numpy as np
 
-from places import PIECE_ZOOM, PLACE_BITS
+from places import KIND_NUMBERS, PIECE_ZOOM, PLACE_BITS
 
 FINEST = 12
+EVERYTHING = 'all'
+# The kinds of life in each set but the first.
+GROUPS = {name: (number,) for name, number in KIND_NUMBERS.items()}
+GROUPS['plants'] += (KIND_NUMBERS['mosses'],)
+SETS = (EVERYTHING, *GROUPS)
 LAYER = b'dots'
 # The page draws a tile 256 to 512 px across, so this is a dot every 1 to 2 px, placed to a quarter of that.
 SQUARES_BITS = 8
@@ -96,14 +103,23 @@ def encode_tile(across: np.ndarray, down: np.ndarray, totals: np.ndarray, extent
 
 
 def open_piece(folder: Path) -> duckdb.DuckDBPyConnection:
-    """A database of one piece's places, each once."""
+    """A database of one piece's places, each once for each kind of life there."""
     connection = duckdb.connect()
     connection.execute('set enable_progress_bar=false; set threads=1')
     connection.execute(
-        f"""create table places as select x, y, sum(total)::ubigint as total, sum(exact)::ubigint as exact
+        f"""create table kinds as select x, y, kind, sum(total)::ubigint as total, sum(exact)::ubigint as exact
         from read_parquet('{folder}/*.parquet', hive_partitioning=false) group by all"""
     )
     return connection
+
+
+def choose_places(connection: duckdb.DuckDBPyConnection, name: str) -> None:
+    """Makes the table `places`: those with a record in a set, each once."""
+    kinds = '' if name == EVERYTHING else f'where kind in ({", ".join(map(str, GROUPS[name]))})'
+    connection.execute(
+        f"""create or replace table places as
+        select x, y, sum(total)::ubigint as total, sum(exact)::ubigint as exact from kinds {kinds} group by x, y"""
+    )
 
 
 def join_squares(connection: duckdb.DuckDBPyConnection, zoom: int, source: str) -> None:
@@ -137,7 +153,9 @@ def tile_dots(connection: duckdb.DuckDBPyConnection, zoom: int, source: str) -> 
 
 
 def write_tiles(dots: dict[str, np.ndarray], zoom: int, target: Path) -> None:
-    """Writes tiles end to end in TARGET.tiles, and each one's column, row and length in TARGET.npy."""
+    """Writes tiles end to end in TARGET.tiles, and each one's column, row and length in TARGET.npy; none for no dots."""
+    if not len(dots['total']):
+        return
     extent = 1 << (FINEST_BITS if zoom == FINEST else SHARED_BITS)
     keys, firsts = np.unique(dots['tile_x'] << FINEST | dots['tile_y'], return_index=True)
     edges = [*firsts, len(dots['total'])]
@@ -151,17 +169,26 @@ def write_tiles(dots: dict[str, np.ndarray], zoom: int, target: Path) -> None:
     np.save(target.with_suffix('.npy'), entries)
 
 
-def bake_piece(folder: Path, output: Path) -> tuple[int, int]:
-    """Bakes a piece's tiles from PIECE_ZOOM up, keeps its squares, and counts its places and records."""
-    connection = open_piece(folder)
-    write_tiles(tile_dots(connection, FINEST, PLACES_AS_DOTS), FINEST, output / str(FINEST) / folder.name)
+def bake_set(connection: duckdb.DuckDBPyConnection, piece: str, output: Path) -> tuple[int, int]:
+    """Bakes a piece's tiles of the places chosen, from PIECE_ZOOM up, keeps its squares, and counts what it holds."""
+    write_tiles(tile_dots(connection, FINEST, PLACES_AS_DOTS), FINEST, output / str(FINEST) / piece)
     source = PLACES_AS_SQUARES
     for zoom in range(FINEST - 1, PIECE_ZOOM - 1, -1):
         join_squares(connection, zoom, source)
-        write_tiles(tile_dots(connection, zoom, SQUARES_AS_DOTS), zoom, output / str(zoom) / folder.name)
+        write_tiles(tile_dots(connection, zoom, SQUARES_AS_DOTS), zoom, output / str(zoom) / piece)
         source = 'select * from squares'
-    connection.execute(f"copy squares to '{output}/squares/{folder.name}.parquet' (format parquet)")
-    return connection.execute('select count(*), sum(total)::bigint from places').fetchone()
+    connection.execute(f"copy squares to '{output}/squares/{piece}.parquet' (format parquet)")
+    return connection.execute('select count(*), coalesce(sum(total), 0)::bigint from places').fetchone()
+
+
+def bake_piece(folder: Path, output: Path) -> dict[str, tuple[int, int]]:
+    """Bakes a piece's tiles of every set, and counts each one's places and records."""
+    connection = open_piece(folder)
+    counts = {}
+    for name in SETS:
+        choose_places(connection, name)
+        counts[name] = bake_set(connection, folder.name, output / name)
+    return counts
 
 
 def bake_coarse(output: Path) -> None:
@@ -173,14 +200,15 @@ def bake_coarse(output: Path) -> None:
         join_squares(connection, zoom, source)
         write_tiles(tile_dots(connection, zoom, SQUARES_AS_DOTS), zoom, output / str(zoom) / 'whole')
         source = 'select * from squares'
-        print(f'zoom {zoom}', flush=True)
+    print(f'zooms below {PIECE_ZOOM} of {output.name}', flush=True)
 
 
 def bake(places: Path, output: Path, workers: int) -> None:
     """Bakes every piece, then the coarser zooms, and notes what they hold."""
     started = time.time()
     shutil.rmtree(output, ignore_errors=True)
-    (output / 'squares').mkdir(parents=True)
+    for name in SETS:
+        (output / name / 'squares').mkdir(parents=True)
     # The largest first, so that none is left running alone at the end.
     folders = sorted(places.glob('piece=*'), key=lambda folder: -sum(file.stat().st_size for file in folder.iterdir()))
     counts = []
@@ -188,10 +216,11 @@ def bake(places: Path, output: Path, workers: int) -> None:
         for count in pool.map(bake_piece, folders, [output] * len(folders)):
             counts.append(count)
             print(f'{time.time() - started:.0f}s piece {len(counts)} of {len(folders)}', flush=True)
-    bake_coarse(output)
-    totals = dict(places=sum(count for count, _ in counts), records=sum(records for _, records in counts))
-    (output / 'totals.json').write_text(json.dumps(totals))
-    print(f'{totals["places"]:,} places, {totals["records"]:,} records, {time.time() - started:.0f} s')
+    for name in SETS:
+        bake_coarse(output / name)
+        places_held, records = map(sum, zip(*(count[name] for count in counts)))
+        (output / name / 'totals.json').write_text(json.dumps(dict(places=places_held, records=records)))
+        print(f'{name}: {places_held:,} places, {records:,} records, {time.time() - started:.0f} s', flush=True)
 
 
 if __name__ == '__main__':
