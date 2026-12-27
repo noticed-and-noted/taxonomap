@@ -15,12 +15,6 @@
 /richness/index.json
   Cache-Control: no-cache
 
-/dots/:version/*
-  Cache-Control: public, max-age=31536000, immutable
-
-/dots/index.json
-  Cache-Control: no-cache
-
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin

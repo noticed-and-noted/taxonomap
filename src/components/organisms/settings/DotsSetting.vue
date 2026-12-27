@@ -1,14 +1,14 @@
 <script setup lang="ts">
-/** Map setting: the dots trial, every place with a record in the UK as a dot in place of the hexagons. */
+/** Map setting: the dots trial, every place with a record as a dot in place of the hexagons. */
 import { useStore } from '@nanostores/vue';
 import { computed } from 'vue';
 import ToggleSwitch from '~/components/atoms/ToggleSwitch.vue';
-import { $dots, setDots } from '~/stores/dots';
+import { $dots } from '~/stores/dots';
 
-const DETAIL = 'UK trial, in Explore: one dot per place. Any filter brings the hexagons back.';
+const DETAIL = 'A trial, in Explore: one dot per place. Any filter brings the hexagons back.';
 
 const current = useStore($dots);
-const isOn = computed({ get: () => current.value, set: setDots });
+const isOn = computed({ get: () => current.value, set: (isPicked) => $dots.set(isPicked) });
 </script>
 
 <template>

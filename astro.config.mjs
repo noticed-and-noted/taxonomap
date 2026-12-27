@@ -37,7 +37,8 @@ export default defineConfig({
       filter: (page) => !/\/(offline|near|404)/.test(page),
     }),
     bakedMaps('richness', process.env['RICHNESS_DIR'] ?? '.cache/richness/site'),
-    bakedMaps('dots', process.env['DOTS_DIR'] ?? '.cache/dots/site'),
+    // Gigabytes, so only where asked for: the site finds them at PUBLIC_DOTS_BASE.
+    ...(process.env['DOTS_DIR'] ? [bakedMaps('dots', process.env['DOTS_DIR'])] : []),
     // Before the service worker, which records each page's final contents.
     modulePreloads(),
     serviceWorker(),

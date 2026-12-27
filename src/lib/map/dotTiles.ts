@@ -1,6 +1,7 @@
 /**
- * The baked dot tiles: one dot for every place with a record, for the trial's one country. `scripts/dots/bake.py` writes
- * the files; the two describe one format. MapLibre asks for tiles at `dots://` URLs, which `answerDotTile` answers from
+ * The baked dot tiles: one dot for every place with a record in the world. `scripts/dots/pack.py` writes the files; the
+ * two describe one format. Tiles near each other share a file, which holds those of one zoom under one coarser tile, as
+ * coarse as keeps the file small. MapLibre asks for tiles at `dots://` URLs, which `answerDotTile` answers from
  * the files, so that a tile with no dots asks for nothing.
  */
 import type { RequestParameters } from 'maplibre-gl';
@@ -11,12 +12,13 @@ export const DOT_TILES_URL = `${DOT_PROTOCOL}://{z}/{x}/{y}`;
 /** The finest tiles, where every place is a dot of its own; on coarser ones, close places share one. */
 export const FINEST_DOT_ZOOM = 12;
 
-const DATA_PATH = '/dots';
-/** The format `bake.py` writes; a newer one needs a newer page. */
-const FORMAT = 1;
-/** Tiles past this zoom share a file with the others under the same tile of this zoom. */
-const BUNDLED_ZOOM = 10;
-const LENGTH_BYTES = 4;
+/** Where the dots are served: storage of their own, as the app's site has no room for them. A local build has its own copy. */
+const BASE = import.meta.env.PUBLIC_DOTS_BASE || '/dots';
+/** The format `pack.py` writes; a newer one needs a newer page. */
+const FORMAT = 2;
+/** A file starts with how many tiles it holds, then each one's place in its square and its length, in 32-bit numbers. */
+const COUNT_BYTES = 4;
+const ENTRY_NUMBERS = 2;
 /** Files kept in memory: a few screens' worth. */
 const MOST_FILES = 256;
 
@@ -29,14 +31,22 @@ export interface DotIndex {
   snapshot: string;
   places: number;
   records: number;
-  /** The tiles with dots at zoom BUNDLED_ZOOM, as `x-y`. */
-  tiles: string[];
+  /** For each zoom, the tiles that have a file, as `x-y`, by those tiles' own zoom. */
+  files: Record<string, Record<string, string[]>>;
 }
 
 interface OpenIndex {
   version: string;
-  /** The files there are, as `zoom/x-y`. */
+  /** The files there are, as `zoom/over/x-y`. */
   files: Set<string>;
+}
+
+type Tile = readonly [zoom: number, column: number, row: number];
+
+/** The file a tile is in, and its place there. */
+interface Packed {
+  path: string;
+  place: number;
 }
 
 let opening: Promise<DotIndex> | null = null;
@@ -44,28 +54,22 @@ let opened: OpenIndex | null = null;
 const files = new Map<string, Promise<ArrayBuffer>>();
 
 async function get(path: string): Promise<Response> {
-  const response = await fetch(`${DATA_PATH}/${path}`);
+  const response = await fetch(`${BASE}/${path}`);
   if (!response.ok) throw new Error(`Dots: ${path} answered ${response.status}`);
   return response;
 }
 
-/** Every file's name: those at BUNDLED_ZOOM, the tiles over them, and the bundles, which go by the same names. */
-function namesOf(tiles: string[]): Set<string> {
-  const names = new Set<string>();
-  for (const tile of tiles) {
-    const [column, row] = tile.split('-').map(Number) as [number, number];
-    for (let zoom = 0; zoom <= FINEST_DOT_ZOOM; zoom++) {
-      const shift = Math.max(0, BUNDLED_ZOOM - zoom);
-      names.add(`${zoom}/${column >> shift}-${row >> shift}`);
-    }
-  }
-  return names;
+function namesOf(files: DotIndex['files']): Set<string> {
+  const names = Object.entries(files).flatMap(([zoom, byCover]) =>
+    Object.entries(byCover).flatMap(([over, tiles]) => tiles.map((tile) => `${zoom}/${over}/${tile}`)),
+  );
+  return new Set(names);
 }
 
 async function readIndex(): Promise<DotIndex> {
   const index = (await (await get('index.json')).json()) as DotIndex;
   if (index.format !== FORMAT) throw new Error(`Dots: format ${index.format} is not supported`);
-  opened = { version: index.version, files: namesOf(index.tiles) };
+  opened = { version: index.version, files: namesOf(index.files) };
   return index;
 }
 
@@ -92,23 +96,43 @@ function fileBytes(path: string): Promise<ArrayBuffer> {
   return bytes;
 }
 
-/** Loads the files around one, so that their dots are ready as the map pans to them. */
-function loadAround(version: string, zoom: number, across: number, down: number): void {
-  for (const nearAcross of [across - 1, across, across + 1]) {
-    for (const nearDown of [down - 1, down, down + 1]) {
-      const name = `${zoom}/${nearAcross}-${nearDown}`;
-      const path = `${version}/${name}.bin`;
+/** Finds the file a tile is in, if its corner of the world has dots: under itself, or a tile over it. */
+function findFile([zoom, column, row]: Tile): Packed | undefined {
+  if (!opened) return undefined;
+  for (let over = zoom; over >= 0; over--) {
+    const depth = zoom - over;
+    const name = `${zoom}/${over}/${column >> depth}-${row >> depth}`;
+    if (opened.files.has(name)) {
+      const side = 2 ** depth;
+      return { path: `${opened.version}/${name}.bin`, place: (row % side) * side + (column % side) };
+    }
+  }
+  return undefined;
+}
+
+/** Loads the files of the tiles around one, so that their dots are ready as the map pans to them. */
+function loadAround([zoom, column, row]: Tile): void {
+  const across = 2 ** zoom;
+  for (const nearColumn of [column - 1, column, column + 1]) {
+    for (const nearRow of [row - 1, row, row + 1]) {
+      const packed = findFile([zoom, (nearColumn + across) % across, nearRow]);
       // One that fails is asked for again when the map needs it.
-      if (opened?.files.has(name) && !files.has(path)) fileBytes(path).catch(() => undefined);
+      if (packed && !files.has(packed.path)) fileBytes(packed.path).catch(() => undefined);
     }
   }
 }
 
-/** One tile out of a file: the file starts with the length of each of its tiles, row by row. */
-function tileIn(file: ArrayBuffer, place: number, count: number): Uint8Array<ArrayBuffer> {
-  const lengths = new Uint32Array(file, 0, count);
-  const start = lengths.subarray(0, place).reduce((total, length) => total + length, count * LENGTH_BYTES);
-  return new Uint8Array(file, start, lengths[place]);
+/** One tile out of a file; none when it has no dots. */
+function tileIn(file: ArrayBuffer, wanted: number): Uint8Array<ArrayBuffer> | undefined {
+  const [count = 0] = new Uint32Array(file, 0, 1);
+  const entries = new Uint32Array(file, COUNT_BYTES, count * ENTRY_NUMBERS);
+  let start = COUNT_BYTES + entries.byteLength;
+  for (let index = 0; index < entries.length; index += ENTRY_NUMBERS) {
+    const [place, length] = entries.subarray(index, index + ENTRY_NUMBERS) as unknown as [number, number];
+    if (place === wanted) return new Uint8Array(file, start, length);
+    start += length;
+  }
+  return undefined;
 }
 
 function unzip(bytes: Uint8Array<ArrayBuffer>): Promise<ArrayBuffer> {
@@ -117,16 +141,10 @@ function unzip(bytes: Uint8Array<ArrayBuffer>): Promise<ArrayBuffer> {
 
 /** Answers MapLibre's requests for dot tiles, for every map on the page. */
 export async function answerDotTile({ url }: Pick<RequestParameters, 'url'>): Promise<{ data: ArrayBuffer }> {
-  const [zoom, column, row] = url.split('://')[1]!.split('/').map(Number) as [number, number, number];
-  const depth = Math.max(0, zoom - BUNDLED_ZOOM);
-  const [fileAcross, fileDown] = [column >> depth, row >> depth];
-  const name = `${zoom}/${fileAcross}-${fileDown}`;
-  const empty = { data: new ArrayBuffer(0) };
-  if (!opened?.files.has(name)) return empty;
-  const { version } = opened;
-  const file = await fileBytes(`${version}/${name}.bin`);
-  loadAround(version, zoom, fileAcross, fileDown);
-  const across = 1 << depth;
-  const tile = tileIn(file, (row % across) * across + (column % across), across * across);
-  return tile.length ? { data: await unzip(tile) } : empty;
+  const tile = url.split('://')[1]!.split('/').map(Number) as unknown as Tile;
+  const packed = findFile(tile);
+  const file = packed && (await fileBytes(packed.path));
+  loadAround(tile);
+  const bytes = file && tileIn(file, packed.place);
+  return { data: bytes ? await unzip(bytes) : new ArrayBuffer(0) };
 }

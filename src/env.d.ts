@@ -5,6 +5,7 @@ interface ImportMetaEnv {
   readonly PUBLIC_GBIF_TILE_BASE?: string;
   readonly PUBLIC_GBIF_GRAPHQL_BASE?: string;
   readonly PUBLIC_INAT_API_BASE?: string;
+  readonly PUBLIC_DOTS_BASE?: string;
   readonly PUBLIC_SITE_URL?: string;
   readonly PUBLIC_APP_VERSION?: string;
   readonly PUBLIC_BUILD_ID?: string;

@@ -145,7 +145,7 @@ jobs:
       - id: uploaded
         if: steps.maps.outputs.cache-matched-key == ''
         continue-on-error: true
-        run: .github/scripts/import-baked.sh richness .cache/richness/site groups.json >> "$GITHUB_OUTPUT"
+        run: .github/scripts/import-richness.sh .cache/richness/site >> "$GITHUB_OUTPUT"
         env:
           SCRIPTS: ${{ steps.wanted.outputs.scripts }}
           GH_REPO: ${{ github.repository }}
@@ -193,42 +193,6 @@ jobs:
           path: .cache/richness/site
           key: richness-${{ steps.wanted.outputs.scripts }}-${{ steps.wanted.outputs.snapshot }}
 
-  dots:
-    name: Fetch the dots trial
-    # The UK's records as dots. They are baked on someone's own machine, never here, and uploaded ("The dots trial" in
-    # docs/architecture.md). Without an upload for these scripts, the site deploys without them.
-    if: github.event.schedule != '0 4 * * 1'
-    runs-on: ubuntu-latest
-    permissions:
-      # Only to see the draft release with the uploaded dots, which GitHub hides from read-only tokens.
-      contents: write
-    outputs:
-      scripts: ${{ steps.wanted.outputs.scripts }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - id: wanted
-        run: echo "scripts=$(cat scripts/dots/*.{py,txt} | sha256sum | cut -c1-6)" >> "$GITHUB_OUTPUT"
-      # Fetched in full, not just looked up: GitHub deletes a cache that goes a week unread.
-      - uses: actions/cache/restore@v4
-        id: tiles
-        with:
-          path: .cache/dots/site
-          key: dots-${{ steps.wanted.outputs.scripts }}
-      - id: uploaded
-        if: steps.tiles.outputs.cache-hit != 'true'
-        run: .github/scripts/import-baked.sh dots .cache/dots/site 0/0-0.bin >> "$GITHUB_OUTPUT"
-        env:
-          SCRIPTS: ${{ steps.wanted.outputs.scripts }}
-          GH_REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - if: steps.uploaded.outputs.snapshot
-        uses: actions/cache/save@v4
-        with:
-          path: .cache/dots/site
-          key: dots-${{ steps.wanted.outputs.scripts }}
-
   build:
     name: Build
     # Waits for a manual bake so the deploy uses its data; bake is skipped on every other run.
@@ -240,6 +204,8 @@ jobs:
     env:
       PUBLIC_GBIF_API_BASE: ${{ vars.PUBLIC_GBIF_API_BASE || 'https://api.gbif.org' }}
       PUBLIC_GBIF_TILE_BASE: ${{ vars.PUBLIC_GBIF_TILE_BASE || 'https://api.gbif.org' }}
+      # The dots trial's files, in storage of their own ("The dots trial" in docs/architecture.md).
+      PUBLIC_DOTS_BASE: ${{ vars.PUBLIC_DOTS_BASE || 'https://dots.taxonomap.com' }}
       PUBLIC_SITE_URL: ${{ vars.PUBLIC_SITE_URL || 'https://app.taxonomap.com' }}
       GBIF_CONTACT_EMAIL: ${{ vars.GBIF_CONTACT_EMAIL }}
       # Species pre-rendering is off for now to keep deploys quick (species
@@ -363,7 +329,7 @@ jobs:
 
   deploy:
     name: Deploy to Cloudflare Pages
-    needs: [build, richness, dots]
+    needs: [build, richness]
     # A skipped bake upstream would skip this job under the default success() check.
     # Pull requests deploy a preview; those from forks are skipped, as they get no secrets.
     if: >-
@@ -398,11 +364,6 @@ jobs:
             richness-${{ needs.richness.outputs.scripts || 'none' }}-
             richness-
       - run: if [ -d .cache/richness/site ]; then mv .cache/richness/site dist/richness; fi
-      - uses: actions/cache/restore@v4
-        with:
-          path: .cache/dots/site
-          key: dots-${{ needs.dots.outputs.scripts || 'none' }}
-      - run: if [ -d .cache/dots/site ]; then mv .cache/dots/site dist/dots; fi
       - uses: cloudflare/wrangler-action@v3
         id: pages
         with:

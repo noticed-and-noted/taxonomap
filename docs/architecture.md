@@ -183,7 +183,7 @@ COPYFILE_DISABLE=1 tar -cf richness.tar -C .cache/richness/site .
 gh release create "richness-$SCRIPTS" richness.tar --draft --title "Richness maps $SCRIPTS" --notes "Read by CI's richness job."
 ```
 
-When its cache has no maps from those scripts, the `richness` job takes the upload (`.github/scripts/import-baked.sh`) and keeps it in the cache. Later snapshots are baked in CI as usual. Leave the draft unpublished: only drafts are read. It can be deleted once `main` has deployed with its maps.
+When its cache has no maps from those scripts, the `richness` job takes the upload (`.github/scripts/import-richness.sh`) and keeps it in the cache. Later snapshots are baked in CI as usual. Leave the draft unpublished: only drafts are read. It can be deleted once `main` has deployed with its maps.
 
 For a local build, put maps in `.cache/richness/site` (`python scripts/richness/count.py SNAPSHOT .cache/richness/counts`, then `bake.py`; it needs about 10 GB of memory) and `integrations/baked-maps.ts` copies them in. Without them the Richness tab and the Stats tab's scale say they can't load.
 
@@ -195,28 +195,20 @@ Analyse's Richness tab maps a group (`src/stores/richness.ts`: the group `?rg=`,
 
 ### The dots trial
 
-Settings' "Dots, not hexagons" (`?dots=1`, `src/stores/dots.ts`) draws every place with a record in the UK as a dot, in place of Explore's hexagons. It is a trial for one country, to see whether the whole world's dots are worth baking. The dots are baked from every record, so they can't be filtered: they draw only in Explore with no filter set (`$dotsDrawMap`), and the hexagons, idle meanwhile, come back otherwise. The share image still draws hexagons.
+Settings' "Dots, not hexagons" (`?dots=1`, `src/stores/dots.ts`) draws every place with a record in the world as a dot, in place of Explore's hexagons. It is a trial. The dots are baked from every record, so they can't be filtered: they draw only in Explore with no filter set (`$dotsDrawMap`), and the hexagons, idle meanwhile, come back otherwise. The share image still draws hexagons.
 
-1. `scripts/dots/places.py` reads GBIF's monthly snapshot and counts the records at each distinct place in the country, leaving out absences and records with a geospatial issue, as GBIF's own map does.
-2. `scripts/dots/bake.py` writes them as vector tiles, zooms 0 to 12. At 12 each place is a dot; at coarser zooms the places in a small square, 256 across a tile, share one, with their records added up, placed on the busiest of them so that no rows show. Those zooms leave out records rounded to a 1 km square or larger (over half of the UK's, `exact` in `places.py`), which sit at the squares' centres and show as a grid; the legend says so. Tiles past zoom 10 are bundled in one file per zoom 10 tile, as Cloudflare Pages allows 20,000 files a site.
-3. `src/lib/map/dotTiles.ts` answers MapLibre's `dots://` tiles from those files, `dotLayer.ts` draws them (tiles at half MapLibre's usual size, so the dots are twice as fine), `dotScale.ts` colours them by records and zoom, and `drawDots.ts` beside `MapCanvas.vue` follows the stores. Every tile on screen comes from one zoom, kept until the map is a quarter of a zoom past the step, and the files around the view load ahead: a globe picks each tile's zoom by its distance, so panning recoloured the dots. A click selects the dot's square (`dotSquare.ts`) as `$selectedHex`, and the panel asks GBIF for the records in it, so its counts are newer than the dot's and, zoomed out, include rounded records. A change to what `bake.py` writes needs `dotTiles.ts` changed, and `FORMAT` raised.
+1. `scripts/dots/places.py` reads GBIF's monthly snapshot and counts the records at each distinct place, in batches so that a stopped run can pick up, leaving out absences and records with a geospatial issue, as GBIF's own map does. It deals the places into 128 pieces, each of whole zoom 8 tiles.
+2. `scripts/dots/bake.py` writes them as vector tiles, zooms 0 to 12, several pieces at a time, and the zooms below 8 from what the pieces add up to. At 12 each place is a dot; at coarser zooms the places in a small square, 256 across a tile, share one, with their records added up, placed on the busiest of them so that no rows show. Those zooms leave out records rounded to a 1 km square or larger (over half of the UK's, `exact` in `places.py`), which sit at the squares' centres and show as a grid; the legend says so.
+3. `scripts/dots/pack.py` packs the tiles into files. There are millions of tiles, too many to upload one by one, so those of one zoom near each other share a file: all those under the coarsest tile that keeps the file small. `index.json` names the files.
+4. `src/lib/map/dotTiles.ts` answers MapLibre's `dots://` tiles from those files, `dotLayer.ts` draws them (tiles at half MapLibre's usual size, so the dots are twice as fine), `dotScale.ts` colours them by records and zoom, and `drawDots.ts` beside `MapCanvas.vue` follows the stores. Every tile on screen comes from one zoom, kept until the map is a quarter of a zoom past the step, and the files around the view load ahead: a globe picks each tile's zoom by its distance, so panning recoloured the dots. A click selects the dot's square (`dotSquare.ts`) as `$selectedHex`, and the panel asks GBIF for the records in it, so its counts are newer than the dot's and, zoomed out, include rounded records. A change to what `pack.py` writes needs `dotTiles.ts` changed, and `FORMAT` raised.
 
-The dots are baked only on your own machine, never in CI. With Python 3.13 and `pip install --requirement scripts/dots/requirements.txt`:
-
-```sh
-SCRIPTS=$(cat scripts/dots/*.{py,txt} | shasum -a 256 | cut -c1-6)
-SNAPSHOT=$(python scripts/dots/places.py places.parquet)
-python scripts/dots/bake.py places.parquet .cache/dots/site "$SNAPSHOT" "$SNAPSHOT-$SCRIPTS"
-```
-
-That is enough for a local build. To deploy them, upload them as a draft release before pushing the scripts:
+The dots are baked only on your own machine, never in CI. With Python 3.13, 60 GB of disk and time for 45 GB of downloads:
 
 ```sh
-COPYFILE_DISABLE=1 tar -cf dots.tar -C .cache/dots/site .
-gh release create "dots-$SCRIPTS" dots.tar --draft --title "Dots $SCRIPTS" --notes "Read by CI's dots job."
+bash scripts/dots/bake.sh python3.13
 ```
 
-CI's `dots` job takes the upload (`.github/scripts/import-baked.sh`) and keeps it in the Actions cache, and the deploy job adds it to the site as `/dots`. With neither an upload nor a cache for the scripts, the site deploys without the dots. A pull request's cache isn't shared with `main`, so `main` needs the upload.
+The files, about 2.5 GB, are too many for the app's own site, so they are in a Cloudflare R2 bucket in western Europe, `taxonomap-dots-eu`, served at `https://dots.taxonomap.com`, which the app reads at `PUBLIC_DOTS_BASE`. `scripts/dots/upload.sh` uploads a bake, which the deployed app and every preview then read at once, so a new `FORMAT` needs an address of its own. The bucket lets any site read it (`scripts/dots/cors.json`, set with `wrangler r2 bucket cors set`), as previews have addresses of their own. CI neither bakes nor uploads the dots. `PUBLIC_DOTS_BASE` unset means `/dots`, which only a build with `DOTS_DIR` set has, as the e2e build does.
 
 ## The Stats tab
 

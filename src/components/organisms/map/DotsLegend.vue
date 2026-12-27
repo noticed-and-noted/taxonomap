@@ -1,16 +1,15 @@
 <script setup lang="ts">
-/** The map legend for the dots trial: the records each colour stands for, what the dots cover, and a way to the UK. */
+/** The map legend for the dots trial: the records each colour stands for, and what the dots are made from. */
 import { useStore } from '@nanostores/vue';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import LegendAction from '~/components/atoms/LegendAction.vue';
 import { compact, MONTHS } from '~/lib/format';
 import { dotLabels, dotOpacities, showsEveryPlace } from '~/lib/map/dotScale';
 import { rampColors } from '~/lib/ramp';
-import { $dotsState, $dotTileZoom, $isUkOutOfView, flyToUk, retryDots } from '~/stores/dots';
+import { $dotsState, $dotTileZoom, retryDots } from '~/stores/dots';
 import { $ramp } from '~/stores/ramp';
 
 const state = useStore($dotsState);
-const isUkOutOfView = useStore($isUkOutOfView);
 const dotZoom = useStore($dotTileZoom);
 const labels = computed(() => dotLabels(dotZoom.value));
 const opacities = computed(() => dotOpacities(dotZoom.value));
@@ -53,7 +52,7 @@ const snapshotMonth = computed(() => {
       </div>
     </div>
     <p v-if="state.index" class="mt-2 text-subtle tabular-nums">
-      UK trial: {{ compact(state.index.records) }} records at {{ compact(state.index.places) }} places,
+      {{ compact(state.index.records) }} records at {{ compact(state.index.places) }} places,
       {{ snapshotMonth }}
     </p>
     <p v-if="state.index && !showsEveryPlace(dotZoom)" class="mt-1 text-subtle">
@@ -62,9 +61,7 @@ const snapshotMonth = computed(() => {
     <!-- Always there, so screen readers hear the notice when it fills in. -->
     <div aria-live="polite">
       <p v-if="hasFailed" class="mt-2 text-sm">The dots could not be loaded</p>
-      <p v-else-if="isUkOutOfView" class="mt-2 text-sm">Dots cover only the UK</p>
     </div>
     <LegendAction v-if="hasFailed" @click="retryDots">Try again</LegendAction>
-    <LegendAction v-else-if="isUkOutOfView" @click="flyToUk">Fly to the UK</LegendAction>
   </div>
 </template>

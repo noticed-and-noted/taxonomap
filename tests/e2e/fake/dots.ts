@@ -7,8 +7,8 @@ import { fromVectorTileJs, GeoJSONWrapper } from '@maplibre/vt-pbf';
 const PLACE = { lng: -1.5, lat: 52.5, records: 1200 } as const;
 const VERSION = 'fake';
 const FINEST = 12;
-/** Tiles past this zoom share a file with the others under the same tile of this zoom. */
-const BUNDLED = 10;
+/** Tiles past this zoom are in the file of the tile over them at this zoom. */
+const PACKED = 10;
 const EXTENT = 4096;
 
 /** The place, as shares of the world's width and height. */
@@ -17,8 +17,8 @@ function shareOfWorld(): { x: number; y: number } {
   return { x: PLACE.lng / 360 + 0.5, y: 0.5 - Math.log((1 + sine) / (1 - sine)) / (4 * Math.PI) };
 }
 
-/** One zoom's file, as `scripts/dots/bake.py` writes it: the length of each of its tiles, then the tiles. */
-function fileAt(zoom: number): { name: string; bytes: Buffer } {
+/** One zoom's file, as `scripts/dots/pack.py` writes it: how many tiles, where each is and its length, then the tiles. */
+function fileAt(zoom: number): { zoom: number; over: number; tile: string; bytes: Buffer } {
   const world = shareOfWorld();
   const [across, down] = [world.x * 2 ** zoom, world.y * 2 ** zoom];
   const [column, row] = [Math.floor(across), Math.floor(down)];
@@ -27,22 +27,24 @@ function fileAt(zoom: number): { name: string; bytes: Buffer } {
   const layer = new GeoJSONWrapper([{ type: 1, geometry: [point], tags }], { version: 2, extent: EXTENT });
   layer.name = 'dots';
   const tile = gzipSync(fromVectorTileJs({ layers: { dots: layer } }));
-  const side = 2 ** Math.max(0, zoom - BUNDLED);
-  const lengths = new Uint32Array(side * side);
-  lengths[(row % side) * side + (column % side)] = tile.length;
-  const name = `${zoom}/${Math.floor(column / side)}-${Math.floor(row / side)}`;
-  return { name, bytes: Buffer.concat([Buffer.from(lengths.buffer), tile]) };
+  const over = Math.min(zoom, PACKED);
+  const side = 2 ** (zoom - over);
+  const header = Uint32Array.from([1, (row % side) * side + (column % side), tile.length]);
+  const bytes = Buffer.concat([Buffer.from(header.buffer), tile]);
+  return { zoom, over, tile: `${Math.floor(column / side)}-${Math.floor(row / side)}`, bytes };
 }
 
 /** Writes the tiles `integrations/baked-maps.ts` adds to the build. */
 export async function writeDots(output: string): Promise<void> {
   const files = Array.from({ length: FINEST + 1 }, (_unused, zoom) => fileAt(zoom));
-  for (const { name, bytes } of files) {
-    const path = join(output, VERSION, `${name}.bin`);
+  const names: Record<string, Record<string, string[]>> = {};
+  for (const { zoom, over, tile, bytes } of files) {
+    names[zoom] = { [over]: [tile] };
+    const path = join(output, VERSION, `${zoom}/${over}/${tile}.bin`);
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, bytes);
   }
-  const tiles = [files[BUNDLED]!.name.split('/')[1]];
-  const index = { format: 1, version: VERSION, snapshot: '2026-12-01', places: 1, records: PLACE.records, tiles };
+  const [places, records] = [1, PLACE.records];
+  const index = { format: 2, version: VERSION, snapshot: '2026-12-01', places, records, files: names };
   await writeFile(join(output, 'index.json'), JSON.stringify(index));
 }

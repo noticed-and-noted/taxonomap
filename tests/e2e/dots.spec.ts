@@ -1,4 +1,4 @@
-/** The dots trial, on one made-up place: turned on in Settings, its tip near and far, and the hexagons' return. */
+/** The dots trial, on one made-up place: turned on in Settings, its tip near and far, its records, and the hexagons' return. */
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { BRITAIN_VIEW, cellTip, mapWithCells } from './map';
@@ -10,7 +10,7 @@ test('draws places as dots in place of the hexagons, until a filter is set', asy
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('switch', { name: 'Dots, not hexagons' }).click();
   await expect(page).toHaveURL(/dots=1/);
-  await expect(legendOf(page)).toContainText('UK trial: 1.2K records at 1 places, Dec 2026');
+  await expect(legendOf(page)).toContainText('1.2K records at 1 places, Dec 2026');
 
   await page.goto(`/?dots=1&${BRITAIN_VIEW}`);
   await mapWithCells(page);
@@ -39,10 +39,4 @@ test('lists the records of the dot clicked, and keeps it in the link', async ({ 
   await expect(page).toHaveURL(/hex=-1\.\d+%2C52\.\d+%2C\d+/);
   await page.reload();
   await expect(panel.getByRole('tab', { name: 'Records' })).toBeVisible();
-});
-
-test('offers a way back to the UK', async ({ page }) => {
-  await page.goto('/?dots=1&view=100.00,10.00,5.0');
-  await legendOf(page).getByRole('button', { name: 'Fly to the UK' }).click();
-  await expect(legendOf(page).getByRole('button')).toBeHidden();
 });

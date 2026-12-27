@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
 /** The dots trial following its stores: when it draws, its status, and its own state. */
 import type { Map as MlMap } from 'maplibre-gl';
-import { $dots, $dotsDrawMap, $dotsState, $dotTileZoom, $isUkOutOfView, retryDots, setDots } from '~/stores/dots';
+import { $dots, $dotsDrawMap, $dotsState, $dotTileZoom, retryDots } from '~/stores/dots';
 import { $selectedHex, $taxonKeys } from '~/stores/explorer';
 import { setMapShape } from '~/stores/map-shape';
-import { $flyTo, $mapBounds } from '~/stores/map-messages';
 import { $analyseMode } from '~/stores/mode';
 import { setRamp } from '~/stores/ramp';
 
@@ -51,31 +50,6 @@ it('draws in Explore with no filters only', () => {
   $taxonKeys.set([]);
   $analyseMode.set(true);
   expect($dotsDrawMap.get()).toBe(false);
-});
-
-it('goes to the UK when turned on, and stays put when turned off', () => {
-  $flyTo.set(null);
-  setDots(true);
-  expect($flyTo.get()).toMatchObject({ kind: 'bounds' });
-  $flyTo.set(null);
-  setDots(false);
-  expect($flyTo.get()).toBeNull();
-});
-
-it('knows when the UK is out of view', () => {
-  $mapBounds.set(null);
-  expect($isUkOutOfView.get()).toBe(false);
-  $mapBounds.set([-10, 45, 10, 62]);
-  expect($isUkOutOfView.get()).toBe(false);
-  for (const bounds of [
-    [10, 45, 20, 62],
-    [-30, 45, -20, 62],
-    [-10, 65, 10, 70],
-    [-10, 30, 10, 40],
-  ] as const) {
-    $mapBounds.set(bounds);
-    expect($isUkOutOfView.get()).toBe(true);
-  }
 });
 
 it('puts the dots on and takes them off, and says when their tiles are in', async () => {
