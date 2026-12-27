@@ -100,22 +100,25 @@ export const dotLabels = (tileZoom: number, share: number): string[] =>
 export const dotOpacities = (tileZoom: number): readonly number[] =>
   showsEveryPlace(tileZoom) ? PLACE_OPACITIES : SHARED_OPACITIES;
 
-/** The colour step at which a dot is busy enough to glow on an HDR screen (glowLayer.ts); there are three from it up. */
-export const FIRST_GLOW_STEP = 4;
+/** How many times the records of the last colour's least each step of the HDR glow starts at. */
+const GLOW_TIMES = [1, 5, 25] as const;
 
-/** Which of the colours a dot takes, by its records, among tiles of a zoom. */
-export function dotStep(tileZoom: number, share: number): (records: number) => number {
-  const bins = binsAt(tileZoom, share);
-  return (records) => bins.filter((threshold) => records >= threshold).length;
+/**
+ * How brightly a dot glows on an HDR screen (glowLayer.ts), by its records: 0 to 2, or -1 for none. The glow carries on
+ * where the colours stop, so that among the many dots of the last colour the busiest still stand out.
+ */
+export function glowStep(tileZoom: number, share: number): (records: number) => number {
+  const lastColourFrom = binsAt(tileZoom, share).at(-1)!;
+  return (records) => GLOW_TIMES.findLastIndex((times) => records >= lastColourFrom * times);
 }
 
 /** How a dot drawn without MapLibre's expressions looks, by its records, among tiles of a zoom. */
 export function dotStyle(tileZoom: number, share: number): (records: number) => { colour: string; opacity: number } {
   const colours = rampColors();
-  const stepOf = dotStep(tileZoom, share);
+  const bins = binsAt(tileZoom, share);
   const opacities = dotOpacities(tileZoom);
   return (records) => {
-    const step = stepOf(records);
+    const step = bins.filter((threshold) => records >= threshold).length;
     return { colour: colours[step]!, opacity: opacities[step]! };
   };
 }

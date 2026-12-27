@@ -1,7 +1,7 @@
 /** The busiest dots of each baked tile, those that glow, read from the same files as the map's dots (dotTiles.ts). */
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
-import { dotStep, FIRST_GLOW_STEP } from './dotScale';
+import { glowStep } from './dotScale';
 import { answerDotTile, dotTilesUrl } from './dotTiles';
 
 /** A tile's width in the numbers MapLibre's projection takes. */
@@ -22,16 +22,16 @@ export interface DotsShown {
   share: number;
 }
 
-/** A tile's busiest dots, three numbers each: across, down, and how many colour steps past the first that glows. */
+/** A tile's busiest dots, three numbers each: across, down, and how brightly it glows (`glowStep`). */
 export function readBusyDots(data: ArrayBuffer, zoom: number, share: number): Float32Array<ArrayBuffer> {
   const layer = data.byteLength > 0 ? new VectorTile(new PbfReader(data)).layers['dots'] : undefined;
   if (!layer) return new Float32Array();
-  const stepOf = dotStep(zoom, share);
+  const stepOf = glowStep(zoom, share);
   const scale = TILE_UNITS / layer.extent;
   const busy: { step: number; numbers: number[] }[] = [];
   for (let index = 0; index < layer.length; index++) {
     const feature = layer.feature(index);
-    const step = stepOf(Number(feature.properties['total'])) - FIRST_GLOW_STEP;
+    const step = stepOf(Number(feature.properties['total']));
     if (step < 0) continue;
     const places = feature.loadGeometry().flat();
     busy.push({ step, numbers: places.flatMap(({ x, y }) => [x * scale, y * scale, step]) });

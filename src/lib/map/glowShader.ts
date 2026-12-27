@@ -29,7 +29,7 @@ struct Corner {
 
 const PI = 3.141592653589793;
 // How solid the glow is where it meets its dot.
-const GLOW_STRENGTH = 0.3;
+const GLOW_STRENGTH = 0.15;
 
 fn sin_small(angle: f32) -> f32 {
   let square = angle * angle;

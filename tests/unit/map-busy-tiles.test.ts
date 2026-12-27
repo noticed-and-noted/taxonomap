@@ -7,7 +7,7 @@ vi.mock('~/lib/map/dotTiles', async (original) => ({ ...(await original<object>(
 
 const EXTENT = 256;
 
-/** A zoom 5 tile, whose colours past the fourth start at 1,000, 5,000 and 20,000 records. */
+/** A zoom 5 tile, whose last colour starts at 20,000 records, and whose brighter glows start at 100,000 and 500,000. */
 function tileOf(dots: { total: number; geometry: [number, number][] }[]): ArrayBuffer {
   const features = dots.map(({ total, geometry }) => ({ type: 1 as const, geometry, tags: { total, zoom: 5 } }));
   const layer = new GeoJSONWrapper(features, { version: 2, extent: EXTENT });
@@ -16,10 +16,10 @@ function tileOf(dots: { total: number; geometry: [number, number][] }[]): ArrayB
 }
 
 const TILE = tileOf([
-  { total: 30_000, geometry: [[128, 64]] },
-  { total: 999, geometry: [[1, 1]] },
+  { total: 600_000, geometry: [[128, 64]] },
+  { total: 19_999, geometry: [[1, 1]] },
   {
-    total: 1_000,
+    total: 20_000,
     geometry: [
       [0, 0],
       [2, 4],

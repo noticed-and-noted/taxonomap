@@ -7,14 +7,13 @@ import type { CustomLayerInterface, CustomRenderMethodInput, Map as MlMap } from
 import { rampColors } from '~/lib/ramp';
 import { createBusyTiles, type BusyTiles, type DotsShown, type TilePlace } from './busyTiles';
 import { dotRadiusAt } from './dotLayer';
-import { FIRST_GLOW_STEP } from './dotScale';
 import { BUSY_DOT_NUMBERS, type GlowDraw, type GlowScreen } from './glowScreen';
 import { parseHexColour, type Rgb } from './hexValueLayer';
 
 export const GLOW_LAYER = 'dots-glow';
 
-/** How many times brighter than the screen's white each glowing colour's light is, the busiest last. */
-const TIMES_BRIGHTER = [1.6, 3, 6] as const;
+/** How many times the light of the ramp's last colour each step of the glow has, the busiest last. */
+const TIMES_BRIGHTER = [1.3, 3, 6] as const;
 /** How far the glow reaches: so many times the dot's radius, and a little more, in px. */
 const GLOW_REACH = 2.5;
 const GLOW_MARGIN_PX = 1;
@@ -45,11 +44,11 @@ export interface Glow {
 /** A colour's numbers rise with the root of its light: about this one, on screens. */
 const GAMMA = 2.2;
 
-/** The glowing colours of the ramp in use, where 1 is white and more is brighter. */
+/** The glow's colours, from the last of the ramp in use, where 1 is white and more is brighter. */
 export function glowTints(): Rgb[] {
-  const colours = rampColors().slice(FIRST_GLOW_STEP).map(parseHexColour);
-  return colours.map(([red, green, blue], index) => {
-    const times = TIMES_BRIGHTER[index]! ** (1 / GAMMA);
+  const [red, green, blue] = parseHexColour(rampColors().at(-1)!);
+  return TIMES_BRIGHTER.map((brighter) => {
+    const times = brighter ** (1 / GAMMA);
     return [red * times, green * times, blue * times];
   });
 }

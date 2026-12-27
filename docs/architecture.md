@@ -214,7 +214,7 @@ The files, about 7 GB, are too many for the app's own site, so they are in a Clo
 
 #### The HDR glow
 
-"HDR glow" under the dots' switch (`?dots=1&hdr=1`, `src/stores/hdr.ts`) draws the dots of the last three colour steps again, brighter than white, in the dark theme. It is a trial. The switch shows only where the browser has WebGPU and the window is on a screen with room above white (`dynamic-range: high`), so mostly Chrome on an HDR screen. Anywhere else the dots are as they were.
+"HDR glow" under the dots' switch (`?dots=1&hdr=1`, `src/stores/hdr.ts`) draws the dots of the last colour again, brighter the more records they have (`glowStep`), up to well past white, in the dark theme. It is a trial. The switch shows only where the browser has WebGPU and the window is on a screen with room above white (`dynamic-range: high`), so mostly Chrome on an HDR screen. Anywhere else the dots are as they were.
 
 MapLibre draws with WebGL, whose canvas stops at white, so the glow has a WebGPU canvas of its own over the map (`glowScreen.ts`). `glowLayer.ts` is a MapLibre custom layer that draws nothing on the map: being one gets it the projection of every frame, so the two canvases move together. `glowShader.ts` repeats MapLibre's globe projection in WebGPU's language, so check it when MapLibre is upgraded. `busyTiles.ts` reads the busy dots from the same tile files, and `drawGlow.ts` beside `MapCanvas.vue` follows the stores, the theme and the screen, and loads all this only when the glow is on.
 
