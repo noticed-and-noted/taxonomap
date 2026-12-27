@@ -24,6 +24,16 @@ it('outlines one place close in', () => {
   expect(east - west).toBeCloseTo(360 / 2 ** 26, 9);
 });
 
+it('outlines a small square past the end of the tiles, and a cap at the pole', () => {
+  const near = dotSquare([-150.6091, 85.723, 12], 40);
+  expect(near.point).toEqual([-150.6091, 85.723, 12]);
+  expect(near.geometry.wkt).toBe(
+    'POLYGON((-150.60915 85.72305,-150.60915 85.72295,-150.60905 85.72295,-150.60905 85.72305,-150.60915 85.72305))',
+  );
+  const { wkt } = dotSquare([0, -90, 12]).geometry;
+  expect(wkt).toBe('POLYGON((-180 -89.99995,-180 -90,180 -90,180 -89.99995,-180 -89.99995))');
+});
+
 it('gives the same square back from the point in the URL', () => {
   for (const zoom of [0, 7, 11, 12]) {
     const { point, geometry } = dotSquare([PLACE[0], PLACE[1], zoom], 40);

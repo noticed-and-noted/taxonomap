@@ -100,6 +100,17 @@ export const dotLabels = (tileZoom: number, share: number): string[] =>
 export const dotOpacities = (tileZoom: number): readonly number[] =>
   showsEveryPlace(tileZoom) ? PLACE_OPACITIES : SHARED_OPACITIES;
 
+/** How a dot drawn without MapLibre's expressions looks, by its records, among tiles of a zoom. */
+export function dotStyle(tileZoom: number, share: number): (records: number) => { colour: string; opacity: number } {
+  const colours = rampColors();
+  const bins = binsAt(tileZoom, share);
+  const opacities = dotOpacities(tileZoom);
+  return (records) => {
+    const step = bins.filter((threshold) => records >= threshold).length;
+    return { colour: colours[step]!, opacity: opacities[step]! };
+  };
+}
+
 /** A value for each dot: the one its colour has at its tile's zoom. */
 function byDot(share: number, valuesAt: (tileZoom: number) => readonly (string | number)[]): ExpressionSpecification {
   const stepsAt = (tileZoom: number) => {

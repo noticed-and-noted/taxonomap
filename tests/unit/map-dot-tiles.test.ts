@@ -56,7 +56,7 @@ it('answers empty tiles until the list of files is in', async () => {
 
 it('reads a tile from its own file, and a fine one from the file it shares', async () => {
   const { loadDotSet, read } = await openPage();
-  expect(await loadDotSet('all')).toEqual({ places: 3, records: 9, snapshot: '2026-12-01', share: 1 });
+  expect(await loadDotSet('all')).toEqual({ places: 3, records: 9, snapshot: '2026-12-01', share: 1, poles: [] });
   expect(await read('10/500/330')).toBe('coarse');
   expect(await read('5/15/10')).toBe('wide');
   // The bundle's seventh tile: row 1, column 2.
@@ -74,10 +74,25 @@ it('reads a tile from its own file, and a fine one from the file it shares', asy
 it('reads a group’s tiles from its own folder, beside the others', async () => {
   const { loadDotSet, read } = await openPage();
   await loadDotSet('all');
-  expect(await loadDotSet('birds')).toEqual({ places: 1, records: 3, snapshot: '2026-12-01', share: 1 / 3 });
+  expect(await loadDotSet('birds')).toEqual({ places: 1, records: 3, snapshot: '2026-12-01', share: 1 / 3, poles: [] });
   expect(await read('10/500/330', 'birds')).toBe('bird');
   expect(await read('10/500/330')).toBe('coarse');
   expect(askedFor()).toContain('/dots/v2/birds/10/10/500-330.bin');
+});
+
+it('has the places near the poles, or goes without if they can’t be had', async () => {
+  const withPoles = { ...INDEX, poles: 'v2/poles.json' };
+  const { loadDotSet } = await openPage(withPoles);
+  fetchFile.mockResolvedValueOnce(Response.json(withPoles));
+  fetchFile.mockResolvedValueOnce(Response.json({ all: [[0, 88, 5]] }));
+  expect((await loadDotSet('all'))?.poles).toEqual([[0, 88, 5]]);
+  fetchFile.mockResolvedValueOnce(Response.json(withPoles));
+  fetchFile.mockResolvedValueOnce(Response.json({ all: [[0, 88, 5]] }));
+  expect((await loadDotSet('birds'))?.poles).toEqual([]);
+  const offline = await openPage(withPoles);
+  fetchFile.mockResolvedValueOnce(Response.json(withPoles));
+  fetchFile.mockRejectedValueOnce(new Error('offline'));
+  expect((await offline.loadDotSet('all'))?.poles).toEqual([]);
 });
 
 it('says when the bake has no such group', async () => {

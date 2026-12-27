@@ -5,6 +5,7 @@ import {
   DOT_SOURCE,
   dotAt,
   paintDots,
+  REACH_PX,
   removeDots,
   ringDot,
   sizeDotTiles,
@@ -12,6 +13,7 @@ import {
 } from '~/lib/map/dotLayer';
 import { dotTileZoom, globeDotZoom } from '~/lib/map/dotScale';
 import { loadDotSet, type DotTotals } from '~/lib/map/dotTiles';
+import { drawPolarDots, polarDotAt, removePolarDots } from '~/lib/map/polarDots';
 import { $dotsAttempt, $dotsDrawMap, $dotSet, $dotsState, $dotTileZoom, $missingDotSets } from '~/stores/dots';
 import { $selectedHex, clearHexSelection } from '~/stores/explorer';
 import { isMapFlat } from '~/stores/map-shape';
@@ -64,12 +66,47 @@ function followZoom(map: MlMap): () => void {
   return () => map.off('move', onMove);
 }
 
+/** Draws the dots past the end of the tiles in the others' colours, with the picked one ringed. */
+function drawPoles(map: MlMap): void {
+  const { poles = [], share = 1 } = $dotsState.get().totals ?? {};
+  drawPolarDots(map, poles, { tileZoom: $dotTileZoom.get(), share, picked: $selectedHex.get() });
+}
+
+/** Takes every dot off the map. */
+function clear(map: MlMap): void {
+  removePolarDots(map);
+  removeDots(map);
+}
+
+/** The dot at a point on the screen, wherever on the globe. */
+function findDot(map: MlMap, point: { x: number; y: number }): MapDot | null {
+  const kind = pointer();
+  return dotAt(map, point, kind) ?? polarDotAt(map, $dotsState.get().totals?.poles ?? [], point, REACH_PX[kind]);
+}
+
+/** Follows the picked dot, the ramp and the zoom of the tiles, which change how the dots are drawn, until stopped. */
+function followLook(map: MlMap): () => void {
+  const stops = [
+    $ramp.listen(() => {
+      paintDots(map, $dotsState.get().totals?.share ?? 1);
+      drawPoles(map);
+    }),
+    $selectedHex.listen((picked) => {
+      ringDot(map, picked);
+      drawPoles(map);
+    }),
+    $dotTileZoom.listen(() => drawPoles(map)),
+  ];
+  return () => stops.forEach((stop) => stop());
+}
+
 /** Puts the dots on the map once the list of files of the set asked for is in. */
 function draw(map: MlMap): void {
   const { name, totals } = $dotsState.get();
   if (!totals || name !== $dotSet.get()) return;
   addDots(map, { name, share: totals.share }, () => $dotTileZoom.get());
   ringDot(map, $selectedHex.get());
+  drawPoles(map);
 }
 
 /** Swaps in a set's dots, or gives the map back to the hexagons if the bake has none. */
@@ -78,7 +115,7 @@ function show(map: MlMap, name: string, totals: DotTotals | null): void {
     $missingDotSets.set([...$missingDotSets.get(), name]);
     return;
   }
-  removeDots(map);
+  clear(map);
   $dotsState.set({ status: 'loading', name, totals });
   draw(map);
 }
@@ -86,7 +123,7 @@ function show(map: MlMap, name: string, totals: DotTotals | null): void {
 /** Loads the set of dots asked for and shows it, or takes the dots off for none. */
 async function follow(map: MlMap, name: string | null): Promise<void> {
   if (name === null) {
-    removeDots(map);
+    clear(map);
     return;
   }
   setStatus('loading');
@@ -112,13 +149,12 @@ export function drawDots(map: MlMap): DotsDrawing {
     // The cell picked goes with its layer: a dot isn't a hexagon.
     $dotsDrawMap.listen(clearHexSelection),
     $dotsAttempt.listen(() => void follow(map, $dotSet.get())),
-    $ramp.listen(() => paintDots(map, $dotsState.get().totals?.share ?? 1)),
-    $selectedHex.listen((picked) => ringDot(map, picked)),
+    followLook(map),
     () => map.off('style.load', redraw),
   ];
 
   return {
-    dotAt: (point) => dotAt(map, point, pointer()),
+    dotAt: (point) => findDot(map, point),
     stop: () => stops.forEach((stop) => stop()),
   };
 }

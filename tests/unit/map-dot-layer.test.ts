@@ -140,6 +140,12 @@ it('rings the picked dot, and moves or drops the ring', () => {
   expect(calls.addLayer).toHaveBeenCalledOnce();
 });
 
+it('leaves a dot near a pole to be ringed with its own kind', () => {
+  const { map, calls } = fakeMap([DOT_LAYER]);
+  ringDot(map, [-1.5, 88, 12]);
+  expect(calls.addLayer).not.toHaveBeenCalled();
+});
+
 it('rings nothing while the dots are off', () => {
   const { map, calls } = fakeMap([]);
   ringDot(map, [-1.5, 52.5]);

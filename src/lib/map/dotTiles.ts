@@ -42,15 +42,22 @@ interface MainIndex extends SetIndex {
   snapshot: string;
   /** Each group's folder; none in a bake without them. */
   groups?: Record<string, string>;
+  /** The file of the places nearer the poles than tiles go. */
+  poles?: string;
 }
 
-/** What a set of dots holds, for the legend. */
+/** A place nearer a pole than tiles go. */
+export type PolarDot = readonly [lng: number, lat: number, records: number];
+
+/** What a set of dots holds. */
 export interface DotTotals {
   places: number;
   records: number;
   snapshot: string;
   /** Its share of all the records, which sets what its colours stand for. */
   share: number;
+  /** Its places near the poles, the busiest last. */
+  poles: readonly PolarDot[];
 }
 
 interface OpenSet {
@@ -91,15 +98,28 @@ async function readMainIndex(): Promise<MainIndex> {
   return index;
 }
 
+/** A set's places near the poles. */
+async function readPoles(path: string | undefined, dotSet: string): Promise<readonly PolarDot[]> {
+  if (!path) return [];
+  try {
+    const sets = (await (await get(path)).json()) as Record<string, PolarDot[]>;
+    return sets[dotSet] ?? [];
+  } catch {
+    // The rest of the world is still worth drawing.
+    return [];
+  }
+}
+
 async function openSet(dotSet: string): Promise<DotTotals | null> {
   const main = await readMainIndex();
   const isEvery = dotSet === EVERY_DOT;
   const folder = isEvery ? main.version : main.groups?.[dotSet];
   if (!folder) return null;
+  const poles = readPoles(main.poles, dotSet);
   const index = isEvery ? main : ((await (await get(`${folder}/index.json`)).json()) as SetIndex);
   opened.set(dotSet, { folder, files: namesOf(index.files) });
   const { places, records } = index;
-  return { places, records, snapshot: main.snapshot, share: records / main.records };
+  return { places, records, snapshot: main.snapshot, share: records / main.records, poles: await poles };
 }
 
 /**

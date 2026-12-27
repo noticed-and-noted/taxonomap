@@ -1,7 +1,7 @@
 /** The dots on a map: a source of baked tiles (dotTiles.ts) and a layer of circles, put in under the place names. */
 import type { ExpressionSpecification, LayerSpecification, Map as MlMap, Source, VectorTileSource } from 'maplibre-gl';
 import { dotTileSize, dotColour, dotOpacity } from './dotScale';
-import type { DotPoint } from './dotSquare';
+import { isPolar, type DotPoint } from './dotSquare';
 import { dotTilesUrl, FINEST_DOT_ZOOM } from './dotTiles';
 import { GBIF_ATTRIBUTION, SPREAD_LAYER } from './style';
 
@@ -24,14 +24,14 @@ const PLACE_RADIUS_STOPS = [
  * The radius of coarser tiles' dots at their tile's own zoom, where they are 2 px apart: just past touching, so that they
  * keep the shape of a coast. It grows with the tile as the map zooms.
  */
-const SHARED_RADIUS_PX = 1.25;
+export const SHARED_RADIUS_PX = 1.25;
 
 /** How far from the pointer a dot is still found, in px: more for a finger. */
-const REACH_PX = { fine: 3, coarse: 10 } as const;
+export const REACH_PX = { fine: 3, coarse: 10 } as const;
 
-/** Wide enough to see around the smallest dot. */
-const PICKED_RADIUS_PX = 9;
-const PICKED_STROKE_PX = 2;
+/** The ring's inner radius: wide enough to see around the smallest dot. */
+export const PICKED_RADIUS_PX = 9;
+export const PICKED_STROKE_PX = 2;
 
 /** Whether a dot is from the finest tiles. */
 const IS_PLACE: ExpressionSpecification = ['==', ['get', 'zoom'], FINEST_DOT_ZOOM];
@@ -122,13 +122,13 @@ function pickedLayer(): LayerSpecification {
   };
 }
 
-/** Rings the dot picked for the panel, or none. */
+/** Rings the dot picked for the panel, or none: polarDots.ts rings its own. */
 export function ringDot(map: MlMap, picked: readonly [lng: number, lat: number, ...unknown[]] | null): void {
   if (map.getLayer(PICKED_DOT)) {
     map.removeLayer(PICKED_DOT);
     map.removeSource(PICKED_DOT);
   }
-  if (!picked || !map.getLayer(DOT_LAYER)) return;
+  if (!picked || isPolar(picked[1]) || !map.getLayer(DOT_LAYER)) return;
   const [lng, lat] = picked;
   map.addSource(PICKED_DOT, { type: 'geojson', data: { type: 'Point', coordinates: [lng, lat] } });
   map.addLayer(pickedLayer());

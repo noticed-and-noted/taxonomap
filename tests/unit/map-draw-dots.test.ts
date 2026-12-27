@@ -7,7 +7,7 @@ import { setMapShape } from '~/stores/map-shape';
 import { $analyseMode } from '~/stores/mode';
 import { setRamp } from '~/stores/ramp';
 
-const TOTALS = { places: 3, records: 9, snapshot: '2026-12-01', share: 1 };
+const TOTALS = { places: 3, records: 9, snapshot: '2026-12-01', share: 1, poles: [[0, 88, 5]] };
 const mocks = vi.hoisted(() => ({
   load: vi.fn(),
   addDots: vi.fn(),
@@ -16,9 +16,13 @@ const mocks = vi.hoisted(() => ({
   dotAt: vi.fn(),
   ringDot: vi.fn(),
   sizeDotTiles: vi.fn(),
+  drawPolarDots: vi.fn(),
+  polarDotAt: vi.fn(),
+  removePolarDots: vi.fn(),
 }));
 vi.mock('~/lib/map/dotTiles', () => ({ loadDotSet: mocks.load, EVERY_DOT: 'all', FINEST_DOT_ZOOM: 12 }));
-vi.mock('~/lib/map/dotLayer', () => ({ ...mocks, DOT_SOURCE: 'dots' }));
+vi.mock('~/lib/map/dotLayer', () => ({ ...mocks, DOT_SOURCE: 'dots', REACH_PX: { fine: 3, coarse: 10 } }));
+vi.mock('~/lib/map/polarDots', () => mocks);
 
 const { drawDots } = await import('~/components/organisms/map/drawDots');
 
@@ -90,6 +94,7 @@ it('puts the dots on and takes them off, and says when their tiles are in', asyn
   expect(mocks.addDots).toHaveBeenCalledTimes(2);
   setRamp('viridis');
   expect(mocks.paintDots).toHaveBeenCalledWith(map, 1);
+  expect(mocks.drawPolarDots).toHaveBeenLastCalledWith(map, TOTALS.poles, { tileZoom: 6, share: 1, picked: null });
   $dots.set(false);
   expect(mocks.removeDots).toHaveBeenLastCalledWith(map);
   stop();
@@ -148,6 +153,7 @@ it('looks further from a finger than from a mouse', () => {
     vi.stubGlobal('matchMedia', () => ({ matches }));
     drawing.dotAt(point);
     expect(mocks.dotAt).toHaveBeenLastCalledWith(map, point, matches ? 'coarse' : 'fine');
+    expect(mocks.polarDotAt).toHaveBeenLastCalledWith(map, [], point, matches ? 10 : 3);
   }
   drawing.stop();
   vi.unstubAllGlobals();
