@@ -43,6 +43,20 @@ describe('map tiles', () => {
     expect(api.filterToParams({ taxonKeys: [1, 2], exactTaxon: true })).toMatchObject({ acceptedTaxonKey: [1, 2] });
   });
 
+  it('asks for ray-finned fishes by their orders, as GBIF files nothing under the class', async () => {
+    const api = await gbif();
+    const [salmons, cods, birds] = [1313, 549, 212];
+    const url = new URL(api.occurrenceTileTemplate({ taxonKeys: [204] }).replace(/[{}]/g, ''));
+    expect(url.pathname).toContain('/adhoc/');
+    const asked = url.searchParams.getAll('taxonKey').map(Number);
+    expect(asked).toEqual(expect.arrayContaining([salmons, cods]));
+    expect(asked).not.toContain(204);
+
+    const alone = api.filterToParams({ taxonKey: 204 })['taxonKey'] as number[];
+    expect(api.filterToParams({ taxonKeys: [birds!, 204, cods!] })['taxonKey']).toEqual([birds, ...alone]);
+    expect(api.filterToParams({ taxonKey: 204, exactTaxon: true })).toMatchObject({ acceptedTaxonKey: 204 });
+  });
+
   it('takes a style', async () => {
     const api = await gbif();
     expect(api.tileParams({}, { style: 'classic.point', srs: 'EPSG:3857' })).toMatchObject({ style: 'classic.point' });

@@ -40,7 +40,8 @@ function suffix(format: TileFormat): string {
 
 /** Whether the filter needs GBIF's ad hoc tiles, because the density tiles cannot apply it. */
 export function needsAdhoc(filter: TileFilter): boolean {
-  return hasRefinements(filter) || (filter.taxonKeys?.length ?? 0) > 1 || 'acceptedTaxonKey' in taxonParams(filter);
+  const { taxonKey, acceptedTaxonKey } = taxonParams(filter);
+  return hasRefinements(filter) || [taxonKey ?? []].flat().length > 1 || acceptedTaxonKey !== undefined;
 }
 
 /** Query parameters for a map tile request: the filter plus the tile style and format. */
