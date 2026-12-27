@@ -33,7 +33,7 @@ COUNT = f"""insert into places
     from read_parquet(?)
     where countrycode = '{COUNTRY}' and occurrencestatus = 'DETECTED' and abs(decimallatitude) < {MOST_LATITUDE}
         and decimallongitude >= -180 and decimallongitude < 180
-        and not list_has_any(list_transform(coalesce(issue, []), lambda entry: entry.array_element), {list(ISSUES)})
+        and not list_has_any(coalesce(issue, []), {list(ISSUES)})
     group by all"""
 
 
