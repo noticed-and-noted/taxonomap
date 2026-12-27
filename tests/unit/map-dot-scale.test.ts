@@ -25,7 +25,7 @@ it('keeps the tiles shown until the map is well past a step', () => {
 it('labels each colour with its fewest records, which rise as the map zooms out', () => {
   expect(dotLabels(12)).toEqual(['1', '2', '10', '100', '1K', '10K', '100K']);
   expect(dotLabels(8)).toEqual(['1', '2', '10', '50', '100', '500', '2K']);
-  expect(dotLabels(0)).toEqual(dotLabels(3));
+  expect(dotLabels(0)).toEqual(['1', '200', '2K', '20K', '100K', '500K', '2M']);
   expect(dotLabels(11)).toEqual(dotLabels(9));
 });
 

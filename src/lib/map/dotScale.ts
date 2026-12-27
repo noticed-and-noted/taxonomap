@@ -15,19 +15,21 @@ const FULL_TILE_PX = 512;
 const ZOOM_SLACK = 0.25;
 
 /**
- * The fewest records in each colour after the first, by the tiles' zoom. Set from the UK's dots so that about half of
- * them, mostly at sea, take the first two or three colours, and the last is kept for the busiest in a hundred or so.
+ * The fewest records in each colour after the first, by the tiles' zoom. Set from the world's dots so that about half of
+ * them, mostly at sea, take the first colour or two, and the last is kept for the busiest in a hundred or so.
  */
 const SHARED_BINS: Record<number, Bins> = {
-  3: [200, 1_000, 5_000, 20_000, 100_000, 200_000],
-  4: [50, 200, 1_000, 5_000, 20_000, 100_000],
-  5: [20, 100, 500, 2_000, 5_000, 20_000],
-  6: [10, 50, 200, 500, 2_000, 10_000],
+  0: [200, 2_000, 20_000, 100_000, 500_000, 2_000_000],
+  1: [50, 500, 5_000, 20_000, 100_000, 500_000],
+  2: [20, 200, 2_000, 10_000, 50_000, 200_000],
+  3: [10, 100, 1_000, 5_000, 20_000, 100_000],
+  4: [10, 50, 500, 2_000, 10_000, 50_000],
+  5: [5, 50, 200, 1_000, 5_000, 20_000],
+  6: [5, 20, 100, 500, 2_000, 10_000],
   7: [5, 20, 50, 200, 1_000, 5_000],
   8: [2, 10, 50, 100, 500, 2_000],
   9: [2, 5, 20, 50, 200, 1_000],
 };
-const COARSEST_BINS = 3;
 const FINEST_BINS = 9;
 /** Places drawn one by one. Most have one record, so it has a colour of its own. */
 const PLACE_BINS: Bins = [2, 10, 100, 1_000, 10_000, 100_000];
@@ -52,7 +54,7 @@ export const showsEveryPlace = (tileZoom: number): boolean => tileZoom >= FINEST
 
 function binsAt(tileZoom: number): Bins {
   if (showsEveryPlace(tileZoom)) return PLACE_BINS;
-  return SHARED_BINS[Math.min(FINEST_BINS, Math.max(COARSEST_BINS, tileZoom))]!;
+  return SHARED_BINS[Math.min(FINEST_BINS, tileZoom)]!;
 }
 
 /** Each colour's fewest records, as the legend says them, for the tiles at a zoom. */
