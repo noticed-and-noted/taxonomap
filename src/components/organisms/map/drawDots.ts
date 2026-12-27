@@ -11,8 +11,8 @@ import {
   type MapDot,
 } from '~/lib/map/dotLayer';
 import { dotTileZoom, globeDotZoom } from '~/lib/map/dotScale';
-import { loadDotIndex } from '~/lib/map/dotTiles';
-import { $dotsAttempt, $dotsDrawMap, $dotsState, $dotTileZoom } from '~/stores/dots';
+import { loadDotSet, type DotTotals } from '~/lib/map/dotTiles';
+import { $dotsAttempt, $dotsDrawMap, $dotSet, $dotsState, $dotTileZoom, $missingDotSets } from '~/stores/dots';
 import { $selectedHex, clearHexSelection } from '~/stores/explorer';
 import { isMapFlat } from '~/stores/map-shape';
 import { $ramp } from '~/stores/ramp';
@@ -64,37 +64,57 @@ function followZoom(map: MlMap): () => void {
   return () => map.off('move', onMove);
 }
 
+/** Puts the dots on the map once the list of files of the set asked for is in. */
+function draw(map: MlMap): void {
+  const { name, totals } = $dotsState.get();
+  if (!totals || name !== $dotSet.get()) return;
+  addDots(map, { name, share: totals.share }, () => $dotTileZoom.get());
+  ringDot(map, $selectedHex.get());
+}
+
+/** Swaps in a set's dots, or gives the map back to the hexagons if the bake has none. */
+function show(map: MlMap, name: string, totals: DotTotals | null): void {
+  if (!totals) {
+    $missingDotSets.set([...$missingDotSets.get(), name]);
+    return;
+  }
+  removeDots(map);
+  $dotsState.set({ status: 'loading', name, totals });
+  draw(map);
+}
+
+/** Loads the set of dots asked for and shows it, or takes the dots off for none. */
+async function follow(map: MlMap, name: string | null): Promise<void> {
+  if (name === null) {
+    removeDots(map);
+    return;
+  }
+  setStatus('loading');
+  // Another may be asked for meanwhile.
+  const isWanted = () => $dotSet.get() === name;
+  try {
+    const totals = await loadDotSet(name);
+    if (isWanted()) show(map, name, totals);
+  } catch {
+    // The legend says so, and offers to try again.
+    if (isWanted()) setStatus('failed');
+  }
+}
+
 /** Follows the stores until stopped. */
 export function drawDots(map: MlMap): DotsDrawing {
-  function draw() {
-    if (!$dotsDrawMap.get() || !$dotsState.get().index) return;
-    addDots(map, () => $dotTileZoom.get());
-    ringDot(map, $selectedHex.get());
-  }
-
-  async function open() {
-    setStatus('loading');
-    try {
-      $dotsState.set({ status: 'loading', index: await loadDotIndex() });
-      draw();
-    } catch {
-      // The legend says so, and offers to try again.
-      setStatus('failed');
-    }
-  }
-
-  const follow = (isDrawn: boolean) => (isDrawn ? void open() : removeDots(map));
-  map.on('style.load', draw);
+  const redraw = () => draw(map);
+  map.on('style.load', redraw);
   const stops = [
     followLoading(map),
     followZoom(map),
-    $dotsDrawMap.subscribe(follow),
+    $dotSet.subscribe((name) => void follow(map, name)),
     // The cell picked goes with its layer: a dot isn't a hexagon.
     $dotsDrawMap.listen(clearHexSelection),
-    $dotsAttempt.listen(() => follow($dotsDrawMap.get())),
-    $ramp.listen(() => paintDots(map)),
+    $dotsAttempt.listen(() => void follow(map, $dotSet.get())),
+    $ramp.listen(() => paintDots(map, $dotsState.get().totals?.share ?? 1)),
     $selectedHex.listen((picked) => ringDot(map, picked)),
-    () => map.off('style.load', draw),
+    () => map.off('style.load', redraw),
   ];
 
   return {

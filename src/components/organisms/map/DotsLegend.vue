@@ -11,7 +11,7 @@ import { $ramp } from '~/stores/ramp';
 
 const state = useStore($dotsState);
 const dotZoom = useStore($dotTileZoom);
-const labels = computed(() => dotLabels(dotZoom.value));
+const labels = computed(() => dotLabels(dotZoom.value, state.value.totals?.share ?? 1));
 const opacities = computed(() => dotOpacities(dotZoom.value));
 const hasFailed = computed(() => state.value.status === 'failed');
 
@@ -29,7 +29,7 @@ onBeforeUnmount(() => {
 
 /** "Oct 2026", from the snapshot's date. */
 const snapshotMonth = computed(() => {
-  const [year, month] = state.value.index?.snapshot.split('-') ?? [];
+  const [year, month] = state.value.totals?.snapshot.split('-') ?? [];
   return month ? `${MONTHS[Number(month) - 1]} ${year}` : '';
 });
 </script>
@@ -51,11 +51,11 @@ const snapshotMonth = computed(() => {
         <span v-for="label in labels" :key="label" class="flex-1">{{ label }}</span>
       </div>
     </div>
-    <p v-if="state.index" class="mt-2 text-subtle tabular-nums">
-      {{ compact(state.index.records) }} records at {{ compact(state.index.places) }} places,
+    <p v-if="state.totals" class="mt-2 text-subtle tabular-nums">
+      {{ compact(state.totals.records) }} records at {{ compact(state.totals.places) }} places,
       {{ snapshotMonth }}
     </p>
-    <p v-if="state.index && !showsEveryPlace(dotZoom)" class="mt-1 text-subtle">
+    <p v-if="state.totals && !showsEveryPlace(dotZoom)" class="mt-1 text-subtle">
       Zoom in for records rounded to 1 km or more
     </p>
     <!-- Always there, so screen readers hear the notice when it fills in. -->

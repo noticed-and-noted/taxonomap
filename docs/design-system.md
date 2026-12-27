@@ -279,7 +279,7 @@ Spread is the same frame by year, its bars matching the map's settings.
 
 ## The dots trial
 
-- Dots take the viewer's ramp, one stop for each step in records. The steps rise as the map zooms out, as a dot then stands for more places (`src/lib/map/dotScale.ts`).
+- Dots take the viewer's ramp, one stop for each step in records. The steps rise as the map zooms out, as a dot then stands for more places (`src/lib/map/dotScale.ts`). A group with a small share of the records has lower steps, so that its map isn't all dark.
 - Zoomed out, dots are 1 to 2 px apart and barely touch, and those with few records are fainter, so coasts, towns and survey tracks show and the basemap isn't hidden. From map zoom 11 each place has a solid dot of its own, which grows until it is large enough to point at.
 - A dot is the same size wherever it is on the map: its latitude and the globe's curve don't change it.
 - **Legend** (`DotsLegend.vue`): "Records per dot" for the current zoom, with each colour as solid as its dots, then how many records and places there are and the snapshot's month.

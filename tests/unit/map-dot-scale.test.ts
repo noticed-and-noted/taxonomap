@@ -52,23 +52,30 @@ it('goes by the scale nearest the equator when a globe is seen whole from a pole
 });
 
 it('labels each colour with its fewest records, which rise as the map zooms out', () => {
-  expect(dotLabels(12)).toEqual(['1', '2', '10', '100', '1K', '10K', '100K']);
-  expect(dotLabels(8)).toEqual(['1', '2', '10', '50', '100', '500', '2K']);
-  expect(dotLabels(0)).toEqual(['1', '200', '2K', '20K', '100K', '500K', '2M']);
-  expect(dotLabels(11)).toEqual(dotLabels(9));
+  expect(dotLabels(12, 1)).toEqual(['1', '2', '10', '100', '1K', '10K', '100K']);
+  expect(dotLabels(8, 1)).toEqual(['1', '2', '10', '50', '100', '500', '2K']);
+  expect(dotLabels(0, 1)).toEqual(['1', '200', '2K', '20K', '100K', '500K', '2M']);
+  expect(dotLabels(11, 1)).toEqual(dotLabels(9, 1));
+});
+
+it('starts a small group’s colours at fewer records, zoomed out only', () => {
+  expect(dotLabels(0, 0.6)).toEqual(dotLabels(0, 1));
+  expect(dotLabels(0, 0.05)).toEqual(dotLabels(2, 1));
+  expect(dotLabels(8, 0.001)).toEqual(dotLabels(9, 1));
+  expect(dotLabels(12, 0.001)).toEqual(dotLabels(12, 1));
 });
 
 it('colours a dot by the labels of its own tile’s zoom', () => {
   const colours = rampColors();
-  expect(valueOf(dotColour(), { total: 1, zoom: 12 })).toBe(colours[0]);
-  expect(valueOf(dotColour(), { total: 600, zoom: 12 })).toBe(colours[3]);
-  expect(valueOf(dotColour(), { total: 600, zoom: 8 })).toBe(colours[5]);
-  expect(valueOf(dotColour(), { total: 600, zoom: 0 })).toBe(colours[1]);
+  expect(valueOf(dotColour(1), { total: 1, zoom: 12 })).toBe(colours[0]);
+  expect(valueOf(dotColour(1), { total: 600, zoom: 12 })).toBe(colours[3]);
+  expect(valueOf(dotColour(1), { total: 600, zoom: 8 })).toBe(colours[5]);
+  expect(valueOf(dotColour(1), { total: 600, zoom: 0 })).toBe(colours[1]);
 });
 
 it('fades shared dots with few records, and no exact place', () => {
-  expect(valueOf(dotOpacity(), { total: 1, zoom: 5 })).toBe(dotOpacities(5)[0]);
-  expect(valueOf(dotOpacity(), { total: 200_000, zoom: 5 })).toBe(1);
-  expect(valueOf(dotOpacity(), { total: 1, zoom: 12 })).toBe(1);
+  expect(valueOf(dotOpacity(1), { total: 1, zoom: 5 })).toBe(dotOpacities(5)[0]);
+  expect(valueOf(dotOpacity(1), { total: 200_000, zoom: 5 })).toBe(1);
+  expect(valueOf(dotOpacity(1), { total: 1, zoom: 12 })).toBe(1);
   expect(dotOpacities(5)[0]).toBeLessThan(1);
 });

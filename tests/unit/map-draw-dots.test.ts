@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 /** The dots trial following its stores: when it draws, its status, and its own state. */
 import type { Map as MlMap } from 'maplibre-gl';
-import { $dots, $dotsDrawMap, $dotsState, $dotTileZoom, retryDots } from '~/stores/dots';
-import { $selectedHex, $taxonKeys } from '~/stores/explorer';
+import { $dots, $dotsDrawMap, $dotSet, $dotsState, $dotTileZoom, $missingDotSets, retryDots } from '~/stores/dots';
+import { $hasPhoto, $selectedHex, $taxonKeys } from '~/stores/explorer';
 import { setMapShape } from '~/stores/map-shape';
 import { $analyseMode } from '~/stores/mode';
 import { setRamp } from '~/stores/ramp';
 
-const INDEX = { places: 3, records: 9, snapshot: '2026-12-01' };
+const TOTALS = { places: 3, records: 9, snapshot: '2026-12-01', share: 1 };
 const mocks = vi.hoisted(() => ({
   load: vi.fn(),
   addDots: vi.fn(),
@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
   ringDot: vi.fn(),
   sizeDotTiles: vi.fn(),
 }));
-vi.mock('~/lib/map/dotTiles', () => ({ loadDotIndex: mocks.load, FINEST_DOT_ZOOM: 12 }));
+vi.mock('~/lib/map/dotTiles', () => ({ loadDotSet: mocks.load, EVERY_DOT: 'all', FINEST_DOT_ZOOM: 12 }));
 vi.mock('~/lib/map/dotLayer', () => ({ ...mocks, DOT_SOURCE: 'dots' }));
 
 const { drawDots } = await import('~/components/organisms/map/drawDots');
@@ -39,18 +39,29 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.load.mockResolvedValue(INDEX);
+  mocks.load.mockResolvedValue(TOTALS);
   $dots.set(false);
   $analyseMode.set(false);
   $taxonKeys.set([]);
-  $dotsState.set({ status: 'loading', index: null });
+  $dotsState.set({ status: 'loading', name: 'all', totals: null });
 });
 
-it('draws in Explore with no filters only', () => {
+it('draws in Explore, with no filters or one quick group only', () => {
   $dots.set(true);
   expect($dotsDrawMap.get()).toBe(true);
-  $taxonKeys.set([212]);
+  $taxonKeys.set([2480498]);
   expect($dotsDrawMap.get()).toBe(false);
+  $taxonKeys.set([]);
+  $taxonKeys.set([212]);
+  expect($dotSet.get()).toBe('birds');
+  $taxonKeys.set([11418114, 11493978, 11592253]);
+  expect($dotSet.get()).toBe('reptiles');
+  $taxonKeys.set([212, 359]);
+  expect($dotSet.get()).toBeNull();
+  $taxonKeys.set([212]);
+  $hasPhoto.set(true);
+  expect($dotSet.get()).toBeNull();
+  $hasPhoto.set(false);
   $taxonKeys.set([]);
   $analyseMode.set(true);
   expect($dotsDrawMap.get()).toBe(false);
@@ -65,11 +76,11 @@ it('puts the dots on and takes them off, and says when their tiles are in', asyn
 
   $dots.set(true);
   await settle();
-  expect(mocks.addDots).toHaveBeenCalledWith(map, expect.any(Function));
-  expect(mocks.addDots.mock.calls[0]![1]()).toBe(6);
+  expect(mocks.addDots).toHaveBeenCalledWith(map, { name: 'all', share: 1 }, expect.any(Function));
+  expect(mocks.addDots.mock.calls[0]![2]()).toBe(6);
   getSource.mockReturnValue({});
   listeners['idle']!({});
-  expect($dotsState.get()).toEqual({ status: 'ready', index: INDEX });
+  expect($dotsState.get()).toEqual({ status: 'ready', name: 'all', totals: TOTALS });
   listeners['sourcedataloading']!({ sourceId: 'near' });
   expect($dotsState.get().status).toBe('ready');
   listeners['sourcedataloading']!({ sourceId: 'dots' });
@@ -78,11 +89,41 @@ it('puts the dots on and takes them off, and says when their tiles are in', asyn
   listeners['style.load']!({});
   expect(mocks.addDots).toHaveBeenCalledTimes(2);
   setRamp('viridis');
-  expect(mocks.paintDots).toHaveBeenCalledWith(map);
+  expect(mocks.paintDots).toHaveBeenCalledWith(map, 1);
   $dots.set(false);
   expect(mocks.removeDots).toHaveBeenLastCalledWith(map);
   stop();
   expect(off).toHaveBeenCalledTimes(4);
+});
+
+it('swaps in a group’s dots once its files are known, unless another was asked for meanwhile', async () => {
+  $dots.set(true);
+  const { map } = fakeMap();
+  const { stop } = drawDots(map);
+  await settle();
+  mocks.load.mockRejectedValueOnce(new Error('offline'));
+  $taxonKeys.set([359]);
+  mocks.load.mockResolvedValue({ ...TOTALS, share: 0.5 });
+  $taxonKeys.set([131]);
+  $taxonKeys.set([212]);
+  await settle();
+  expect(mocks.addDots).toHaveBeenCalledTimes(2);
+  expect(mocks.addDots).toHaveBeenLastCalledWith(map, { name: 'birds', share: 0.5 }, expect.any(Function));
+  expect($dotsState.get()).toMatchObject({ status: 'loading', name: 'birds' });
+  stop();
+});
+
+it('gives the map back to the hexagons for a group the bake has not got', async () => {
+  $dots.set(true);
+  const { stop } = drawDots(fakeMap().map);
+  await settle();
+  mocks.load.mockResolvedValue(null);
+  $taxonKeys.set([212]);
+  await settle();
+  expect($missingDotSets.get()).toEqual(['birds']);
+  expect($dotsDrawMap.get()).toBe(false);
+  stop();
+  $missingDotSets.set([]);
 });
 
 it('says when the dots can’t be loaded, and tries again', async () => {
@@ -91,6 +132,8 @@ it('says when the dots can’t be loaded, and tries again', async () => {
   $dots.set(true);
   await settle();
   expect($dotsState.get().status).toBe('failed');
+  setRamp('cividis');
+  expect(mocks.paintDots).toHaveBeenLastCalledWith(expect.anything(), 1);
   retryDots();
   await settle();
   expect(mocks.addDots).toHaveBeenCalledOnce();
@@ -155,7 +198,7 @@ it('rings the dot picked, and drops it when the hexagons come back', async () =>
   const drawing = drawDots(map);
   await settle();
   expect(mocks.ringDot).toHaveBeenLastCalledWith(map, [-1.5, 52.5, 12]);
-  $taxonKeys.set([212]);
+  $taxonKeys.set([2480498]);
   expect($selectedHex.get()).toBeNull();
   expect(mocks.ringDot).toHaveBeenLastCalledWith(map, null);
   drawing.stop();

@@ -2,7 +2,7 @@
 import type { ExpressionSpecification, LayerSpecification, Map as MlMap, Source, VectorTileSource } from 'maplibre-gl';
 import { dotTileSize, dotColour, dotOpacity } from './dotScale';
 import type { DotPoint } from './dotSquare';
-import { DOT_TILES_URL, FINEST_DOT_ZOOM } from './dotTiles';
+import { dotTilesUrl, FINEST_DOT_ZOOM } from './dotTiles';
 import { GBIF_ATTRIBUTION, SPREAD_LAYER } from './style';
 
 export const DOT_SOURCE = 'dots';
@@ -55,20 +55,26 @@ function dotRadius(): ExpressionSpecification {
   return ['interpolate', ['exponential', 2], ['zoom'], ...stops] as unknown as ExpressionSpecification;
 }
 
-function dotLayer(): LayerSpecification {
+function dotLayer(share: number): LayerSpecification {
   return {
     id: DOT_LAYER,
     type: 'circle',
     source: DOT_SOURCE,
     'source-layer': DOT_TILE_LAYER,
     paint: {
-      'circle-color': dotColour(),
-      'circle-opacity': dotOpacity(),
+      'circle-color': dotColour(share),
+      'circle-opacity': dotOpacity(share),
       'circle-radius': dotRadius(),
       // One size all over the globe, not smaller where it curves away.
       'circle-pitch-scale': 'viewport',
     },
   };
+}
+
+/** A set of dots to draw: every record's or a group's, and its share of all the records. */
+export interface DrawnSet {
+  name: string;
+  share: number;
 }
 
 type DotSource = VectorTileSource & Pick<Source, 'calculateTileZoom'>;
@@ -84,12 +90,12 @@ export function sizeDotTiles(map: MlMap, tileZoom: number): void {
  * Puts the dots on a map, over its other data and under the place names. Does nothing while a style loads.
  * @param tileZoom Gives the zoom of the tiles to show, asked whenever the map moves.
  */
-export function addDots(map: MlMap, tileZoom: () => number): void {
+export function addDots(map: MlMap, { name, share }: DrawnSet, tileZoom: () => number): void {
   if (!map.getLayer(SPREAD_LAYER) || map.getLayer(DOT_LAYER)) return;
   const order = map.getLayersOrder();
   map.addSource(DOT_SOURCE, {
     type: 'vector',
-    tiles: [DOT_TILES_URL],
+    tiles: [dotTilesUrl(name)],
     maxzoom: FINEST_DOT_ZOOM,
     attribution: GBIF_ATTRIBUTION,
   });
@@ -97,7 +103,7 @@ export function addDots(map: MlMap, tileZoom: () => number): void {
   // Every tile at one zoom: the globe would otherwise pick each tile's by its distance, and swap them all as it turns.
   source.calculateTileZoom = tileZoom;
   sizeDotTiles(map, tileZoom());
-  map.addLayer(dotLayer(), order[order.indexOf(SPREAD_LAYER) + 1]);
+  map.addLayer(dotLayer(share), order[order.indexOf(SPREAD_LAYER) + 1]);
 }
 
 function pickedLayer(): LayerSpecification {
@@ -137,9 +143,9 @@ export function removeDots(map: MlMap): void {
 }
 
 /** Colours the dots again, for a new ramp. */
-export function paintDots(map: MlMap): void {
+export function paintDots(map: MlMap, share: number): void {
   if (!map.getLayer(DOT_LAYER)) return;
-  map.setPaintProperty(DOT_LAYER, 'circle-color', dotColour());
+  map.setPaintProperty(DOT_LAYER, 'circle-color', dotColour(share));
 }
 
 /** The point of a feature nearest a place: a tile's dots with as many records as each other are one feature. */

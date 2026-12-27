@@ -7,8 +7,10 @@ const INDEX = {
   snapshot: '2026-12-01',
   places: 3,
   records: 9,
+  groups: { birds: 'v2/birds' },
   files: { 5: { 0: ['0-0'] }, 10: { 10: ['500-330', '501-331'] }, 12: { 10: ['500-330', '501-331'] } },
 };
+const BIRDS = { places: 1, records: 3, files: { 10: { 10: ['500-330'] } } };
 const encoder = new TextEncoder();
 
 /** A file as `pack.py` writes it: how many tiles, the place and length of each, then the tiles. */
@@ -31,14 +33,17 @@ async function openPage(index: object = INDEX) {
   fetchFile.mockReset();
   fetchFile.mockImplementation(async (path) => {
     if (path === '/dots/index.json') return Response.json(index);
+    if (path === '/dots/v2/birds/index.json') return Response.json(BIRDS);
+    if (path.startsWith('/dots/v2/birds/')) return new Response(fileOf({ 0: 'bird' }));
     if (path.startsWith('/dots/v1/12/')) return new Response(fileOf({ 2: 'other', 6: 'fine' }));
     // Zoom 5's one file covers the world: its tile is 15 across and 10 down of 32.
     return new Response(fileOf(path.startsWith('/dots/v1/5/') ? { [10 * 32 + 15]: 'wide' } : { 0: 'coarse' }));
   });
   vi.stubGlobal('fetch', fetchFile);
-  const { answerDotTile, loadDotIndex } = await import('~/lib/map/dotTiles');
-  const read = async (tile: string) => new TextDecoder().decode((await answerDotTile({ url: `dots://${tile}` })).data);
-  return { loadDotIndex, read };
+  const { answerDotTile, loadDotSet } = await import('~/lib/map/dotTiles');
+  const read = async (tile: string, dotSet = 'all') =>
+    new TextDecoder().decode((await answerDotTile({ url: `dots://${dotSet}/${tile}` })).data);
+  return { loadDotSet, read };
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -50,8 +55,8 @@ it('answers empty tiles until the list of files is in', async () => {
 });
 
 it('reads a tile from its own file, and a fine one from the file it shares', async () => {
-  const { loadDotIndex, read } = await openPage();
-  expect(await loadDotIndex()).toEqual(INDEX);
+  const { loadDotSet, read } = await openPage();
+  expect(await loadDotSet('all')).toEqual({ places: 3, records: 9, snapshot: '2026-12-01', share: 1 });
   expect(await read('10/500/330')).toBe('coarse');
   expect(await read('5/15/10')).toBe('wide');
   // The bundle's seventh tile: row 1, column 2.
@@ -66,17 +71,34 @@ it('reads a tile from its own file, and a fine one from the file it shares', asy
   ]);
 });
 
+it('reads a group’s tiles from its own folder, beside the others', async () => {
+  const { loadDotSet, read } = await openPage();
+  await loadDotSet('all');
+  expect(await loadDotSet('birds')).toEqual({ places: 1, records: 3, snapshot: '2026-12-01', share: 1 / 3 });
+  expect(await read('10/500/330', 'birds')).toBe('bird');
+  expect(await read('10/500/330')).toBe('coarse');
+  expect(askedFor()).toContain('/dots/v2/birds/10/10/500-330.bin');
+});
+
+it('says when the bake has no such group', async () => {
+  const { loadDotSet, read } = await openPage();
+  expect(await loadDotSet('newts')).toBeNull();
+  expect(await read('10/500/330', 'newts')).toBe('');
+  const old = await openPage({ ...INDEX, groups: undefined });
+  expect(await old.loadDotSet('birds')).toBeNull();
+});
+
 it('asks for nothing where there are no dots', async () => {
-  const { loadDotIndex, read } = await openPage();
-  await loadDotIndex();
+  const { loadDotSet, read } = await openPage();
+  await loadDotSet('all');
   expect(await read('10/0/0')).toBe('');
   expect(askedFor()).toEqual(['/dots/index.json']);
 });
 
 it('drops the file unused the longest once it holds enough', async () => {
   const tiles = Array.from({ length: 257 }, (_unused, column) => `${column * 2}-0`);
-  const { loadDotIndex, read } = await openPage({ ...INDEX, files: { 10: { 10: tiles } } });
-  await loadDotIndex();
+  const { loadDotSet, read } = await openPage({ ...INDEX, files: { 10: { 10: tiles } } });
+  await loadDotSet('all');
   for (const tile of tiles) await read(`10/${tile.replace('-', '/')}`);
   const before = askedFor().length;
   await read('10/512/0');
@@ -86,8 +108,8 @@ it('drops the file unused the longest once it holds enough', async () => {
 });
 
 it('loads the tiles around one, and asks again for those that failed', async () => {
-  const { loadDotIndex, read } = await openPage();
-  await loadDotIndex();
+  const { loadDotSet, read } = await openPage();
+  await loadDotSet('all');
   fetchFile.mockResolvedValueOnce(new Response(fileOf({ 0: 'coarse' })));
   fetchFile.mockRejectedValueOnce(new Error('offline'));
   await read('10/500/330');
@@ -97,16 +119,16 @@ it('loads the tiles around one, and asks again for those that failed', async () 
 });
 
 it('asks again after a file or the list fails', async () => {
-  const { loadDotIndex, read } = await openPage();
+  const { loadDotSet, read } = await openPage();
   fetchFile.mockResolvedValueOnce(new Response(null, { status: 503 }));
-  await expect(loadDotIndex()).rejects.toThrow('index.json answered 503');
-  await loadDotIndex();
+  await expect(loadDotSet('all')).rejects.toThrow('index.json answered 503');
+  await loadDotSet('all');
   fetchFile.mockRejectedValueOnce(new Error('offline'));
   await expect(read('10/500/330')).rejects.toThrow('offline');
   expect(await read('10/500/330')).toBe('coarse');
 });
 
 it('refuses a format it can’t read', async () => {
-  const { loadDotIndex } = await openPage({ ...INDEX, format: 3 });
-  await expect(loadDotIndex()).rejects.toThrow('format 3 is not supported');
+  const { loadDotSet } = await openPage({ ...INDEX, format: 3 });
+  await expect(loadDotSet('all')).rejects.toThrow('format 3 is not supported');
 });

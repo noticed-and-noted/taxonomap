@@ -79,23 +79,32 @@ export function dotTileSize(mapZoom: number, tileZoom: number): number {
 /** Whether the tiles at a zoom have a dot for every place, and count records rounded to a grid square. */
 export const showsEveryPlace = (tileZoom: number): boolean => tileZoom >= FINEST_DOT_ZOOM;
 
-function binsAt(tileZoom: number): Bins {
+/**
+ * The least records in each colour. A group with a small share of the records takes the steps of a finer zoom, where a
+ * dot of all of them has fewer too: one zoom for each time it has a quarter as many.
+ */
+function binsAt(tileZoom: number, share: number): Bins {
   if (showsEveryPlace(tileZoom)) return PLACE_BINS;
-  return SHARED_BINS[Math.min(FINEST_BINS, tileZoom)]!;
+  const finerBy = Math.round(-Math.log2(share) / 2);
+  return SHARED_BINS[Math.min(FINEST_BINS, tileZoom + finerBy)]!;
 }
 
-/** Each colour's fewest records, as the legend says them, for the tiles at a zoom. */
-export const dotLabels = (tileZoom: number): string[] => [1, ...binsAt(tileZoom)].map(formatCount);
+/**
+ * Each colour's fewest records, as the legend says them, for the tiles at a zoom.
+ * @param share The dots' share of all the records: 1, or less for a group's.
+ */
+export const dotLabels = (tileZoom: number, share: number): string[] =>
+  [1, ...binsAt(tileZoom, share)].map(formatCount);
 
 /** How solid each colour is, as the legend shows it, for the tiles at a zoom. */
 export const dotOpacities = (tileZoom: number): readonly number[] =>
   showsEveryPlace(tileZoom) ? PLACE_OPACITIES : SHARED_OPACITIES;
 
 /** A value for each dot: the one its colour has at its tile's zoom. */
-function byDot(valuesAt: (tileZoom: number) => readonly (string | number)[]): ExpressionSpecification {
+function byDot(share: number, valuesAt: (tileZoom: number) => readonly (string | number)[]): ExpressionSpecification {
   const stepsAt = (tileZoom: number) => {
     const [first, ...others] = valuesAt(tileZoom);
-    const steps = binsAt(tileZoom).flatMap((threshold, index) => [threshold, others[index]!]);
+    const steps = binsAt(tileZoom, share).flatMap((threshold, index) => [threshold, others[index]!]);
     return ['step', ['get', 'total'], first!, ...steps];
   };
   const coarser = [...Array(FINEST_DOT_ZOOM).keys()].map((tileZoom) => [tileZoom, stepsAt(tileZoom)]);
@@ -103,10 +112,10 @@ function byDot(valuesAt: (tileZoom: number) => readonly (string | number)[]): Ex
 }
 
 /** The dots' colours, by their records. */
-export function dotColour(): ExpressionSpecification {
+export function dotColour(share: number): ExpressionSpecification {
   const colours = rampColors();
-  return byDot(() => colours);
+  return byDot(share, () => colours);
 }
 
 /** How solid the dots are, by their records. */
-export const dotOpacity = (): ExpressionSpecification => byDot(dotOpacities);
+export const dotOpacity = (share: number): ExpressionSpecification => byDot(share, dotOpacities);

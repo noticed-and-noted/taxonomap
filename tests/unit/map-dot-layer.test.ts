@@ -37,8 +37,11 @@ function fakeMap(layers: string[]) {
 it('draws the dots over the other data and under the names', () => {
   const { map, calls } = fakeMap(['land', SPREAD_LAYER, 'names']);
   const tileZoom = () => 6;
-  addDots(map, tileZoom);
-  expect(calls.addSource).toHaveBeenCalledWith(DOT_SOURCE, expect.objectContaining({ maxzoom: 12 }));
+  addDots(map, { name: 'birds', share: 0.6 }, tileZoom);
+  expect(calls.addSource).toHaveBeenCalledWith(
+    DOT_SOURCE,
+    expect.objectContaining({ maxzoom: 12, tiles: ['dots://birds/{z}/{x}/{y}'] }),
+  );
   expect(calls.source.tileSize).toBe(256);
   expect(calls.source.calculateTileZoom).toBe(tileZoom);
   expect(calls.addLayer).toHaveBeenCalledWith(expect.objectContaining({ id: DOT_LAYER, type: 'circle' }), 'names');
@@ -55,14 +58,14 @@ it('sizes the tiles for the zoom to draw, and only while the dots are on', () =>
 it('waits for the style, and draws them once', () => {
   for (const layers of [[], [SPREAD_LAYER, DOT_LAYER]]) {
     const { map, calls } = fakeMap(layers);
-    addDots(map, () => 6);
+    addDots(map, { name: 'all', share: 1 }, () => 6);
     expect(calls.addLayer).not.toHaveBeenCalled();
   }
 });
 
 it('colours the dots again', () => {
   const { map, calls } = fakeMap([DOT_LAYER]);
-  paintDots(map);
+  paintDots(map, 1);
   expect(calls.setPaintProperty).toHaveBeenCalledWith(DOT_LAYER, 'circle-color', expect.any(Array));
 });
 
@@ -76,7 +79,7 @@ it('takes the dots off', () => {
 it('leaves a map with no dots alone', () => {
   const { map, calls } = fakeMap([]);
   removeDots(map);
-  paintDots(map);
+  paintDots(map, 1);
   expect(dotAt(map, { x: 5, y: 5 }, 'fine')).toBeNull();
   expect(calls.removeLayer).not.toHaveBeenCalled();
   expect(calls.setPaintProperty).not.toHaveBeenCalled();

@@ -5,7 +5,8 @@ import { computed } from 'vue';
 import ToggleSwitch from '~/components/atoms/ToggleSwitch.vue';
 import { $dots } from '~/stores/dots';
 
-const DETAIL = 'A trial, in Explore: one dot per place. Any filter brings the hexagons back.';
+const DETAIL =
+  'A trial, in Explore: one dot per place. Follows one group picked under What; any other filter brings the hexagons back.';
 
 const current = useStore($dots);
 const isOn = computed({ get: () => current.value, set: (isPicked) => $dots.set(isPicked) });

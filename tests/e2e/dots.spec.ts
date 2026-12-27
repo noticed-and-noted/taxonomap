@@ -5,7 +5,9 @@ import { BRITAIN_VIEW, cellTip, mapWithCells } from './map';
 
 const legendOf = (page: Page) => page.getByTestId('dots-legend');
 
-test('draws places as dots in place of the hexagons, until a filter is set', async ({ page }) => {
+test('draws places as dots in place of the hexagons, with one group picked, until another filter is set', async ({
+  page,
+}) => {
   await page.goto(`/?${BRITAIN_VIEW}`);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('switch', { name: 'Dots, not hexagons' }).click();
@@ -19,6 +21,12 @@ test('draws places as dots in place of the hexagons, until a filter is set', asy
   await expect(legendOf(page)).toContainText('Zoom in for records rounded to 1 km or more');
 
   await page.goto(`/?dots=1&${BRITAIN_VIEW}&taxon=212`);
+  await mapWithCells(page);
+  await expect(cellTip(page)).toHaveText('300 records');
+  await expect(legendOf(page)).toContainText('300 records at 1 places');
+
+  // Mammals: a group these tiles haven't got.
+  await page.goto(`/?dots=1&${BRITAIN_VIEW}&taxon=359`);
   await expect(page.getByTestId('map-legend')).toBeVisible();
   await expect(legendOf(page)).toBeHidden();
 });
