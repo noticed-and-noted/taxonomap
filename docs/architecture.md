@@ -104,7 +104,7 @@ The helpers `list`, `flag` and `nullable` cover the common shapes (a set of valu
 
 An `OccurrenceFilter` becomes GBIF query parameters in one place, `filterToParams` in `src/lib/gbif/occurrence.ts`. The GraphQL queries are built from those same parameters (`toPredicate` in `graphql.ts`), and the map tiles use `tileParams` in `maps.ts`, so the three can't drift apart.
 
-GBIF's cheap density tiles understand only a few parameters (taxon, year, basis of record, country). Anything in `Refinements` switches the map to the slower adhoc tiles (`needsAdhoc` in `maps.ts`); that is automatic.
+GBIF's cheap density tiles understand only a few parameters (taxon, year, basis of record, country). Anything in `Refinements` switches the map to the slower adhoc tiles (`needsAdhoc` in `maps.ts`); that is automatic. So does more than one taxon, and Fish always is: GBIF files no records under the ray-finned fishes' class, so `taxonParams` asks for their orders instead (`rayFins.ts`).
 
 ## The GBIF client
 

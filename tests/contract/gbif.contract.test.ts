@@ -24,6 +24,7 @@ import {
 import { userAgent } from '~/lib/gbif/node-transport';
 import { decodeHexes, HEX_PER_TILE, mergeHexes, type Hex } from '~/lib/map/occGrid';
 import { geometryOf } from '~/lib/map/style';
+import { TAXON_GROUPS } from '~/stores/taxon';
 
 const ROBIN = 2492462; // Erithacus rubecula
 const SPARROW = 5231190; // Passer domesticus
@@ -39,6 +40,12 @@ beforeAll(() => {
 const tile = (template: string) => template.replace('{z}', '0').replace('{x}', '0').replace('{y}', '0');
 
 const thumb = (url: string) => fetch(url).then((response) => [response.status, response.headers.get('content-type')]);
+
+describe('the What filter’s groups', () => {
+  it.each(TAXON_GROUPS)('$label: every taxon has records', async ({ taxa }) => {
+    for (const { key } of taxa) expect((await occurrenceFacets({ taxonKey: key }, [])).count).toBeGreaterThan(0);
+  });
+});
 
 describe('maps', () => {
   it('density PNG tile', async () => {

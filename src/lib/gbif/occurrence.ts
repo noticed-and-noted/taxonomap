@@ -1,6 +1,7 @@
 import { DAY, HOUR } from '~/lib/util/time';
 import { http } from './http';
 import { yearRangeParam, type Params } from './params';
+import { withRayFinOrders } from './rayFins';
 import type { BasisOfRecord, Continent, Facet, FacetCount, IucnCategory, Occurrence, OccurrenceSearch } from './types';
 
 /**
@@ -74,7 +75,7 @@ export interface OccurrenceFilter extends Refinements {
 /** The taxa as taxonKey (taxon and everything under it) or, when exact, acceptedTaxonKey. */
 export function taxonParams(filter: Pick<OccurrenceFilter, 'taxonKey' | 'taxonKeys' | 'exactTaxon'>): Params {
   const keys = filter.taxonKeys ?? filter.taxonKey;
-  return filter.exactTaxon && keys !== undefined ? { acceptedTaxonKey: keys } : { taxonKey: keys };
+  return filter.exactTaxon && keys !== undefined ? { acceptedTaxonKey: keys } : { taxonKey: withRayFinOrders(keys) };
 }
 
 /** Query parameters for an occurrence filter, with unset fields left out. */
