@@ -16,6 +16,7 @@ test('draws places as dots in place of the hexagons, until a filter is set', asy
   await mapWithCells(page);
   await expect(cellTip(page)).toHaveText('1,200 records');
   await expect(page.getByText('Zoom in to split this dot into places')).toBeVisible();
+  await expect(legendOf(page)).toContainText('Zoom in for records rounded to 1 km or more');
 
   await page.goto(`/?dots=1&${BRITAIN_VIEW}&taxon=212`);
   await expect(page.getByTestId('map-legend')).toBeVisible();
@@ -26,6 +27,18 @@ test('says a dot close in is one exact place', async ({ page }) => {
   await page.goto('/?dots=1&view=-1.50,52.50,13.0');
   await mapWithCells(page);
   await expect(page.getByText('At this exact place')).toBeVisible();
+  await expect(legendOf(page)).not.toContainText('rounded');
+});
+
+test('lists the records of the dot clicked, and keeps it in the link', async ({ page }) => {
+  await page.goto(`/?dots=1&${BRITAIN_VIEW}`);
+  const { centre } = await mapWithCells(page);
+  await page.mouse.click(centre.x, centre.y);
+  const panel = page.getByRole('complementary', { name: 'Dot' });
+  await expect(panel.getByRole('tab', { name: 'Records' })).toBeVisible();
+  await expect(page).toHaveURL(/hex=-1\.\d+%2C52\.\d+%2C\d+/);
+  await page.reload();
+  await expect(panel.getByRole('tab', { name: 'Records' })).toBeVisible();
 });
 
 test('offers a way back to the UK', async ({ page }) => {

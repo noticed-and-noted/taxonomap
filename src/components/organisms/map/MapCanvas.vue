@@ -28,6 +28,7 @@ import { spreadLevel } from '~/lib/analyse/spread';
 import { tameAttribution } from '~/lib/map/attribution';
 import { easeToPoint, flyMap, flyToBounds } from '~/lib/map/camera';
 import { createOccLayer, type OccLayer, type OccLayerOptions } from '~/lib/map/occLayer';
+import { dotSquare } from '~/lib/map/dotSquare';
 import { answerDotTile, DOT_PROTOCOL } from '~/lib/map/dotTiles';
 import { readMapColors } from '~/lib/map/mapColors';
 import { PIN_CURSOR } from '~/lib/map/pinCursors';
@@ -335,6 +336,10 @@ function hexAt(point: ScreenPoint): Hex | undefined {
 }
 
 function selectAt(point: ScreenPoint, lngLat: LngLatPoint) {
+  if ($dotsDrawMap.get()) {
+    selectDot(point);
+    return;
+  }
   const feature = hexAt(point);
   const geometry = feature && geometryOf(feature);
   if (!geometry) {
@@ -343,6 +348,19 @@ function selectAt(point: ScreenPoint, lngLat: LngLatPoint) {
   }
   $hexGeometry.set(geometry);
   $selectedHex.set(hexPoint(lngLat.lng, lngLat.lat, feature.properties.level));
+  $panel.set('hex');
+}
+
+/** Lists the records of the dot at a point, or drops the picked one. */
+function selectDot(point: ScreenPoint) {
+  const dot = dots?.dotAt(point);
+  if (!dot) {
+    clearHexSelection();
+    return;
+  }
+  const square = dotSquare(dot.point, dot.records);
+  $hexGeometry.set(square.geometry);
+  $selectedHex.set(square.point);
   $panel.set('hex');
 }
 
@@ -356,6 +374,10 @@ async function restoreHex() {
   const selected = $selectedHex.get();
   if (!occurrenceLayer || !selected || $hexGeometry.get()) return;
   const [lng, lat, level = $gridLevel.get()] = selected;
+  if ($dotsDrawMap.get()) {
+    $hexGeometry.set(dotSquare([lng, lat, level]).geometry);
+    return;
+  }
   const feature = await occurrenceLayer.findCell([lng, lat], level);
   // Another hex was picked meanwhile.
   if ($selectedHex.get() !== selected) return;
@@ -696,11 +718,6 @@ function pickAt(point: ScreenPoint, lngLat: LngLatPoint) {
   }
   if ($richnessDrawsMap.get()) {
     pickRichness(point, lngLat);
-    return;
-  }
-  // A dot has no panel: a tap shows its tip.
-  if ($dotsDrawMap.get()) {
-    showDotTip(point);
     return;
   }
   // Time series has no cell panel: with a species, a click (a tap on phones) pins the cell's details; without, the tip.
@@ -1112,7 +1129,7 @@ function sizeRecordPlace() {
 /** The zoom where the grid at the map's latitude turns finer than the selected cell; Infinity if never or unknown. */
 function gridFinerZoom(): number {
   const selectedLevel = $selectedHex.get()?.[2];
-  if (!map || !occurrenceLayer || selectedLevel === undefined) return Infinity;
+  if (!map || !occurrenceLayer || selectedLevel === undefined || $dotsDrawMap.get()) return Infinity;
   const layer = occurrenceLayer;
   const centreLat = map.getCenter().lat;
   return zoomPastLevel((zoom) => layer.levelAt(zoom, centreLat), selectedLevel, map.getMaxZoom());

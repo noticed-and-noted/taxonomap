@@ -57,8 +57,10 @@ it('reads a tile from its own file, and a fine one from the file it shares', asy
   expect(askedFor()).toEqual([
     '/dots/index.json',
     '/dots/v1/10/500-330.bin',
+    '/dots/v1/10/501-331.bin',
     '/dots/v1/5/15-10.bin',
     '/dots/v1/12/500-330.bin',
+    '/dots/v1/12/501-331.bin',
   ]);
 });
 
@@ -70,14 +72,25 @@ it('asks for nothing where there are no dots', async () => {
 });
 
 it('drops the file unused the longest once it holds enough', async () => {
-  const tiles = Array.from({ length: 129 }, (_unused, column) => `${column}-0`);
+  const tiles = Array.from({ length: 257 }, (_unused, column) => `${column * 2}-0`);
   const { loadDotIndex, read } = await openPage({ ...INDEX, tiles });
   await loadDotIndex();
   for (const tile of tiles) await read(`10/${tile.replace('-', '/')}`);
   const before = askedFor().length;
-  await read('10/128/0');
+  await read('10/512/0');
   expect(askedFor()).toHaveLength(before);
   await read('10/0/0');
+  expect(askedFor()).toHaveLength(before + 1);
+});
+
+it('loads the tiles around one, and asks again for those that failed', async () => {
+  const { loadDotIndex, read } = await openPage();
+  await loadDotIndex();
+  fetchFile.mockResolvedValueOnce(new Response(fileOf({ 0: 'coarse' }, 1)));
+  fetchFile.mockRejectedValueOnce(new Error('offline'));
+  await read('10/500/330');
+  const before = askedFor().length;
+  expect(await read('10/501/331')).toBe('coarse');
   expect(askedFor()).toHaveLength(before + 1);
 });
 

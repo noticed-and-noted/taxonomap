@@ -283,7 +283,8 @@ Spread is the same frame by year, its bars matching the map's settings.
 - Zoomed out, dots are 1 to 2 px apart and barely touch, and those with few records are fainter, so coasts, towns and survey tracks show and the basemap isn't hidden. From map zoom 11 each place has a solid dot of its own, which grows until it is large enough to point at.
 - A dot is the same size wherever it is on the map: its latitude and the globe's curve don't change it.
 - **Legend** (`DotsLegend.vue`): "Records per dot" for the current zoom, with each colour as solid as its dots, what the trial covers, and "Fly to the UK" when it is out of view.
-- **Tip**: the records there, then whether the dot is one place or several drawn as one. A dot has no panel.
+- **Tip**: the records there, then whether the dot is one place or several drawn as one.
+- **Picked dot**: a click opens the hexagons' panel, titled "Dot", on the records in the dot's square, and rings the dot in `--accent` (2 px, 9 px out). The area shows only for a shared dot.
 
 ## Stats tab
 

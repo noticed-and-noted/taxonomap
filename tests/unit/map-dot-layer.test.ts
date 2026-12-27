@@ -1,11 +1,12 @@
+// @vitest-environment jsdom
 /** The dots' source and layer on a map, and finding the dot under the pointer. */
 import type { Map as MlMap } from 'maplibre-gl';
-import { addDots, dotAt, DOT_LAYER, DOT_SOURCE, paintDots, removeDots } from '~/lib/map/dotLayer';
+import { addDots, dotAt, DOT_LAYER, DOT_SOURCE, paintDots, PICKED_DOT, removeDots, ringDot } from '~/lib/map/dotLayer';
 import { SPREAD_LAYER } from '~/lib/map/style';
 
 /** A map with these layers, which only keeps what it is given. */
 function fakeMap(layers: string[]) {
-  const source = { tileSize: 512 };
+  const source = { tileSize: 512, calculateTileZoom: undefined as unknown };
   const map = {
     source,
     getSource: () => source,
@@ -13,10 +14,10 @@ function fakeMap(layers: string[]) {
     getLayersOrder: () => layers,
     addSource: vi.fn(),
     addLayer: vi.fn(),
-    setSourceTileLodParams: vi.fn(),
     removeLayer: vi.fn(),
     removeSource: vi.fn(),
     setPaintProperty: vi.fn(),
+    unproject: ([lng, lat]: [number, number]) => ({ lng, lat }),
     queryRenderedFeatures: vi.fn((): object[] => []),
   };
   return { map: map as unknown as MlMap, calls: map };
@@ -24,17 +25,18 @@ function fakeMap(layers: string[]) {
 
 it('draws the dots over the other data and under the names', () => {
   const { map, calls } = fakeMap(['land', SPREAD_LAYER, 'names']);
-  addDots(map);
+  const tileZoom = () => 6;
+  addDots(map, tileZoom);
   expect(calls.addSource).toHaveBeenCalledWith(DOT_SOURCE, expect.objectContaining({ maxzoom: 12 }));
   expect(calls.source.tileSize).toBe(256);
-  expect(calls.setSourceTileLodParams).toHaveBeenCalledWith(1, 1, DOT_SOURCE);
+  expect(calls.source.calculateTileZoom).toBe(tileZoom);
   expect(calls.addLayer).toHaveBeenCalledWith(expect.objectContaining({ id: DOT_LAYER, type: 'circle' }), 'names');
 });
 
 it('waits for the style, and draws them once', () => {
   for (const layers of [[], [SPREAD_LAYER, DOT_LAYER]]) {
     const { map, calls } = fakeMap(layers);
-    addDots(map);
+    addDots(map, () => 6);
     expect(calls.addLayer).not.toHaveBeenCalled();
   }
 });
@@ -65,10 +67,14 @@ it('finds the busiest dot in reach, further for a finger', () => {
   const { map, calls } = fakeMap([DOT_LAYER]);
   expect(dotAt(map, { x: 20, y: 20 }, 'fine')).toBeNull();
   calls.queryRenderedFeatures.mockReturnValue([
-    { properties: { total: 1, zoom: 12 } },
-    { properties: { total: 40, zoom: 12 } },
+    { properties: { total: 1, zoom: 12 }, geometry: { type: 'Point', coordinates: [20, 20] } },
+    { properties: { total: 40, zoom: 12 }, geometry: { type: 'Point', coordinates: [21, 22] } },
   ]);
-  expect(dotAt(map, { x: 20, y: 20 }, 'coarse')).toEqual({ records: 40, isPlace: true });
+  expect(dotAt(map, { x: 20, y: 20 }, 'coarse')).toEqual({
+    records: 40,
+    isPlace: true,
+    point: [21, 22, 12],
+  });
   const boxes = calls.queryRenderedFeatures.mock.calls.map((call) => (call as unknown[])[0]);
   expect(boxes).toEqual([
     [
@@ -80,6 +86,40 @@ it('finds the busiest dot in reach, further for a finger', () => {
       [30, 30],
     ],
   ]);
-  calls.queryRenderedFeatures.mockReturnValue([{ properties: { total: 7, zoom: 9 } }]);
-  expect(dotAt(map, { x: 20, y: 20 }, 'fine')).toEqual({ records: 7, isPlace: false });
+  calls.queryRenderedFeatures.mockReturnValue([
+    {
+      properties: { total: 7, zoom: 9 },
+      geometry: {
+        type: 'MultiPoint',
+        coordinates: [
+          [40, 5],
+          [19, 20],
+          [23, 20],
+        ],
+      },
+    },
+  ]);
+  expect(dotAt(map, { x: 20, y: 20 }, 'fine')).toEqual({ records: 7, isPlace: false, point: [19, 20, 9] });
+});
+
+it('rings the picked dot, and moves or drops the ring', () => {
+  const layers = [DOT_LAYER];
+  const { map, calls } = fakeMap(layers);
+  ringDot(map, [-1.5, 52.5, 12]);
+  expect(calls.addSource).toHaveBeenCalledWith(PICKED_DOT, {
+    type: 'geojson',
+    data: { type: 'Point', coordinates: [-1.5, 52.5] },
+  });
+  expect(calls.addLayer).toHaveBeenCalledWith(expect.objectContaining({ id: PICKED_DOT }));
+  layers.push(PICKED_DOT);
+  ringDot(map, null);
+  expect(calls.removeLayer).toHaveBeenCalledWith(PICKED_DOT);
+  expect(calls.removeSource).toHaveBeenCalledWith(PICKED_DOT);
+  expect(calls.addLayer).toHaveBeenCalledOnce();
+});
+
+it('rings nothing while the dots are off', () => {
+  const { map, calls } = fakeMap([]);
+  ringDot(map, [-1.5, 52.5]);
+  expect(calls.addLayer).not.toHaveBeenCalled();
 });

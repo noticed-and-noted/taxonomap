@@ -4,7 +4,7 @@ import { useStore } from '@nanostores/vue';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import LegendAction from '~/components/atoms/LegendAction.vue';
 import { compact, MONTHS } from '~/lib/format';
-import { dotLabels, dotOpacities } from '~/lib/map/dotScale';
+import { dotLabels, dotOpacities, showsEveryPlace } from '~/lib/map/dotScale';
 import { rampColors } from '~/lib/ramp';
 import { $dotsState, $dotTileZoom, $isUkOutOfView, flyToUk, retryDots } from '~/stores/dots';
 import { $ramp } from '~/stores/ramp';
@@ -55,6 +55,9 @@ const snapshotMonth = computed(() => {
     <p v-if="state.index" class="mt-2 text-subtle tabular-nums">
       UK trial: {{ compact(state.index.records) }} records at {{ compact(state.index.places) }} places,
       {{ snapshotMonth }}
+    </p>
+    <p v-if="state.index && !showsEveryPlace(dotZoom)" class="mt-1 text-subtle">
+      Zoom in for records rounded to 1 km or more
     </p>
     <!-- Always there, so screen readers hear the notice when it fills in. -->
     <div aria-live="polite">

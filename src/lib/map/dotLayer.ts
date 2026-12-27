@@ -1,11 +1,14 @@
 /** The dots on a map: a source of baked tiles (dotTiles.ts) and a layer of circles, put in under the place names. */
-import type { ExpressionSpecification, LayerSpecification, Map as MlMap, VectorTileSource } from 'maplibre-gl';
+import type { ExpressionSpecification, LayerSpecification, Map as MlMap, Source, VectorTileSource } from 'maplibre-gl';
 import { DOT_TILE_PX, dotColour, dotOpacity } from './dotScale';
+import type { DotPoint } from './dotSquare';
 import { DOT_TILES_URL, FINEST_DOT_ZOOM } from './dotTiles';
 import { GBIF_ATTRIBUTION, SPREAD_LAYER } from './style';
 
 export const DOT_SOURCE = 'dots';
 export const DOT_LAYER = 'dots';
+/** The ring around the dot picked for the panel. */
+export const PICKED_DOT = 'dots-picked';
 /** The layer inside the tiles, as `scripts/dots/bake.py` names it. */
 const DOT_TILE_LAYER = 'dots';
 
@@ -26,11 +29,17 @@ const SHARED_RADIUS_PX = 1.25;
 /** How far from the pointer a dot is still found, in px: more for a finger. */
 const REACH_PX = { fine: 3, coarse: 10 } as const;
 
+/** Wide enough to see around the smallest dot. */
+const PICKED_RADIUS_PX = 9;
+const PICKED_STROKE_PX = 2;
+
 /** Whether a dot is from the finest tiles. */
 const IS_PLACE: ExpressionSpecification = ['==', ['get', 'zoom'], FINEST_DOT_ZOOM];
 
 /** A dot under the pointer. */
 export interface MapDot {
+  /** Where it is, and its tile's zoom. */
+  point: DotPoint;
   records: number;
   /** Whether it is one place, not several drawn as one. */
   isPlace: boolean;
@@ -62,8 +71,11 @@ function dotLayer(): LayerSpecification {
   };
 }
 
-/** Puts the dots on a map, over its other data and under the place names. Does nothing while a style loads. */
-export function addDots(map: MlMap): void {
+/**
+ * Puts the dots on a map, over its other data and under the place names. Does nothing while a style loads.
+ * @param tileZoom Gives the zoom of the tiles to show, asked whenever the map moves.
+ */
+export function addDots(map: MlMap, tileZoom: () => number): void {
   if (!map.getLayer(SPREAD_LAYER) || map.getLayer(DOT_LAYER)) return;
   const order = map.getLayersOrder();
   map.addSource(DOT_SOURCE, {
@@ -72,16 +84,46 @@ export function addDots(map: MlMap): void {
     maxzoom: FINEST_DOT_ZOOM,
     attribution: GBIF_ATTRIBUTION,
   });
+  const source = map.getSource<VectorTileSource & Pick<Source, 'calculateTileZoom'>>(DOT_SOURCE)!;
   // MapLibre takes no size for vector tiles in the source's own options, though its circles follow one.
-  map.getSource<VectorTileSource>(DOT_SOURCE)!.tileSize = DOT_TILE_PX;
-  // Every tile at one zoom: the globe's far side would otherwise take coarser ones, whose larger dots show as a seam.
-  map.setSourceTileLodParams(1, 1, DOT_SOURCE);
+  source.tileSize = DOT_TILE_PX;
+  // Every tile at one zoom: the globe would otherwise pick each tile's by its distance, and swap them all as it turns.
+  source.calculateTileZoom = tileZoom;
   map.addLayer(dotLayer(), order[order.indexOf(SPREAD_LAYER) + 1]);
+}
+
+function pickedLayer(): LayerSpecification {
+  const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return {
+    id: PICKED_DOT,
+    type: 'circle',
+    source: PICKED_DOT,
+    paint: {
+      'circle-color': 'transparent',
+      'circle-radius': PICKED_RADIUS_PX,
+      'circle-stroke-color': token('--accent'),
+      'circle-stroke-width': PICKED_STROKE_PX,
+      'circle-pitch-scale': 'viewport',
+    },
+  };
+}
+
+/** Rings the dot picked for the panel, or none. */
+export function ringDot(map: MlMap, picked: readonly [lng: number, lat: number, ...unknown[]] | null): void {
+  if (map.getLayer(PICKED_DOT)) {
+    map.removeLayer(PICKED_DOT);
+    map.removeSource(PICKED_DOT);
+  }
+  if (!picked || !map.getLayer(DOT_LAYER)) return;
+  const [lng, lat] = picked;
+  map.addSource(PICKED_DOT, { type: 'geojson', data: { type: 'Point', coordinates: [lng, lat] } });
+  map.addLayer(pickedLayer());
 }
 
 /** Takes the dots off a map. */
 export function removeDots(map: MlMap): void {
   if (!map.getLayer(DOT_LAYER)) return;
+  ringDot(map, null);
   map.removeLayer(DOT_LAYER);
   map.removeSource(DOT_SOURCE);
 }
@@ -90,6 +132,16 @@ export function removeDots(map: MlMap): void {
 export function paintDots(map: MlMap): void {
   if (!map.getLayer(DOT_LAYER)) return;
   map.setPaintProperty(DOT_LAYER, 'circle-color', dotColour());
+}
+
+/** The point of a feature nearest a place: a tile's dots with as many records as each other are one feature. */
+function nearestPoint(geometry: GeoJSON.Geometry, lng: number, lat: number): [number, number] {
+  const points = (
+    geometry.type === 'Point' ? [geometry.coordinates] : (geometry as GeoJSON.MultiPoint).coordinates
+  ) as [number, number][];
+  const squash = Math.cos((lat * Math.PI) / 180);
+  const distance = ([pointLng, pointLat]: [number, number]) => Math.hypot((pointLng - lng) * squash, pointLat - lat);
+  return points.reduce((nearest, point) => (distance(point) < distance(nearest) ? point : nearest));
 }
 
 /** The dot at a point on the screen, the busiest of any there. */
@@ -104,7 +156,8 @@ export function dotAt(map: MlMap, { x, y }: { x: number; y: number }, pointer: k
     { layers: [DOT_LAYER] },
   );
   const [busiest] = found.sort((left, right) => right.properties['total'] - left.properties['total']);
-  return busiest
-    ? { records: busiest.properties['total'], isPlace: busiest.properties['zoom'] === FINEST_DOT_ZOOM }
-    : null;
+  if (!busiest) return null;
+  const { total: records, zoom } = busiest.properties as { total: number; zoom: number };
+  const { lng, lat } = map.unproject([x, y]);
+  return { records, isPlace: zoom === FINEST_DOT_ZOOM, point: [...nearestPoint(busiest.geometry, lng, lat), zoom] };
 }

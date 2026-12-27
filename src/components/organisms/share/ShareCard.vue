@@ -48,6 +48,7 @@ import { debounce } from '~/lib/util/debounce';
 import { $analyseView } from '~/stores/analyse';
 import { $basemap } from '~/stores/explorer';
 import { legendScaleAt } from '~/stores/legend';
+import { $dotsDrawMap } from '~/stores/dots';
 import { $gridLevel, $hexGeometry, type HexGeometry } from '~/stores/map-messages';
 import { $mode } from '~/stores/mode';
 import { prefersReducedMotion } from '~/stores/reading';
@@ -194,8 +195,8 @@ const isLoneSpecies = openRecord === null && filtersOneSpecies();
 const picksHex = computed(() => showsSpecies.value && mode.value !== 'near' && openRecord === null);
 const hexHint = ref<HTMLElement>();
 /** The hex whose species the panel lists, starting with the one open on the page; null for the whole view's. */
-/** The page's selected hex, which only Explore carries over: Near me and Analyse share their whole view. */
-const pageHex = () => (mode.value === 'explore' ? $hexGeometry.get() : null);
+/** The page's selected hex, which only Explore carries over: Near me and Analyse share their whole view. The image has no dots. */
+const pageHex = () => (mode.value === 'explore' && !$dotsDrawMap.get() ? $hexGeometry.get() : null);
 const hex = shallowRef<HexGeometry | null>(pageHex());
 /** The panel's species for the hex or the area framed, or the open record, once loaded. */
 const panel = shallowRef<SharePanel>();

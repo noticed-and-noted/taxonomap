@@ -1,9 +1,11 @@
 /** Draws the dots trial on the page's map while it is on, as its stores ask. */
 import type { Map as MlMap } from 'maplibre-gl';
-import { addDots, DOT_SOURCE, dotAt, paintDots, removeDots, type MapDot } from '~/lib/map/dotLayer';
+import { addDots, DOT_SOURCE, dotAt, paintDots, removeDots, ringDot, type MapDot } from '~/lib/map/dotLayer';
 import { dotTileZoom } from '~/lib/map/dotScale';
 import { loadDotIndex } from '~/lib/map/dotTiles';
 import { $dotsAttempt, $dotsDrawMap, $dotsState, $dotTileZoom } from '~/stores/dots';
+import { $selectedHex, clearHexSelection } from '~/stores/explorer';
+import { isMapFlat } from '~/stores/map-shape';
 import { $ramp } from '~/stores/ramp';
 
 /** The dots on the page's map. */
@@ -33,18 +35,21 @@ function followLoading(map: MlMap): () => void {
   };
 }
 
-/** Keeps the zoom of the tiles the dots are drawn from, for the legend, until stopped. */
+/** Keeps the zoom of the tiles the dots are drawn from, for the map and the legend, until stopped. */
 function followZoom(map: MlMap): () => void {
-  const onZoom = () => $dotTileZoom.set(dotTileZoom(map.getZoom()));
-  onZoom();
-  map.on('zoom', onZoom);
-  return () => map.off('zoom', onZoom);
+  $dotTileZoom.set(dotTileZoom(map.getZoom()));
+  // Not only on `zoom`: panning a globe changes its zoom too. A flat map picks its tiles by its zoom alone.
+  const onMove = () => $dotTileZoom.set(dotTileZoom(map.getZoom(), isMapFlat() ? undefined : $dotTileZoom.get()));
+  map.on('move', onMove);
+  return () => map.off('move', onMove);
 }
 
 /** Follows the stores until stopped. */
 export function drawDots(map: MlMap): DotsDrawing {
   function draw() {
-    if ($dotsDrawMap.get() && $dotsState.get().index) addDots(map);
+    if (!$dotsDrawMap.get() || !$dotsState.get().index) return;
+    addDots(map, () => $dotTileZoom.get());
+    ringDot(map, $selectedHex.get());
   }
 
   async function open() {
@@ -64,8 +69,11 @@ export function drawDots(map: MlMap): DotsDrawing {
     followLoading(map),
     followZoom(map),
     $dotsDrawMap.subscribe(follow),
+    // The cell picked goes with its layer: a dot isn't a hexagon.
+    $dotsDrawMap.listen(clearHexSelection),
     $dotsAttempt.listen(() => follow($dotsDrawMap.get())),
     $ramp.listen(() => paintDots(map)),
+    $selectedHex.listen((picked) => ringDot(map, picked)),
     () => map.off('style.load', draw),
   ];
 

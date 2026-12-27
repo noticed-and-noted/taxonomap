@@ -11,19 +11,21 @@ type Bins = readonly [number, number, number, number, number, number];
 /** How large MapLibre draws a dot tile, in px. Half its usual 512, so a screen takes tiles one zoom finer than its own. */
 export const DOT_TILE_PX = 256;
 const FULL_TILE_PX = 512;
+/** How far past a step the map zooms before its dot tiles change. */
+const ZOOM_SLACK = 0.25;
 
 /**
  * The fewest records in each colour after the first, by the tiles' zoom. Set from the UK's dots so that about half of
  * them, mostly at sea, take the first two or three colours, and the last is kept for the busiest in a hundred or so.
  */
 const SHARED_BINS: Record<number, Bins> = {
-  3: [200, 1_000, 10_000, 50_000, 200_000, 500_000],
-  4: [100, 500, 2_000, 10_000, 50_000, 200_000],
-  5: [50, 200, 1_000, 5_000, 20_000, 100_000],
-  6: [20, 100, 500, 2_000, 10_000, 50_000],
-  7: [10, 50, 200, 1_000, 5_000, 20_000],
-  8: [5, 20, 100, 500, 2_000, 10_000],
-  9: [2, 10, 50, 200, 1_000, 5_000],
+  3: [200, 1_000, 5_000, 20_000, 100_000, 200_000],
+  4: [50, 200, 1_000, 5_000, 20_000, 100_000],
+  5: [20, 100, 500, 2_000, 5_000, 20_000],
+  6: [10, 50, 200, 500, 2_000, 10_000],
+  7: [5, 20, 50, 200, 1_000, 5_000],
+  8: [2, 10, 50, 100, 500, 2_000],
+  9: [2, 5, 20, 50, 200, 1_000],
 };
 const COARSEST_BINS = 3;
 const FINEST_BINS = 9;
@@ -34,12 +36,22 @@ const PLACE_BINS: Bins = [2, 10, 100, 1_000, 10_000, 100_000];
 const SHARED_OPACITIES = [0.2, 0.35, 0.6, 0.9, 1, 1, 1] as const;
 const PLACE_OPACITIES = [1, 1, 1, 1, 1, 1, 1] as const;
 
-/** The zoom of the dot tiles a map shows at its own zoom. */
-export const dotTileZoom = (mapZoom: number): number =>
-  Math.min(FINEST_DOT_ZOOM, Math.max(0, Math.floor(mapZoom + Math.log2(FULL_TILE_PX / DOT_TILE_PX))));
+/**
+ * The zoom of the dot tiles a map shows at its own zoom. Panning a globe north or south changes its zoom a little, so
+ * the tiles last shown stay until the zoom is well past the next step: each step recolours every dot.
+ * @param shown The zoom of the tiles the map shows already, if any.
+ */
+export function dotTileZoom(mapZoom: number, shown?: number): number {
+  const finer = mapZoom + Math.log2(FULL_TILE_PX / DOT_TILE_PX);
+  const isNearShown = shown !== undefined && finer > shown - ZOOM_SLACK && finer < shown + 1 + ZOOM_SLACK;
+  return isNearShown ? shown : Math.min(FINEST_DOT_ZOOM, Math.max(0, Math.floor(finer)));
+}
+
+/** Whether the tiles at a zoom have a dot for every place, and count records rounded to a grid square. */
+export const showsEveryPlace = (tileZoom: number): boolean => tileZoom >= FINEST_DOT_ZOOM;
 
 function binsAt(tileZoom: number): Bins {
-  if (tileZoom >= FINEST_DOT_ZOOM) return PLACE_BINS;
+  if (showsEveryPlace(tileZoom)) return PLACE_BINS;
   return SHARED_BINS[Math.min(FINEST_BINS, Math.max(COARSEST_BINS, tileZoom))]!;
 }
 
@@ -48,7 +60,7 @@ export const dotLabels = (tileZoom: number): string[] => [1, ...binsAt(tileZoom)
 
 /** How solid each colour is, as the legend shows it, for the tiles at a zoom. */
 export const dotOpacities = (tileZoom: number): readonly number[] =>
-  tileZoom >= FINEST_DOT_ZOOM ? PLACE_OPACITIES : SHARED_OPACITIES;
+  showsEveryPlace(tileZoom) ? PLACE_OPACITIES : SHARED_OPACITIES;
 
 /** A value for each dot: the one its colour has at its tile's zoom. */
 function byDot(valuesAt: (tileZoom: number) => readonly (string | number)[]): ExpressionSpecification {

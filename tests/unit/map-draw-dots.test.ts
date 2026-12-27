@@ -2,7 +2,8 @@
 /** The dots trial following its stores: when it draws, its status, and its own state. */
 import type { Map as MlMap } from 'maplibre-gl';
 import { $dots, $dotsDrawMap, $dotsState, $dotTileZoom, $isUkOutOfView, retryDots, setDots } from '~/stores/dots';
-import { $taxonKeys } from '~/stores/explorer';
+import { $selectedHex, $taxonKeys } from '~/stores/explorer';
+import { setMapShape } from '~/stores/map-shape';
 import { $flyTo, $mapBounds } from '~/stores/map-messages';
 import { $analyseMode } from '~/stores/mode';
 import { setRamp } from '~/stores/ramp';
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   removeDots: vi.fn(),
   paintDots: vi.fn(),
   dotAt: vi.fn(),
+  ringDot: vi.fn(),
 }));
 vi.mock('~/lib/map/dotTiles', () => ({ loadDotIndex: mocks.load, FINEST_DOT_ZOOM: 12 }));
 vi.mock('~/lib/map/dotLayer', () => ({ ...mocks, DOT_SOURCE: 'dots' }));
@@ -85,7 +87,8 @@ it('puts the dots on and takes them off, and says when their tiles are in', asyn
 
   $dots.set(true);
   await settle();
-  expect(mocks.addDots).toHaveBeenCalledWith(map);
+  expect(mocks.addDots).toHaveBeenCalledWith(map, expect.any(Function));
+  expect(mocks.addDots.mock.calls[0]![1]()).toBe(6);
   getSource.mockReturnValue({});
   listeners['idle']!({});
   expect($dotsState.get()).toEqual({ status: 'ready', index: INDEX });
@@ -134,7 +137,33 @@ it('keeps the zoom of the tiles drawn, for the legend', () => {
   const drawing = drawDots(map);
   expect($dotTileZoom.get()).toBe(6);
   getZoom.mockReturnValue(8.5);
-  listeners['zoom']!({});
+  listeners['move']!({});
   expect($dotTileZoom.get()).toBe(9);
+  drawing.stop();
+});
+
+it('keeps a globe’s tiles through a small change of zoom, as panning makes, but not a flat map’s', () => {
+  const { map, listeners, getZoom } = fakeMap();
+  const drawing = drawDots(map);
+  getZoom.mockReturnValue(4.9);
+  listeners['move']!({});
+  expect($dotTileZoom.get()).toBe(6);
+  setMapShape('flat');
+  listeners['move']!({});
+  expect($dotTileZoom.get()).toBe(5);
+  setMapShape('globe');
+  drawing.stop();
+});
+
+it('rings the dot picked, and drops it when the hexagons come back', async () => {
+  const { map } = fakeMap();
+  $dots.set(true);
+  $selectedHex.set([-1.5, 52.5, 12]);
+  const drawing = drawDots(map);
+  await settle();
+  expect(mocks.ringDot).toHaveBeenLastCalledWith(map, [-1.5, 52.5, 12]);
+  $taxonKeys.set([212]);
+  expect($selectedHex.get()).toBeNull();
+  expect(mocks.ringDot).toHaveBeenLastCalledWith(map, null);
   drawing.stop();
 });

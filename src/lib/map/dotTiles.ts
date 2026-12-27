@@ -18,7 +18,7 @@ const FORMAT = 1;
 const BUNDLED_ZOOM = 10;
 const LENGTH_BYTES = 4;
 /** Files kept in memory: a few screens' worth. */
-const MOST_FILES = 128;
+const MOST_FILES = 256;
 
 /** Which files the bake wrote. */
 export interface DotIndex {
@@ -92,6 +92,18 @@ function fileBytes(path: string): Promise<ArrayBuffer> {
   return bytes;
 }
 
+/** Loads the files around one, so that their dots are ready as the map pans to them. */
+function loadAround(version: string, zoom: number, across: number, down: number): void {
+  for (const nearAcross of [across - 1, across, across + 1]) {
+    for (const nearDown of [down - 1, down, down + 1]) {
+      const name = `${zoom}/${nearAcross}-${nearDown}`;
+      const path = `${version}/${name}.bin`;
+      // One that fails is asked for again when the map needs it.
+      if (opened?.files.has(name) && !files.has(path)) fileBytes(path).catch(() => undefined);
+    }
+  }
+}
+
 /** One tile out of a file: the file starts with the length of each of its tiles, row by row. */
 function tileIn(file: ArrayBuffer, place: number, count: number): Uint8Array<ArrayBuffer> {
   const lengths = new Uint32Array(file, 0, count);
@@ -107,10 +119,13 @@ function unzip(bytes: Uint8Array<ArrayBuffer>): Promise<ArrayBuffer> {
 export async function answerDotTile({ url }: Pick<RequestParameters, 'url'>): Promise<{ data: ArrayBuffer }> {
   const [zoom, column, row] = url.split('://')[1]!.split('/').map(Number) as [number, number, number];
   const depth = Math.max(0, zoom - BUNDLED_ZOOM);
-  const name = `${zoom}/${column >> depth}-${row >> depth}`;
+  const [fileAcross, fileDown] = [column >> depth, row >> depth];
+  const name = `${zoom}/${fileAcross}-${fileDown}`;
   const empty = { data: new ArrayBuffer(0) };
   if (!opened?.files.has(name)) return empty;
-  const file = await fileBytes(`${opened.version}/${name}.bin`);
+  const { version } = opened;
+  const file = await fileBytes(`${version}/${name}.bin`);
+  loadAround(version, zoom, fileAcross, fileDown);
   const across = 1 << depth;
   const tile = tileIn(file, (row % across) * across + (column % across), across * across);
   return tile.length ? { data: await unzip(tile) } : empty;
