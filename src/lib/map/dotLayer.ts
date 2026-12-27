@@ -1,6 +1,6 @@
 /** The dots on a map: a source of baked tiles (dotTiles.ts) and a layer of circles, put in under the place names. */
 import type { ExpressionSpecification, LayerSpecification, Map as MlMap, Source, VectorTileSource } from 'maplibre-gl';
-import { DOT_TILE_PX, dotColour, dotOpacity } from './dotScale';
+import { dotTileSize, dotColour, dotOpacity } from './dotScale';
 import type { DotPoint } from './dotSquare';
 import { DOT_TILES_URL, FINEST_DOT_ZOOM } from './dotTiles';
 import { GBIF_ATTRIBUTION, SPREAD_LAYER } from './style';
@@ -71,6 +71,15 @@ function dotLayer(): LayerSpecification {
   };
 }
 
+type DotSource = VectorTileSource & Pick<Source, 'calculateTileZoom'>;
+
+/** Has the map draw the tiles of a zoom, as it is zoomed now. Does nothing while the dots are off. */
+export function sizeDotTiles(map: MlMap, tileZoom: number): void {
+  const source = map.getSource<DotSource>(DOT_SOURCE);
+  // MapLibre takes no size for vector tiles in the source's own options, though it follows one.
+  if (source) source.tileSize = dotTileSize(map.getZoom(), tileZoom);
+}
+
 /**
  * Puts the dots on a map, over its other data and under the place names. Does nothing while a style loads.
  * @param tileZoom Gives the zoom of the tiles to show, asked whenever the map moves.
@@ -84,11 +93,10 @@ export function addDots(map: MlMap, tileZoom: () => number): void {
     maxzoom: FINEST_DOT_ZOOM,
     attribution: GBIF_ATTRIBUTION,
   });
-  const source = map.getSource<VectorTileSource & Pick<Source, 'calculateTileZoom'>>(DOT_SOURCE)!;
-  // MapLibre takes no size for vector tiles in the source's own options, though its circles follow one.
-  source.tileSize = DOT_TILE_PX;
+  const source = map.getSource<DotSource>(DOT_SOURCE)!;
   // Every tile at one zoom: the globe would otherwise pick each tile's by its distance, and swap them all as it turns.
   source.calculateTileZoom = tileZoom;
+  sizeDotTiles(map, tileZoom());
   map.addLayer(dotLayer(), order[order.indexOf(SPREAD_LAYER) + 1]);
 }
 

@@ -1,7 +1,17 @@
 // @vitest-environment jsdom
 /** The dots' source and layer on a map, and finding the dot under the pointer. */
 import type { Map as MlMap } from 'maplibre-gl';
-import { addDots, dotAt, DOT_LAYER, DOT_SOURCE, paintDots, PICKED_DOT, removeDots, ringDot } from '~/lib/map/dotLayer';
+import {
+  addDots,
+  dotAt,
+  DOT_LAYER,
+  DOT_SOURCE,
+  paintDots,
+  PICKED_DOT,
+  removeDots,
+  ringDot,
+  sizeDotTiles,
+} from '~/lib/map/dotLayer';
 import { SPREAD_LAYER } from '~/lib/map/style';
 
 /** A map with these layers, which only keeps what it is given. */
@@ -10,6 +20,7 @@ function fakeMap(layers: string[]) {
   const map = {
     source,
     getSource: () => source,
+    getZoom: () => 5.5,
     getLayer: (id: string) => (layers.includes(id) ? { id } : undefined),
     getLayersOrder: () => layers,
     addSource: vi.fn(),
@@ -31,6 +42,14 @@ it('draws the dots over the other data and under the names', () => {
   expect(calls.source.tileSize).toBe(256);
   expect(calls.source.calculateTileZoom).toBe(tileZoom);
   expect(calls.addLayer).toHaveBeenCalledWith(expect.objectContaining({ id: DOT_LAYER, type: 'circle' }), 'names');
+});
+
+it('sizes the tiles for the zoom to draw, and only while the dots are on', () => {
+  const { map, calls } = fakeMap([DOT_LAYER]);
+  sizeDotTiles(map, 5);
+  expect(calls.source.tileSize).toBe(512);
+  const bare = { getSource: () => undefined } as unknown as MlMap;
+  expect(() => sizeDotTiles(bare, 5)).not.toThrow();
 });
 
 it('waits for the style, and draws them once', () => {

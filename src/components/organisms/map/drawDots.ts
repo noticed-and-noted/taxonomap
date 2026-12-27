@@ -1,7 +1,16 @@
 /** Draws the dots trial on the page's map while it is on, as its stores ask. */
 import type { Map as MlMap } from 'maplibre-gl';
-import { addDots, DOT_SOURCE, dotAt, paintDots, removeDots, ringDot, type MapDot } from '~/lib/map/dotLayer';
-import { dotTileZoom } from '~/lib/map/dotScale';
+import {
+  addDots,
+  DOT_SOURCE,
+  dotAt,
+  paintDots,
+  removeDots,
+  ringDot,
+  sizeDotTiles,
+  type MapDot,
+} from '~/lib/map/dotLayer';
+import { dotTileZoom, globeDotZoom } from '~/lib/map/dotScale';
 import { loadDotIndex } from '~/lib/map/dotTiles';
 import { $dotsAttempt, $dotsDrawMap, $dotsState, $dotTileZoom } from '~/stores/dots';
 import { $selectedHex, clearHexSelection } from '~/stores/explorer';
@@ -35,11 +44,22 @@ function followLoading(map: MlMap): () => void {
   };
 }
 
+/** The map's zoom for choosing dot tiles: its own when flat, and evened out by latitude on a globe. */
+function dotZoom(map: MlMap): number {
+  const zoom = map.getZoom();
+  if (isMapFlat()) return zoom;
+  const { clientWidth: width, clientHeight: height } = map.getContainer();
+  return globeDotZoom({ lat: map.getCenter().lat, zoom, width, height });
+}
+
 /** Keeps the zoom of the tiles the dots are drawn from, for the map and the legend, until stopped. */
 function followZoom(map: MlMap): () => void {
-  $dotTileZoom.set(dotTileZoom(map.getZoom()));
+  $dotTileZoom.set(dotTileZoom(dotZoom(map)));
   // Not only on `zoom`: panning a globe changes its zoom too. A flat map picks its tiles by its zoom alone.
-  const onMove = () => $dotTileZoom.set(dotTileZoom(map.getZoom(), isMapFlat() ? undefined : $dotTileZoom.get()));
+  const onMove = () => {
+    $dotTileZoom.set(dotTileZoom(dotZoom(map), isMapFlat() ? undefined : $dotTileZoom.get()));
+    sizeDotTiles(map, $dotTileZoom.get());
+  };
   map.on('move', onMove);
   return () => map.off('move', onMove);
 }

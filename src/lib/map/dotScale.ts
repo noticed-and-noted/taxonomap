@@ -4,15 +4,19 @@
  */
 import type { ExpressionSpecification } from 'maplibre-gl';
 import { formatCount, rampColors } from '~/lib/ramp';
+import type { MapView } from '~/lib/richness/view';
 import { FINEST_DOT_ZOOM } from './dotTiles';
+import { fillZoom, zoomDrop } from './occGrid';
 
 type Bins = readonly [number, number, number, number, number, number];
 
 /** How large MapLibre draws a dot tile, in px. Half its usual 512, so a screen takes tiles one zoom finer than its own. */
-export const DOT_TILE_PX = 256;
+const DOT_TILE_PX = 256;
 const FULL_TILE_PX = 512;
 /** How far past a step the map zooms before its dot tiles change. */
 const ZOOM_SLACK = 0.25;
+/** Up to this latitude the zoom MapLibre gives a globe suits its dots. Past it, it is too low for the rest of the view. */
+const EVEN_TO_LAT = 50;
 
 /**
  * The fewest records in each colour after the first, by the tiles' zoom. Set from the world's dots so that about half of
@@ -47,6 +51,29 @@ export function dotTileZoom(mapZoom: number, shown?: number): number {
   const finer = mapZoom + Math.log2(FULL_TILE_PX / DOT_TILE_PX);
   const isNearShown = shown !== undefined && finer > shown - ZOOM_SLACK && finer < shown + 1 + ZOOM_SLACK;
   return isNearShown ? shown : Math.min(FINEST_DOT_ZOOM, Math.max(0, Math.floor(finer)));
+}
+
+/**
+ * A globe's zoom, for choosing its dot tiles. MapLibre lowers the zoom as a globe is centred nearer a pole, by the scale
+ * of the map there, though the globe stays the same size on screen. Seen whole from a pole, that thins out the dots of
+ * every country in view, so this goes by the scale at the edge of the view nearest the equator instead. Close in, all of
+ * the view has much the same scale, and the zoom is left as it is.
+ */
+export function globeDotZoom({ lat, zoom, width, height }: MapView): number {
+  const centreLat = Math.abs(lat);
+  const radiusShare = 2 ** (fillZoom(width, height) - zoom - zoomDrop(centreLat));
+  const seenDegrees = (Math.asin(Math.min(1, radiusShare)) * 180) / Math.PI;
+  const edgeLat = Math.min(centreLat, Math.max(EVEN_TO_LAT, centreLat - seenDegrees));
+  return zoom + zoomDrop(centreLat) - zoomDrop(edgeLat);
+}
+
+/**
+ * The tile size, in px, at which MapLibre picks the tiles of one zoom for a map: it works the zoom out from the size,
+ * and below zoom 5 it takes no other word for it. The finest tiles keep their size, as the map zooms past them.
+ */
+export function dotTileSize(mapZoom: number, tileZoom: number): number {
+  const midStep = FULL_TILE_PX * 2 ** (mapZoom - tileZoom - 0.5);
+  return tileZoom < FINEST_DOT_ZOOM ? midStep : Math.min(DOT_TILE_PX, midStep);
 }
 
 /** Whether the tiles at a zoom have a dot for every place, and count records rounded to a grid square. */

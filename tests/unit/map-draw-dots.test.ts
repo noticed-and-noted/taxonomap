@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   paintDots: vi.fn(),
   dotAt: vi.fn(),
   ringDot: vi.fn(),
+  sizeDotTiles: vi.fn(),
 }));
 vi.mock('~/lib/map/dotTiles', () => ({ loadDotIndex: mocks.load, FINEST_DOT_ZOOM: 12 }));
 vi.mock('~/lib/map/dotLayer', () => ({ ...mocks, DOT_SOURCE: 'dots' }));
@@ -27,8 +28,11 @@ function fakeMap() {
   const getSource = vi.fn();
   const off = vi.fn();
   const getZoom = vi.fn(() => 5);
-  const map = { on: (name: string, listener: () => void) => (listeners[name] = listener), off, getSource, getZoom };
-  return { map: map as unknown as MlMap, listeners, getSource, getZoom, off };
+  const getCenter = vi.fn(() => ({ lng: 0, lat: 0 }));
+  const getContainer = () => ({ clientWidth: 1200, clientHeight: 800 });
+  const on = (name: string, listener: () => void) => (listeners[name] = listener);
+  const map = { on, off, getSource, getZoom, getCenter, getContainer };
+  return { map: map as unknown as MlMap, listeners, getSource, getZoom, getCenter, off };
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -125,6 +129,21 @@ it('keeps a globe’s tiles through a small change of zoom, as panning makes, bu
   setMapShape('flat');
   listeners['move']!({});
   expect($dotTileZoom.get()).toBe(5);
+  setMapShape('globe');
+  drawing.stop();
+});
+
+it('keeps a globe’s dots as fine from a pole as from the equator, and goes by a flat map’s zoom', () => {
+  const { map, listeners, getZoom, getCenter } = fakeMap();
+  const drawing = drawDots(map);
+  getZoom.mockReturnValue(-0.9);
+  getCenter.mockReturnValue({ lng: 0, lat: 85 });
+  listeners['move']!({});
+  expect($dotTileZoom.get()).toBe(2);
+  expect(mocks.sizeDotTiles).toHaveBeenLastCalledWith(map, 2);
+  setMapShape('flat');
+  listeners['move']!({});
+  expect($dotTileZoom.get()).toBe(0);
   setMapShape('globe');
   drawing.stop();
 });
