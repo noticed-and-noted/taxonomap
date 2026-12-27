@@ -1,33 +1,34 @@
-"""Bakes a country's places into map tiles, one dot per place.
+"""Bakes the world's places into map tiles, one dot per place.
 
-Usage: python bake.py PLACES_FILE OUTPUT_DIR SNAPSHOT VERSION
+Usage: python bake.py PLACES_DIR TILES_DIR
 
-PLACES_FILE is places.py's output, and VERSION names the folder in OUTPUT_DIR, so it must change whenever the tiles do.
-A tile is a gzipped Mapbox vector tile, whose features are multi-points, one per number of records (`total`), the
-busiest last so that they draw on top. Each also has its tile's `zoom`, which sets how large its dots are drawn. Tiles
-past zoom BUNDLED share a file with the others under the same zoom BUNDLED tile, as Cloudflare Pages allows 20,000 files
-a site. A file, VERSION/zoom/x-y.bin, is the length of each of its
-tiles (a 32-bit number, 0 for one with no dots), row by row, then the tiles. `src/lib/map/dotTiles.ts` reads them.
+PLACES_DIR is places.py's output. pack.py then packs TILES_DIR into the files the site serves. A tile is a gzipped
+Mapbox vector tile, whose features are multi-points, one per number of records (`total`), the busiest last so that they
+draw on top. Each also has its tile's `zoom`, which sets how large its dots are drawn.
 
 On the finest tiles every place is a dot. On coarser ones the places that share a small square are one dot, with their
 records added up. The dot sits on the busiest of them, not in the middle of the square, as dots in rows would show as a
 grid. So would records rounded to the middle of a 1 km square or larger, so coarser tiles count only `exact` ones.
+
+The world is baked a piece at a time, several at once, down to PIECE_ZOOM. The squares of that zoom, a small part of all
+the places, are kept to bake the coarser zooms from.
 """
 
 import gzip
 import json
+import os
+import shutil
 import sys
 import time
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import duckdb
 import numpy as np
 
-from places import PLACE_BITS
+from places import PIECE_ZOOM, PLACE_BITS
 
-FORMAT = 1
 FINEST = 12
-BUNDLED = 10
 LAYER = b'dots'
 # The page draws a tile 256 to 512 px across, so this is a dot every 1 to 2 px, placed to a quarter of that.
 SQUARES_BITS = 8
@@ -94,80 +95,105 @@ def encode_tile(across: np.ndarray, down: np.ndarray, totals: np.ndarray, extent
     return field(TILE_LAYER, header + features + keys + table + footer)
 
 
-def tile_dots(connection: duckdb.DuckDBPyConnection, zoom: int) -> dict[str, np.ndarray]:
+def open_piece(folder: Path) -> duckdb.DuckDBPyConnection:
+    """A database of one piece's places, each once."""
+    connection = duckdb.connect()
+    connection.execute('set enable_progress_bar=false; set threads=1')
+    connection.execute(
+        f"""create table places as select x, y, sum(total)::ubigint as total, sum(exact)::ubigint as exact
+        from read_parquet('{folder}/*.parquet', hive_partitioning=false) group by all"""
+    )
+    return connection
+
+
+def join_squares(connection: duckdb.DuckDBPyConnection, zoom: int, source: str) -> None:
+    """Makes the table `squares`: a zoom's, each with its records and its busiest place, from places or finer squares."""
+    square = PLACE_BITS - zoom - SQUARES_BITS
+    # Most places tie on one record, so a hash picks among them: the first would always be at one side of its square.
+    busiest = "arg_max(best, {'records': best.records, 'pick': hash(best.x, best.y)})"
+    connection.execute(
+        f"""create or replace table squares as
+        select sum(total)::ubigint as total, {busiest} as best
+        from ({source}) group by best.x >> {square}, best.y >> {square}"""
+    )
+
+
+PLACES_AS_SQUARES = "select exact as total, {'x': x, 'y': y, 'records': exact} as best from places where exact > 0"
+PLACES_AS_DOTS = 'select x, y, total from places'
+SQUARES_AS_DOTS = 'select best.x as x, best.y as y, total from squares'
+
+
+def tile_dots(connection: duckdb.DuckDBPyConnection, zoom: int, source: str) -> dict[str, np.ndarray]:
     """A zoom's dots: each one's tile and its place in the tile, sorted by tile, total and place."""
     bits = FINEST_BITS if zoom == FINEST else SHARED_BITS
     shift = PLACE_BITS - zoom - bits
     mask = (1 << bits) - 1
-    square = 0 if zoom == FINEST else PLACE_BITS - zoom - SQUARES_BITS
-    counted = 'total' if zoom == FINEST else 'exact'
-    # Most places tie on one record, so a hash picks among them: the first would always be at one side of its square.
     return connection.execute(
-        f"""with squares as (select sum({counted})::ubigint as total,
-                    arg_max({{'x': x, 'y': y}}, {{'records': {counted}, 'pick': hash(x, y)}}) as place
-                from places where {counted} > 0 group by x >> {square}, y >> {square}),
-            dots as (select place.x >> {shift} as x, place.y >> {shift} as y, total from squares)
+        f"""with dots as (select x >> {shift} as x, y >> {shift} as y, total from ({source}))
             select (x >> {bits})::bigint as tile_x, (y >> {bits})::bigint as tile_y,
                 (x & {mask})::bigint as across, (y & {mask})::bigint as down, total
             from dots order by tile_x, tile_y, total, across >> {ROUND_TRIP}, down, across"""
     ).fetchnumpy()
 
 
-def bundle(tiles: dict[int, bytes], depth: int) -> bytes:
-    """A file: how long each of its tiles is, then the tiles."""
-    held = [tiles.get(place, b'') for place in range(1 << 2 * depth)]
-    return np.array([len(tile) for tile in held], '<u4').tobytes() + b''.join(held)
-
-
-def file_names(connection: duckdb.DuckDBPyConnection) -> list[tuple[int, int]]:
-    """The zoom BUNDLED tiles that hold a place, across and down. Every zoom's files follow from them."""
-    shift = PLACE_BITS - BUNDLED
-    return connection.execute(
-        f'select distinct (x >> {shift})::integer as across, (y >> {shift})::integer as down from places order by all'
-    ).fetchall()
-
-
-def bake_zoom(connection: duckdb.DuckDBPyConnection, zoom: int, folder: Path, names: list[tuple[int, int]]) -> None:
-    """Writes a zoom's files: one for every tile with a place, even if none of its records count at this zoom."""
-    dots = tile_dots(connection, zoom)
-    folder.mkdir(parents=True)
-    depth = max(0, zoom - BUNDLED)
+def write_tiles(dots: dict[str, np.ndarray], zoom: int, target: Path) -> None:
+    """Writes tiles end to end in TARGET.tiles, and each one's column, row and length in TARGET.npy."""
     extent = 1 << (FINEST_BITS if zoom == FINEST else SHARED_BITS)
     keys, firsts = np.unique(dots['tile_x'] << FINEST | dots['tile_y'], return_index=True)
     edges = [*firsts, len(dots['total'])]
-    over = max(0, BUNDLED - zoom)
-    files: dict[tuple[int, int], dict[int, bytes]] = {(across >> over, down >> over): {} for across, down in names}
-    for key, start, stop in zip(keys.tolist(), edges, edges[1:]):
-        across, down = key >> FINEST, key & (1 << FINEST) - 1
-        content = encode_tile(*(dots[name][start:stop] for name in ('across', 'down', 'total')), extent, zoom)
-        place = (down & (1 << depth) - 1) << depth | across & (1 << depth) - 1
-        files[across >> depth, down >> depth][place] = gzip.compress(content, 9, mtime=0)
-    sizes = [
-        (folder / f'{across}-{down}.bin').write_bytes(bundle(tiles, depth)) for (across, down), tiles in files.items()
-    ]
-    print(
-        f'zoom {zoom}: {len(dots["total"]):,} dots, {len(keys):,} tiles, {len(sizes):,} files,',
-        f'{sum(sizes) / 1e6:.1f} MB, largest {max(sizes) / 1e3:.0f} kB',
-        flush=True,
-    )
+    entries = np.zeros((len(keys), 3), np.uint32)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.with_suffix('.tiles').open('wb') as file:
+        for index, (key, start, stop) in enumerate(zip(keys.tolist(), edges, edges[1:])):
+            content = encode_tile(*(dots[name][start:stop] for name in ('across', 'down', 'total')), extent, zoom)
+            length = file.write(gzip.compress(content, 9, mtime=0))
+            entries[index] = key >> FINEST, key & (1 << FINEST) - 1, length
+    np.save(target.with_suffix('.npy'), entries)
 
 
-def bake(places: str, output: Path, snapshot: str, version: str) -> None:
-    """Writes every zoom's tiles, then the index that names them."""
-    started = time.time()
+def bake_piece(folder: Path, output: Path) -> tuple[int, int]:
+    """Bakes a piece's tiles from PIECE_ZOOM up, keeps its squares, and counts its places and records."""
+    connection = open_piece(folder)
+    write_tiles(tile_dots(connection, FINEST, PLACES_AS_DOTS), FINEST, output / str(FINEST) / folder.name)
+    source = PLACES_AS_SQUARES
+    for zoom in range(FINEST - 1, PIECE_ZOOM - 1, -1):
+        join_squares(connection, zoom, source)
+        write_tiles(tile_dots(connection, zoom, SQUARES_AS_DOTS), zoom, output / str(zoom) / folder.name)
+        source = 'select * from squares'
+    connection.execute(f"copy squares to '{output}/squares/{folder.name}.parquet' (format parquet)")
+    return connection.execute('select count(*), sum(total)::bigint from places').fetchone()
+
+
+def bake_coarse(output: Path) -> None:
+    """Bakes the zooms below PIECE_ZOOM, whole."""
     connection = duckdb.connect()
     connection.execute('set enable_progress_bar=false')
-    connection.execute(f"create table places as from read_parquet('{places}')")
-    names = file_names(connection)
-    for zoom in range(FINEST + 1):
-        bake_zoom(connection, zoom, output / version / str(zoom), names)
-    count, records = connection.execute('select count(*), sum(total)::bigint from places').fetchone()
-    tiles = [f'{across}-{down}' for across, down in names]
-    index = dict(format=FORMAT, version=version, snapshot=snapshot, places=count, records=records, tiles=tiles)
-    (output / 'index.json').write_text(json.dumps(index, separators=(',', ':')))
-    print(f'{count:,} places, {records:,} records, {time.time() - started:.0f} s')
+    source = f"select * from read_parquet('{output}/squares/*.parquet')"
+    for zoom in range(PIECE_ZOOM - 1, -1, -1):
+        join_squares(connection, zoom, source)
+        write_tiles(tile_dots(connection, zoom, SQUARES_AS_DOTS), zoom, output / str(zoom) / 'whole')
+        source = 'select * from squares'
+        print(f'zoom {zoom}', flush=True)
+
+
+def bake(places: Path, output: Path, workers: int) -> None:
+    """Bakes every piece, then the coarser zooms, and notes what they hold."""
+    started = time.time()
+    shutil.rmtree(output, ignore_errors=True)
+    (output / 'squares').mkdir(parents=True)
+    # The largest first, so that none is left running alone at the end.
+    folders = sorted(places.glob('piece=*'), key=lambda folder: -sum(file.stat().st_size for file in folder.iterdir()))
+    counts = []
+    with ProcessPoolExecutor(workers) as pool:
+        for count in pool.map(bake_piece, folders, [output] * len(folders)):
+            counts.append(count)
+            print(f'{time.time() - started:.0f}s piece {len(counts)} of {len(folders)}', flush=True)
+    bake_coarse(output)
+    totals = dict(places=sum(count for count, _ in counts), records=sum(records for _, records in counts))
+    (output / 'totals.json').write_text(json.dumps(totals))
+    print(f'{totals["places"]:,} places, {totals["records"]:,} records, {time.time() - started:.0f} s')
 
 
 if __name__ == '__main__':
-    places_file, output_dir, snapshot_date, version_name = sys.argv[1:]
-    bake(places_file, Path(output_dir), snapshot_date, version_name)
+    places_dir, tiles_dir = sys.argv[1:]
+    bake(Path(places_dir), Path(tiles_dir), max(1, min(8, os.cpu_count() or 1)))
