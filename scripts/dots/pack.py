@@ -1,6 +1,6 @@
 """Packs baked tiles into the files the site serves, few enough for its host.
 
-Usage: python pack.py TILES_DIR OUTPUT_DIR SNAPSHOT VERSION
+Usage: python pack.py TILES_DIR OUTPUT_DIR SNAPSHOT VERSION POLES_FILE
 
 TILES_DIR is bake.py's output, and VERSION names the folder in OUTPUT_DIR, so it must change whenever the tiles do.
 Cloudflare Pages allows 20,000 files a site and the world has millions of tiles, so tiles near each other share a file.
@@ -12,10 +12,11 @@ holds. Then come each one's place in the file's square, row by row, and its leng
 bits, low byte first. index.json names the files. `src/lib/map/dotTiles.ts` reads them.
 
 A group of life's files are packed the same way, in a folder of its own with its own index, VERSION/birds/index.json.
-The main index names those folders.
+The main index names those folders, and POLES_FILE, poles.py's output, which is copied beside them.
 """
 
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -120,7 +121,7 @@ def write_json(path: Path, content: dict) -> None:
     path.write_text(json.dumps(content, separators=(',', ':')))
 
 
-def pack(source: Path, output: Path, snapshot: str, version: str) -> None:
+def pack(source: Path, output: Path, snapshot: str, version: str, poles: Path) -> None:
     """Writes the files of all the dots and of each group's, then the index that names them."""
     zooms = zooms_of(source / EVERYTHING)
     everything = write_set(zooms, smallest_limit(zooms), source / EVERYTHING, output / version)
@@ -132,11 +133,12 @@ def pack(source: Path, output: Path, snapshot: str, version: str) -> None:
         index = write_set(group_zooms, limit, source / name, output / folders[name])
         write_json(output / folders[name] / 'index.json', index)
 
-    write_json(
-        output / 'index.json', dict(format=FORMAT, version=version, snapshot=snapshot, **everything, groups=folders)
-    )
+    poles_path = f'{version}/poles.json'
+    shutil.copyfile(poles, output / poles_path)
+    held = dict(**everything, groups=folders, poles=poles_path)
+    write_json(output / 'index.json', dict(format=FORMAT, version=version, snapshot=snapshot, **held))
 
 
 if __name__ == '__main__':
-    tiles_dir, output_dir, snapshot_date, version_name = sys.argv[1:]
-    pack(Path(tiles_dir), Path(output_dir), snapshot_date, version_name)
+    tiles_dir, output_dir, snapshot_date, version_name, poles_file = sys.argv[1:]
+    pack(Path(tiles_dir), Path(output_dir), snapshot_date, version_name, Path(poles_file))

@@ -16,8 +16,9 @@ version=$(cat "$scripts"/*.{py,txt} | shasum -a 256 | cut -c1-6)
 places=places-$(shasum -a 256 "$scripts/places.py" | cut -c1-6)
 [ -f "$places.done" ] || { venv/bin/python -B "$scripts/places.py" "$places" > "$places.part" && mv "$places.part" "$places.done"; }
 snapshot=$(cat "$places.done")
+venv/bin/python -B "$scripts/poles.py" poles.json "$snapshot"
 venv/bin/python -B "$scripts/bake.py" "$places" tiles
 rm -rf site
 mkdir site
-venv/bin/python -B "$scripts/pack.py" tiles site "$snapshot" "$snapshot-$version"
+venv/bin/python -B "$scripts/pack.py" tiles site "$snapshot" "$snapshot-$version" poles.json
 echo "Baked $snapshot-$version: $(find site -type f | wc -l) files, $(du -sh site | cut -f1)"

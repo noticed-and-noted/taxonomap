@@ -9,8 +9,19 @@ cd "$(dirname "$0")/../../.cache/dots"
 bucket=taxonomap-dots-eu
 wrangler() { npx --yes wrangler@4 "$@"; }
 
-batch_files=1000
-batch_seconds=300
+# Tries a command until it works, waiting longer each time.
+persist() {
+  for attempt in $(seq "$attempts"); do
+    if "$@"; then return; fi
+    sleep $((attempt * batch_seconds))
+  done
+  return 1
+}
+
+# Larger batches fail more often, and each failure sends its whole batch again.
+batch_files=100
+batch_seconds=30
+attempts=5
 
 # Each bake has a folder of its own, so its files never change; the index says which folder is current, so it goes last.
 version=$(node --print 'JSON.parse(fs.readFileSync("site/index.json")).version')
@@ -32,16 +43,16 @@ fi
 for batch in "$batches"/*.json; do
   [ -e "$batch" ] || break
   started=$SECONDS
-  wrangler r2 bulk put "$bucket" --remote --filename "$batch" --content-type application/octet-stream \
+  persist wrangler r2 bulk put "$bucket" --remote --filename "$batch" --content-type application/octet-stream \
     --cache-control 'public, max-age=31536000, immutable'
   mv "$batch" "$batch.done"
   left=$((batch_seconds - SECONDS + started))
   if [ "$left" -gt 0 ]; then sleep "$left"; fi
 done
-for index in site/"$version"/*/index.json; do
-  wrangler r2 object put "$bucket/${index#site/}" --remote --file "$index" --content-type application/json \
+for index in site/"$version"/*/index.json site/"$version"/poles.json; do
+  persist wrangler r2 object put "$bucket/${index#site/}" --remote --file "$index" --content-type application/json \
     --cache-control 'public, max-age=31536000, immutable'
 done
-wrangler r2 object put "$bucket/index.json" --remote --file site/index.json --content-type application/json \
+persist wrangler r2 object put "$bucket/index.json" --remote --file site/index.json --content-type application/json \
   --cache-control no-cache
 echo "Uploaded $version"
