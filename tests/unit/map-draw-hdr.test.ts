@@ -208,6 +208,19 @@ it('stays off when turned off while opening', async () => {
   stop();
 });
 
+it('goes on drawing when turned off and on again at once', async () => {
+  stubScreen(true);
+  const { map, layers } = fakeMap();
+  const stop = drawHdr(map);
+  await settle();
+  $hdr.set(false);
+  $hdr.set(true);
+  await settle();
+  expect(layers).toEqual(LIT);
+  expect($hdrDraws.get()).toBe(true);
+  stop();
+});
+
 it('is offered only by a browser with WebGPU', () => {
   Reflect.deleteProperty(navigator, 'gpu');
   stubScreen(true);

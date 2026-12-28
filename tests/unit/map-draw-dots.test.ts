@@ -223,8 +223,11 @@ it('rings the dot picked, and drops it when the hexagons come back', async () =>
 
 it('hides its dots while the HDR mode draws them', async () => {
   const { map } = fakeMap();
-  $dots.set(true);
   const drawing = drawDots(map);
+  $hdrDraws.set(true);
+  expect(mocks.hideDots).toHaveBeenLastCalledWith(map, 1, true);
+  $hdrDraws.set(false);
+  $dots.set(true);
   await settle();
   $hdrDraws.set(true);
   expect(mocks.hideDots).toHaveBeenLastCalledWith(map, 1, true);
