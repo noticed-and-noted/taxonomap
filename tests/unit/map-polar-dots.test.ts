@@ -50,6 +50,12 @@ it('draws them over the others, in the colours the legend gives', () => {
   expect(calls.addLayer).toHaveBeenCalledOnce();
 });
 
+it('leaves them to the HDR mode, but for the ring', () => {
+  const { map } = fakeMap([DOT_LAYER, 'names']);
+  drawPolarDots(map, DOTS, { ...LOOK, isHidden: true, picked: [2, 86] });
+  expect(setCircles.mock.lastCall![0]).toEqual([expect.objectContaining({ lng: 2, lat: 86, hole: 9 })]);
+});
+
 it('waits for the other dots', () => {
   const { map, calls } = fakeMap([]);
   drawPolarDots(map, DOTS, LOOK);

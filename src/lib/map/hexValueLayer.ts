@@ -34,9 +34,10 @@ export interface HexValueLayer extends CustomLayerInterface {
   setLook: (look: HexLook) => void;
 }
 
-/** A `#rrggbb` colour as numbers. */
+/** A `#rrggbb` colour as numbers, or a `#rgb` one: the build shortens the tokens it can. */
 export function parseHexColour(colour: string): Rgb {
-  const channel = (at: number) => parseInt(colour.slice(at, at + 2), 16) / 255;
+  const whole = colour.length === '#rgb'.length ? colour.replace(/[^#]/g, '$&$&') : colour;
+  const channel = (at: number) => parseInt(whole.slice(at, at + 2), 16) / 255;
   return [channel(1), channel(3), channel(5)];
 }
 

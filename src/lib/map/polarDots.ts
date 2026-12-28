@@ -22,6 +22,8 @@ export interface PolarLook {
   share: number;
   /** The dot picked for the panel, if any. */
   picked: readonly [lng: number, lat: number, ...unknown[]] | null;
+  /** Whether the HDR mode draws them instead, all but the ring. */
+  isHidden?: boolean;
 }
 
 const layers = new WeakMap<MlMap, CircleLayer>();
@@ -33,7 +35,11 @@ function ringAround([lng, lat]: readonly [lng: number, lat: number, ...unknown[]
 }
 
 /** Draws the dots near the poles over the others, or draws them again in a new look. Waits for the others' layer. */
-export function drawPolarDots(map: MlMap, dots: readonly PolarDot[], { tileZoom, share, picked }: PolarLook): void {
+export function drawPolarDots(
+  map: MlMap,
+  dots: readonly PolarDot[],
+  { tileZoom, share, picked, isHidden }: PolarLook,
+): void {
   if (!map.getLayer(DOT_LAYER)) return;
   const layer = layers.get(map) ?? createCircleLayer(POLAR_DOTS);
   layers.set(map, layer);
@@ -42,7 +48,7 @@ export function drawPolarDots(map: MlMap, dots: readonly PolarDot[], { tileZoom,
     map.addLayer(layer, order[order.indexOf(DOT_LAYER) + 1]);
   }
   const styleOf = dotStyle(tileZoom, share);
-  const circles = dots.map(([lng, lat, records]): Circle => {
+  const circles = (isHidden ? [] : dots).map(([lng, lat, records]): Circle => {
     const { colour, opacity } = styleOf(records);
     return { lng, lat, radius: SHARED_RADIUS_PX, colour: parseHexColour(colour), opacity };
   });

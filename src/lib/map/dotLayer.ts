@@ -66,7 +66,7 @@ export function dotRadiusAt(mapZoom: number, tileZoom: number): number {
   return fromRadius + (toRadius - fromRadius) * progress;
 }
 
-function dotLayer(share: number): LayerSpecification {
+function dotLayer({ share, isHidden }: DrawnSet): LayerSpecification {
   return {
     id: DOT_LAYER,
     type: 'circle',
@@ -74,7 +74,7 @@ function dotLayer(share: number): LayerSpecification {
     'source-layer': DOT_TILE_LAYER,
     paint: {
       'circle-color': dotColour(share),
-      'circle-opacity': dotOpacity(share),
+      'circle-opacity': isHidden ? 0 : dotOpacity(share),
       'circle-radius': dotRadius(),
       // One size all over the globe, not smaller where it curves away.
       'circle-pitch-scale': 'viewport',
@@ -86,6 +86,8 @@ function dotLayer(share: number): LayerSpecification {
 export interface DrawnSet {
   name: string;
   share: number;
+  /** Whether the HDR mode draws them instead: here they are clear, but still found under the pointer. */
+  isHidden?: boolean;
 }
 
 type DotSource = VectorTileSource & Pick<Source, 'calculateTileZoom'>;
@@ -101,12 +103,12 @@ export function sizeDotTiles(map: MlMap, tileZoom: number): void {
  * Puts the dots on a map, over its other data and under the place names. Does nothing while a style loads.
  * @param tileZoom Gives the zoom of the tiles to show, asked whenever the map moves.
  */
-export function addDots(map: MlMap, { name, share }: DrawnSet, tileZoom: () => number): void {
+export function addDots(map: MlMap, set: DrawnSet, tileZoom: () => number): void {
   if (!map.getLayer(SPREAD_LAYER) || map.getLayer(DOT_LAYER)) return;
   const order = map.getLayersOrder();
   map.addSource(DOT_SOURCE, {
     type: 'vector',
-    tiles: [dotTilesUrl(name)],
+    tiles: [dotTilesUrl(set.name)],
     maxzoom: FINEST_DOT_ZOOM,
     attribution: GBIF_ATTRIBUTION,
   });
@@ -114,7 +116,7 @@ export function addDots(map: MlMap, { name, share }: DrawnSet, tileZoom: () => n
   // Every tile at one zoom: the globe would otherwise pick each tile's by its distance, and swap them all as it turns.
   source.calculateTileZoom = tileZoom;
   sizeDotTiles(map, tileZoom());
-  map.addLayer(dotLayer(share), order[order.indexOf(SPREAD_LAYER) + 1]);
+  map.addLayer(dotLayer(set), order[order.indexOf(SPREAD_LAYER) + 1]);
 }
 
 function pickedLayer(): LayerSpecification {
@@ -157,6 +159,12 @@ export function removeDots(map: MlMap): void {
 export function paintDots(map: MlMap, share: number): void {
   if (!map.getLayer(DOT_LAYER)) return;
   map.setPaintProperty(DOT_LAYER, 'circle-color', dotColour(share));
+}
+
+/** Hides the dots for the HDR mode's, or shows them again. */
+export function hideDots(map: MlMap, share: number, isHidden: boolean): void {
+  if (!map.getLayer(DOT_LAYER)) return;
+  map.setPaintProperty(DOT_LAYER, 'circle-opacity', isHidden ? 0 : dotOpacity(share));
 }
 
 /** The point of a feature nearest a place: a tile's dots with as many records as each other are one feature. */

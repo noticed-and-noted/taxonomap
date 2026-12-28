@@ -3,6 +3,7 @@
 import type { Map as MlMap } from 'maplibre-gl';
 import { $dots, $dotsDrawMap, $dotSet, $dotsState, $dotTileZoom, $missingDotSets, retryDots } from '~/stores/dots';
 import { $hasPhoto, $selectedHex, $taxonKeys } from '~/stores/explorer';
+import { $hdrDraws } from '~/stores/hdr';
 import { setMapShape } from '~/stores/map-shape';
 import { $analyseMode } from '~/stores/mode';
 import { setRamp } from '~/stores/ramp';
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   removeDots: vi.fn(),
   paintDots: vi.fn(),
   dotAt: vi.fn(),
+  hideDots: vi.fn(),
   ringDot: vi.fn(),
   sizeDotTiles: vi.fn(),
   drawPolarDots: vi.fn(),
@@ -80,7 +82,7 @@ it('puts the dots on and takes them off, and says when their tiles are in', asyn
 
   $dots.set(true);
   await settle();
-  expect(mocks.addDots).toHaveBeenCalledWith(map, { name: 'all', share: 1 }, expect.any(Function));
+  expect(mocks.addDots).toHaveBeenCalledWith(map, { name: 'all', share: 1, isHidden: false }, expect.any(Function));
   expect(mocks.addDots.mock.calls[0]![2]()).toBe(6);
   getSource.mockReturnValue({});
   listeners['idle']!({});
@@ -94,7 +96,12 @@ it('puts the dots on and takes them off, and says when their tiles are in', asyn
   expect(mocks.addDots).toHaveBeenCalledTimes(2);
   setRamp('viridis');
   expect(mocks.paintDots).toHaveBeenCalledWith(map, 1);
-  expect(mocks.drawPolarDots).toHaveBeenLastCalledWith(map, TOTALS.poles, { tileZoom: 6, share: 1, picked: null });
+  expect(mocks.drawPolarDots).toHaveBeenLastCalledWith(map, TOTALS.poles, {
+    tileZoom: 6,
+    share: 1,
+    picked: null,
+    isHidden: false,
+  });
   $dots.set(false);
   expect(mocks.removeDots).toHaveBeenLastCalledWith(map);
   stop();
@@ -113,7 +120,11 @@ it('swaps in a group’s dots once its files are known, unless another was asked
   $taxonKeys.set([212]);
   await settle();
   expect(mocks.addDots).toHaveBeenCalledTimes(2);
-  expect(mocks.addDots).toHaveBeenLastCalledWith(map, { name: 'birds', share: 0.5 }, expect.any(Function));
+  expect(mocks.addDots).toHaveBeenLastCalledWith(
+    map,
+    { name: 'birds', share: 0.5, isHidden: false },
+    expect.any(Function),
+  );
   expect($dotsState.get()).toMatchObject({ status: 'loading', name: 'birds' });
   stop();
 });
@@ -207,5 +218,18 @@ it('rings the dot picked, and drops it when the hexagons come back', async () =>
   $taxonKeys.set([2480498]);
   expect($selectedHex.get()).toBeNull();
   expect(mocks.ringDot).toHaveBeenLastCalledWith(map, null);
+  drawing.stop();
+});
+
+it('hides its dots while the HDR mode draws them', async () => {
+  const { map } = fakeMap();
+  $dots.set(true);
+  const drawing = drawDots(map);
+  await settle();
+  $hdrDraws.set(true);
+  expect(mocks.hideDots).toHaveBeenLastCalledWith(map, 1, true);
+  expect(mocks.drawPolarDots.mock.lastCall![2]).toMatchObject({ isHidden: true });
+  $hdrDraws.set(false);
+  expect(mocks.hideDots).toHaveBeenLastCalledWith(map, 1, false);
   drawing.stop();
 });

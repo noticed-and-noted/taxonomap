@@ -4,6 +4,7 @@
  */
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
+import { readDots } from './hdr/readDots';
 import { packHexes, packedBuffers, type PackedHexes } from './hexTile';
 import { encodeHexTile, storeHexes, type EncodedTile, type EncodeOrder } from './hexTileEncoder';
 import { recordedCells, type RecordedCells } from './worldCells';
@@ -34,6 +35,12 @@ export interface WorldRequest {
   world: ArrayBuffer;
 }
 
+/** A baked tile of dots to read (hdr/readDots.ts), tagged likewise. */
+export interface DotsRequest {
+  id: number;
+  dotTile: ArrayBuffer;
+}
+
 /** The decoded hexes or built tile, or neither if the tile would not decode. */
 export interface WorkerResponse {
   id: number;
@@ -41,6 +48,7 @@ export interface WorkerResponse {
   packed?: PackedHexes;
   encoded?: EncodedTile;
   recorded?: RecordedCells;
+  dots?: Float32Array<ArrayBuffer>;
 }
 
 /**
@@ -70,19 +78,33 @@ function worldRequest({ id, world }: WorldRequest): WorkerResponse {
   }
 }
 
+/** Reads a tile's dots, or nothing when the bytes are not a tile. */
+function dotsRequest({ id, dotTile }: DotsRequest): WorkerResponse {
+  try {
+    return { id, dots: readDots(new VectorTile(new PbfReader(dotTile))) };
+  } catch {
+    // The caller asks again when it next draws the tile.
+    return { id };
+  }
+}
+
+/** Any request the worker takes. */
+export type WorkerRequest = DecodeRequest | EncodeRequest | WorldRequest | DotsRequest;
+
 /** Answers any request. */
-function answer(request: DecodeRequest | EncodeRequest | WorldRequest): WorkerResponse {
+function answer(request: WorkerRequest): WorkerResponse {
+  if ('dotTile' in request) return dotsRequest(request);
   if ('order' in request) return { id: request.id, encoded: encodeHexTile(request.order) };
   return 'world' in request ? worldRequest(request) : decodeRequest(request);
 }
 
 /** The buffers to hand over with an answer rather than copy. */
-function buffersOf({ packed, encoded, recorded }: WorkerResponse): ArrayBuffer[] {
+function buffersOf({ packed, encoded, recorded, dots }: WorkerResponse): ArrayBuffer[] {
   if (packed) return packedBuffers(packed);
-  return [encoded?.bytes, recorded?.buffer].filter((buffer) => buffer !== undefined);
+  return [encoded?.bytes, recorded?.buffer, dots?.buffer].filter((buffer) => buffer !== undefined);
 }
 
-self.addEventListener('message', ({ data }: MessageEvent<DecodeRequest | EncodeRequest | WorldRequest>) => {
+self.addEventListener('message', ({ data }: MessageEvent<WorkerRequest>) => {
   const response = answer(data);
   self.postMessage(response, { transfer: buffersOf(response) });
 });

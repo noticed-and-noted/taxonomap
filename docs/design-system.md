@@ -285,7 +285,8 @@ Spread is the same frame by year, its bars matching the map's settings.
 - **Legend** (`DotsLegend.vue`): "Records per dot" for the current zoom, with each colour as solid as its dots, then how many records and places there are and the snapshot's month.
 - **Tip**: the records there, then whether the dot is one place or several drawn as one.
 - **Picked dot**: a click opens the hexagons' panel, titled "Dot", on the records in the dot's square, and rings the dot in `--accent` (2 px, 9 px out). The area shows only for a shared dot.
-- **HDR glow** (a trial, dark theme only): on an HDR screen the dots of the last colour shine at 1.3 times its light, 3 times from 5 times its least records, and 6 times from 25, with a faint glow 2.5 times the dot's radius. It is the one place a glow is allowed: the data's own light, never the chrome's. The glow carries on where the ramp stops, so the busiest dots stand out in places where most have the last colour. The legend is unchanged.
+- **HDR mode** (a trial, dark theme only, on an HDR screen): dots are light, from a glimmer for one record (0.02 of the screen's white) to 8 times white for the busiest, and the map goes black (`--night`, `--night-land`, with coast and borders in `--night-coast`). It is the one place glows are allowed: the data's own light, never the chrome's. Colours go from green through gold to white with more records, or take a group's own colour when one is picked under What. The legend becomes one gradient, labelled at its ends and middle.
+- **HDR settings** (`HdrSettings.vue`, indented under the mode's switch): sliders for strength and spread, then a switch for each look and effect. On at first: full range, black background, names over the light, colour with heat, group colours, bloom and atmosphere. Off at first: star flares, twinkle and light trails. The last two stay still with Reduce motion on.
 
 ## Stats tab
 

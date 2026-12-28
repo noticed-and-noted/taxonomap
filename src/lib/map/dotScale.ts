@@ -8,7 +8,7 @@ import type { MapView } from '~/lib/richness/view';
 import { FINEST_DOT_ZOOM } from './dotTiles';
 import { fillZoom, zoomDrop } from './occGrid';
 
-type Bins = readonly [number, number, number, number, number, number];
+export type Bins = readonly [number, number, number, number, number, number];
 
 /** How large MapLibre draws a dot tile, in px. Half its usual 512, so a screen takes tiles one zoom finer than its own. */
 const DOT_TILE_PX = 256;
@@ -83,7 +83,7 @@ export const showsEveryPlace = (tileZoom: number): boolean => tileZoom >= FINEST
  * The least records in each colour. A group with a small share of the records takes the steps of a finer zoom, where a
  * dot of all of them has fewer too: one zoom for each time it has a quarter as many.
  */
-function binsAt(tileZoom: number, share: number): Bins {
+export function binsAt(tileZoom: number, share: number): Bins {
   if (showsEveryPlace(tileZoom)) return PLACE_BINS;
   const finerBy = Math.round(-Math.log2(share) / 2);
   return SHARED_BINS[Math.min(FINEST_BINS, tileZoom + finerBy)]!;
@@ -99,18 +99,6 @@ export const dotLabels = (tileZoom: number, share: number): string[] =>
 /** How solid each colour is, as the legend shows it, for the tiles at a zoom. */
 export const dotOpacities = (tileZoom: number): readonly number[] =>
   showsEveryPlace(tileZoom) ? PLACE_OPACITIES : SHARED_OPACITIES;
-
-/** How many times the records of the last colour's least each step of the HDR glow starts at. */
-const GLOW_TIMES = [1, 5, 25] as const;
-
-/**
- * How brightly a dot glows on an HDR screen (glowLayer.ts), by its records: 0 to 2, or -1 for none. The glow carries on
- * where the colours stop, so that among the many dots of the last colour the busiest still stand out.
- */
-export function glowStep(tileZoom: number, share: number): (records: number) => number {
-  const lastColourFrom = binsAt(tileZoom, share).at(-1)!;
-  return (records) => GLOW_TIMES.findLastIndex((times) => records >= lastColourFrom * times);
-}
 
 /** How a dot drawn without MapLibre's expressions looks, by its records, among tiles of a zoom. */
 export function dotStyle(tileZoom: number, share: number): (records: number) => { colour: string; opacity: number } {

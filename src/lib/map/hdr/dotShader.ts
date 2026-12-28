@@ -1,10 +1,10 @@
 /**
- * The glow's WebGPU shader. MapLibre hands our layers its projection as WebGL code, so the part that places a point of a
- * tile is written again here, with the same names as in MapLibre's `_projection_globe.vertex.glsl`, to land each glow
- * exactly on its dot. Like MapLibre's, it measures from a point of the tile when close in, where distances from the middle
- * of the Earth are too coarse for 32-bit numbers.
+ * The WebGPU shader of the HDR mode's dots and star flares. MapLibre hands our layers its projection as WebGL code, so the
+ * part that places a point of a tile is written again here, with the same names as in MapLibre's
+ * `_projection_globe.vertex.glsl`, to land each dot exactly where MapLibre would. Like MapLibre's, it measures from a point
+ * of the tile when close in, where distances from the middle of the Earth are too coarse for 32-bit numbers.
  */
-export const GLOW_SHADER = /* wgsl */ `
+export const DOT_SHADER = /* wgsl */ `
 struct Draw {
   projection_matrix: mat4x4f,
   fallback_matrix: mat4x4f,
@@ -16,20 +16,29 @@ struct Draw {
   is_globe: f32,
   screen: vec2f,
   dot_radius: f32,
-  glow_radius: f32,
-  tints: array<vec4f, 3>,
+  // The records, as a power of two, that have the table's last light.
+  log_peak: f32,
 }
 @group(0) @binding(0) var<uniform> draw: Draw;
+
+struct Frame {
+  seconds: f32,
+  twinkle: f32,
+  flare_radius: f32,
+  // The light of flares, against how much of their picture is added in the end.
+  flare_light: f32,
+  // The light of a dot by its records, from one to the most.
+  lights: array<vec4f, 256>,
+}
+@group(1) @binding(0) var<uniform> frame: Frame;
 
 struct Corner {
   @builtin(position) position: vec4f,
   @location(0) offset: vec2f,
-  @location(1) @interpolate(flat) tint: vec3f,
+  @location(1) @interpolate(flat) light: vec3f,
 }
 
 const PI = 3.141592653589793;
-// How solid the glow is where it meets its dot.
-const GLOW_STRENGTH = 0.15;
 
 fn sin_small(angle: f32) -> f32 {
   let square = angle * angle;
@@ -106,27 +115,53 @@ fn project_tile(place: vec2f) -> vec4f {
   return vec4f(mixed.xy, depth * clamp((draw.transition - 0.2) / 0.8, 0.0, 1.0), mixed.w);
 }
 
-@vertex
-fn place_corner(@builtin(vertex_index) index: u32, @location(0) busy_dot: vec3f) -> Corner {
-  let corners = array(
-    vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(-1.0, 1.0),
-    vec2f(-1.0, 1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0),
-  );
+const CORNERS = array(
+  vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(-1.0, 1.0),
+  vec2f(-1.0, 1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0),
+);
+
+fn light_of(a_dot: vec3f) -> vec3f {
+  let light = frame.lights[u32(clamp(a_dot.z / draw.log_peak, 0.0, 1.0) * 255.0)].rgb;
+  // Each dot shimmers in its own time.
+  let seed = fract(sin(dot(a_dot.xy, vec2f(12.9898, 78.233))) * 43758.5453);
+  return light * (1.0 + frame.twinkle * sin(frame.seconds * (0.8 + seed * 1.6) + seed * PI * 2.0));
+}
+
+fn corner_at(index: u32, a_dot: vec3f, radius: f32) -> Corner {
+  var corners = CORNERS;
   var corner: Corner;
-  corner.offset = corners[index] * draw.glow_radius;
-  corner.tint = draw.tints[u32(busy_dot.z)].rgb;
-  corner.position = project_tile(busy_dot.xy);
+  corner.offset = corners[index] * radius;
+  corner.light = light_of(a_dot);
+  corner.position = project_tile(a_dot.xy);
   corner.position.x += corner.offset.x * 2.0 / draw.screen.x * corner.position.w;
   corner.position.y += corner.offset.y * 2.0 / draw.screen.y * corner.position.w;
   return corner;
 }
 
+@vertex
+fn place_dot(@builtin(vertex_index) index: u32, @location(0) a_dot: vec3f) -> Corner {
+  // A pixel more, to smooth the edge in.
+  return corner_at(index, a_dot, draw.dot_radius + 1.0);
+}
+
 @fragment
-fn shade(corner: Corner) -> @location(0) vec4f {
-  let reach = length(corner.offset);
-  let solid = clamp(draw.dot_radius + 0.5 - reach, 0.0, 1.0);
-  let fade = clamp(1.0 - reach / draw.glow_radius, 0.0, 1.0);
-  let alpha = max(solid, GLOW_STRENGTH * fade * fade);
-  return vec4f(corner.tint * alpha, alpha);
+fn shade_dot(corner: Corner) -> @location(0) vec4f {
+  return vec4f(corner.light * clamp(draw.dot_radius + 0.5 - length(corner.offset), 0.0, 1.0), 1.0);
+}
+
+@vertex
+fn place_flare(@builtin(vertex_index) index: u32, @location(0) a_dot: vec3f) -> Corner {
+  return corner_at(index, a_dot, frame.flare_radius);
+}
+
+@fragment
+fn shade_flare(corner: Corner) -> @location(0) vec4f {
+  // Four thin rays, along and across, each fading outwards.
+  let far = abs(corner.offset) / frame.flare_radius;
+  let ray_width = 0.02 * frame.flare_radius;
+  let near = abs(corner.offset) / ray_width;
+  let along = exp(-near.y * near.y) * (1.0 - far.x) * (1.0 - far.x);
+  let across = exp(-near.x * near.x) * (1.0 - far.y) * (1.0 - far.y);
+  return vec4f(corner.light * frame.flare_light * max(along, across), 1.0);
 }
 `;

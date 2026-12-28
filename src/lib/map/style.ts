@@ -85,6 +85,10 @@ export interface MapColors {
   /** The plain basemap's land fill. */
   land: string;
   text: string;
+  /** The HDR mode's black map: the line of its coast, and of what else it draws on land. */
+  coast?: string;
+  /** How solid place names are, if not as usual. */
+  nameOpacity?: number;
 }
 
 /** The layers drawing each source that is often empty, which are hidden while it is (`drawOverlay`). */
@@ -544,6 +548,7 @@ const DETAIL_LINE_LAYER = /waterway|highway|road|railway|aeroway/;
 const DETAIL_LINE_MIN_ZOOM = 8;
 /** Below this zoom only country and continent names are shown, to keep the data readable. */
 const LABEL_MIN_ZOOM = 5;
+const NAME_OPACITY = 0.9;
 const MAJOR_LABEL_LAYER = /country|continent/;
 
 /** Dark-style fills drawn near-black to match its background, which would show as holes on lifted land. */
@@ -556,9 +561,38 @@ function themeDarkFill(layer: FillLayerSpecification, { bg, land }: MapColors): 
   return layer;
 }
 
+const COAST_WIDTH_PX = 0.7;
+
+/** The edge of the water, as a line. */
+function coastLayer(water: FillLayerSpecification, coast: string): LayerSpecification {
+  const { source, 'source-layer': sourceLayer, filter } = water;
+  return {
+    id: 'coast',
+    type: 'line',
+    source,
+    ...(sourceLayer && { 'source-layer': sourceLayer }),
+    ...(filter && { filter }),
+    paint: { 'line-color': coast, 'line-width': COAST_WIDTH_PX },
+  };
+}
+
+/** The black map's own look: land all of one colour, with roads and borders as faint as the coast. */
+function nightLayers(layers: LayerSpecification[], { bg, land, coast }: MapColors): LayerSpecification[] {
+  if (!coast) return layers;
+  return layers.flatMap((layer): LayerSpecification[] => {
+    if (layer.type === 'line') return [{ ...layer, paint: { ...layer.paint, 'line-color': coast } }];
+    if (layer.type !== 'fill') return [layer];
+    const isWater = layer.id === 'water';
+    // `fill-pattern` would draw over the colour.
+    const { 'fill-pattern': _pattern, ...paint } = layer.paint ?? {};
+    const filled = { ...layer, paint: { ...paint, 'fill-color': isWater ? bg : land } };
+    return isWater ? [filled, coastLayer(layer, coast)] : [filled];
+  });
+}
+
 /** Restyles one basemap layer for the app's theme: flat land, quieter details, haloed labels. */
 function themeBasemapLayer(layer: LayerSpecification, colors: MapColors, theme: Theme): LayerSpecification {
-  const { bg, land, text } = colors;
+  const { bg, land, text, nameOpacity = NAME_OPACITY } = colors;
   if (layer.type === 'background') return { ...layer, paint: { ...layer.paint, 'background-color': land } };
   if (theme === 'dark' && layer.type === 'fill') return themeDarkFill(layer, colors);
   if (layer.type === 'line' && DETAIL_LINE_LAYER.test(layer.id)) {
@@ -570,7 +604,13 @@ function themeBasemapLayer(layer: LayerSpecification, colors: MapColors, theme: 
       ...layer,
       ...(!isMajor && { minzoom: Math.max(layer.minzoom ?? 0, LABEL_MIN_ZOOM) }),
       // Labels sit on top of the data, so give them theme colours and a halo.
-      paint: { ...layer.paint, 'text-color': text, 'text-halo-color': bg, 'text-halo-width': 1.4, 'text-opacity': 0.9 },
+      paint: {
+        ...layer.paint,
+        'text-color': text,
+        'text-halo-color': bg,
+        'text-halo-width': 1.4,
+        'text-opacity': nameOpacity,
+      },
     };
   }
   return layer;
@@ -630,7 +670,10 @@ function spliceOverlay(
   const ours = overlay(colors, data);
   const layers = base.layers.map((layer) => themeBasemapLayer(layer, colors, theme));
   // Not a cut at the first label: OpenFreeMap's dark style puts water names before its roads and buildings.
-  const shapes = layers.filter((layer) => layer.type !== 'symbol');
+  const shapes = nightLayers(
+    layers.filter((layer) => layer.type !== 'symbol'),
+    colors,
+  );
   const labels = layers.filter((layer) => layer.type === 'symbol');
   return {
     ...base,

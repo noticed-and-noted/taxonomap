@@ -1,22 +1,45 @@
 <script setup lang="ts">
-/** The map legend for the dots trial: the records each colour stands for, and what the dots are made from. */
+/**
+ * The map legend for the dots trial: the records each colour stands for, and what the dots are made from. In the HDR mode
+ * the colours run into each other, with no steps to label but the ends and the middle.
+ */
 import { useStore } from '@nanostores/vue';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import LegendAction from '~/components/atoms/LegendAction.vue';
 import { compact, MONTHS } from '~/lib/format';
 import { dotLabels, dotOpacities, showsEveryPlace } from '~/lib/map/dotScale';
-import { rampColors } from '~/lib/ramp';
+import { legendColours, peakRecords } from '~/lib/map/hdr/lights';
+import { formatCount, nice, rampColors } from '~/lib/ramp';
 import { $dotsState, $dotTileZoom, retryDots } from '~/stores/dots';
+import { $hdrDraws } from '~/stores/hdr';
+import { $hdrLook } from '~/stores/hdr-look';
 import { $ramp } from '~/stores/ramp';
+
+const HDR_COLOURS = 32;
 
 const state = useStore($dotsState);
 const dotZoom = useStore($dotTileZoom);
-const labels = computed(() => dotLabels(dotZoom.value, state.value.totals?.share ?? 1));
+const share = computed(() => state.value.totals?.share ?? 1);
+const isHdr = useStore($hdrDraws);
+const look = useStore($hdrLook);
+
+const labels = computed(() => {
+  if (!isHdr.value) return dotLabels(dotZoom.value, share.value);
+  const peak = peakRecords(dotZoom.value, share.value);
+  return [1, nice(Math.sqrt(peak)), peak].map(formatCount);
+});
 const opacities = computed(() => dotOpacities(dotZoom.value));
 const hasFailed = computed(() => state.value.status === 'failed');
 
 const ramp = ref(rampColors());
 const readRamp = () => (ramp.value = rampColors());
+const colours = computed(() => {
+  if (!isHdr.value) return ramp.value;
+  const { name } = state.value;
+  const options = { look: look.value, name, tileZoom: dotZoom.value, share: share.value, ramp: ramp.value };
+  return legendColours(options, HDR_COLOURS);
+});
+const opacityOf = (index: number) => (hasFailed.value || isHdr.value ? 1 : opacities.value[index]);
 let stopRamp: (() => void) | undefined;
 onMounted(() => {
   document.addEventListener('themechange', readRamp);
@@ -40,15 +63,20 @@ const snapshotMonth = computed(() => {
       <p class="mb-1 font-medium text-muted">Records per dot</p>
       <div class="flex h-2.5 overflow-hidden rounded-sm">
         <span
-          v-for="(colour, index) in ramp"
+          v-for="(colour, index) in colours"
           :key="index"
           class="flex-1"
-          :style="{ background: hasFailed ? 'var(--border)' : colour, opacity: hasFailed ? 1 : opacities[index] }"
+          :style="{ background: hasFailed ? 'var(--border)' : colour, opacity: opacityOf(index) }"
         ></span>
       </div>
-      <!-- Each label starts under the colour it is the least of. -->
+      <!-- Each label starts under the colour it is the least of; in the HDR mode, they are the ends and the middle. -->
       <div class="mt-0.5 flex text-subtle tabular-nums" aria-hidden="true">
-        <span v-for="label in labels" :key="label" class="flex-1">{{ label }}</span>
+        <span
+          v-for="label in labels"
+          :key="label"
+          :class="isHdr ? 'flex-1 text-center first:text-left last:text-right' : 'flex-1'"
+          >{{ label }}</span
+        >
       </div>
     </div>
     <p v-if="state.totals" class="mt-2 text-subtle tabular-nums">

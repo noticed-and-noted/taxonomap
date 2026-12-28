@@ -1,12 +1,22 @@
-/** The HDR trial: the busiest dots glow brighter than white (`?hdr=1`, with the dots on), on a screen that can show it. */
-import { atom } from 'nanostores';
+/** The HDR mode of the dots (`?hdr=1`, with the dots on): light brighter than white, on a screen that can show it. */
+import { atom, computed } from 'nanostores';
+import { $hdrLook } from './hdr-look';
 import { codecs, urlAtom } from './url-sync';
 
-/** Whether the viewer has asked for the glow. */
+/** Whether the viewer has asked for it. */
 export const $hdr = urlAtom(codecs.bool('hdr', { scope: 'map' }));
 
-/** Whether the browser can draw the glow and the window is on a screen with room above white for it. */
+/** Whether the browser can draw it and the window is on a screen with room above white for it. */
 export const $canShowHdr = atom(false);
+
+/** Whether it draws the dots now, so the map leaves its own out. */
+export const $hdrDraws = atom(false);
+
+/** What the mode asks of the map's style: the plain map in black, and names dimmed to sit over the light. */
+export const $hdrStyle = computed([$hdrDraws, $hdrLook], (isDrawn, { isNight, hasClearNames }) => ({
+  isNight: isDrawn && isNight,
+  hasDimNames: isDrawn && hasClearNames,
+}));
 
 const HDR_QUERY = '(dynamic-range: high)';
 

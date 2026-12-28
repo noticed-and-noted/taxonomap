@@ -5,6 +5,7 @@ import {
   addDots,
   dotAt,
   dotRadiusAt,
+  hideDots,
   DOT_LAYER,
   DOT_SOURCE,
   paintDots,
@@ -70,6 +71,17 @@ it('colours the dots again', () => {
   expect(calls.setPaintProperty).toHaveBeenCalledWith(DOT_LAYER, 'circle-color', expect.any(Array));
 });
 
+it('hides the dots for the HDR mode’s, and shows them again', () => {
+  const { map, calls } = fakeMap([DOT_LAYER]);
+  hideDots(map, 1, true);
+  expect(calls.setPaintProperty).toHaveBeenLastCalledWith(DOT_LAYER, 'circle-opacity', 0);
+  hideDots(map, 1, false);
+  expect(calls.setPaintProperty).toHaveBeenLastCalledWith(DOT_LAYER, 'circle-opacity', expect.any(Array));
+  const hidden = fakeMap([SPREAD_LAYER]);
+  addDots(hidden.map, { name: 'all', share: 1, isHidden: true }, () => 6);
+  expect(hidden.calls.addLayer.mock.lastCall![0]).toMatchObject({ paint: { 'circle-opacity': 0 } });
+});
+
 it('takes the dots off', () => {
   const { map, calls } = fakeMap([DOT_LAYER]);
   removeDots(map);
@@ -81,6 +93,7 @@ it('leaves a map with no dots alone', () => {
   const { map, calls } = fakeMap([]);
   removeDots(map);
   paintDots(map, 1);
+  hideDots(map, 1, true);
   expect(dotAt(map, { x: 5, y: 5 }, 'fine')).toBeNull();
   expect(calls.removeLayer).not.toHaveBeenCalled();
   expect(calls.setPaintProperty).not.toHaveBeenCalled();
@@ -153,7 +166,7 @@ it('rings nothing while the dots are off', () => {
   expect(calls.addLayer).not.toHaveBeenCalled();
 });
 
-it('sizes a glow as its dot: shared ones with their tile, and places by the steps between zooms', () => {
+it('sizes the HDR mode’s dots as the map’s: shared ones with their tile, and places by the steps between zooms', () => {
   expect(dotRadiusAt(5, 5)).toBe(1.25);
   expect(dotRadiusAt(6, 5)).toBe(2.5);
   expect(dotRadiusAt(11, 12)).toBeCloseTo(1.2);

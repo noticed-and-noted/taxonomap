@@ -4,6 +4,7 @@ import {
   addDots,
   DOT_SOURCE,
   dotAt,
+  hideDots,
   paintDots,
   REACH_PX,
   removeDots,
@@ -16,6 +17,7 @@ import { loadDotSet, type DotTotals } from '~/lib/map/dotTiles';
 import { drawPolarDots, polarDotAt, removePolarDots } from '~/lib/map/polarDots';
 import { $dotsAttempt, $dotsDrawMap, $dotSet, $dotsState, $dotTileZoom, $missingDotSets } from '~/stores/dots';
 import { $selectedHex, clearHexSelection } from '~/stores/explorer';
+import { $hdrDraws } from '~/stores/hdr';
 import { isMapFlat } from '~/stores/map-shape';
 import { $ramp } from '~/stores/ramp';
 
@@ -69,7 +71,12 @@ function followZoom(map: MlMap): () => void {
 /** Draws the dots past the end of the tiles in the others' colours, with the picked one ringed. */
 function drawPoles(map: MlMap): void {
   const { poles = [], share = 1 } = $dotsState.get().totals ?? {};
-  drawPolarDots(map, poles, { tileZoom: $dotTileZoom.get(), share, picked: $selectedHex.get() });
+  drawPolarDots(map, poles, {
+    tileZoom: $dotTileZoom.get(),
+    share,
+    picked: $selectedHex.get(),
+    isHidden: $hdrDraws.get(),
+  });
 }
 
 /** Takes every dot off the map. */
@@ -96,6 +103,10 @@ function followLook(map: MlMap): () => void {
       drawPoles(map);
     }),
     $dotTileZoom.listen(() => drawPoles(map)),
+    $hdrDraws.listen((isHidden) => {
+      hideDots(map, $dotsState.get().totals?.share ?? 1, isHidden);
+      drawPoles(map);
+    }),
   ];
   return () => stops.forEach((stop) => stop());
 }
@@ -104,7 +115,7 @@ function followLook(map: MlMap): () => void {
 function draw(map: MlMap): void {
   const { name, totals } = $dotsState.get();
   if (!totals || name !== $dotSet.get()) return;
-  addDots(map, { name, share: totals.share }, () => $dotTileZoom.get());
+  addDots(map, { name, share: totals.share, isHidden: $hdrDraws.get() }, () => $dotTileZoom.get());
   ringDot(map, $selectedHex.get());
   drawPoles(map);
 }

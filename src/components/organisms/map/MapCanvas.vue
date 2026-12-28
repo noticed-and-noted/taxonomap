@@ -126,6 +126,7 @@ import { flyToLinkedTaxa } from '~/stores/fly-to-taxa';
 import { $locateFailure, flyToLocation } from '~/stores/fly-to-location';
 import { $nearAt, $nearRadius, setNearLocation } from '~/stores/near';
 import { $lightboxOpen } from '~/stores/lightbox';
+import { $hdrDraws, $hdrStyle } from '~/stores/hdr';
 import { $hexOpacity } from '~/stores/hex-opacity';
 import { $mapShape, isMapFlat, type MapShape, setMapShape } from '~/stores/map-shape';
 import { $ramp } from '~/stores/ramp';
@@ -134,7 +135,7 @@ import UiIcon from '~/components/atoms/UiIcon.vue';
 import RecordChange from '~/components/molecules/RecordChange.vue';
 import AnalyseCellTip from './AnalyseCellTip.vue';
 import { drawDots, type DotsDrawing } from './drawDots';
-import { drawGlow } from './drawGlow';
+import { drawHdr } from './drawHdr';
 import { drawRichness, type RichnessDrawing } from './drawRichness';
 import WebglNotice from './WebglNotice.vue';
 
@@ -231,7 +232,9 @@ function setData(source: string, data: GeoJSON.FeatureCollection) {
 /** Turns the globe's rim glow off for the zooms where the rim is outside this size of canvas. */
 function trimAtmosphere() {
   if (!map?.getLayer(SPREAD_LAYER) || !map.getCanvas().clientHeight) return;
-  map.setSky({ ...map.getSky(), 'atmosphere-blend': atmosphereBlend(globeFillsFromZoom(map)) });
+  // The HDR mode draws its own, or none.
+  const blend = $hdrDraws.get() ? 0 : atmosphereBlend(globeFillsFromZoom(map));
+  map.setSky({ ...map.getSky(), 'atmosphere-blend': blend });
 }
 
 /** Below this the grid drops to level 0, whose single tile wraps onto itself and GBIF's cells overlap at the antimeridian. */
@@ -306,10 +309,13 @@ function syncOverlays() {
 }
 
 /** The viewer's choices a style is built from, as one comparable value. */
-const currentStyleChoice = () => `${$basemap.get()} ${theme()}`;
+const currentStyleChoice = () => `${shownBasemap()} ${theme()} ${Object.values($hdrStyle.get()).join(' ')}`;
+
+/** The basemap to draw: the HDR mode's black map is the plain one, whichever is picked. */
+const shownBasemap = () => ($hdrStyle.get().isNight ? 'plain' : $basemap.get());
 
 async function styleFor(): Promise<StyleSpecification> {
-  const style = await buildStyle($basemap.get(), theme(), readMapColors(), {
+  const style = await buildStyle(shownBasemap(), theme(), readMapColors(theme(), $hdrStyle.get()), {
     hexes: occurrenceLayer?.tiles() ?? null,
     selected: selectedData(),
     near: nearData(),
@@ -837,6 +843,16 @@ function onKey(event: KeyboardEvent) {
   }
 }
 
+/** Builds the style again when the HDR mode asks for another, but not for the rest of its look. */
+function listenToStyleChoice(): () => void {
+  let known = currentStyleChoice();
+  return $hdrStyle.listen(() => {
+    const choice = currentStyleChoice();
+    if (choice !== known) void rebuildStyle();
+    known = choice;
+  });
+}
+
 let styleSeq = 0;
 async function rebuildStyle() {
   if (!map) return;
@@ -1026,7 +1042,7 @@ function startDots(page: MlMap) {
   dots = drawDots(page);
   cleanups.push(
     () => dots?.stop(),
-    drawGlow(page),
+    drawHdr(page),
     $dotsDrawMap.listen(() => {
       clearHover();
       clearHexSelection();
@@ -1056,6 +1072,8 @@ function listenToStores() {
   const globeReady = new Promise<void>((resolve) => map?.once('style.load', () => resolve()));
   cleanups.push(
     $basemap.listen(() => void rebuildStyle()),
+    listenToStyleChoice(),
+    $hdrDraws.listen(trimAtmosphere),
     $mapShape.listen(switchShape),
     $mapLoad.listen(onLoadChange),
     ...HEX_PAINT_STORES.map((store) => store.listen(() => paintHexes())),

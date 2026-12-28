@@ -111,6 +111,38 @@ describe('buildStyle', () => {
     expect(layer(light, 'water')['paint']).toBeUndefined();
   });
 
+  it('draws the HDR mode’s black map: land of one colour, a line for the coast, and dimmer names', async () => {
+    const withPark = {
+      ...vectorBase,
+      layers: [
+        ...vectorBase.layers,
+        {
+          id: 'park',
+          type: 'fill',
+          source: 'omt',
+          'source-layer': 'park',
+          paint: { 'fill-color': '#0f0', 'fill-pattern': 'trees' },
+        },
+        { id: 'wood', type: 'fill', source: 'omt', 'source-layer': 'landcover' },
+      ],
+    } as StyleSpecification;
+    const night = { ...COLORS, coast: '#c', nameOpacity: 0.6 };
+    const style = await buildStyle('plain', 'dark', night, DATA, async () => withPark);
+    expect(ids(style).slice(0, 5)).toEqual(['background', 'road_major', 'water', 'coast', 'park']);
+    expect(layer(style, 'water')['paint']).toEqual({ 'fill-color': '#b' });
+    for (const land of ['park', 'wood']) expect(layer(style, land)['paint']).toEqual({ 'fill-color': '#l' });
+    expect(layer(style, 'road_major')['paint']).toEqual({ 'line-color': '#c' });
+    expect(layer(style, 'coast')).toMatchObject({ 'source-layer': 'water', paint: { 'line-color': '#c' } });
+    expect(layer(style, 'place_city')['paint']).toMatchObject({ 'text-opacity': 0.6 });
+  });
+
+  it('draws the coast of water with a filter, or in a source of its own', async () => {
+    const water = { id: 'water', type: 'fill', source: 'sea', filter: ['==', 'class', 'ocean'] };
+    const base = { ...vectorBase, layers: [water] } as unknown as StyleSpecification;
+    const style = await buildStyle('plain', 'dark', { ...COLORS, coast: '#c' }, DATA, async () => base);
+    expect(layer(style, 'coast')).toMatchObject({ source: 'sea', filter: water.filter });
+  });
+
   it('lifts the dark style’s near-black land fills to the land colour, leaving other fills', async () => {
     const withFills = {
       ...vectorBase,

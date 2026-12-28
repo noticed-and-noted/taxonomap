@@ -24,6 +24,7 @@ function addLayer(doesCompile = true, map = fakeLayerMap()) {
 
 it('parses a hex colour', () => {
   expect(parseHexColour('#ff0033')).toEqual([1, 0, 0.2]);
+  expect(parseHexColour('#f03')).toEqual([1, 0, 0.2]);
 });
 
 describe('hex value layer', () => {
