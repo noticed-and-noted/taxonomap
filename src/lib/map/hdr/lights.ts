@@ -1,5 +1,5 @@
 /** The light of each dot in the HDR mode, by its records: how bright, and which colour. */
-import { binsAt } from '../dotScale';
+import { binsAt, showsEveryPlace } from '../dotScale';
 import { parseHexColour, type Rgb } from '../hexValueLayer';
 import type { HdrLook } from '~/stores/hdr-look';
 
@@ -8,8 +8,7 @@ export const LIGHTS = 256;
 /** Numbers for each light: red, green, blue and one unused, as WebGPU spaces them. */
 export const LIGHT_NUMBERS = 4;
 
-/** A lone record's light and the busiest place's, where 1 is the screen's white. */
-const FAINTEST = 0.02;
+/** The busiest place's light, where 1 is the screen's white. */
 const BRIGHTEST = 8;
 /** With the full range off, the busiest dots still shine: from so many times the last colour's records, so bright. */
 const SHINING = [
@@ -19,8 +18,13 @@ const SHINING = [
 ] as const;
 /** The most records lit differently, as times the last colour's least. */
 const PEAK_TIMES = 25;
-/** How bright the ramp's colours are without the full range, by step. */
-const STEP_LIGHTS = [0.03, 0.06, 0.14, 0.3, 0.5, 0.8] as const;
+/**
+ * How the dots brighten with their records. Zoomed out they cover busy land, so most are kept dark for the busiest to
+ * stand out. Close in each place is a dot apart, where most have one record, which should still be seen.
+ * `steps` are the ramp's colours without the full range.
+ */
+const SHARED_CURVE = { faintest: 0.006, steepness: 1.5, steps: [0.01, 0.03, 0.08, 0.2, 0.45, 0.8] } as const;
+const PLACE_CURVE = { faintest: 0.06, steepness: 1, steps: [0.06, 0.1, 0.2, 0.35, 0.55, 0.8] } as const;
 
 /** Colour with heat: forest green, through gold, to white. */
 const HEAT = ['#1d6b45', '#3f9a4c', '#c9a52f', '#ffbe55', '#ffffff'] as const;
@@ -102,10 +106,11 @@ function hueAt(along: number, records: number, options: LightOptions): Rgb {
 }
 
 function brightnessAt(along: number, records: number, options: LightOptions): number {
-  if (options.look.isFullRange) return FAINTEST * (BRIGHTEST / FAINTEST) ** along;
+  const { faintest, steepness, steps } = showsEveryPlace(options.tileZoom) ? PLACE_CURVE : SHARED_CURVE;
+  if (options.look.isFullRange) return faintest * (BRIGHTEST / faintest) ** (along ** steepness);
   const lastLeast = binsAt(options.tileZoom, options.share).at(-1)!;
   const shining = SHINING.find(({ times }) => records >= lastLeast * times);
-  return shining?.light ?? STEP_LIGHTS[stepOf(records, options)]!;
+  return shining?.light ?? steps[stepOf(records, options)]!;
 }
 
 /** The light of dots from one record to `peakRecords`, evenly by the size of the number. */

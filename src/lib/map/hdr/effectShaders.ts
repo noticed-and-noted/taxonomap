@@ -26,7 +26,7 @@ fn shade(pixel: Pixel) -> @location(0) vec4f {
   return vec4f(max(light * amounts.x - 0.001, vec3f(0.0)), 1.0);
 }`;
 
-/** Halves a picture, each pixel the average of those around it. */
+/** Halves a picture, each pixel the average of those around it: `amounts.x` is how bright light must be to spread. */
 export const SHRINK_SHADER = /* wgsl */ `${COVER}
 @fragment
 fn shade(pixel: Pixel) -> @location(0) vec4f {
@@ -36,7 +36,10 @@ fn shade(pixel: Pixel) -> @location(0) vec4f {
   sum += textureSampleLevel(picture, smooth_sampler, pixel.at + step * vec2f(1.0, -1.0), 0.0).rgb;
   sum += textureSampleLevel(picture, smooth_sampler, pixel.at + step * vec2f(-1.0, 1.0), 0.0).rgb;
   sum += textureSampleLevel(picture, smooth_sampler, pixel.at + step * vec2f(1.0, 1.0), 0.0).rgb;
-  return vec4f(sum / 8.0, 1.0);
+  let light = sum / 8.0;
+  let brightest = max(light.r, max(light.g, light.b));
+  // Keeps a little of dim light and most of bright, so that wide faint land doesn't fog over.
+  return vec4f(light * brightest / max(brightest + amounts.x, 1e-6), 1.0);
 }`;
 
 /** Doubles a picture, smoothed, to add to the finer one: `amounts.x` is how much of it. */

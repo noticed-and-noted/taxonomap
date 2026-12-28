@@ -33,13 +33,12 @@ const hasFailed = computed(() => state.value.status === 'failed');
 
 const ramp = ref(rampColors());
 const readRamp = () => (ramp.value = rampColors());
-const colours = computed(() => {
-  if (!isHdr.value) return ramp.value;
+/** The HDR mode's colours, run together. */
+const gradient = computed(() => {
   const { name } = state.value;
   const options = { look: look.value, name, tileZoom: dotZoom.value, share: share.value, ramp: ramp.value };
-  return legendColours(options, HDR_COLOURS);
+  return `linear-gradient(to right, ${legendColours(options, HDR_COLOURS).join(', ')})`;
 });
-const opacityOf = (index: number) => (hasFailed.value || isHdr.value ? 1 : opacities.value[index]);
 let stopRamp: (() => void) | undefined;
 onMounted(() => {
   document.addEventListener('themechange', readRamp);
@@ -61,12 +60,13 @@ const snapshotMonth = computed(() => {
   <div class="text-xs" data-testid="dots-legend">
     <div role="img" :aria-label="`Records per dot, from ${labels[0]} to over ${labels.at(-1)}`">
       <p class="mb-1 font-medium text-muted">Records per dot</p>
-      <div class="flex h-2.5 overflow-hidden rounded-sm">
+      <div v-if="isHdr && !hasFailed" class="h-2.5 rounded-sm" :style="{ background: gradient }"></div>
+      <div v-else class="flex h-2.5 overflow-hidden rounded-sm">
         <span
-          v-for="(colour, index) in colours"
+          v-for="(colour, index) in ramp"
           :key="index"
           class="flex-1"
-          :style="{ background: hasFailed ? 'var(--border)' : colour, opacity: opacityOf(index) }"
+          :style="{ background: hasFailed ? 'var(--border)' : colour, opacity: hasFailed ? 1 : opacities[index] }"
         ></span>
       </div>
       <!-- Each label starts under the colour it is the least of; in the HDR mode, they are the ends and the middle. -->

@@ -131,7 +131,7 @@ describe('buildStyle', () => {
     expect(ids(style).slice(0, 5)).toEqual(['background', 'road_major', 'water', 'coast', 'park']);
     expect(layer(style, 'water')['paint']).toEqual({ 'fill-color': '#b' });
     for (const land of ['park', 'wood']) expect(layer(style, land)['paint']).toEqual({ 'fill-color': '#l' });
-    expect(layer(style, 'road_major')['paint']).toEqual({ 'line-color': '#c' });
+    expect(layer(style, 'road_major')['paint']).toEqual({ 'line-color': '#c', 'line-opacity': 0.5 });
     expect(layer(style, 'coast')).toMatchObject({ 'source-layer': 'water', paint: { 'line-color': '#c' } });
     expect(layer(style, 'place_city')['paint']).toMatchObject({ 'text-opacity': 0.6 });
   });

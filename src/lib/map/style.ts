@@ -562,6 +562,7 @@ function themeDarkFill(layer: FillLayerSpecification, { bg, land }: MapColors): 
 }
 
 const COAST_WIDTH_PX = 0.7;
+const NIGHT_LINE_OPACITY = 0.5;
 
 /** The edge of the water, as a line. */
 function coastLayer(water: FillLayerSpecification, coast: string): LayerSpecification {
@@ -576,11 +577,12 @@ function coastLayer(water: FillLayerSpecification, coast: string): LayerSpecific
   };
 }
 
-/** The black map's own look: land all of one colour, with roads and borders as faint as the coast. */
+/** The black map's own look: land all of one colour, with roads and borders fainter than the coast. */
 function nightLayers(layers: LayerSpecification[], { bg, land, coast }: MapColors): LayerSpecification[] {
   if (!coast) return layers;
   return layers.flatMap((layer): LayerSpecification[] => {
-    if (layer.type === 'line') return [{ ...layer, paint: { ...layer.paint, 'line-color': coast } }];
+    if (layer.type === 'line')
+      return [{ ...layer, paint: { ...layer.paint, 'line-color': coast, 'line-opacity': NIGHT_LINE_OPACITY } }];
     if (layer.type !== 'fill') return [layer];
     const isWater = layer.id === 'water';
     // `fill-pattern` would draw over the colour.

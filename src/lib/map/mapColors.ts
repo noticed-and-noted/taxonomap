@@ -10,7 +10,7 @@ export interface HdrStyle {
   hasDimNames: boolean;
 }
 
-const DIM_NAME_OPACITY = 0.6;
+const DIM_NAME_OPACITY = 0.75;
 
 /**
  * The map style's colours in a theme (the page's, if not given), from its tokens (fallbacks match the dark theme).

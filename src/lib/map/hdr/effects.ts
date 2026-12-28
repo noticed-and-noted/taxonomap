@@ -11,7 +11,9 @@ const RIM_NUMBERS = 8;
 /** A shader takes no fewer numbers than these at once, used or not. */
 const AMOUNT_NUMBERS = 4;
 /** The bloom's light when it is on, and how much a step adds to the finer one: least and most spread. */
-const BLOOM_LIGHT = 3.85;
+const BLOOM_LIGHT = 1.6;
+/** Light this bright, where 1 is white, gives half of itself to the bloom; dimmer light gives less. */
+const BLOOM_FROM = 0.5;
 const LEAST_SPREAD = 0.45;
 const MOST_SPREAD = 1.25;
 
@@ -195,6 +197,9 @@ export function createEffects(device: GPUDevice): Effects {
   const { pipelines, simpleGroup, composeGroup, cover } = createKit(device);
   const trail = createNumbers(device, AMOUNT_NUMBERS);
   const growth = createNumbers(device, AMOUNT_NUMBERS);
+  const bloomFrom = createNumbers(device, AMOUNT_NUMBERS);
+  // Never written, so nought: all light goes on from one step to the next.
+  const allLight = createNumbers(device, AMOUNT_NUMBERS);
   const bloomed = createNumbers(device, AMOUNT_NUMBERS);
   const rimNumbers = createNumbers(device, RIM_NUMBERS);
 
@@ -205,9 +210,10 @@ export function createEffects(device: GPUDevice): Effects {
     },
     drawBloom(encoder, dots, { bloom }, spread) {
       growth.write([growthOf(spread)]);
+      bloomFrom.write([BLOOM_FROM]);
       const pictures = [dots, ...bloom];
       bloom.forEach((view, step) => {
-        const group = simpleGroup(pictures[step]!, growth.resource);
+        const group = simpleGroup(pictures[step]!, (step === 0 ? bloomFrom : allLight).resource);
         coverPass(encoder, view, 'clear', (pass) => cover(pass, pipelines.shrink, group));
       });
       for (let step = bloom.length - 1; step > 0; step--) {

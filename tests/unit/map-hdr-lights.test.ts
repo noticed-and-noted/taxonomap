@@ -30,6 +30,11 @@ it('rises from a glimmer to far past white over the full range', () => {
   brightness.slice(1).forEach((light, index) => expect(light).toBeGreaterThan(brightness[index]!));
 });
 
+it('lights a lone record more where each place is a dot apart', () => {
+  const [close] = lightsOf({ ...optionsFor(), tileZoom: 12 });
+  expect(brightnessOf(close!)).toBeGreaterThan(5 * brightnessOf(lightsOf(optionsFor())[0]!));
+});
+
 it('takes the ramp’s steps without the full range, with only the busiest past white', () => {
   const brightness = lightsOf(optionsFor({ isFullRange: false })).map(brightnessOf);
   // Seven colours, the last with three lights.
