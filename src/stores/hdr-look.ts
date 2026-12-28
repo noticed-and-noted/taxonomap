@@ -7,6 +7,8 @@ export interface HdrLook {
   /** Every dot's brightness from its records, not only the busiest's. */
   isFullRange: boolean;
   isNight: boolean;
+  hasNames: boolean;
+  /** Names over the light, dimmed. */
   hasClearNames: boolean;
   hasHeat: boolean;
   hasGroupColours: boolean;
@@ -27,6 +29,7 @@ export type HdrSwitch = Exclude<keyof HdrLook, 'strength' | 'spread'>;
 export const DEFAULT_HDR_LOOK: HdrLook = {
   isFullRange: true,
   isNight: true,
+  hasNames: true,
   hasClearNames: true,
   hasHeat: true,
   hasGroupColours: true,

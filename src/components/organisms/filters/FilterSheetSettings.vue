@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The map's settings in sections, as macOS settings are: Appearance (basemap on phones, map shape, the dots trial, theme, text size, map colours,
+ * The map's settings in sections, as macOS settings are: Appearance (basemap on phones, map shape, full screen and hiding the controls, the dots trial, theme, text size, map colours,
  * opacity and render scale), Reading, Search and Getting started. Shown in the rail's Settings flyout, whose foot
  * carries the version, and the phone sheet's Map tab, which lists it last.
  */
@@ -13,6 +13,7 @@ import DotsSetting from '~/components/organisms/settings/DotsSetting.vue';
 import HexOpacitySetting from '~/components/organisms/settings/HexOpacitySetting.vue';
 import MapSettings from '~/components/organisms/settings/MapSettings.vue';
 import MapShapeSetting from '~/components/organisms/settings/MapShapeSetting.vue';
+import MapViewSetting from '~/components/organisms/settings/MapViewSetting.vue';
 import OnboardingSettings from '~/components/organisms/settings/OnboardingSettings.vue';
 import ReadingToggles from '~/components/organisms/settings/ReadingToggles.vue';
 import RenderScaleSetting from '~/components/organisms/settings/RenderScaleSetting.vue';
@@ -36,6 +37,7 @@ const uniqueId = useId();
       </div>
       <!-- Phones have no room for the map's own button. -->
       <MapShapeSetting />
+      <MapViewSetting />
       <DotsSetting />
       <!-- Phones have no theme toggle in the header, so Settings holds it, at every width. -->
       <FieldRow label="Theme"><ThemePicker /></FieldRow>

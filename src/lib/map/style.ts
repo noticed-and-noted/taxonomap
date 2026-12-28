@@ -89,6 +89,8 @@ export interface MapColors {
   coast?: string;
   /** How solid place names are, if not as usual. */
   nameOpacity?: number;
+  /** False hides the basemap's place names, which stay in the style for the share card to show. */
+  hasNames?: boolean;
 }
 
 /** The layers drawing each source that is often empty, which are hidden while it is (`drawOverlay`). */
@@ -594,7 +596,7 @@ function nightLayers(layers: LayerSpecification[], { bg, land, coast }: MapColor
 
 /** Restyles one basemap layer for the app's theme: flat land, quieter details, haloed labels. */
 function themeBasemapLayer(layer: LayerSpecification, colors: MapColors, theme: Theme): LayerSpecification {
-  const { bg, land, text, nameOpacity = NAME_OPACITY } = colors;
+  const { bg, land, text, nameOpacity = NAME_OPACITY, hasNames = true } = colors;
   if (layer.type === 'background') return { ...layer, paint: { ...layer.paint, 'background-color': land } };
   if (theme === 'dark' && layer.type === 'fill') return themeDarkFill(layer, colors);
   if (layer.type === 'line' && DETAIL_LINE_LAYER.test(layer.id)) {
@@ -605,6 +607,7 @@ function themeBasemapLayer(layer: LayerSpecification, colors: MapColors, theme: 
     return {
       ...layer,
       ...(!isMajor && { minzoom: Math.max(layer.minzoom ?? 0, LABEL_MIN_ZOOM) }),
+      ...(!hasNames && { layout: { ...layer.layout, visibility: 'none' } }),
       // Labels sit on top of the data, so give them theme colours and a halo.
       paint: {
         ...layer.paint,

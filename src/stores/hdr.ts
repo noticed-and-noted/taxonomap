@@ -12,10 +12,11 @@ export const $canShowHdr = atom(false);
 /** Whether it draws the dots now, so the map leaves its own out. */
 export const $hdrDraws = atom(false);
 
-/** What the mode asks of the map's style: the plain map in black, and names dimmed to sit over the light. */
-export const $hdrStyle = computed([$hdrDraws, $hdrLook], (isDrawn, { isNight, hasClearNames }) => ({
+/** What the mode asks of the map's style: the plain map in black, and names dimmed to sit over the light, or none. */
+export const $hdrStyle = computed([$hdrDraws, $hdrLook], (isDrawn, { isNight, hasNames, hasClearNames }) => ({
   isNight: isDrawn && isNight,
   hasDimNames: isDrawn && hasClearNames,
+  hasNames: !isDrawn || hasNames,
 }));
 
 const HDR_QUERY = '(dynamic-range: high)';

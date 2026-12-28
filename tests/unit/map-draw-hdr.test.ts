@@ -77,7 +77,7 @@ it('draws the dots in the dark theme, on an HDR screen, with the dots on', async
   const stop = drawHdr(map);
   await settle();
   expect(layers).toEqual(LIT);
-  expect($hdrStyle.get()).toEqual({ isNight: true, hasDimNames: true });
+  expect($hdrStyle.get()).toEqual({ isNight: true, hasDimNames: true, hasNames: true });
   for (const [off, on] of [
     [() => setTheme('light'), () => setTheme('dark')],
     [() => move(false), () => move(true)],
@@ -88,7 +88,7 @@ it('draws the dots in the dark theme, on an HDR screen, with the dots on', async
     await settle();
     expect(layers).toEqual(PLAIN);
     expect($hdrDraws.get()).toBe(false);
-    expect($hdrStyle.get()).toEqual({ isNight: false, hasDimNames: false });
+    expect($hdrStyle.get()).toEqual({ isNight: false, hasDimNames: false, hasNames: true });
     on();
     await settle();
     expect(layers).toEqual(LIT);
@@ -125,6 +125,16 @@ it('goes over the names with those not kept clear', async () => {
   setHdrLook({ hasClearNames: true });
   await settle();
   expect(layers).toEqual(LIT);
+  stop();
+});
+
+it('asks for no names only while it draws', async () => {
+  stubScreen(true);
+  setHdrLook({ hasNames: false });
+  const stop = drawHdr(fakeMap().map);
+  expect($hdrStyle.get().hasNames).toBe(true);
+  await settle();
+  expect($hdrStyle.get().hasNames).toBe(false);
   stop();
 });
 

@@ -129,6 +129,7 @@ import { $lightboxOpen } from '~/stores/lightbox';
 import { $hdrDraws, $hdrStyle } from '~/stores/hdr';
 import { $hexOpacity } from '~/stores/hex-opacity';
 import { $mapShape, isMapFlat, type MapShape, setMapShape } from '~/stores/map-shape';
+import { $isMapOnly, followFullscreen, pressViewKey } from '~/stores/map-view-mode';
 import { $ramp } from '~/stores/ramp';
 import { $reading, mapPixelRatio, prefersReducedMotion } from '~/stores/reading';
 import UiIcon from '~/components/atoms/UiIcon.vue';
@@ -137,10 +138,12 @@ import AnalyseCellTip from './AnalyseCellTip.vue';
 import { drawDots, type DotsDrawing } from './drawDots';
 import { drawHdr } from './drawHdr';
 import { drawRichness, type RichnessDrawing } from './drawRichness';
+import ShowControlsButton from './ShowControlsButton.vue';
 import WebglNotice from './WebglNotice.vue';
 
 const container = ref<HTMLDivElement>();
 const unsupported = useStore($mapUnsupported);
+const isMapOnly = useStore($isMapOnly);
 /** Hidden, the canvas drops out of the page's drawing, so zooming a photo doesn't redraw it too. */
 const isLightboxOpen = useStore($lightboxOpen);
 /** A species is being analysed, so a click on a cell pins its details. */
@@ -556,6 +559,8 @@ function onMapFilter(filter: OccurrenceFilter, previous: OccurrenceFilter | unde
 }
 
 function onMove(event: { point: ScreenPoint }) {
+  // The map on its own: no tips.
+  if ($isMapOnly.get()) return;
   // Drawing an area: its outline follows the pointer.
   if ($mode.get() === 'areas' && areaDrawing?.move(placeUnder(event.point))) return;
   // Pin mode: no cell hover, the cursor says a click drops the pin.
@@ -715,6 +720,8 @@ function onClick(event: MapMouseEvent) {
 
 /** A click or Enter on the map: drops Near me's pin, draws or picks an area, or acts on the cell there as the mode does. */
 function pickAt(point: ScreenPoint, lngLat: LngLatPoint) {
+  // What a pick opens is out of sight.
+  if ($isMapOnly.get()) return;
   if ($mapMode.get() === 'pin') {
     setNearLocation(lngLat.lat, lngLat.lng);
     return;
@@ -829,7 +836,7 @@ function onMouseOut() {
 
 function onKey(event: KeyboardEvent) {
   if (!map) return;
-  if (areaDrawing?.key(event.key)) {
+  if (pressViewKey(event) || areaDrawing?.key(event.key)) {
     event.preventDefault();
   } else if (event.key === 'Enter' || event.key === ' ') {
     event.preventDefault();
@@ -949,7 +956,7 @@ function onMoveEnd() {
 }
 
 const MAP_ARIA_LABEL =
-  'Map of occurrence records. Use arrow keys to pan, plus and minus to zoom, Enter to select the cell under the crosshair, Escape to clear.';
+  'Map of occurrence records. Use arrow keys to pan, plus and minus to zoom, Enter to select the cell under the crosshair, Escape to clear, H to hide the controls, F for full screen.';
 
 /** Publishes the map for the share card once its style is in, as there is nothing to copy before that. */
 function publishShareSource(MapClass: MapLibre['Map'], page: MlMap) {
@@ -1051,6 +1058,12 @@ function startDots(page: MlMap) {
   );
 }
 
+/** The switch or button that changed it is gone from the page, so the map takes the focus, and its keys work. */
+function onMapOnly() {
+  clearHover();
+  map?.getCanvas().focus({ preventScroll: true });
+}
+
 /** Redraws the map as a globe or flat. A style still loading takes the shape as it comes in (`syncOverlays`). */
 function switchShape(shape: MapShape) {
   if (!map?.getLayer(SPREAD_LAYER)) return;
@@ -1075,6 +1088,8 @@ function listenToStores() {
     listenToStyleChoice(),
     $hdrDraws.listen(trimAtmosphere),
     $mapShape.listen(switchShape),
+    $isMapOnly.listen(onMapOnly),
+    followFullscreen(),
     $mapLoad.listen(onLoadChange),
     ...HEX_PAINT_STORES.map((store) => store.listen(() => paintHexes())),
     $spreadMap.listen((collection) => drawSpread(collection)),
@@ -1239,7 +1254,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="map-canvas relative size-full" data-testid="map">
+  <div class="map-canvas relative size-full" :class="{ 'map-only': isMapOnly }" data-testid="map">
     <div
       ref="container"
       class="size-full"
@@ -1282,6 +1297,7 @@ onBeforeUnmount(() => {
         More info
       </p>
     </div>
+    <ShowControlsButton v-if="isMapOnly" />
     <WebglNotice v-if="unsupported" />
   </div>
 </template>
@@ -1557,6 +1573,18 @@ onBeforeUnmount(() => {
   .map-canvas .maplibregl-ctrl-attrib.maplibregl-compact-show {
     padding-right: calc(var(--control-size) + 0.25rem);
   }
+}
+
+/* The map on its own: all that floats over it goes but the credits, which the basemap's and GBIF's terms ask for. */
+.app-shell[data-map='full']:has(.map-only) :is(.floating-layer, .floating-layer *),
+.map-only .maplibregl-ctrl-group {
+  /* Pieces inside set their own visibility. */
+  visibility: hidden !important;
+}
+/* With no panel or bottom bar to stand clear of, the credits go in the corner. */
+.map-canvas.map-only .maplibregl-ctrl-bottom-right {
+  bottom: 0.25rem !important;
+  transform: none !important;
 }
 
 /* Pin the "i" button to the bottom so it stays put when the text wraps upwards. */

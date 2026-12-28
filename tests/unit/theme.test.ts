@@ -37,10 +37,12 @@ describe('theme', () => {
   });
 
   it('gives the HDR mode a black map with a coast, and dimmer names', () => {
-    const colors = readMapColors('dark', { isNight: true, hasDimNames: true });
+    const colors = readMapColors('dark', { isNight: true, hasDimNames: true, hasNames: true });
     expect(colors).toMatchObject({ bg: '#000000', land: '#080d0a', coast: '#2b3c33', nameOpacity: 0.75 });
-    const usual = readMapColors('dark', { isNight: false, hasDimNames: false });
+    const usual = readMapColors('dark', { isNight: false, hasDimNames: false, hasNames: true });
     expect(usual).toEqual(readMapColors('dark'));
+    const nameless = readMapColors('dark', { isNight: false, hasDimNames: false, hasNames: false });
+    expect(nameless).toEqual({ ...usual, hasNames: false });
   });
 
   it('applies, saves and announces a new theme', () => {

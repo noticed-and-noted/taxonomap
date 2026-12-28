@@ -1,5 +1,6 @@
 <script setup lang="ts">
 /** The HDR mode's own settings, shown while it is on: how strong its light is, and each effect on or off. */
+import { computed } from 'vue';
 import { useStore } from '@nanostores/vue';
 import ToggleSwitch from '~/components/atoms/ToggleSwitch.vue';
 import SliderRow from '~/components/molecules/SliderRow.vue';
@@ -21,6 +22,7 @@ const TOGGLES: HdrToggle[] = [
     hint: 'From a faint glimmer for one record to the brightest your screen goes',
   },
   { key: 'isNight', label: 'Black background', hint: 'Near-black land and sea, with faint coastlines' },
+  { key: 'hasNames', label: 'Place names', hint: 'Countries, cities and seas named on the map' },
   { key: 'hasClearNames', label: 'Names over the light', hint: 'Dimmed place names, drawn on top of the dots' },
   { key: 'hasHeat', label: 'Colour with heat', hint: 'From green through gold to white, in place of the map colours' },
   { key: 'hasGroupColours', label: 'Group colours', hint: 'A group picked under What glows in a colour of its own' },
@@ -33,6 +35,9 @@ const TOGGLES: HdrToggle[] = [
 
 const look = useStore($hdrLook);
 const reading = useStore($reading);
+
+/** Where names are drawn is no choice with none shown. */
+const toggles = computed(() => TOGGLES.filter(({ key }) => key !== 'hasClearNames' || look.value.hasNames));
 
 const hintOf = ({ hint, isMotion }: HdrToggle) =>
   isMotion && reading.value.reduceMotion ? `${hint}. Still while Reduce motion is on` : hint;
@@ -57,7 +62,7 @@ const hintOf = ({ hint, isMotion }: HdrToggle) =>
       @update:model-value="(spread) => setHdrLook({ spread })"
     />
     <ToggleSwitch
-      v-for="toggle in TOGGLES"
+      v-for="toggle in toggles"
       :key="toggle.key"
       :label="toggle.label"
       :detail="hintOf(toggle)"

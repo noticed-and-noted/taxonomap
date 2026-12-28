@@ -8,6 +8,7 @@ export interface HdrStyle {
   isNight: boolean;
   /** Names dim enough to sit over the light. */
   hasDimNames: boolean;
+  hasNames: boolean;
 }
 
 const DIM_NAME_OPACITY = 0.75;
@@ -27,6 +28,7 @@ export function readMapColors(theme: Theme = currentTheme(), hdr?: HdrStyle): Ma
       text: css('--text', '#f2ede2'),
       ...(hdr?.isNight && { coast: css('--night-coast', '#2b3c33') }),
       ...(hdr?.hasDimNames && { nameOpacity: DIM_NAME_OPACITY }),
+      ...(hdr?.hasNames === false && { hasNames: false }),
     };
   });
 }

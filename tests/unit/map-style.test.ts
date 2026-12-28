@@ -136,6 +136,16 @@ describe('buildStyle', () => {
     expect(layer(style, 'place_city')['paint']).toMatchObject({ 'text-opacity': 0.6 });
   });
 
+  it('hides the place names when asked, on any basemap', async () => {
+    for (const basemap of ['plain', 'satellite'] as const) {
+      const shown = await buildStyle(basemap, 'dark', COLORS, DATA, async () => vectorBase);
+      const hidden = await buildStyle(basemap, 'dark', { ...COLORS, hasNames: false }, DATA, async () => vectorBase);
+      expect(ids(hidden)).toEqual(ids(shown));
+      expect(layer(shown, 'place_city')['layout']).not.toMatchObject({ visibility: 'none' });
+      expect(layer(hidden, 'place_city')['layout']).toMatchObject({ visibility: 'none' });
+    }
+  });
+
   it('draws the coast of water with a filter, or in a source of its own', async () => {
     const water = { id: 'water', type: 'fill', source: 'sea', filter: ['==', 'class', 'ocean'] };
     const base = { ...vectorBase, layers: [water] } as unknown as StyleSpecification;
