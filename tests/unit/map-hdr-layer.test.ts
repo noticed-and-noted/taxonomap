@@ -3,6 +3,7 @@
 import type { CustomRenderMethodInput, Map as MlMap } from 'maplibre-gl';
 import type { TileDraw } from '~/lib/map/hdr/dotPass';
 import { createHdrLayer, type HdrView } from '~/lib/map/hdr/layer';
+import { zoomDrop } from '~/lib/map/occGrid';
 import type { HdrFrame, HdrScreen } from '~/lib/map/hdr/screen';
 import { DEFAULT_HDR_LOOK, type HdrLook } from '~/stores/hdr-look';
 
@@ -68,7 +69,9 @@ function setUp(first: HdrView | null = VIEW) {
     getCanvas: () => ({ width: 800, height: 600 }),
     coveringTiles: vi.fn(() => [{ canonical: { z: 5, x: 15, y: 10 }, wrap: 0 }]),
     getPixelRatio: () => 2,
-    getZoom: () => 5,
+    getZoom: vi.fn(() => 5),
+    getCenter: vi.fn(() => ({ lng: 0, lat: 0 })),
+    getContainer: () => ({ clientWidth: 800, clientHeight: 600 }),
     triggerRepaint: vi.fn(),
   };
   const layer = createHdrLayer(map as unknown as MlMap, screen, () => view);
@@ -141,6 +144,18 @@ it('draws the tiles of the dots’ own zoom, at the screen’s own pixels', () =
   expect(frame.rim.light).toBeGreaterThan(0);
   expect(loaded.trimmed).toEqual([1]);
   expect(render('')[1]).toMatchObject({ isGlobe: false, rim: { light: 0 } });
+});
+
+it('keeps the dots’ size as a globe seen whole turns to a pole, where the map’s own zoom falls', () => {
+  const { map, render } = setUp({ ...VIEW, tileZoom: 2 });
+  loaded.tiles.set('5/15/10', [3]);
+  const radiusAt = (lat: number) => {
+    map.getCenter.mockReturnValue({ lng: 0, lat });
+    map.getZoom.mockReturnValue(1 - zoomDrop(lat));
+    return render()[0][0]!.dotRadius;
+  };
+  expect(radiusAt(70)).toBeCloseTo(radiusAt(50));
+  expect(radiusAt(85)).toBeCloseTo(radiusAt(50));
 });
 
 it('leaves out the effects turned off', () => {

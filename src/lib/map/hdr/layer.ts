@@ -7,6 +7,7 @@ import type { CustomLayerInterface, CustomRenderMethodInput, Map as MlMap } from
 import type { HdrLook } from '~/stores/hdr-look';
 import { dotRadiusAt } from '../dotLayer';
 import type { PolarDot } from '../dotTiles';
+import { dotZoomOf } from '../dotZoom';
 import type { Projection, TileDraw } from './dotPass';
 import { HDR_LAYER } from './layerId';
 import { peakRecords } from './lights';
@@ -125,13 +126,15 @@ function createDotStore(map: MlMap, screen: HdrScreen) {
 /** Each tile's dots, where they go in this frame and how large they are. */
 function drawsFor(map: MlMap, store: ReturnType<typeof createDotStore>, view: HdrView, input: CustomRenderMethodInput) {
   const pixelRatio = map.getPixelRatio();
+  // Not the map's own zoom, which falls as a globe is centred nearer a pole: the dots would shrink away to nothing.
+  const dotZoom = dotZoomOf(map);
   const { tiles, polar } = store.of(view);
   const placed = tilesInView(map, view.tileZoom, tiles);
   const drawOf = ({ buffer, count, busiest }: KeptDots, projection: Projection, tileZoom: number): TileDraw[] => {
     if (!buffer) return [];
     const logPeak = Math.log2(peakRecords(tileZoom, view.share));
     const flares = view.look.hasFlares ? busiest.filter((size) => size >= logPeak * FLARES_FROM).length : 0;
-    const dotRadius = dotRadiusAt(map.getZoom(), tileZoom) * pixelRatio;
+    const dotRadius = dotRadiusAt(dotZoom, tileZoom) * pixelRatio;
     return [{ dots: buffer, count, flares, projection, dotRadius, logPeak }];
   };
   const projectionOf = ({ wrap, ...canonical }: PlacedTile) =>

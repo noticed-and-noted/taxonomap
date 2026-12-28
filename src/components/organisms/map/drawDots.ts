@@ -12,8 +12,9 @@ import {
   sizeDotTiles,
   type MapDot,
 } from '~/lib/map/dotLayer';
-import { dotTileZoom, globeDotZoom } from '~/lib/map/dotScale';
+import { dotTileZoom } from '~/lib/map/dotScale';
 import { loadDotSet, type DotTotals } from '~/lib/map/dotTiles';
+import { dotZoomOf } from '~/lib/map/dotZoom';
 import { drawPolarDots, polarDotAt, removePolarDots } from '~/lib/map/polarDots';
 import { $dotsAttempt, $dotsDrawMap, $dotSet, $dotsState, $dotTileZoom, $missingDotSets } from '~/stores/dots';
 import { $selectedHex, clearHexSelection } from '~/stores/explorer';
@@ -48,20 +49,12 @@ function followLoading(map: MlMap): () => void {
   };
 }
 
-/** The map's zoom for choosing dot tiles: its own when flat, and evened out by latitude on a globe. */
-function dotZoom(map: MlMap): number {
-  const zoom = map.getZoom();
-  if (isMapFlat()) return zoom;
-  const { clientWidth: width, clientHeight: height } = map.getContainer();
-  return globeDotZoom({ lat: map.getCenter().lat, zoom, width, height });
-}
-
 /** Keeps the zoom of the tiles the dots are drawn from, for the map and the legend, until stopped. */
 function followZoom(map: MlMap): () => void {
-  $dotTileZoom.set(dotTileZoom(dotZoom(map)));
+  $dotTileZoom.set(dotTileZoom(dotZoomOf(map)));
   // Not only on `zoom`: panning a globe changes its zoom too. A flat map picks its tiles by its zoom alone.
   const onMove = () => {
-    $dotTileZoom.set(dotTileZoom(dotZoom(map), isMapFlat() ? undefined : $dotTileZoom.get()));
+    $dotTileZoom.set(dotTileZoom(dotZoomOf(map), isMapFlat() ? undefined : $dotTileZoom.get()));
     sizeDotTiles(map, $dotTileZoom.get());
   };
   map.on('move', onMove);
