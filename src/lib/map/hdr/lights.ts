@@ -1,5 +1,6 @@
 /** The light of each dot in the HDR mode, by its records: how bright, and which colour. */
-import { binsAt, showsEveryPlace } from '../dotScale';
+import { binsAt } from '../dotScale';
+import { FINEST_DOT_ZOOM } from '../dotTiles';
 import { parseHexColour, type Rgb } from '../hexValueLayer';
 import type { HdrLook } from '~/stores/hdr-look';
 
@@ -18,13 +19,18 @@ const SHINING = [
 ] as const;
 /** The most records lit differently, as times the last colour's least. */
 const PEAK_TIMES = 25;
+/** The legend names the peak, so it is a round number. */
+const PEAK_DIGITS = 2;
 /**
  * How the dots brighten with their records. Zoomed out they cover busy land, so most are kept dark for the busiest to
  * stand out. Close in each place is a dot apart, where most have one record, which should still be seen.
+ * Between the two they blend, or dots with few records would go out as the map zooms past the step.
  * `steps` are the ramp's colours without the full range.
  */
 const SHARED_CURVE = { faintest: 0.006, steepness: 1.5, steps: [0.01, 0.03, 0.08, 0.2, 0.45, 0.8] } as const;
 const PLACE_CURVE = { faintest: 0.06, steepness: 1, steps: [0.06, 0.1, 0.2, 0.35, 0.55, 0.8] } as const;
+/** The finest tiles lit wholly by the shared curve; past it each zoom is nearer the places' one. */
+const LAST_SHARED_ZOOM = 8;
 
 /** Colour with heat: forest green, through gold, to white. */
 const HEAT = ['#1d6b45', '#3f9a4c', '#c9a52f', '#ffbe55', '#ffffff'] as const;
@@ -61,8 +67,18 @@ export interface LightOptions {
   ramp: readonly string[];
 }
 
+/** How far tiles of a zoom are from the shared curve (0) to the places' one (1). */
+const closenessOf = (tileZoom: number): number =>
+  Math.min(1, Math.max(0, (tileZoom - LAST_SHARED_ZOOM) / (FINEST_DOT_ZOOM - LAST_SHARED_ZOOM)));
+
+/** A number a share of the way from one to another, by ratio, as both light and records are judged. */
+const blend = (from: number, to: number, share: number): number => from ** (1 - share) * to ** share;
+
 /** The records that have the brightest light, among tiles of a zoom. */
-export const peakRecords = (tileZoom: number, share: number): number => binsAt(tileZoom, share).at(-1)! * PEAK_TIMES;
+export function peakRecords(tileZoom: number, share: number): number {
+  const [shared, places] = [tileZoom, FINEST_DOT_ZOOM].map((zoom) => binsAt(zoom, share).at(-1)! * PEAK_TIMES);
+  return Number(blend(shared!, places!, closenessOf(tileZoom)).toPrecision(PEAK_DIGITS));
+}
 
 const toLight = (value: number) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
 const fromLight = (light: number) => (light <= 0.0031308 ? light * 12.92 : 1.055 * light ** (1 / 2.4) - 0.055);
@@ -106,11 +122,17 @@ function hueAt(along: number, records: number, options: LightOptions): Rgb {
 }
 
 function brightnessAt(along: number, records: number, options: LightOptions): number {
-  const { faintest, steepness, steps } = showsEveryPlace(options.tileZoom) ? PLACE_CURVE : SHARED_CURVE;
-  if (options.look.isFullRange) return faintest * (BRIGHTEST / faintest) ** (along ** steepness);
+  const closeness = closenessOf(options.tileZoom);
+  if (options.look.isFullRange) {
+    const faintest = blend(SHARED_CURVE.faintest, PLACE_CURVE.faintest, closeness);
+    const steepness = blend(SHARED_CURVE.steepness, PLACE_CURVE.steepness, closeness);
+    return faintest * (BRIGHTEST / faintest) ** (along ** steepness);
+  }
   const lastLeast = binsAt(options.tileZoom, options.share).at(-1)!;
   const shining = SHINING.find(({ times }) => records >= lastLeast * times);
-  return shining?.light ?? steps[stepOf(records, options)]!;
+  if (shining) return shining.light;
+  const step = stepOf(records, options);
+  return blend(SHARED_CURVE.steps[step]!, PLACE_CURVE.steps[step]!, closeness);
 }
 
 /** The light of dots from one record to `peakRecords`, evenly by the size of the number. */

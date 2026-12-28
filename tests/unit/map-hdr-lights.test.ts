@@ -35,6 +35,22 @@ it('lights a lone record more where each place is a dot apart', () => {
   expect(brightnessOf(close!)).toBeGreaterThan(5 * brightnessOf(lightsOf(optionsFor())[0]!));
 });
 
+it('lights few records more at each zoom towards every place, with no sudden step', () => {
+  for (const isFullRange of [true, false]) {
+    const faintest = [7, 8, 9, 10, 11, 12].map((tileZoom) =>
+      brightnessOf(lightsOf({ ...optionsFor({ isFullRange }), tileZoom })[0]!),
+    );
+    expect(faintest[0]).toBe(faintest[1]);
+    faintest.slice(2).forEach((light, index) => {
+      expect(light).toBeGreaterThan(faintest[index + 1]!);
+      expect(light).toBeLessThan(2 * faintest[index + 1]!);
+    });
+  }
+  expect([8, 9, 10, 11, 12].map((tileZoom) => peakRecords(tileZoom, 1))).toEqual([
+    50_000, 79_000, 250_000, 790_000, 2_500_000,
+  ]);
+});
+
 it('takes the ramp’s steps without the full range, with only the busiest past white', () => {
   const brightness = lightsOf(optionsFor({ isFullRange: false })).map(brightnessOf);
   // Seven colours, the last with three lights.
