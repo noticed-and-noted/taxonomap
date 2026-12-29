@@ -66,6 +66,7 @@ describe('one record', () => {
     const facts = recordFacts(record({ locality: 'Clifton', datasetName: 'Bird survey' }));
     expect(facts.map(({ label }) => label)).toEqual(expect.arrayContaining(['Where', 'Source']));
     expect(facts.map(({ label }) => label)).not.toContain('By');
+    expect(recordFacts(record({ publisher: 'Museum' })).at(-1)).toMatchObject({ value: 'Museum' });
     expect(accuracyText(within())).toBeUndefined();
     expect(accuracyText(within(30))).toBe('Accurate to 30 m');
   });

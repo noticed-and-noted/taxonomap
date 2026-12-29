@@ -82,3 +82,8 @@ it('finds the busiest in reach, on the pole in view only', () => {
   removePolarDots(map);
   expect(calls.removeLayer).toHaveBeenCalledWith(POLAR_DOTS);
 });
+
+it('reads short and long hex colours', () => {
+  expect(parseHexColour('#f00')).toEqual([1, 0, 0]);
+  expect(parseHexColour('#0000ff')).toEqual([0, 0, 1]);
+});

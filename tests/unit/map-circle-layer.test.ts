@@ -7,8 +7,8 @@ const DOT: Circle = { lng: 90, lat: 88, radius: 2, colour: [1, 0, 0], opacity: 0
 const CORNER_COUNT = 6;
 const CORNER_NUMBERS = 10;
 
-function setUp() {
-  const { gl, calls } = fakeGl();
+function setUp(doesCompile = true) {
+  const { gl, calls } = fakeGl(doesCompile);
   const map = fakeLayerMap();
   const layer = createCircleLayer('circles');
   return { calls, gl, layer, map, add: () => layer.onAdd!(map, gl), remove: () => layer.onRemove!(map, gl) };
@@ -61,4 +61,11 @@ it('draws nothing with no circles, or off the map', () => {
   expect(calls['drawArrays']).toBeUndefined();
   remove();
   expect(calls['deleteBuffer']).toHaveLength(1);
+});
+
+it('says why a shader does not compile', () => {
+  const { add, gl, layer } = setUp(false);
+  add();
+  layer.setCircles([DOT]);
+  expect(() => layer.render(gl, renderInput('globe'))).toThrow('line 1');
 });

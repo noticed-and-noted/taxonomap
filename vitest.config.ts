@@ -21,7 +21,6 @@ export default defineConfig({
       exclude: [
         'src/**/*.d.ts',
         '**/types.ts',
-        'src/components/organisms/site/omniboxOptions.ts',
         'src/lib/plot.ts',
         'src/lib/gbif/index.ts',
       ],

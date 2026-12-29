@@ -66,7 +66,8 @@ export function peakRecords(tileZoom: number, share: number): number {
   return Number(blend(shared!, places!, closenessOf(tileZoom)).toPrecision(PEAK_DIGITS));
 }
 
-const toLight = (value: number) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+/** Without the straight part near black, which none of our colours reach. */
+const toLight = (value: number) => ((value + 0.055) / 1.055) ** 2.4;
 const fromLight = (light: number) => (light <= 0.0031308 ? light * 12.92 : 1.055 * light ** (1 / 2.4) - 0.055);
 
 /** A light with its strongest part raised to 1. */

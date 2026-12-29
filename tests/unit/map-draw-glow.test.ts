@@ -211,3 +211,23 @@ it('is offered only by a browser with WebGPU', () => {
   expect($canShowHdr.get()).toBe(false);
   stop();
 });
+
+it('opens a new canvas when the graphics card drops it, and leaves the light out while the style is away', async () => {
+  stubScreen(true);
+  const { map, layers } = fakeMap();
+  const stop = drawGlow(map);
+  await settle();
+  const lose = mocks.open.mock.lastCall![0] as () => void;
+  lose();
+  await settle();
+  expect(mocks.open).toHaveBeenCalledTimes(2);
+  expect(layers).toEqual(LIT);
+  $dotsState.set({ status: 'ready', name: 'all', totals: { ...TOTALS } });
+  await settle();
+  expect(layers).toEqual(LIT);
+  layers.length = 0;
+  $dotsState.set({ status: 'loading', name: 'all', totals: TOTALS });
+  await settle();
+  expect(layers).toEqual([]);
+  stop();
+});

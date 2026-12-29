@@ -356,6 +356,30 @@ describe('currentShareFrame', () => {
   });
 });
 
+describe('Dots', () => {
+  const totals = { places: 384_700_000, records: 3_590_000_000, snapshot: '2026-12-01', share: 1, poles: [] };
+
+  it('waits for the dots, then says how many there are', async () => {
+    const stores = await loadAt('?dots=1');
+    const { $dotsState } = await import('~/stores/dots');
+    expect(stores.$shareBlockedReason.get()).toBe('The dots have not loaded yet');
+    expect((await stores.shareWords()).subtitle).toBe('');
+    expect(stores.currentShareFrame('light')).toEqual({ kind: 'dots', set: { name: 'all', share: 1, theme: 'light' } });
+    $dotsState.set({ status: 'ready', name: 'all', totals: { ...totals, share: 0.5 } });
+    expect(stores.$shareBlockedReason.get()).toBeNull();
+    expect(await stores.shareWords()).toMatchObject({
+      title: 'Every place life has been recorded',
+      subtitle: '3.6B records at 384.7M places',
+    });
+    expect(stores.currentShareFrame()).toMatchObject({ set: { share: 0.5 } });
+  });
+
+  it('names the group shown', async () => {
+    const stores = await loadAt('?dots=1&taxon=212');
+    expect((await stores.shareWords()).title).toBe('Birds, everywhere they are recorded');
+  });
+});
+
 describe('shareTimeline', () => {
   it('is null for a still', async () => {
     expect((await loadAt('')).shareTimeline()).toBeNull();

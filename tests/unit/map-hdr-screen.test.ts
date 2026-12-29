@@ -198,3 +198,15 @@ it('says when the graphics card drops it, but not when it closed itself', async 
   expect(document.querySelector('canvas')).toBeNull();
   expect(closed.calls['destroy']).toHaveLength(1);
 });
+
+it('tells the shader whether the screen goes past white', async () => {
+  const { calls, open } = setUp();
+  const screen = (await open())!;
+  const sentPastWhite = (isHdr: boolean) => {
+    calls['writeBuffer'] = [];
+    screen.draw([], { ...FRAME, isHdr, brightness: 0.75 });
+    const numbers = calls['writeBuffer']!.map((call) => [...(call[2] as Float32Array)]);
+    return numbers.find(([, brightness]) => brightness === 0.75)![2];
+  };
+  expect([sentPastWhite(true), sentPastWhite(false)]).toEqual([1, 0]);
+});

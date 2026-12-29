@@ -40,7 +40,6 @@ export function turnGlobe(map: MlMap): () => void {
   let isTurning = false;
 
   const turnOn = () => {
-    if (!isTurning) return;
     const { lng, lat } = map.getCenter();
     map.easeTo({ center: [lng + LEG_DEGREES, lat], duration: LEG_MS, easing: (share) => share });
   };

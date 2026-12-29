@@ -1,6 +1,7 @@
 /** Dots on the share card's map: the page's own are replaced, and the dark theme gets a halo for the glow. */
 import type { Map as MlMap } from 'maplibre-gl';
 import { DOT_LAYER, DOT_SOURCE } from '~/lib/map/dotLayer';
+import { dotTileZoom } from '~/lib/map/dotScale';
 import { ROUNDED_SQUARE, showShareDots, type DotFrame } from '~/lib/map/shareDots';
 import { SPREAD_LAYER } from '~/lib/map/style';
 
@@ -47,5 +48,10 @@ describe('dots to share', () => {
     showShareDots(map as unknown as MlMap, frameIn('dark'));
     expect(map.once).toHaveBeenCalledWith('style.load', expect.any(Function));
     expect(mocks.addDots).not.toHaveBeenCalled();
+    map.getLayer.mockReturnValue({});
+    (map.once.mock.lastCall![1] as () => void)();
+    expect(mocks.addDots).toHaveBeenCalledOnce();
+    const tileZoomNow = mocks.addDots.mock.lastCall![2] as () => number;
+    expect(tileZoomNow()).toBe(dotTileZoom(5));
   });
 });

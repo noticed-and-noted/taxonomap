@@ -55,6 +55,49 @@ describe('Dots mode', () => {
   });
 });
 
+it('has nothing to open in Explore with no dot picked', async () => {
+  const loaded = await loadDots('?dots=1');
+  loaded.exploreDot();
+  expect(loaded.$mode.get()).toBe('dots');
+});
+
+it('reads records only where each place has its own dot', async () => {
+  const loaded = await loadDots('?dots=1');
+  const { $isPlacePicked } = await import('~/stores/dots');
+  expect($isPlacePicked.get()).toBe(false);
+  loaded.$selectedHex.set([0, 0, 5]);
+  expect($isPlacePicked.get()).toBe(false);
+  loaded.$selectedHex.set([0, 0, 12]);
+  expect($isPlacePicked.get()).toBe(true);
+});
+
+describe('a link to Dots', () => {
+  it('drops the filters dots lack, but keeps a group', async () => {
+    const other = await loadDots('?dots=1&taxon=5231190&photo=1&panel=results');
+    other.settleModeLink();
+    expect(other.$taxonKeys.get()).toEqual([]);
+    expect(other.$hasPhoto.get()).toBe(false);
+    expect(other.$panel.get()).toBe('none');
+    const birds = await loadDots(`?dots=1&taxon=${BIRDS}&hex=1.5,2.25,7`);
+    birds.settleModeLink();
+    expect(birds.$taxonKeys.get()).toEqual([BIRDS]);
+    expect(birds.$panel.get()).toBe('hex');
+  });
+});
+
+describe('Group, the one filter', () => {
+  it('stays picked on the way in, and closes the flyouts of the others', async () => {
+    const loaded = await loadDots(`?taxon=${BIRDS}`);
+    loaded.$railOpen.set('when');
+    loaded.setMapMode('dots');
+    expect(loaded.$taxonKeys.get()).toEqual([BIRDS]);
+    expect(loaded.$railOpen.get()).toBeNull();
+    const { $groupCounts, $visibleFilterGroups } = await import('~/lib/filter-groups');
+    expect($visibleFilterGroups.get().map(({ label }) => label)).toEqual(['Group']);
+    expect($groupCounts.get().what).toBe(0);
+  });
+});
+
 describe('the title screen', () => {
   it('shows once, and never over the other modes', async () => {
     expect((await loadDots('')).$dotsIntroOpen.get()).toBe(false);
@@ -67,6 +110,20 @@ describe('the title screen', () => {
 
   it('stays out of the way of a link to a place', async () => {
     expect((await loadDots('?dots=1&view=-1.50,52.50,5.0')).$dotsIntroOpen.get()).toBe(false);
+  });
+});
+
+describe('in a browser that blocks storage', () => {
+  it('still shows and puts away the title screen', async () => {
+    const blocked = () => {
+      throw new Error('blocked');
+    };
+    vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked });
+    const loaded = await loadDots('?dots=1');
+    expect(loaded.$dotsIntroOpen.get()).toBe(true);
+    loaded.finishDotsIntro();
+    expect(loaded.$dotsIntroOpen.get()).toBe(false);
+    vi.unstubAllGlobals();
   });
 });
 

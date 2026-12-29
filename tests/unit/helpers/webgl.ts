@@ -21,22 +21,11 @@ export function fakeGl(doesCompile = true) {
 }
 
 const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
-const PLACE_IN_MATRIX = 12;
 
-/** What our layers ask of the map they are on: a globe, or flat between two longitudes. */
-export function fakeLayerMap(flatView?: { west: number; east: number }) {
-  const map = {
-    triggerRepaint: vi.fn(),
-    getPixelRatio: () => 2,
-    getRenderWorldCopies: () => !!flatView,
-    getBounds: () => ({ getWest: () => flatView!.west, getEast: () => flatView!.east }),
-  };
+/** What our layers ask of the map they are on. */
+export function fakeLayerMap() {
+  const map = { triggerRepaint: vi.fn(), getPixelRatio: () => 2 };
   return map as unknown as MlMap & typeof map;
-}
-
-/** How many worlds east each draw was moved, from the matrices a layer sent (two are set before the first draw). */
-export function worldsDrawn(calls: Record<string, unknown[][]>): number[] {
-  return calls['uniformMatrix4fv']!.slice(2).map((call) => (call[2] as Float32Array)[PLACE_IN_MATRIX]!);
 }
 
 /** What MapLibre passes a custom layer to draw with. */

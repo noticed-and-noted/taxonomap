@@ -24,5 +24,6 @@ describe('nearest town', () => {
   it('is none where all are far, or the basemap has no names', () => {
     expect(nearestTown(mapWith([town('Bristol', -2.6, 51.45)]), [10, 51])).toBeNull();
     expect(nearestTown(mapWith([town('Bristol', -2.6, 51.45)], []), [-2.6, 51.45])).toBeNull();
+    expect(nearestTown({ getStyle: () => undefined } as unknown as MlMap, [0, 0])).toBeNull();
   });
 });
