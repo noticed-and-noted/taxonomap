@@ -8,16 +8,15 @@ import type { DotLook } from '~/stores/dot-look';
 import { dotRadiusAt } from '../dotLayer';
 import type { PolarDot } from '../dotTiles';
 import { dotZoomOf } from '../dotZoom';
-import type { Projection, TileDraw } from './dotPass';
+import type { TileDraw } from './dotPass';
 import { HDR_LAYER } from './layerId';
 import { peakRecords } from './lights';
 import { DOT_NUMBERS, worldDots } from './readDots';
 import type { HdrScreen } from './screen';
-import { createHdrTiles, type HdrTiles, type TilePlace } from './tiles';
+import { createHdrTiles, type HdrTiles } from './tiles';
+import { tilesToDraw, type DrawnTile, type PlacedTile } from './tilesToDraw';
 
-/** Coarser tiles tried in place of one not in yet. */
-const MOST_COARSER = 3;
-const WORLD: TilePlace = { z: 0, x: 0, y: 0 };
+const WORLD: PlacedTile = { z: 0, x: 0, y: 0, wrap: 0 };
 
 /** What to draw. */
 export interface HdrView {
@@ -38,36 +37,6 @@ export interface HdrView {
 interface KeptDots {
   buffer: GPUBuffer | null;
   count: number;
-}
-
-type PlacedTile = TilePlace & { wrap: number };
-
-const coarser = ({ z, x, y, wrap }: PlacedTile): PlacedTile => ({ z: z - 1, x: x >> 1, y: y >> 1, wrap });
-
-const finer = ({ z, x, y, wrap }: PlacedTile): PlacedTile[] =>
-  [0, 1, 2, 3].map((corner) => ({ z: z + 1, x: x * 2 + (corner % 2), y: y * 2 + (corner >> 1), wrap }));
-
-/** What to draw for a tile: itself, or until it is in, the coarser or finer ones that are, as MapLibre does. */
-function readyFor(tile: PlacedTile, tiles: HdrTiles<KeptDots>): PlacedTile[] {
-  let candidate = tile;
-  for (let step = 0; step <= MOST_COARSER && candidate.z >= 0; step++) {
-    if (tiles.get(candidate)) return [candidate];
-    candidate = coarser(candidate);
-  }
-  return finer(tile).filter((child) => tiles.get(child));
-}
-
-/** The tiles in view at a zoom, each one asked for. */
-function tilesInView(map: MlMap, tileZoom: number, tiles: HdrTiles<KeptDots>): PlacedTile[] {
-  // A tile size this small asks for finer tiles than there are, so all of them come at the most zoom allowed.
-  const inView = map.coveringTiles({ tileSize: 1, maxzoom: tileZoom });
-  const ready = new Map<string, PlacedTile>();
-  for (const { canonical, wrap } of inView) {
-    const tile = { z: canonical.z, x: canonical.x, y: canonical.y, wrap };
-    tiles.load(tile);
-    for (const drawn of readyFor(tile, tiles)) ready.set(`${wrap}/${drawn.z}/${drawn.x}/${drawn.y}`, drawn);
-  }
-  return [...ready.values()];
 }
 
 /** Keeps the dots of the set in view on the graphics card, until another set takes its place. */
@@ -101,26 +70,41 @@ function createDotStore(map: MlMap, screen: HdrScreen) {
   };
 }
 
-/** Each tile's dots, where they go in this frame and how large they are. */
-function drawsFor(map: MlMap, store: ReturnType<typeof createDotStore>, view: HdrView, input: CustomRenderMethodInput) {
-  const pixelRatio = map.getPixelRatio();
-  // Not the map's own zoom, which falls as a globe is centred nearer a pole: the dots would shrink away to nothing.
-  const dotZoom = dotZoomOf(map);
-  const { tiles, polar } = store.of(view);
-  const placed = tilesInView(map, view.tileZoom, tiles);
-  const drawOf = ({ buffer, count }: KeptDots, projection: Projection, tileZoom: number): TileDraw[] => {
-    if (!buffer) return [];
-    const logPeak = Math.log2(peakRecords(tileZoom, view.share));
-    const dotRadius = dotRadiusAt(dotZoom, tileZoom) * pixelRatio;
-    return [{ dots: buffer, count, projection, dotRadius, logPeak }];
+/**
+ * The zoom whose dots' size a tile's dots take. A coarser tile's would be larger, and flash as it stands in for a while,
+ * unless the view was drawn from its zoom until now: then the dots keep their size until the finer ones are in.
+ */
+const sizeZoomOf = (zoom: number, viewZoom: number, lastFullZoom: number | undefined): number =>
+  zoom === lastFullZoom ? zoom : Math.max(zoom, viewZoom);
+
+/** Works out each tile's dots, where they go in a frame and how large they are. */
+function createDraws(map: MlMap, store: ReturnType<typeof createDotStore>) {
+  /** The zoom of the last view with every tile in. */
+  let lastFullZoom: number | undefined;
+
+  return (view: HdrView, input: CustomRenderMethodInput): TileDraw[] => {
+    const pixelRatio = map.getPixelRatio();
+    // Not the map's own zoom, which falls as a globe is centred nearer a pole: the dots would shrink away to nothing.
+    const dotZoom = dotZoomOf(map);
+    const { tiles, polar } = store.of(view);
+    const { drawn, isFull, used } = tilesToDraw(map, view.tileZoom, tiles);
+    if (isFull) lastFullZoom = view.tileZoom;
+    const drawOf = ({ buffer, count }: KeptDots, { tile, area }: DrawnTile, tileZoom: number): TileDraw[] => {
+      if (!buffer) return [];
+      const { wrap, ...canonical } = tile;
+      const projection = input.getProjectionData({ tileID: { wrap, canonical }, applyGlobeMatrix: true });
+      const logPeak = Math.log2(peakRecords(tileZoom, view.share));
+      const sizeZoom = sizeZoomOf(tileZoom, view.tileZoom, lastFullZoom);
+      return [
+        { dots: buffer, count, projection, area, dotRadius: dotRadiusAt(dotZoom, sizeZoom) * pixelRatio, logPeak },
+      ];
+    };
+    const draws = drawn.flatMap((part) => drawOf(tiles.get(part.tile)!, part, part.tile.z));
+    tiles.trim(used);
+    // The flat map ends before the poles.
+    if (isGlobeIn(input)) draws.push(...drawOf(polar, { tile: WORLD }, view.tileZoom));
+    return draws;
   };
-  const projectionOf = ({ wrap, ...canonical }: PlacedTile) =>
-    input.getProjectionData({ tileID: { wrap, canonical }, applyGlobeMatrix: true });
-  const draws = placed.flatMap((tile) => drawOf(tiles.get(tile)!, projectionOf(tile), tile.z));
-  tiles.trim(placed.length);
-  // The flat map ends before the poles.
-  if (isGlobeIn(input)) draws.push(...drawOf(polar, projectionOf({ ...WORLD, wrap: 0 }), view.tileZoom));
-  return draws;
 }
 
 const isGlobeIn = ({ shaderData }: CustomRenderMethodInput) => shaderData.define.includes('GLOBE');
@@ -140,6 +124,7 @@ function clearCanvas(gl: WebGL2RenderingContext | WebGLRenderingContext): void {
  */
 export function createHdrLayer(map: MlMap, screen: HdrScreen, viewNow: () => HdrView | null): CustomLayerInterface {
   const store = createDotStore(map, screen);
+  const drawsFor = createDraws(map, store);
   return {
     id: HDR_LAYER,
     type: 'custom',
@@ -158,7 +143,7 @@ export function createHdrLayer(map: MlMap, screen: HdrScreen, viewNow: () => Hdr
       const { lights, look, space } = view;
       const light = { lights, space, bloom: look.bloom, brightness: look.brightness };
       const isHdr = look.isHdr && screen.isPastWhite;
-      screen.draw(drawsFor(map, store, view, input), { width, height, isGlobe: isGlobeIn(input), isHdr, ...light });
+      screen.draw(drawsFor(view, input), { width, height, isGlobe: isGlobeIn(input), isHdr, ...light });
     },
   };
 }

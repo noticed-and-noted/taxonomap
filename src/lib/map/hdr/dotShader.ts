@@ -18,6 +18,8 @@ struct Draw {
   dot_radius: f32,
   // The records, as a power of two, that have the table's last light.
   log_peak: f32,
+  // The part of the tile to draw: its left, top, right and bottom.
+  area: vec4f,
 }
 @group(0) @binding(0) var<uniform> draw: Draw;
 
@@ -119,12 +121,18 @@ fn light_of(a_dot: vec3f) -> vec3f {
   return frame.lights[u32(clamp(a_dot.z / draw.log_peak, 0.0, 1.0) * 255.0)].rgb;
 }
 
+fn is_in_area(place: vec2f) -> bool {
+  return all(place >= draw.area.xy) && all(place < draw.area.zw);
+}
+
 fn corner_at(index: u32, a_dot: vec3f, radius: f32) -> Corner {
   var corners = CORNERS;
   var corner: Corner;
   corner.offset = corners[index] * radius;
   corner.light = light_of(a_dot);
   corner.position = project_tile(a_dot.xy);
+  // Past the far end of what shows, which cuts the dot off.
+  if (!is_in_area(a_dot.xy)) { corner.position = vec4f(0.0, 0.0, 2.0, 1.0); }
   corner.position.x += corner.offset.x * 2.0 / draw.screen.x * corner.position.w;
   corner.position.y += corner.offset.y * 2.0 / draw.screen.y * corner.position.w;
   return corner;

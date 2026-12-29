@@ -179,6 +179,7 @@ MapLibre draws with WebGL, whose canvas stops at white, so the glow has a WebGPU
 
 - `layer.ts` is a MapLibre custom layer, which gets it the projection of every frame. It sits under the place names. In each frame it copies what the map has drawn so far onto the WebGPU canvas, clears the map's, and MapLibre goes on to draw the names and selections there, over the light.
 - `tiles.ts` and `readDots.ts` read every dot from the same tile files, on the worker the hexes use. The map's own dots stay on it, clear, so hovering and clicking work as before.
+- `tilesToDraw.ts` picks the tiles for each frame. Until a tile is in, only its own part of a coarser one stands in for it, at the size of the dots around it: drawn whole, or larger, it flashes over its neighbours as the map pans. Once the view is in, the tiles round it load too.
 - `lights.ts` makes a table of the light for each number of records, used by the shader and by the legend.
 - `screen.ts` draws a frame: the dots into a picture of light (`dotPass.ts`), the bloom from that picture halved seven times and added back up, then both with the map (`effects.ts`, `effectShaders.ts`).
 - `dotShader.ts` repeats MapLibre's globe projection in WebGPU's language, so check it when MapLibre is upgraded.

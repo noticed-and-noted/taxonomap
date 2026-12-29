@@ -3,6 +3,7 @@ import type { CustomRenderMethodInput } from 'maplibre-gl';
 import { DOT_SHADER } from './dotShader';
 import { LIGHT_NUMBERS, LIGHTS } from './lights';
 import { DOT_NUMBERS } from './readDots';
+import type { TileArea } from './tilesToDraw';
 
 /** Holds numbers past 1, which stand for brighter than white. */
 export const LIGHT_FORMAT = 'rgba16float';
@@ -11,7 +12,10 @@ export const LIGHT_FORMAT = 'rgba16float';
 const DRAW_BYTES = 256;
 const DRAW_NUMBERS = DRAW_BYTES / Float32Array.BYTES_PER_ELEMENT;
 /** Where each part of `Draw` starts, in numbers. */
-const AT = { matrix: 0, fallback: 16, mercator: 32, clipping: 36, origin: 40, rest: 44 } as const;
+const AT = { matrix: 0, fallback: 16, mercator: 32, clipping: 36, origin: 40, rest: 44, area: 52 } as const;
+/** Past every dot, those near the poles included, which lie outside their tile. */
+const FAR = 1e30;
+const EVERYWHERE: TileArea = [-FAR, -FAR, FAR, FAR];
 const CORNERS = 6;
 const FIRST_ROOM = 64;
 
@@ -23,6 +27,8 @@ export interface TileDraw {
   dots: GPUBuffer;
   count: number;
   projection: Projection;
+  /** The part of the tile to draw; all of it when not given. */
+  area?: TileArea | undefined;
   dotRadius: number;
   /** The records, as a power of two, with the brightest light. */
   logPeak: number;
@@ -38,7 +44,7 @@ export interface DotFrame {
 }
 
 /** One tile's `Draw`, in the shader's order. */
-function numbersOf({ projection, dotRadius, logPeak }: TileDraw, frame: DotFrame): Float32Array {
+function numbersOf({ projection, area = EVERYWHERE, dotRadius, logPeak }: TileDraw, frame: DotFrame): Float32Array {
   const numbers = new Float32Array(DRAW_NUMBERS);
   numbers.set(projection.mainMatrix, AT.matrix);
   numbers.set(projection.fallbackMatrix, AT.fallback);
@@ -47,6 +53,7 @@ function numbersOf({ projection, dotRadius, logPeak }: TileDraw, frame: DotFrame
   numbers.set(projection.tileOrigin, AT.origin);
   const shape = [projection.projectionTransition, frame.isGlobe ? 1 : 0];
   numbers.set([...projection.tileOriginPosition, ...shape, frame.width, frame.height, dotRadius, logPeak], AT.rest);
+  numbers.set(area, AT.area);
   return numbers;
 }
 

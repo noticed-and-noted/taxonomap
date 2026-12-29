@@ -134,11 +134,9 @@ it('draws the tiles of the dots’ own zoom, at the screen’s own pixels', () =
   loaded.tiles.set('5/15/10', [0, 3, 19]);
   const [draws, frame] = render();
   expect(map.coveringTiles).toHaveBeenCalledWith({ tileSize: 1, maxzoom: 5 });
-  expect(loaded.asked).toEqual(['5/15/10']);
   expect(draws).toEqual([expect.objectContaining({ count: 3, dotRadius: 2.5 })]);
   expect(draws[0]!.logPeak).toBeCloseTo(Math.log2(500_000));
   expect(frame).toMatchObject({ width: 800, height: 600, isGlobe: true, isHdr: true, bloom: 0.1, brightness: 1 });
-  expect(loaded.trimmed).toEqual([1]);
   expect(render('')[1]).toMatchObject({ isGlobe: false });
 });
 
@@ -162,13 +160,40 @@ it('draws the dots near the poles on the globe only', () => {
   expect(buffer.destroy).toHaveBeenCalledOnce();
 });
 
-it('stands in coarser or finer tiles until a tile is in, and skips one with no dots', () => {
+it('stands in only the missing tile’s part of a coarser one, with dots no larger than those around it', () => {
+  const { map, render, tilesDrawn } = setUp();
+  loaded.tiles.set('5/15/10', [1]);
+  const [ordinary] = render()[0];
+  expect(ordinary!.area).toBeUndefined();
+  loaded.tiles.clear();
+  loaded.tiles.set('3/3/2', [1]).set('5/14/10', [1]);
+  map.coveringTiles.mockReturnValue([
+    { canonical: { z: 5, x: 14, y: 10 }, wrap: 0 },
+    { canonical: { z: 5, x: 15, y: 10 }, wrap: 0 },
+  ]);
+  expect(tilesDrawn()).toEqual(['5/14/10', '3/3/2']);
+  const [, standIn] = render()[0];
+  expect(standIn!.area).toEqual([6144, 4096, 8192, 6144]);
+  expect(standIn!.dotRadius).toBe(ordinary!.dotRadius);
+});
+
+it('keeps the dots’ size through a step to finer tiles, until they are in', () => {
+  const { render, show, map } = setUp({ ...VIEW, tileZoom: 4 });
+  map.coveringTiles.mockReturnValue([{ canonical: { z: 4, x: 7, y: 5 }, wrap: 0 }]);
+  loaded.tiles.set('4/7/5', [1]);
+  const before = render()[0][0]!.dotRadius;
+  show(VIEW);
+  map.coveringTiles.mockReturnValue([{ canonical: { z: 5, x: 15, y: 10 }, wrap: 0 }]);
+  expect(render()[0]).toEqual([expect.objectContaining({ dotRadius: before, area: [4096, 0, 8192, 4096] })]);
+  loaded.tiles.set('5/15/10', [1]);
+  expect(render()[0][0]!.dotRadius).toBeLessThan(before);
+});
+
+it('stands in finer tiles when there is no coarser one, and skips a tile with no dots', () => {
   const { tilesDrawn } = setUp();
   expect(tilesDrawn()).toEqual([]);
   loaded.tiles.set('6/30/20', [1]).set('6/31/21', [1]);
   expect(tilesDrawn()).toEqual(['6/30/20', '6/31/21']);
-  loaded.tiles.set('3/3/2', [1]);
-  expect(tilesDrawn()).toEqual(['3/3/2']);
   loaded.tiles.set('5/15/10', []);
   expect(tilesDrawn()).toEqual([]);
 });
@@ -177,6 +202,19 @@ it('stops at the whole world’s tile', () => {
   const { map, tilesDrawn } = setUp();
   map.coveringTiles.mockReturnValue([{ canonical: { z: 0, x: 0, y: 0 }, wrap: 0 }]);
   expect(tilesDrawn()).toEqual([]);
+});
+
+it('loads the tiles round the view, and the coarse ones over them, once all those in view are in', () => {
+  const { map, render } = setUp();
+  map.coveringTiles.mockReturnValue([{ canonical: { z: 5, x: 0, y: 0 }, wrap: 0 }]);
+  render();
+  expect(loaded.asked).toEqual(['5/0/0']);
+  expect(loaded.trimmed).toEqual([0]);
+  loaded.asked.length = 0;
+  loaded.tiles.set('5/0/0', [1]);
+  render();
+  expect(loaded.asked.toSorted()).toEqual(['2/0/0', '2/3/0', '5/0/1', '5/1/0', '5/1/1', '5/31/0', '5/31/1']);
+  expect(loaded.trimmed).toEqual([0, 9]);
 });
 
 it('reads another set’s tiles when the set changes', () => {
