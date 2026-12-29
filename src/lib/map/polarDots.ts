@@ -4,7 +4,14 @@
  */
 import type { Map as MlMap } from 'maplibre-gl';
 import { createCircleLayer, type Circle, type CircleLayer } from './circleLayer';
-import { DOT_LAYER, PICKED_RADIUS_PX, PICKED_STROKE_PX, SHARED_RADIUS_PX, type MapDot } from './dotLayer';
+import {
+  DOT_LAYER,
+  PICKED_RADIUS_PX,
+  PICKED_STROKE_PX,
+  SHARED_RADIUS_PX,
+  type DotPaint,
+  type MapDot,
+} from './dotLayer';
 import { dotStyle } from './dotScale';
 import { FINEST_DOT_ZOOM, type PolarDot } from './dotTiles';
 import { parseHexColour } from './hexValueLayer';
@@ -14,16 +21,12 @@ export const POLAR_DOTS = 'dots-polar';
 /** How far outside the polar cap a pointer may be and still be in reach of a dot at its edge. */
 const EDGE_DEGREES = 1;
 
-/** How the dots near the poles are drawn. */
-export interface PolarLook {
+/** How the dots near the poles are drawn. Hidden for the HDR mode, all but the ring go. */
+export interface PolarLook extends DotPaint {
   /** The zoom of the tiles the other dots are from, which sets what the colours stand for. */
   tileZoom: number;
-  /** The set's share of all the records. */
-  share: number;
   /** The dot picked for the panel, if any. */
   picked: readonly [lng: number, lat: number, ...unknown[]] | null;
-  /** Whether the HDR mode draws them instead, all but the ring. */
-  isHidden?: boolean;
 }
 
 const layers = new WeakMap<MlMap, CircleLayer>();
@@ -38,7 +41,7 @@ function ringAround([lng, lat]: readonly [lng: number, lat: number, ...unknown[]
 export function drawPolarDots(
   map: MlMap,
   dots: readonly PolarDot[],
-  { tileZoom, share, picked, isHidden }: PolarLook,
+  { tileZoom, share, ink, picked, isHidden }: PolarLook,
 ): void {
   if (!map.getLayer(DOT_LAYER)) return;
   const layer = layers.get(map) ?? createCircleLayer(POLAR_DOTS);
@@ -47,7 +50,7 @@ export function drawPolarDots(
     const order = map.getLayersOrder();
     map.addLayer(layer, order[order.indexOf(DOT_LAYER) + 1]);
   }
-  const styleOf = dotStyle(tileZoom, share);
+  const styleOf = dotStyle(tileZoom, share, ink);
   const circles = (isHidden ? [] : dots).map(([lng, lat, records]): Circle => {
     const { colour, opacity } = styleOf(records);
     return { lng, lat, radius: SHARED_RADIUS_PX, colour: parseHexColour(colour), opacity };

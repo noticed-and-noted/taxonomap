@@ -23,6 +23,7 @@ async function loadStores(search = '?gis=1') {
     ...(await import('~/stores/mode')),
     ...(await import('~/stores/map-messages')),
     ...(await import('~/stores/map-filter')),
+    ...(await import('~/stores/dots')),
   };
 }
 
@@ -79,7 +80,48 @@ describe('the layers', () => {
   });
 });
 
+describe('the layer of dots', () => {
+  it('is read from the address, and kept with the mode', async () => {
+    const stores = await loadStores('?gis=1&gd=birds_70');
+    expect(stores.$dotSet.get()).toBe('birds');
+    expect(stores.$dotInk.get()).toEqual({ isPlain: true, strength: 0.7 });
+    stores.setMapMode('explore');
+    expect(stores.$dotSet.get()).toBeNull();
+    expect(stores.$dotInk.get()).toEqual({ isPlain: false, strength: 1 });
+    stores.setMapMode('gis');
+    expect(stores.$dotSet.get()).toBe('birds');
+  });
+
+  it('takes on the dots Explore was showing, and leaves Explore as it was', async () => {
+    const stores = await loadStores('?dots=1&taxon=212');
+    expect(stores.$dotSet.get()).toBe('birds');
+    stores.setMapMode('gis');
+    expect(stores.$dotsLayer.get()).toEqual({ set: 'birds', isOn: true, strength: 90 });
+    stores.changeDots({ set: 'all' });
+    expect(stores.$dotSet.get()).toBe('all');
+    stores.setMapMode('explore');
+    expect(stores.$dotSet.get()).toBe('birds');
+  });
+});
+
 describe('the selection', () => {
+  it('is one place, rated by the hexagon around it, until picked again', async () => {
+    const stores = await loadStores();
+    stores.pickPlace([1, 51, 12]);
+    expect(stores.$selection.get()).toEqual({ kind: 'place', point: [1, 51, 12] });
+    expect(stores.$countedHexes.get()).toEqual({ level: 6, hexes: [hexAt([1, 51], 6)], isAround: true });
+    expect(stores.$selectionFilter.get()).toEqual({ geometry: [expect.stringMatching(/^POLYGON\(\(/)] });
+    expect(stores.$dotOutlines.get()).toBeNull();
+    expect(stores.placesAt(stores.$selection.get(), 5)).toEqual(new Set([HEX.place]));
+    expect(stores.boxOfSelection(stores.$selection.get())).toEqual({ west: 1, south: 51, east: 1, north: 51 });
+    stores.pickPlace([1, 51, 12]);
+    expect(stores.$selection.get()).toEqual({ kind: 'view' });
+    stores.pickPlace([1, 51, 12]);
+    stores.pickHex(HEX, false);
+    expect(stores.$selection.get().kind).toBe('hexes');
+    expect(stores.$dotOutlines.get()).toHaveLength(1);
+  });
+
   it('is everything in view until something is picked', async () => {
     const stores = await loadStores();
     expect(stores.$selection.get()).toEqual({ kind: 'view' });

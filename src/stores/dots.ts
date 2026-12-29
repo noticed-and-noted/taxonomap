@@ -1,39 +1,37 @@
 /**
- * The dots trial: every place with a record as a dot, in place of Explore's hexagons (`?dots=1`). The tiles are baked,
- * for every record and for each of the What filter's quick groups, so the dots can follow one group picked and no other
- * filter: with any other set, the hexagons come back.
+ * The dots trial: every place with a record as a dot, in place of Explore's hexagons (`?dots=1`) or over GIS mode's
+ * (`?gd=`). The tiles are baked, for every record and for each of the What filter's quick groups, so in Explore the dots
+ * can follow one group picked and no other filter: with any other set, the hexagons come back.
  */
 import { atom, computed } from 'nanostores';
-import type { OccurrenceFilter } from '~/lib/gbif';
 import { EVERY_DOT, type DotTotals } from '~/lib/map/dotTiles';
-import { $occurrenceFilter } from './filters';
+import { $exploreDotSet } from './dot-choice';
+import { $dotsLayer, $layers } from './gis';
 import { $mode } from './mode';
-import { TAXON_GROUPS, type TaxonGroup } from './taxon';
-import { codecs, urlAtom } from './url-sync';
-
-/** Whether the viewer has asked for dots. */
-export const $dots = urlAtom(codecs.bool('dots', { scope: 'map' }));
-
-/** The set of dots for a filter: every record's for none, a quick group's for its taxa alone, else null. */
-function dotSetFor({ taxonKeys = [], ...others }: OccurrenceFilter): string | null {
-  if (Object.keys(others).length > 0) return null;
-  if (taxonKeys.length === 0) return EVERY_DOT;
-  const isPicked = ({ taxa }: TaxonGroup) =>
-    taxa.length === taxonKeys.length && taxa.every(({ key }) => taxonKeys.includes(key));
-  // The bake names the groups as the filter does (`KINDS` in scripts/dots/places.py).
-  return TAXON_GROUPS.find(isPicked)?.label.toLowerCase() ?? null;
-}
 
 /** The groups asked for that the bake turned out not to have. */
 export const $missingDotSets = atom<readonly string[]>([]);
 
-/** The set of dots that draws the map, or null while the hexagons do. */
-export const $dotSet = computed([$dots, $mode, $occurrenceFilter, $missingDotSets], (isOn, mode, filter, missing) => {
-  const dotSet = isOn && mode === 'explore' ? dotSetFor(filter) : null;
-  return dotSet !== null && missing.includes(dotSet) ? null : dotSet;
+/** The set of dots the mode asks for: Explore's by its filters, or GIS mode's layer's. */
+const $askedDotSet = computed([$mode, $exploreDotSet, $dotsLayer], (mode, exploreSet, { set, isOn }) => {
+  if (mode === 'gis') return isOn ? set : null;
+  return mode === 'explore' ? exploreSet : null;
 });
 
-/** Whether the dots draw the map, so the records' hexes are neither shown nor loaded. */
+/** The set of dots on the map, or null for none. */
+export const $dotSet = computed([$askedDotSet, $missingDotSets], (asked, missing) =>
+  asked !== null && missing.includes(asked) ? null : asked,
+);
+
+const PERCENT = 100;
+
+/** How the dots are drawn: all in one colour over GIS mode's hexagons, whose colours theirs would be lost in, and how strongly. */
+export const $dotInk = computed([$mode, $layers, $dotsLayer], (mode, layers, { strength }) => {
+  if (mode !== 'gis') return { isPlain: false, strength: 1 };
+  return { isPlain: layers.some(({ isOn }) => isOn), strength: strength / PERCENT };
+});
+
+/** Whether the dots are on the map, so the records' hexes are neither shown nor loaded. */
 export const $dotsDrawMap = computed($dotSet, (dotSet) => dotSet !== null);
 
 /** How the dots are getting on, and what they hold once known. */

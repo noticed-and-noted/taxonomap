@@ -23,12 +23,15 @@ const towns = useStore($towns);
 
 const drawnName = computed(() => ('item' in selection.value ? selection.value.item.name : null));
 const heading = computed(() => {
+  if (selection.value.kind === 'place')
+    return placeName([selection.value.point[0], selection.value.point[1]], towns.value);
   if (selection.value.kind !== 'hexes') return 'Everything in view';
   const { hexes } = selection.value;
   return hexes.length > 1 ? hexagonsText(hexes.length) : placeName(centreOf(hexes[0]!), towns.value);
 });
 const detail = computed(() => {
   if ('item' in selection.value) return isArea(selection.value.item) ? 'Drawn area' : 'Measured line';
+  if (selection.value.kind === 'place') return 'One exact place';
   if (selection.value.kind === 'view') return props.viewCount === undefined ? '' : hexagonsText(props.viewCount);
   const { hexes } = selection.value;
   const size = sizeText(sizeOfHexes(hexes));

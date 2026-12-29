@@ -96,6 +96,7 @@ function setUp(styleLayers = STYLE) {
     picked: [] as GridHex[],
     hovered: null as GridHex | null,
     isCoastShown: true,
+    isUnderDots: false,
   };
   const onStatus = vi.fn();
   const options: GisLayersOptions = {
@@ -105,6 +106,7 @@ function setUp(styleLayers = STYLE) {
     picked: () => wanted.picked,
     hovered: () => wanted.hovered,
     isCoastShown: () => wanted.isCoastShown,
+    isUnderDots: () => wanted.isUnderDots,
     colours: () => ({ accent: '#ff0000', bg: '#000000', text: '#ffffff', bare: '#808080' }),
     onStatus,
   };
@@ -150,6 +152,15 @@ describe('the stack', () => {
       expect.objectContaining({ measure: 'records', opacity: 0.5 }),
     );
     expect(mocks.setLook).toHaveBeenCalledWith(BIRDS_ID, expect.objectContaining({ measure: 'step' }));
+  });
+
+  it('steps back under the dots', async () => {
+    const { gis, wanted } = setUp();
+    wanted.isUnderDots = true;
+    await gis.refresh();
+    clients.forEach(answer);
+    await settle();
+    expect(mocks.setLook.mock.calls.filter(([id]) => id === 'gis-records').at(-1)![1].opacity).toBeCloseTo(0.175);
   });
 
   it('lets go of a layer turned off, and asks nothing new of one that has the view', async () => {

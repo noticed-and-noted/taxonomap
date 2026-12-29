@@ -9,6 +9,7 @@ import { showNames, townsOn } from '~/lib/map/towns';
 import { hexAt, type GridHex } from '~/lib/richness/hexGrid';
 import type { LngLat } from '~/lib/gbif/params';
 import { currentTheme, readThemeStyle } from '~/lib/theme';
+import { $dotsDrawMap } from '~/stores/dots';
 import { $drawn, $pickedHexes } from '~/stores/drawn';
 import {
   $areTownsShown,
@@ -27,6 +28,7 @@ import {
   $towns,
 } from '~/stores/gis';
 import { $countedHexes, $drawnLevel, $selection, placesAt } from '~/stores/gis-selection';
+import { $hdrStyle } from '~/stores/hdr';
 import { $ramp } from '~/stores/ramp';
 
 type LayersModule = typeof import('~/lib/map/gisLayers');
@@ -48,6 +50,9 @@ const colours = () => ({
   ...readMapColors(),
   bare: readThemeStyle(currentTheme(), (style) => style.getPropertyValue('--text-subtle').trim() || '#93a79b'),
 });
+
+/** Whether the basemap's names show: this mode and the dots' HDR mode can each hide them. */
+const areNamesShown = () => $hdrStyle.get().hasNames && (!$gisMode.get() || $areTownsShown.get());
 
 /** Tells the panels what part of the map is clear of them, and where its middle is. */
 function publishView(map: MlMap, { levelOf }: LevelModule) {
@@ -82,6 +87,7 @@ function createLayers(map: MlMap, { createGisLayers }: LayersModule): GisLayers 
     picked: outlinedHexes,
     hovered: () => $hoveredHex.get(),
     isCoastShown: () => $isCoastShown.get(),
+    isUnderDots: () => $dotsDrawMap.get(),
     colours,
     onStatus: (status) => $gisMapStatus.set(status),
   });
@@ -124,7 +130,7 @@ function createHolder(map: MlMap) {
 
 /** Follows the mode's stores, drawing what each changes. Returns what stops it. */
 function followStores(map: MlMap, { current, refresh, open, close }: ReturnType<typeof createHolder>): () => void {
-  const names = () => map.isStyleLoaded() && showNames(map, !$gisMode.get() || $areTownsShown.get());
+  const names = () => map.isStyleLoaded() && showNames(map, areNamesShown());
   // A panel that has just opened or closed is measured once it has been drawn.
   const measure = () => requestAnimationFrame(refresh);
   function recentre() {
@@ -146,7 +152,7 @@ function followStores(map: MlMap, { current, refresh, open, close }: ReturnType<
     $areTownsShown.listen(names),
     $isCoastShown.listen(() => current()?.coast()),
     $gisAttempt.listen(() => (current() ? refresh() : void open())),
-    $ramp.listen(() => current()?.recolour()),
+    ...[$ramp, $dotsDrawMap].map((store) => store.listen(() => current()?.recolour())),
     $hoveredHex.listen(() => current()?.outline()),
     ...[$layers, $drawnLevel].map((store) => store.listen(refresh)),
     ...[$selection, $drawn].map((store) => store.listen(reselect)),
@@ -164,7 +170,7 @@ export function drawGis(map: MlMap): GisDrawing {
 
   function restyle() {
     current()?.redraw();
-    showNames(map, !$gisMode.get() || $areTownsShown.get());
+    showNames(map, areNamesShown());
   }
 
   const unfollow = followStores(map, holder);

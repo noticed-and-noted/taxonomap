@@ -16,6 +16,7 @@ import {
   finishDraft,
   stopReshaping,
 } from '~/stores/drawn';
+import { $dotsDrawMap, $dotsState, retryDots } from '~/stores/dots';
 import { $gisMapStatus, $gisNotice, retryGisMaps } from '~/stores/gis';
 
 const draft = useStore($draft);
@@ -25,6 +26,8 @@ const items = useStore($shownItems);
 const selectedIndex = useStore($selectedIndex);
 const status = useStore($gisMapStatus);
 const notice = useStore($gisNotice);
+const dotsState = useStore($dotsState);
+const areDotsOn = useStore($dotsDrawMap);
 
 const press = window.matchMedia(TOUCH_QUERY).matches ? 'Tap' : 'Click';
 
@@ -62,6 +65,9 @@ const reshapingHint = computed((): Hint | null => {
 /** With nothing in hand. */
 const mapHint = computed((): Hint | null => {
   if (notice.value) return { text: notice.value, actions: [{ label: 'Dismiss', act: () => $gisNotice.set(null) }] };
+  if (areDotsOn.value && dotsState.value.status === 'failed') {
+    return { text: 'The dots could not be loaded.', actions: [{ label: 'Try again', act: retryDots }] };
+  }
   if (status.value === 'loading') return { text: 'Loading the map', actions: [] };
   if (status.value === 'ready') return null;
   return { text: 'The map could not be loaded.', actions: [{ label: 'Try again', act: retryGisMaps }] };

@@ -1,10 +1,9 @@
-/** Draws the dots trial on the page's map while it is on, as its stores ask. */
+/** Draws the dots trial on the page's map while it is on, in Explore or GIS mode, as its stores ask. */
 import type { Map as MlMap } from 'maplibre-gl';
 import {
   addDots,
   DOT_SOURCE,
   dotAt,
-  hideDots,
   paintDots,
   REACH_PX,
   removeDots,
@@ -12,12 +11,16 @@ import {
   sizeDotTiles,
   type MapDot,
 } from '~/lib/map/dotLayer';
-import { dotTileZoom } from '~/lib/map/dotScale';
+import { maskDots, unmaskDots } from '~/lib/map/dotMask';
+import { dotTileZoom, type DotInk } from '~/lib/map/dotScale';
 import { loadDotSet, type DotTotals } from '~/lib/map/dotTiles';
 import { dotZoomOf } from '~/lib/map/dotZoom';
 import { drawPolarDots, polarDotAt, removePolarDots } from '~/lib/map/polarDots';
-import { $dotsAttempt, $dotsDrawMap, $dotSet, $dotsState, $dotTileZoom, $missingDotSets } from '~/stores/dots';
+import { currentTheme, readThemeStyle } from '~/lib/theme';
+import { $dotInk, $dotsAttempt, $dotsDrawMap, $dotSet, $dotsState, $dotTileZoom, $missingDotSets } from '~/stores/dots';
+import { $pickedPlace } from '~/stores/drawn';
 import { $selectedHex, clearHexSelection } from '~/stores/explorer';
+import { $dotOutlines } from '~/stores/gis-selection';
 import { $hdrDraws } from '~/stores/hdr';
 import { isMapFlat } from '~/stores/map-shape';
 import { $ramp } from '~/stores/ramp';
@@ -28,6 +31,9 @@ export interface DotsDrawing {
   dotAt: (point: { x: number; y: number }) => MapDot | null;
   stop: () => void;
 }
+
+/** For a page whose styles aren't in. */
+const FALLBACK_COLOUR = '#808080';
 
 const setStatus = (status: 'loading' | 'ready' | 'failed') => $dotsState.set({ ...$dotsState.get(), status });
 
@@ -61,19 +67,31 @@ function followZoom(map: MlMap): () => void {
   return () => map.off('move', onMove);
 }
 
+const token = (name: string) =>
+  readThemeStyle(currentTheme(), (style) => style.getPropertyValue(name).trim() || FALLBACK_COLOUR);
+
+/** How the dots are coloured now. */
+function paintNow() {
+  const { isPlain, strength } = $dotInk.get();
+  const ink: DotInk = { plain: isPlain ? token('--text') : null, strength };
+  return { share: $dotsState.get().totals?.share ?? 1, ink, isHidden: $hdrDraws.get() };
+}
+
+/** The dot the panel is on: GIS mode's, or Explore's. */
+const pickedDot = () => $pickedPlace.get() ?? $selectedHex.get();
+
+/** Fades the dots outside what GIS mode has selected. */
+const mask = (map: MlMap) => maskDots(map, $dotOutlines.get(), token('--bg'));
+
 /** Draws the dots past the end of the tiles in the others' colours, with the picked one ringed. */
 function drawPoles(map: MlMap): void {
-  const { poles = [], share = 1 } = $dotsState.get().totals ?? {};
-  drawPolarDots(map, poles, {
-    tileZoom: $dotTileZoom.get(),
-    share,
-    picked: $selectedHex.get(),
-    isHidden: $hdrDraws.get(),
-  });
+  const { poles = [] } = $dotsState.get().totals ?? {};
+  drawPolarDots(map, poles, { ...paintNow(), tileZoom: $dotTileZoom.get(), picked: pickedDot() });
 }
 
 /** Takes every dot off the map. */
 function clear(map: MlMap): void {
+  unmaskDots(map);
   removePolarDots(map);
   removeDots(map);
 }
@@ -84,22 +102,21 @@ function findDot(map: MlMap, point: { x: number; y: number }): MapDot | null {
   return dotAt(map, point, kind) ?? polarDotAt(map, $dotsState.get().totals?.poles ?? [], point, REACH_PX[kind]);
 }
 
-/** Follows the picked dot, the ramp and the zoom of the tiles, which change how the dots are drawn, until stopped. */
+/** Follows the picked dot, the selection, the colours and the zoom of the tiles, which change how the dots are drawn, until stopped. */
 function followLook(map: MlMap): () => void {
+  const repaint = () => {
+    paintDots(map, paintNow());
+    drawPoles(map);
+  };
+  const ring = () => {
+    ringDot(map, pickedDot());
+    drawPoles(map);
+  };
   const stops = [
-    $ramp.listen(() => {
-      paintDots(map, $dotsState.get().totals?.share ?? 1);
-      drawPoles(map);
-    }),
-    $selectedHex.listen((picked) => {
-      ringDot(map, picked);
-      drawPoles(map);
-    }),
+    ...[$ramp, $dotInk, $hdrDraws].map((store) => store.listen(repaint)),
+    ...[$selectedHex, $pickedPlace].map((store) => store.listen(ring)),
     $dotTileZoom.listen(() => drawPoles(map)),
-    $hdrDraws.listen((isHidden) => {
-      hideDots(map, $dotsState.get().totals?.share ?? 1, isHidden);
-      drawPoles(map);
-    }),
+    $dotOutlines.listen(() => mask(map)),
   ];
   return () => stops.forEach((stop) => stop());
 }
@@ -108,9 +125,10 @@ function followLook(map: MlMap): () => void {
 function draw(map: MlMap): void {
   const { name, totals } = $dotsState.get();
   if (!totals || name !== $dotSet.get()) return;
-  addDots(map, { name, share: totals.share, isHidden: $hdrDraws.get() }, () => $dotTileZoom.get());
-  ringDot(map, $selectedHex.get());
+  addDots(map, { name, ...paintNow() }, () => $dotTileZoom.get());
+  ringDot(map, pickedDot());
   drawPoles(map);
+  mask(map);
 }
 
 /** Swaps in a set's dots, or gives the map back to the hexagons if the bake has none. */

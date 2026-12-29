@@ -3,12 +3,12 @@
 import { useStore } from '@nanostores/vue';
 import { computed } from 'vue';
 import ToggleSwitch from '~/components/atoms/ToggleSwitch.vue';
-import { $dots } from '~/stores/dots';
+import { $dots } from '~/stores/dot-choice';
 import { $canShowHdr, $hdr } from '~/stores/hdr';
 import HdrSettings from './HdrSettings.vue';
 
 const DETAIL =
-  'A trial, in Explore: one dot per place. Follows one group picked under What; any other filter brings the hexagons back.';
+  'A trial, in Explore: one dot per place. Follows one group picked under What; any other filter brings the hexagons back. GIS mode has them as a layer.';
 
 const HDR_DETAIL = 'A trial, in the dark theme: dots shine brighter than white.';
 

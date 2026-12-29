@@ -5,7 +5,6 @@ import {
   addDots,
   dotAt,
   dotRadiusAt,
-  hideDots,
   DOT_LAYER,
   DOT_SOURCE,
   paintDots,
@@ -67,15 +66,22 @@ it('waits for the style, and draws them once', () => {
 
 it('colours the dots again', () => {
   const { map, calls } = fakeMap([DOT_LAYER]);
-  paintDots(map, 1);
+  paintDots(map, { share: 1 });
   expect(calls.setPaintProperty).toHaveBeenCalledWith(DOT_LAYER, 'circle-color', expect.any(Array));
+  paintDots(map, { share: 1, ink: { plain: '#fff', strength: 0.5 } });
+  expect(calls.setPaintProperty).toHaveBeenCalledWith(DOT_LAYER, 'circle-color', '#fff');
+  expect(calls.setPaintProperty).toHaveBeenLastCalledWith(
+    DOT_LAYER,
+    'circle-opacity',
+    expect.arrayContaining(['*', 0.5]),
+  );
 });
 
 it('hides the dots for the HDR mode’s, and shows them again', () => {
   const { map, calls } = fakeMap([DOT_LAYER]);
-  hideDots(map, 1, true);
+  paintDots(map, { share: 1, isHidden: true });
   expect(calls.setPaintProperty).toHaveBeenLastCalledWith(DOT_LAYER, 'circle-opacity', 0);
-  hideDots(map, 1, false);
+  paintDots(map, { share: 1 });
   expect(calls.setPaintProperty).toHaveBeenLastCalledWith(DOT_LAYER, 'circle-opacity', expect.any(Array));
   const hidden = fakeMap([SPREAD_LAYER]);
   addDots(hidden.map, { name: 'all', share: 1, isHidden: true }, () => 6);
@@ -92,8 +98,7 @@ it('takes the dots off', () => {
 it('leaves a map with no dots alone', () => {
   const { map, calls } = fakeMap([]);
   removeDots(map);
-  paintDots(map, 1);
-  hideDots(map, 1, true);
+  paintDots(map, { share: 1 });
   expect(dotAt(map, { x: 5, y: 5 }, 'fine')).toBeNull();
   expect(calls.removeLayer).not.toHaveBeenCalled();
   expect(calls.setPaintProperty).not.toHaveBeenCalled();

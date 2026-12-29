@@ -212,6 +212,35 @@ test('shows other layers, and each tab without axe violations', async ({ page })
   await expect(layers(page).getByRole('button', { name: 'Remove Birds' }).first()).toBeAttached();
 });
 
+test('shows every place over the hexagons, and what is recorded at one', async ({ page }) => {
+  // The fake bake's one place is here, and close in a dot is a place.
+  await page.goto('/?gis=1&view=-1.50,52.50,13.0');
+  const centre = await mapWithHexagons(page);
+  await layers(page).getByRole('switch', { name: 'Show every place' }).click();
+  await expect(page).toHaveURL(/gd=all_90/);
+  await expect(layers(page).getByTestId('gis-dots-key')).toContainText('Records per dot');
+  await expectNoViolations(page);
+  await expect(async () => {
+    await page.mouse.click(centre.x, centre.y);
+    await expect(details(page)).toContainText('One exact place', { timeout: 500 });
+  }).toPass();
+  await details(page).getByRole('button', { name: 'Clear the selection' }).click();
+  await expect(details(page)).toContainText('Everything in view');
+
+  await layers(page).getByLabel('Show', { exact: true }).selectOption('Birds');
+  await expect(page).toHaveURL(/gd=birds_90/);
+  await page.reload();
+  await expect(layers(page).getByLabel('Show', { exact: true })).toHaveValue('birds');
+});
+
+test('brings Explore’s dots along', async ({ page }) => {
+  await page.goto(`/?dots=1&taxon=212&${BRITAIN_VIEW}`);
+  await mapWithCells(page);
+  await chooseMode(page, 'GIS');
+  await mapWithHexagons(page);
+  await expect(layers(page).getByLabel('Show', { exact: true })).toHaveValue('birds');
+});
+
 test('on a phone, draws over the sheet and shows the area in it', { tag: '@mobile' }, async ({ page }, info) => {
   test.skip(info.project.name !== 'mobile', 'desktop panels sit beside the map');
   test.slow();

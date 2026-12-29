@@ -36,13 +36,18 @@ export function middleOf(shape: DrawnShape): LngLat {
   return shape.kind === 'line' || contains(shape.corners, middle) ? middle : shape.corners[0]!;
 }
 
+/** The hexagon that stands in for a place too small to hold one; none past the grid's ends. */
+export function hexAround(place: LngLat, level: HexLevel = FINEST): CountedHexes {
+  const around = hexAt(place, level);
+  return { level, hexes: around ? [around] : [], isAround: true };
+}
+
 /** The hexagons whose centres are in an area; or, for one too small to hold any, the hexagon around its middle. */
 function hexesInArea(shape: AreaShape, level: HexLevel): CountedHexes {
   const corners = cornersOf(shape);
   const hexes = hexesIn(boxOf(corners), level).filter((hex) => contains(corners, centreOf(hex)));
   if (hexes.length) return { level, hexes, isAround: false };
-  const around = hexAt(middleOf(shape), level);
-  return { level, hexes: around ? [around] : [], isAround: true };
+  return hexAround(middleOf(shape), level);
 }
 
 /** The hexagons a line goes through, in the order it meets them. */

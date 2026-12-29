@@ -4,8 +4,10 @@
  */
 import { atom, computed } from 'nanostores';
 import { SIDE_PANEL_QUERY } from '~/lib/breakpoints';
+import { DEFAULT_DOTS } from '~/lib/gis/dotsLayer';
 import { DEFAULT_LAYERS } from '~/lib/gis/layers';
 import { clearOtherTabs, keepAnalyse, resetAnalyse, restoreAnalyse, type AnalyseChoices } from './analyse';
+import { $exploreDotSet } from './dot-choice';
 import { $drawn } from './drawn';
 import { $mapView, $panel, $selectedHex, clearHexSelection, type MapView } from './explorer';
 import {
@@ -17,7 +19,7 @@ import {
   saveFilters,
   type FilterGroupId,
 } from './filters';
-import { $gisMode, $layers, enterGis, exitGis } from './gis';
+import { $dotsLayer, $gisMode, $layers, enterGis, exitGis } from './gis';
 import { $railOpen } from './map-messages';
 import { $nearMode, exitNearMode } from './near';
 import { codecs, settleLink, urlAtom } from './url-sync';
@@ -90,10 +92,12 @@ function returnToAnalyse(left: LeftAnalyse) {
  * as entering Near me always has; coming back opens Explore's results beside the map, where side panels are, as
  * Near me and Analyse open theirs. (A page that opens in Explore keeps its results closed.) Analyse comes back as it
  * was last left this visit, and leaving it puts back the filters it cleared. GIS does the same with its layers and what
- * is drawn.
+ * is drawn, and takes on the dots Explore was showing.
  */
 export function setMapMode(mode: MapMode): void {
   if (mode === $mode.get()) return;
+  // Read before the filters it follows are cleared.
+  const dotSet = $mode.get() === 'explore' ? $exploreDotSet.get() : null;
   if ($mode.get() === 'analyse') leftAnalyse = leaveAnalyse();
   if ($nearMode.get()) exitNearMode();
   if ($gisMode.get()) exitGis();
@@ -108,7 +112,7 @@ export function setMapMode(mode: MapMode): void {
   $analysePanelOpen.set(true);
   $analyseMode.set(mode === 'analyse');
   if (mode === 'near') $nearMode.set(true);
-  if (mode === 'gis') enterGis();
+  if (mode === 'gis') enterGis(dotSet);
   if (mode === 'analyse' && leftAnalyse) returnToAnalyse(leftAnalyse);
 }
 
@@ -145,6 +149,7 @@ export function settleModeLink(): void {
       $gisMode.set(false);
       $drawn.set([]);
       $layers.set(DEFAULT_LAYERS);
+      $dotsLayer.set(DEFAULT_DOTS);
     }
     if ($mode.get() === 'analyse') {
       clearFiltersAnalyseLacks();

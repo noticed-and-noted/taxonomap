@@ -18,7 +18,7 @@ export interface MapLayer {
 
 export const MIN_STRENGTH = 10;
 export const MAX_STRENGTH = 100;
-const DEFAULT_STRENGTH = 90;
+export const DEFAULT_STRENGTH = 90;
 /** Each layer that is on loads and draws maps of its own. */
 export const MAX_LAYERS = 8;
 

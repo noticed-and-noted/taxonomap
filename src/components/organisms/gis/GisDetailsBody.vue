@@ -53,6 +53,11 @@ const size = computed(() => {
   const hexes = selection.value.kind === 'hexes' ? counted.value?.hexes : coverage.value?.hexes;
   return hexes && sizeOfHexes(hexes);
 });
+/** The size in words; undefined until it is known. */
+const sizeWords = computed(() => {
+  if (selection.value.kind === 'place') return 'One point';
+  return size.value === undefined ? undefined : sizeText(size.value);
+});
 const cells = computed((): StatCell[] => {
   const hasFailed = props.figures.totals.error.value !== null;
   const text = (write: (value: number) => string, value: number | undefined) =>
@@ -60,13 +65,14 @@ const cells = computed((): StatCell[] => {
   return [
     { label: 'Records', value: text(amountText, totals.value?.records), loadingLabel: 'Counting records' },
     { label: 'Species found', value: text(full, totals.value?.species), loadingLabel: 'Counting species' },
-    { label: 'Size', value: size.value === undefined ? null : sizeText(size.value), loadingLabel: 'Measuring' },
+    { label: 'Size', value: sizeWords.value ?? null, loadingLabel: 'Measuring' },
   ];
 });
 
 const countText = computed(() => {
   const count = coverage.value?.hexes.length ?? 0;
   if (selection.value.kind === 'view') return `Counts the ${hexagonsText(count)} in view.`;
+  if (selection.value.kind === 'place') return 'Counts the one hexagon around this place.';
   if (selection.value.kind === 'hexes') return `Counts the ${full(count)} picked hexagons.`;
   return `Counts the ${hexagonsText(count)} whose centre is inside. There is no single score for an area.`;
 });

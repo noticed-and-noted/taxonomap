@@ -1,6 +1,6 @@
 /** The dots on a map: a source of baked tiles (dotTiles.ts) and a layer of circles, put in under the place names. */
 import type { ExpressionSpecification, LayerSpecification, Map as MlMap, Source, VectorTileSource } from 'maplibre-gl';
-import { dotTileSize, dotColour, dotOpacity } from './dotScale';
+import { dotColour, dotOpacity, dotTileSize, type DotInk } from './dotScale';
 import { isPolar, type DotPoint } from './dotSquare';
 import { dotTilesUrl, FINEST_DOT_ZOOM } from './dotTiles';
 import { GBIF_ATTRIBUTION, SPREAD_LAYER } from './style';
@@ -66,15 +66,17 @@ export function dotRadiusAt(mapZoom: number, tileZoom: number): number {
   return fromRadius + (toRadius - fromRadius) * progress;
 }
 
-function dotLayer({ share, isHidden }: DrawnSet): LayerSpecification {
+const opacityOf = ({ share, ink, isHidden }: DotPaint) => (isHidden ? 0 : dotOpacity(share, ink));
+
+function dotLayer(paint: DotPaint): LayerSpecification {
   return {
     id: DOT_LAYER,
     type: 'circle',
     source: DOT_SOURCE,
     'source-layer': DOT_TILE_LAYER,
     paint: {
-      'circle-color': dotColour(share),
-      'circle-opacity': isHidden ? 0 : dotOpacity(share),
+      'circle-color': dotColour(paint.share, paint.ink),
+      'circle-opacity': opacityOf(paint),
       'circle-radius': dotRadius(),
       // One size all over the globe, not smaller where it curves away.
       'circle-pitch-scale': 'viewport',
@@ -82,12 +84,19 @@ function dotLayer({ share, isHidden }: DrawnSet): LayerSpecification {
   };
 }
 
-/** A set of dots to draw: every record's or a group's, and its share of all the records. */
-export interface DrawnSet {
-  name: string;
+/** How a set of dots is coloured. */
+export interface DotPaint {
+  /** The set's share of all the records. */
   share: number;
+  /** The ramp's colours at full strength, unless told. */
+  ink?: DotInk;
   /** Whether the HDR mode draws them instead: here they are clear, but still found under the pointer. */
   isHidden?: boolean;
+}
+
+/** A set of dots to draw: every record's or a group's. */
+export interface DrawnSet extends DotPaint {
+  name: string;
 }
 
 type DotSource = VectorTileSource & Pick<Source, 'calculateTileZoom'>;
@@ -155,16 +164,11 @@ export function removeDots(map: MlMap): void {
   map.removeSource(DOT_SOURCE);
 }
 
-/** Colours the dots again, for a new ramp. */
-export function paintDots(map: MlMap, share: number): void {
+/** Colours the dots again, for a new ramp or ink, or hides them for the HDR mode's. */
+export function paintDots(map: MlMap, paint: DotPaint): void {
   if (!map.getLayer(DOT_LAYER)) return;
-  map.setPaintProperty(DOT_LAYER, 'circle-color', dotColour(share));
-}
-
-/** Hides the dots for the HDR mode's, or shows them again. */
-export function hideDots(map: MlMap, share: number, isHidden: boolean): void {
-  if (!map.getLayer(DOT_LAYER)) return;
-  map.setPaintProperty(DOT_LAYER, 'circle-opacity', isHidden ? 0 : dotOpacity(share));
+  map.setPaintProperty(DOT_LAYER, 'circle-color', dotColour(paint.share, paint.ink));
+  map.setPaintProperty(DOT_LAYER, 'circle-opacity', opacityOf(paint));
 }
 
 /** The point of a feature nearest a place: a tile's dots with as many records as each other are one feature. */

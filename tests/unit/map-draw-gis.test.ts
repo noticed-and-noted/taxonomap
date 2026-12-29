@@ -19,6 +19,8 @@ import {
   retryGisMaps,
   showGroup,
 } from '~/stores/gis';
+import { $hdrDraws } from '~/stores/hdr';
+import { setHdrLook } from '~/stores/hdr-look';
 import { setRamp } from '~/stores/ramp';
 
 const layers = {
@@ -118,6 +120,20 @@ it('draws while the mode is on, telling the panels what is in view', async () =>
   $gisMode.set(false);
   expect(layers.stop).toHaveBeenCalledOnce();
   drawing.stop();
+});
+
+it('leaves the names hidden when the HDR mode has hidden them', () => {
+  const { map, listeners } = fakeMap();
+  const { stop } = drawGis(map);
+  listeners.get('style.load')!();
+  expect(mocks.showNames).toHaveBeenLastCalledWith(map, true);
+  setHdrLook({ hasNames: false });
+  $hdrDraws.set(true);
+  listeners.get('style.load')!();
+  expect(mocks.showNames).toHaveBeenLastCalledWith(map, false);
+  $hdrDraws.set(false);
+  setHdrLook({ hasNames: true });
+  stop();
 });
 
 it('gives up opening when the mode is left first', async () => {

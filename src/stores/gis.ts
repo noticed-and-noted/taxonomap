@@ -1,5 +1,6 @@
 /** GIS mode's own state: its layers (in the address, with what is drawn), its panels, and what the map tells them. */
 import { atom, computed } from 'nanostores';
+import { DEFAULT_DOTS, decodeDots, encodeDots, type DotsLayer } from '~/lib/gis/dotsLayer';
 import {
   DEFAULT_LAYERS,
   decodeLayers,
@@ -15,6 +16,7 @@ import { lastWholeYear } from '~/lib/gis/years';
 import type { LngLat } from '~/lib/gbif/params';
 import type { HexLevel } from '~/lib/richness/groupMaps';
 import type { GeoBox, GridHex } from '~/lib/richness/hexGrid';
+import { DOT_SETS } from './dot-choice';
 import { bringDrawingBack, putDrawingAway } from './drawn';
 import { codecs, urlAtom } from './url-sync';
 
@@ -30,6 +32,21 @@ export const $layers = urlAtom<readonly MapLayer[]>({
   parse: decodeLayers,
   serialize: encodeLayers,
 });
+
+const DOT_SET_NAMES = DOT_SETS.map(({ name }) => name);
+
+/** The layer of dots over them. */
+export const $dotsLayer = urlAtom<DotsLayer>({
+  key: 'gd',
+  default: DEFAULT_DOTS,
+  scope: 'map',
+  history: 'replace',
+  parse: (text) => decodeDots(text, DOT_SET_NAMES),
+  serialize: encodeDots,
+});
+
+/** Changes the layer of dots. */
+export const changeDots = (change: Partial<DotsLayer>): void => $dotsLayer.set({ ...$dotsLayer.get(), ...change });
 
 /** The group the panel's ratings are for, as a link names it; null for all life. */
 export const $ratedGroup = computed($layers, ratedGroup);
@@ -104,22 +121,29 @@ export const showGroup = (group: string | null): void => showLayer({ kind: 'reco
 
 /** The layers as the mode was last left this visit. */
 let leftLayers: readonly MapLayer[] = DEFAULT_LAYERS;
+let leftDots: DotsLayer = DEFAULT_DOTS;
 
 /** Leaves the mode, dropping its keys from the address and keeping its layers and drawing to come back to. */
 export function exitGis(): void {
   leftLayers = $layers.get();
+  leftDots = $dotsLayer.get();
   putDrawingAway();
   $gisMode.set(false);
   $layers.set(DEFAULT_LAYERS);
+  $dotsLayer.set(DEFAULT_DOTS);
   $isTableOpen.set(false);
   $gisNotice.set(null);
   $hoveredHex.set(null);
   $gisSheet.set('details');
 }
 
-/** Enters the mode as it was last left. */
-export function enterGis(): void {
+/**
+ * Enters the mode as it was last left.
+ * @param dotSet The dots Explore was showing, to show here too; null for none.
+ */
+export function enterGis(dotSet: string | null): void {
   $gisMode.set(true);
   $layers.set(leftLayers);
+  $dotsLayer.set(dotSet === null ? leftDots : { ...leftDots, set: dotSet, isOn: true });
   bringDrawingBack();
 }

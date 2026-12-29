@@ -59,7 +59,7 @@ import {
 import { currentTheme } from '~/lib/theme';
 import type { GridHex } from '~/lib/richness/hexGrid';
 import type { ScreenBox } from '~/lib/tour';
-import { $draft, clearSelection, finishDraft, pickHex } from '~/stores/drawn';
+import { $draft, clearSelection, finishDraft, pickHex, pickPlace } from '~/stores/drawn';
 import {
   $basemap,
   clearHexSelection,
@@ -617,12 +617,18 @@ function setHoveredHex(hex: GridHex | null) {
   if (hovered?.place !== hex?.place || hovered?.level !== hex?.level) $hoveredHex.set(hex);
 }
 
-/** GIS mode: a click goes to what is drawn first, else picks the hexagon under it. */
+/** GIS mode: a click goes to what is drawn first, then a dot that is one place, else picks the hexagon under it. */
 function pickInGis(point: ScreenPoint, place: [number, number], isAdding: boolean) {
   if (drawnItems!.pick(point, place)) return;
+  $gisSheet.set('details');
+  // Close in, each dot is one place; further out a dot has less to say than the hexagon under it.
+  const dot = isAdding ? null : dots?.dotAt(point);
+  if (dot?.isPlace) {
+    pickPlace(dot.point);
+    return;
+  }
   const hex = gis!.hexAt(place);
   if (hex) pickHex(hex, isAdding);
-  $gisSheet.set('details');
 }
 
 /** Outlines the hovered cell, keyed by `key` so moving within the same cell skips resending it to the map worker. */

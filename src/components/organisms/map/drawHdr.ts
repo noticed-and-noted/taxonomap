@@ -11,7 +11,7 @@ import { POLAR_DOTS } from '~/lib/map/polarDots';
 import { HOVER_LAYER, SPREAD_LAYER } from '~/lib/map/style';
 import { rampColors } from '~/lib/ramp';
 import { currentTheme } from '~/lib/theme';
-import { $dotsDrawMap, $dotSet, $dotsState, $dotTileZoom } from '~/stores/dots';
+import { $dotInk, $dotsDrawMap, $dotSet, $dotsState, $dotTileZoom } from '~/stores/dots';
 import { $canShowHdr, $hdr, $hdrDraws, $hdrStyle, followHdrScreen } from '~/stores/hdr';
 import { $hdrLook, type HdrLook } from '~/stores/hdr-look';
 import { $ramp } from '~/stores/ramp';
@@ -29,9 +29,10 @@ const MOST_LOSSES = 2;
 /** The light theme's paper is near white already, which leaves light little to stand out from. */
 const isWanted = () => $hdr.get() && $canShowHdr.get() && $dotsDrawMap.get() && currentTheme() === 'dark';
 
-/** The look, still where the viewer asks for less motion. */
+/** The look, as strong as the layer is in GIS mode, and still where the viewer asks for less motion. */
 function lookNow(): HdrLook {
-  const look = $hdrLook.get();
+  const chosen = $hdrLook.get();
+  const look = { ...chosen, strength: chosen.strength * $dotInk.get().strength };
   return prefersReducedMotion() ? { ...look, hasTwinkle: false, hasTrails: false } : look;
 }
 
@@ -138,7 +139,7 @@ export function drawHdr(map: MlMap): () => void {
   const stops = [
     followHdrScreen(),
     ...[$hdr, $canShowHdr, $dotsDrawMap].map((store) => store.listen(follow)),
-    ...[$ramp, $hdrLook, $reading, $hdrStyle].map((store) => store.listen(relook)),
+    ...[$ramp, $hdrLook, $reading, $hdrStyle, $dotInk].map((store) => store.listen(relook)),
     () => map.off('style.load', follow),
     () => document.removeEventListener('themechange', follow),
   ];

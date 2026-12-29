@@ -22,6 +22,8 @@ const HEX_GAP = 1.25;
 /** Which of a hexagon's numbers says to draw it faintly. */
 const FAINT_VALUE = 3;
 const PERCENT = 100;
+/** The share of a layer's own strength it keeps under the dots. */
+const UNDER_DOTS_SHARE = 0.35;
 
 /** What to draw, read afresh each time, and where to report. */
 export interface GisLayersOptions {
@@ -33,6 +35,8 @@ export interface GisLayersOptions {
   picked: () => readonly GridHex[];
   hovered: () => GridHex | null;
   isCoastShown: () => boolean;
+  /** Whether dots are drawn over the hexagons, which then step back so both can be read. */
+  isUnderDots: () => boolean;
   colours: () => Pick<MapColors, 'accent' | 'bg' | 'text'> & { bare: string };
   onStatus: (status: 'loading' | 'ready' | 'failed') => void;
 }
@@ -52,7 +56,11 @@ export function removeLayer(map: MlMap, id: string) {
 }
 
 /** How a layer's hexagons look. */
-function lookOf({ subject, strength }: MapLayer, { bare, bg }: ReturnType<GisLayersOptions['colours']>): HexLook {
+function lookOf(
+  { subject, strength }: MapLayer,
+  { bare, bg }: ReturnType<GisLayersOptions['colours']>,
+  isUnderDots: boolean,
+): HexLook {
   const ramp = rampColors().map(parseHexColour);
   const colours =
     subject.kind === 'records'
@@ -62,7 +70,7 @@ function lookOf({ subject, strength }: MapLayer, { bare, bg }: ReturnType<GisLay
     ...colours,
     bare: parseHexColour(bare),
     backdrop: parseHexColour(bg),
-    opacity: strength / PERCENT,
+    opacity: (strength / PERCENT) * (isUnderDots ? UNDER_DOTS_SHARE : 1),
     gap: HEX_GAP,
   };
 }
@@ -85,7 +93,7 @@ function createPainter(map: MlMap, options: GisLayersOptions, stack: Stack) {
   function recolour() {
     const colours = options.colours();
     for (const entry of shownOf(options))
-      stack.get(subjectName(entry.subject))?.drawn?.layer.setLook(lookOf(entry, colours));
+      stack.get(subjectName(entry.subject))?.drawn?.layer.setLook(lookOf(entry, colours, options.isUnderDots()));
   }
 
   /** Takes the hexagons off and puts them back, the bottom layer first. */

@@ -44,7 +44,7 @@ const summary = computed(() =>
         <StepPips class="w-30" :step="onlyStep" />
       </p>
       <p v-if="isAround" class="mt-2.5 text-xs leading-relaxed text-subtle">
-        This area is smaller than one hexagon, so this is the rating of the hexagon around it.
+        This is smaller than one hexagon, so this is the rating of the hexagon around it.
       </p>
     </template>
     <template v-else>

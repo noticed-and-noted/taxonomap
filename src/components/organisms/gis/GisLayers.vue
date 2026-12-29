@@ -1,11 +1,12 @@
 <script setup lang="ts">
-/** What the layers panel (a sheet on phones) lists: the map's layers, the coastline and place names, and what is drawn. */
+/** What the layers panel (a sheet on phones) lists: the dots, the map's layers, the coastline and place names, and what is drawn. */
 import { useStore } from '@nanostores/vue';
 import MiniSwitch from '~/components/atoms/MiniSwitch.vue';
 import { layerTitle } from '~/lib/gis/layerNames';
 import { subjectName, withLayer, withLayerMoved } from '~/lib/gis/layers';
 import type { GroupCatalogue } from '~/lib/richness/catalogue';
 import { $areTownsShown, $isCoastShown, $layers } from '~/stores/gis';
+import GisDotsRow from './GisDotsRow.vue';
 import GisItems from './GisItems.vue';
 import GisLayerRow from './GisLayerRow.vue';
 
@@ -19,6 +20,7 @@ const areTownsShown = useStore($areTownsShown);
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain text-sm">
+    <GisDotsRow />
     <ul aria-label="Map layers, the top one first">
       <GisLayerRow
         v-for="(layer, index) in layers"

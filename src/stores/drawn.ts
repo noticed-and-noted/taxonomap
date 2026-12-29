@@ -25,6 +25,7 @@ import {
   type ShapeProblem,
 } from '~/lib/areas/model';
 import type { LngLat } from '~/lib/gbif/params';
+import type { DotPoint } from '~/lib/map/dotSquare';
 import type { GridHex } from '~/lib/richness/hexGrid';
 import { urlAtom } from './url-sync';
 
@@ -57,6 +58,9 @@ export const MAX_PICKED = 50;
 
 /** The hexagons picked, which the panel is on before any area. */
 export const $pickedHexes = atom<readonly GridHex[]>([]);
+
+/** The one place picked, from the dots, which the panel is on before all else; null for none. */
+export const $pickedPlace = atom<DotPoint | null>(null);
 
 /** What is being drawn; null when nothing is. */
 export const $draft = atom<Draft | null>(null);
@@ -95,6 +99,7 @@ function change(next: MapItem[]) {
 /** Puts the panel on an area or line, or on none. */
 export function selectItem(index: number | null): void {
   stopReshaping();
+  $pickedPlace.set(null);
   $pickedHexes.set([]);
   $pickedIndex.set(index);
 }
@@ -114,10 +119,18 @@ export function pickHex(hex: GridHex, isAdding: boolean): void {
   const picked = $pickedHexes.get();
   const others = picked.filter((other) => !isSameHex(other, hex));
   const wasPicked = others.length < picked.length;
+  $pickedPlace.set(null);
   $pickedIndex.set(null);
   stopReshaping();
   if (isAdding) $pickedHexes.set(wasPicked ? others : [...others, hex].slice(-MAX_PICKED));
   else $pickedHexes.set(wasPicked && picked.length === 1 ? [] : [hex]);
+}
+
+/** Picks a place, or lets go of the one already picked. */
+export function pickPlace(point: DotPoint): void {
+  const wasPicked = String($pickedPlace.get()) === String(point);
+  selectItem(null);
+  if (!wasPicked) $pickedPlace.set(point);
 }
 
 /** Whether another area, or another line, fits. */

@@ -1,4 +1,5 @@
 /** GIS mode's layers: in the address, reordered, named, and which group the panel rates. */
+import { DEFAULT_DOTS, decodeDots, encodeDots } from '~/lib/gis/dotsLayer';
 import { layerTitle, groupTitleIn, offeredLayers } from '~/lib/gis/layerNames';
 import {
   decodeLayers,
@@ -86,5 +87,17 @@ describe('names', () => {
     const shown = [birds, RECORDS].map((subject) => ({ subject, isOn: true, strength: 90 }));
     expect(titles(shown)).not.toEqual(expect.arrayContaining(['Birds']));
     expect(titles(shown)).not.toContain('Number of records');
+  });
+});
+
+describe('the layer of dots in the address', () => {
+  it('comes back as it was', () => {
+    for (const dots of [DEFAULT_DOTS, { set: 'birds', isOn: true, strength: 40 }])
+      expect(decodeDots(encodeDots(dots), ['all', 'birds'])).toEqual(dots);
+  });
+
+  it('is left out when it can’t be read', () => {
+    for (const text of ['', 'birds', 'birds_5', 'birds_101', 'dragons_90'])
+      expect(decodeDots(text, ['all', 'birds'])).toBeUndefined();
   });
 });
