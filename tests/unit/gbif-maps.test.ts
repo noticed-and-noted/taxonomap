@@ -156,6 +156,17 @@ describe('occurrence filters', () => {
     await expect(api.occurrenceCount({}, controller.signal)).resolves.toBe(3);
   });
 
+  it('brings the first records whole, within a range of accuracy', async () => {
+    const calls = stubNetwork(() => ({ count: 9, results: [{ key: 1 }], facets: [] }));
+    const api = await gbif();
+    const filter = { uncertaintyRangeM: [500, 722] } as const;
+    const found = { count: 9, results: [{ key: 1 }] };
+    await expect(api.searchOccurrences(filter, 1, new AbortController().signal)).resolves.toEqual(found);
+    await expect(api.searchOccurrences(filter, 2)).resolves.toEqual(found);
+    expect(calls[0]!.searchParams.get('coordinateUncertaintyInMeters')).toBe('500,722');
+    expect(calls.map((url) => url.searchParams.get('limit'))).toEqual(['1', '2']);
+  });
+
   it('reads a facet response with no facets', async () => {
     stubNetwork(() => ({ count: 5, results: [] }));
     const api = await gbif();

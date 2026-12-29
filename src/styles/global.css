@@ -375,6 +375,17 @@
     color: var(--text-subtle);
     cursor: default;
   }
+  /* The one to do first, among outlined others. */
+  .row-action-primary {
+    border-color: var(--text);
+    background: var(--text);
+    color: var(--bg);
+  }
+  @media (hover: hover) {
+    .row-action-primary:not([aria-disabled='true']):hover {
+      background: color-mix(in srgb, var(--text) 88%, var(--bg));
+    }
+  }
   .row-action:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;

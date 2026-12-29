@@ -11,6 +11,7 @@
  *  - Basemaps:   CacheFirst, 30 days, 1500 entries (OpenFreeMap, EOX)
  *  - Pages:      NetworkOnly; the offline page whenever the network fails
  *  - Baked data: StaleWhileRevalidate (/data/*.json, on demand)
+ *  - Dots:       CacheFirst, 30 days, 400 files (on demand); its index NetworkFirst
  *  - Precached:  the offline page and what it needs (JS/CSS, Latin font subsets)
  */
 import { existsSync } from 'node:fs';
@@ -80,6 +81,25 @@ function ownContentRules(): RuntimeCaching {
       urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/data/'),
       handler: 'StaleWhileRevalidate',
       options: { cacheName: 'baked-data', expiration: { maxEntries: 20, maxAgeSeconds: 7 * SECONDS_PER_DAY } },
+    },
+    {
+      // The dots' tiles, which may be on a site of their own. Each bake has a folder of its own, so its files never change.
+      urlPattern: ({ url }) => /\/\d+\/\d+\/\d+-\d+\.bin$/.test(url.pathname),
+      handler: 'CacheFirst',
+      options: {
+        cacheName: 'dot-tiles',
+        expiration: { maxEntries: 400, maxAgeSeconds: 30 * SECONDS_PER_DAY, purgeOnQuotaError: true },
+        cacheableResponse: { statuses: [200] },
+      },
+    },
+    {
+      // Which bake is current: asked for each time, and the last answer offline.
+      urlPattern: ({ url, sameOrigin }) =>
+        sameOrigin
+          ? /^\/dots\/index\.json$/.test(url.pathname)
+          : url.hostname.startsWith('dots.') && url.pathname === '/index.json',
+      handler: 'NetworkFirst',
+      options: { cacheName: 'dots-index', cacheableResponse: { statuses: [200] } },
     },
     {
       // Pages: never a saved copy; offline, every page is the offline page.

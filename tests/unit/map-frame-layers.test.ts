@@ -2,6 +2,7 @@
 import type { Map as MlMap } from 'maplibre-gl';
 import type { OccLayerOptions } from '~/lib/map/occLayer';
 import { createFrameLayers, type HexFrame } from '~/lib/map/frameLayers';
+import { dotTileZoom } from '~/lib/map/dotScale';
 import { EMPTY, HEX_SLOTS, hexFillColor, paintHexLayer, shareFillColor, SPREAD_LAYER } from '~/lib/map/style';
 
 const [{ layer: HEX_LAYER }, { layer: NEXT_HEX_LAYER }] = HEX_SLOTS;
@@ -20,6 +21,9 @@ vi.mock('~/lib/map/occLayer', () => ({
     return { destroy: occ.destroy, cellAt: occ.cellAt, levelAt: (zoom: number) => Math.floor(zoom) };
   },
 }));
+
+const share = vi.hoisted(() => ({ showShareDots: vi.fn() }));
+vi.mock('~/lib/map/shareDots', () => share);
 
 /** A stand-in map with the spread source and both hex layers, the first of them shown. */
 function fakeMap(hasHexLayer = true, centre = { lng: 0, lat: 0 }) {
@@ -215,4 +219,13 @@ describe('createFrameLayers', () => {
     layers.destroy();
     expect(occ.destroy).toHaveBeenCalledTimes(1);
   });
+});
+
+it("draws dots in the hexes' place, at the zoom of their tiles", () => {
+  const { mlMap } = fakeMap();
+  const layers = createFrameLayers(mlMap);
+  const frame = { kind: 'dots', set: { name: 'all', share: 1, theme: 'dark' } } as const;
+  layers.show(frame);
+  expect(share.showShareDots).toHaveBeenCalledWith(mlMap, frame);
+  expect(layers.gridLevel()).toBe(dotTileZoom(4.5));
 });

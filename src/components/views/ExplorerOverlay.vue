@@ -3,14 +3,15 @@
  * Map-page controls (client:only): filter rail, basemap switcher, legend, and
  * the results, About and filters panels (side panel / bottom sheet). On small screens
  * the filters move into the sheet behind a Filters button, with a count on it.
- * The mode switch picks Explore (these controls), Near me (`?near=1`, the NearExplorer panel)
- * or Analyse (`?analyse=1`, the AnalysePanel).
+ * The mode switch picks Explore (these controls), Dots (`?dots=1`: its group and settings alone, and DotsPanels for a
+ * picked dot), Near me (`?near=1`, the NearExplorer panel) or Analyse (`?analyse=1`, the AnalysePanel).
  */
 import { useStore } from '@nanostores/vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import BasemapMenu from '~/components/organisms/settings/BasemapMenu.vue';
 import ResponsivePanel from '~/components/molecules/ResponsivePanel.vue';
+import UiIcon from '~/components/atoms/UiIcon.vue';
 import QuietIconButton from '~/components/molecules/QuietIconButton.vue';
 import ShareButton from '~/components/molecules/ShareButton.vue';
 import FilterGroup from '~/components/organisms/filters/FilterGroup.vue';
@@ -21,6 +22,7 @@ import FilterSheetSettings from '~/components/organisms/filters/FilterSheetSetti
 import FilterSheetTabs from '~/components/organisms/filters/FilterSheetTabs.vue';
 import MapLegend from '~/components/organisms/map/MapLegend.vue';
 import SpreadLegend from '~/components/organisms/map/SpreadLegend.vue';
+import DotsLegend from '~/components/organisms/map/DotsLegend.vue';
 import MapProgress from '~/components/organisms/map/MapProgress.vue';
 import ModeSwitcher from '~/components/organisms/site/ModeSwitcher.vue';
 import { useLatestLoad } from '~/composables/useLatestLoad';
@@ -45,6 +47,7 @@ import {
 } from '~/stores/about';
 import { clearHexSelection, $panel, $selectedHex, $taxonKey, type Panel } from '~/stores/explorer';
 import { $occurrenceFilter, clearFilters } from '~/stores/filters';
+import { $dotGroup, $dotsDrawMap, $dotsState } from '~/stores/dots';
 import { $spreadHeatShowing, $spreadMap } from '~/stores/spread';
 import { $hexGeometry, $mapUnsupported, $railOpen, $viewCheck } from '~/stores/map-messages';
 import { $analysePanelOpen, $mode, ANALYSE_FILTER_GROUPS, settleModeLink } from '~/stores/mode';
@@ -55,15 +58,17 @@ import { $shareOpen } from '~/stores/share';
 import { $taxa } from '~/stores/taxon';
 
 /** What only shows once asked for: left out of the first download, then fetched as soon as the map has drawn. */
-const { AboutPanel, AnalysePanel, AnalyseTour, HexPanel, NearExplorer, OnboardingTour, ShareCard } = useLazyPanels({
-  AboutPanel: () => import('~/components/organisms/about/AboutPanel.vue'),
-  AnalysePanel: () => import('~/components/organisms/analyse/AnalysePanel.vue'),
-  AnalyseTour: () => import('~/components/organisms/onboarding/AnalyseTour.vue'),
-  HexPanel: () => import('~/components/organisms/cell/HexPanel.vue'),
-  NearExplorer: () => import('~/components/organisms/near/NearExplorer.vue'),
-  OnboardingTour: () => import('~/components/organisms/onboarding/OnboardingTour.vue'),
-  ShareCard: () => import('~/components/organisms/share/ShareCard.vue'),
-});
+const { AboutPanel, AnalysePanel, AnalyseTour, DotsPanels, HexPanel, NearExplorer, OnboardingTour, ShareCard } =
+  useLazyPanels({
+    AboutPanel: () => import('~/components/organisms/about/AboutPanel.vue'),
+    AnalysePanel: () => import('~/components/organisms/analyse/AnalysePanel.vue'),
+    AnalyseTour: () => import('~/components/organisms/onboarding/AnalyseTour.vue'),
+    DotsPanels: () => import('~/components/organisms/dots/DotsPanels.vue'),
+    HexPanel: () => import('~/components/organisms/cell/HexPanel.vue'),
+    NearExplorer: () => import('~/components/organisms/near/NearExplorer.vue'),
+    OnboardingTour: () => import('~/components/organisms/onboarding/OnboardingTour.vue'),
+    ShareCard: () => import('~/components/organisms/share/ShareCard.vue'),
+  });
 
 const panel = useStore($panel);
 const tourSeen = useStore($tourSeen);
@@ -106,12 +111,17 @@ watch(
 const mode = useStore($mode);
 const isExplore = computed(() => mode.value === 'explore');
 const isAnalyse = computed(() => mode.value === 'analyse');
+const isDots = useStore($dotsDrawMap);
 
 const allResultsOpen = computed(() => panel.value === 'results');
 const resultsOpen = computed(
   () => isExplore.value && (allResultsOpen.value || (panel.value === 'hex' && hex.value !== null)),
 );
 const filtersOpen = computed(() => panel.value === 'filters');
+const filterSheetTitle = computed(() => {
+  if (filterTab.value === 'settings') return isDots.value ? 'Settings' : 'Map settings';
+  return isDots.value ? 'Group' : 'Filters';
+});
 const openAboutKey = useStore($openAboutKey);
 const tuckedAboutKey = useStore($tuckedAboutKey);
 /** The taxon the panel is About, open or tucked aside; null while the panel is the results. */
@@ -209,9 +219,18 @@ watch(
   { immediate: true },
 );
 
-/** Explore and Near me show their record count on the phone's mode button and under the search; Analyse has none yet. */
+const dotGroup = useStore($dotGroup);
+const dotsState = useStore($dotsState);
+/** What the phone's bottom bar names: the taxon About is on, the group of dots, else the mode. */
+const barLabel = computed(() => {
+  if (aboutKey.value !== null) return aboutName.value;
+  return (isDots.value && dotGroup.value?.label) || currentMode.value.label;
+});
+
+/** The mode's record count, on the phone's mode button and under the search; Analyse has none yet. */
 const modeTotal = computed(() => {
   if (isExplore.value) return exploreTotal.value;
+  if (isDots.value) return dotsState.value.totals?.records ?? null;
   return near.value ? nearTotal.value : null;
 });
 const nearAt = useStore($nearAt);
@@ -219,11 +238,19 @@ const hasNearCountFailed = useStore($nearCountFailed);
 /** Whether the mode has a record count to show or on its way: Explore, and Near me once an area is picked. */
 const hasRecordCount = computed(() => {
   if (isExplore.value) return exploreError.value === null;
+  if (isDots.value) return dotsState.value.status !== 'failed';
   return near.value && nearAt.value !== null && !hasNearCountFailed.value;
 });
 const modeListOpen = computed(() => {
   if (isExplore.value) return allResultsOpen.value || aboutOpen.value;
+  if (isDots.value) return filtersOpen.value && filterTab.value === 'what';
   return near.value ? nearPanelOpen.value : analysePanelOpen.value;
+});
+
+/** The bottom bar's last button: the filters, or in Dots its settings. */
+const filtersLabel = computed(() => {
+  if (isDots.value) return 'Settings';
+  return activeFilters.value ? `Filters, ${activeFilters.value} active` : 'Filters';
 });
 
 const isLocating = ref(false);
@@ -238,9 +265,17 @@ function locate() {
   });
 }
 
-/** The phone's mode button: toggles Explore's all results, or Near me's or Analyse's panel. */
+/** Dots' two phone buttons: each opens the sheet on its own tab, or closes it from there. */
+function toggleDotsSheet(tab: 'what' | 'settings') {
+  if (filtersOpen.value && filterTab.value === tab) return closeFilters();
+  filterTab.value = tab;
+  if (!filtersOpen.value) showFilters();
+}
+
+/** The phone's mode button: toggles Explore's all results, Dots' groups, or Near me's or Analyse's panel. */
 function toggleModeList() {
   if (isExplore.value) return toggleAllResults();
+  if (isDots.value) return toggleDotsSheet('what');
   if (near.value) return $nearPanelOpen.set(!nearPanelOpen.value);
   $analysePanelOpen.set(!analysePanelOpen.value);
 }
@@ -345,14 +380,15 @@ onBeforeUnmount(() => {
       <!-- The header's right end, level with the search: the basemap from 640px (phones have it in the sheet),
            and the modes at every width. -->
       <Teleport defer to="#header-map">
-        <div class="hidden h-full sm:block"><BasemapMenu /></div>
+        <!-- The dots have one map of their own under them. -->
+        <div v-if="!isDots" class="hidden h-full sm:block"><BasemapMenu /></div>
       </Teleport>
       <Teleport defer to="#header-mode">
         <div class="h-full"><ModeSwitcher /></div>
       </Teleport>
       <!-- The records and filters, under the search; phones show only the filters, as the bottom bar has the count. -->
       <Teleport defer to="#header-below-search">
-        <template v-if="!isAnalyse">
+        <template v-if="!isAnalyse && !isDots">
           <div class="hidden md:block">
             <FilterSummary :total="modeTotal" :has-count="hasRecordCount" />
           </div>
@@ -381,7 +417,7 @@ onBeforeUnmount(() => {
         <!-- Analyse has no count yet, so the mode's name stands alone; a count on its way shows as a placeholder. -->
         <span class="flex min-w-0 items-center gap-1.5 tabular-nums">
           <!-- A long name gives way, never the count. -->
-          <span class="truncate">{{ aboutKey === null ? currentMode.label : aboutName }}</span>
+          <span class="truncate">{{ barLabel }}</span>
           <span v-if="modeTotal !== null" class="shrink-0 text-muted">· {{ compact(modeTotal) }} records</span>
           <template v-else-if="hasRecordCount">
             <span class="text-muted" aria-hidden="true">·</span>
@@ -414,11 +450,13 @@ onBeforeUnmount(() => {
         type="button"
         class="filters-btn"
         data-tour="filters"
-        :aria-label="activeFilters ? `Filters, ${activeFilters} active` : 'Filters'"
-        :aria-expanded="filtersOpen"
-        @click="openFilters"
+        :aria-label="filtersLabel"
+        :aria-expanded="isDots ? filtersOpen && filterTab === 'settings' : filtersOpen"
+        @click="isDots ? toggleDotsSheet('settings') : openFilters()"
       >
+        <UiIcon v-if="isDots" name="sliders" class="size-[1.375rem]" />
         <svg
+          v-else
           viewBox="0 0 24 24"
           class="size-[1.375rem]"
           fill="none"
@@ -453,8 +491,9 @@ onBeforeUnmount(() => {
           <path :d="dockHidden ? 'm9 6 6 6-6 6' : 'm15 6-6 6 6 6'" />
         </svg>
       </button>
+      <DotsLegend v-if="isDots" class="w-full max-w-60" data-tour="legend" />
       <!-- Spread by first record colours cells new or existing, not by density. -->
-      <MapLegend v-if="!spreadMap || isSpreadHeat" class="w-full max-w-60" data-tour="legend" />
+      <MapLegend v-else-if="!spreadMap || isSpreadHeat" class="w-full max-w-60" data-tour="legend" />
       <SpreadLegend v-else class="w-full max-w-60" />
     </div>
 
@@ -466,6 +505,7 @@ onBeforeUnmount(() => {
     </div>
 
     <div class="pointer-events-auto">
+      <DotsPanels v-if="isDots" :has-sheets="hasSheets" />
       <!-- Only fills while open, so a tucked panel makes no requests. -->
       <ResponsivePanel
         v-if="isExplore"
@@ -513,15 +553,15 @@ onBeforeUnmount(() => {
         />
         <HexPanel v-else-if="resultsOpen" />
       </ResponsivePanel>
-      <ResponsivePanel
-        :title="filterTab === 'settings' ? 'Map settings' : 'Filters'"
-        :open="filtersOpen"
-        @close="closeFilters"
-      >
+      <ResponsivePanel :title="filterSheetTitle" :open="filtersOpen" @close="closeFilters">
         <template v-if="filtersOpen" #top>
           <FilterSheetTabs v-model="filterTab" />
         </template>
-        <template v-if="filtersOpen && activeFilters" #actions>
+        <!-- A dot's own panel can share too, but with none picked this is a phone's only way to it. -->
+        <template v-if="filtersOpen && isDots && !mapUnsupported" #actions>
+          <ShareButton />
+        </template>
+        <template v-else-if="filtersOpen && activeFilters" #actions>
           <button type="button" class="clear-all" aria-label="Clear all filters" @click="clearFilters">
             Clear all
           </button>

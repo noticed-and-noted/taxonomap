@@ -143,6 +143,10 @@ export interface Occurrence extends HigherKeys {
   country?: string;
   countryCode?: string;
   locality?: string;
+  /** The place in the recorder's own words. */
+  verbatimLocality?: string;
+  /** The record's page at its source, when the source gives one. */
+  references?: string;
   recordedBy?: string;
   rightsHolder?: string;
   media?: Media[];

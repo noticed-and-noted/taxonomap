@@ -127,11 +127,21 @@ export const $maxUncertainty = urlAtom({
 export const $iucn = urlAtom(codecs.setOf('iucn', IUCN_CATEGORIES, { scope: 'map' }));
 export type HexPoint = readonly [lng: number, lat: number, level?: number] | null;
 
+const HEX_DECIMALS = 4;
+/** A dot's place is about 40 cm across. */
+const DOT_DECIMALS = 7;
+/** Degrees to 4 decimals, or 7 when they are finer. */
+function degreesText(degrees: number): string {
+  const text = degrees.toFixed(HEX_DECIMALS);
+  return Number(text) === degrees ? text : degrees.toFixed(DOT_DECIMALS);
+}
+
 /**
  * Selected hex, stored as the clicked point and its grid level ("lng,lat,level",
  * 4 dp). Hex ids are not stable across levels, so MapCanvas re-resolves the
  * cell under this point at that level (the view's, in links without one) and
- * publishes its geometry to $hexGeometry.
+ * publishes its geometry to $hexGeometry. With the dots on, it is a dot instead:
+ * its square's middle, to 7 dp, and its tile's zoom (lib/map/dotSquare.ts).
  */
 const hexCodec: UrlCodec<HexPoint> = {
   key: 'hex',
@@ -146,7 +156,7 @@ const hexCodec: UrlCodec<HexPoint> = {
   },
   serialize(position) {
     const [lng, lat, level] = position!;
-    return [lng.toFixed(4), lat.toFixed(4), ...(level === undefined ? [] : [level])].join(',');
+    return [degreesText(lng), degreesText(lat), ...(level === undefined ? [] : [level])].join(',');
   },
 };
 

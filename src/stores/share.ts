@@ -38,6 +38,7 @@ import type { PhotoTaxon } from '~/lib/photos/taxon-photos';
 import { slugify } from '~/lib/species/names';
 import type { MapFrame } from '~/lib/map/frameLayers';
 import { EMPTY } from '~/lib/map/style';
+import { currentTheme } from '~/lib/theme';
 import {
   $analyseGroup,
   $analysePlayback,
@@ -48,6 +49,7 @@ import {
   $spreadYearOnly,
   yearsIncluded,
 } from './analyse';
+import { $dotGroup, $dotsState } from './dots';
 import { $basemap, $openRecord } from './explorer';
 import { $filterPills } from './filters';
 import { $mode } from './mode';
@@ -271,12 +273,16 @@ function analyseTitle(speciesKey: number, taxon: TaxonInfo | null): TitleWords {
   return taxon ? taxonTitle(taxon) : { title: `Species ${speciesKey}` };
 }
 
-/** Why there is no view to share yet, in words: Near me needs an area, and Analyse a species, first; null when there is. */
-export const $shareBlockedReason = computed([$mode, $nearAt, $analyseTaxon], (mode, area, speciesKey) => {
-  if (mode === 'near' && area === null) return 'Choose an area to share this view';
-  if (mode === 'analyse' && speciesKey === null) return 'Choose a species to share this view';
-  return null;
-});
+/** Why there is no view to share yet, in words: Near me needs an area, Analyse a species, and Dots its dots, first; null when there is. */
+export const $shareBlockedReason = computed(
+  [$mode, $nearAt, $analyseTaxon, $dotsState],
+  (mode, area, speciesKey, dots) => {
+    if (mode === 'near' && area === null) return 'Choose an area to share this view';
+    if (mode === 'analyse' && speciesKey === null) return 'Choose a species to share this view';
+    if (mode === 'dots' && !dots.totals) return 'The dots have not loaded yet';
+    return null;
+  },
+);
 
 /** Whether the image is a GIF: Analyse with a species, whose timeline it plays. */
 export const $shareMakesGif = computed(
@@ -302,8 +308,21 @@ export async function shareWords(basemap: BasemapId = $basemap.get()): Promise<S
   return { ...words, credit: BASEMAP_CREDITS[basemap] };
 }
 
-/** The words for Near me's area or Explore's filters. */
-const viewWords = (): Promise<CaptionWords> => ($mode.get() === 'near' ? nearWords() : Promise.resolve(exploreWords()));
+/** What Dots shows: every record's place, or a group's, and how many there are. */
+function dotWords(): CaptionWords {
+  const group = $dotGroup.get();
+  const { totals } = $dotsState.get();
+  return {
+    title: group ? `${group.label}, everywhere they are recorded` : 'Every place life has been recorded',
+    subtitle: totals ? `${compact(totals.records)} records at ${compact(totals.places)} places` : '',
+  };
+}
+
+/** The words for Near me's area, Dots' group or Explore's filters. */
+const viewWords = async (): Promise<CaptionWords> => {
+  if ($mode.get() === 'dots') return dotWords();
+  return $mode.get() === 'near' ? nearWords() : exploreWords();
+};
 
 /**
  * The words with the viewer's own title, which is plain text: only the map's own title is a scientific name.
@@ -427,9 +446,14 @@ function migrationFrame(month: number): MapFrame {
 
 /**
  * What the map shows now, for the share card's preview and a still image, which load it for their own view: Spread's
- * cells for its year, or the hexes as the page draws them.
+ * cells for its year, the dots, or the hexes as the page draws them.
+ * @param theme The image's theme, which the dots have colours of their own in.
  */
-export function currentShareFrame(): MapFrame {
+export function currentShareFrame(theme: Theme = currentTheme()): MapFrame {
+  if ($mode.get() === 'dots') {
+    const { name, totals } = $dotsState.get();
+    return { kind: 'dots', set: { name, share: totals?.share ?? 1, theme } };
+  }
   // Spread's cells while they load too, so the preview never starts the occurrence hexes in their place.
   const spreadCells = $spreadMap.get();
   if (spreadCells) return { kind: 'spread', cells: spreadCells };

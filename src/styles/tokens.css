@@ -34,6 +34,10 @@
   --photo-placeholder: #1c2922;
   /* The plain basemap's land, lifted off --bg so the map under the hexes reads. */
   --map-land: #2b3c33;
+  /* Dots' black map: space and sea, land, and the line of the coast. */
+  --night: #000000;
+  --night-land: #080d0a;
+  --night-coast: #2b3c33;
   /* Spread's newly recorded cells: the ramp's lightest stop on forest, a mid stop on paper, where the lightest fades
      into the page. Keep in step with NEW_CELL_STOP in src/lib/map/style.ts. */
   --spread-new: var(--ramp-7);
@@ -102,6 +106,15 @@
   --ramp-5: #9cc27b;
   --ramp-6: #c6d491;
   --ramp-7: #e8e2b0;
+
+  /* The dots on paper, few records to many: light to dark, as ink adds up. The dark theme's dots are light (lib/map/hdr). */
+  --paper-dot-0: #cfd9b0;
+  --paper-dot-1: #a9c48c;
+  --paper-dot-2: #7dab72;
+  --paper-dot-3: #4f8f68;
+  --paper-dot-4: #2b7462;
+  --paper-dot-5: #14574f;
+  --paper-dot-6: #083a38;
 
   /* Extinct reads as the text colour. */
   --iucn-vu-text: var(--iucn-nt-text);

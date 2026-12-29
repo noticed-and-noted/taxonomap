@@ -15,6 +15,8 @@ export interface Refinements {
   continents?: readonly Continent[] | undefined;
   /** Keep records whose stated coordinate uncertainty is at most this; drops records without one. */
   maxUncertaintyM?: number | undefined;
+  /** Keep records whose stated coordinate uncertainty is from the first to the second, in metres. */
+  uncertaintyRangeM?: readonly [number, number] | undefined;
   iucn?: readonly IucnCategory[] | undefined;
   /** GBIF date range "YYYY-MM-DD,YYYY-MM-DD" ("*" for an open end). */
   eventDate?: string | undefined;
@@ -26,6 +28,12 @@ export interface Refinements {
   datasets?: readonly string[] | undefined;
 }
 
+/** The coordinate uncertainty as GBIF's range. */
+function uncertaintyParam({ maxUncertaintyM, uncertaintyRangeM }: Refinements): string | undefined {
+  if (uncertaintyRangeM) return uncertaintyRangeM.join(',');
+  return maxUncertaintyM ? `0,${maxUncertaintyM}` : undefined;
+}
+
 /** Query parameters for the refinement filters (media, basis of record, and so on). */
 export function refinementParams(refinements: Refinements): Params {
   const media = [refinements.hasImage && 'StillImage', refinements.hasSound && 'Sound'].filter(
@@ -35,7 +43,7 @@ export function refinementParams(refinements: Refinements): Params {
     mediaType: media.length ? media : undefined,
     month: refinements.months,
     continent: refinements.continents,
-    coordinateUncertaintyInMeters: refinements.maxUncertaintyM ? `0,${refinements.maxUncertaintyM}` : undefined,
+    coordinateUncertaintyInMeters: uncertaintyParam(refinements),
     iucnRedListCategory: refinements.iucn,
     eventDate: refinements.eventDate,
     publishingOrg: refinements.publishers,
@@ -200,6 +208,23 @@ export async function occurrenceCount(filter: OccurrenceFilter, signal?: AbortSi
     { ttlMs: HOUR, ...(signal && { signal }) },
   );
   return response.count;
+}
+
+/**
+ * The first records matching a filter, whole, in GBIF's own order.
+ * @param limit The most to answer; `count` says how many there are.
+ */
+export async function searchOccurrences(
+  filter: OccurrenceFilter,
+  limit: number,
+  signal?: AbortSignal,
+): Promise<{ count: number; results: Occurrence[] }> {
+  const { count, results } = await http().getJson<OccurrenceSearch>(
+    '/v1/occurrence/search',
+    { ...filterToParams(filter), limit },
+    { ttlMs: HOUR, ...(signal && { signal }) },
+  );
+  return { count, results };
 }
 
 /**

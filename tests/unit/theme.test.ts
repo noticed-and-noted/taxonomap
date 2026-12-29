@@ -36,6 +36,15 @@ describe('theme', () => {
     document.documentElement.style.removeProperty('--accent');
   });
 
+  it('gives Dots a black map with a coast and dimmer names in the dark theme only', () => {
+    const colors = readMapColors('dark', { isDots: true, hasNames: true });
+    expect(colors).toMatchObject({ bg: '#000000', land: '#080d0a', coast: '#2b3c33', nameOpacity: 0.75 });
+    expect(readMapColors('light', { isDots: true, hasNames: true })).toEqual(readMapColors('light'));
+    const usual = readMapColors('dark', { isDots: false, hasNames: true });
+    expect(usual).toEqual(readMapColors('dark'));
+    expect(readMapColors('dark', { isDots: false, hasNames: false })).toEqual({ ...usual, hasNames: false });
+  });
+
   it('applies, saves and announces a new theme', () => {
     const heard = vi.fn();
     document.addEventListener('themechange', heard);

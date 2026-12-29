@@ -1,0 +1,19 @@
+---
+/** A short address for Dots, a mode of the map page. */
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="robots" content="noindex" />
+    <meta http-equiv="refresh" content="0; url=/?dots=1" />
+    <title>Dots · Taxonomap</title>
+    <script is:inline>
+      location.replace('/?dots=1' + location.search.replace(/^\?/, '&') + location.hash);
+    </script>
+  </head>
+  <body>
+    <a href="/?dots=1">Every recorded place as a dot</a>
+  </body>
+</html>

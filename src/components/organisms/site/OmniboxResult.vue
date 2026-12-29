@@ -5,7 +5,7 @@ import NameSkeleton from '~/components/molecules/NameSkeleton.vue';
 import { compact, RANK_LABELS } from '~/lib/format';
 import type { OmniboxOption } from './omniboxOptions';
 
-defineProps<{ option: Extract<OmniboxOption, { kind: 'taxon' | 'place' }> }>();
+defineProps<{ option: Extract<OmniboxOption, { kind: 'taxon' | 'place' | 'group' }> }>();
 </script>
 
 <template>
@@ -27,6 +27,7 @@ defineProps<{ option: Extract<OmniboxOption, { kind: 'taxon' | 'place' }> }>();
       }}</span>
     </span>
   </template>
+  <span v-else-if="option.kind === 'group'" class="min-w-0 flex-1 truncate text-text">{{ option.group.label }}</span>
   <span v-else class="min-w-0 flex-1">
     <span class="block truncate text-text">{{ option.place.name }}</span>
     <span v-if="option.place.detail" class="block truncate text-xs text-muted">{{ option.place.detail }}</span>
