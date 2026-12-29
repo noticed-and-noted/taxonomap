@@ -79,3 +79,10 @@ it('fades shared dots with few records, and no exact place', () => {
   expect(valueOf(dotOpacity(1), { total: 1, zoom: 12 })).toBe(1);
   expect(dotOpacities(5)[0]).toBeLessThan(1);
 });
+
+it('takes one colour for shared dots when asked, but not for single places, which are all solid', () => {
+  const plain = { plain: '#fff', strength: 0.5 };
+  expect(valueOf(dotColour(1, plain), { total: 600, zoom: 8 })).toBe('#fff');
+  expect(valueOf(dotColour(1, plain), { total: 600, zoom: 12 })).toBe(valueOf(dotColour(1), { total: 600, zoom: 12 }));
+  expect(dotOpacity(1, plain)).toEqual(['*', 0.5, dotOpacity(1)]);
+});

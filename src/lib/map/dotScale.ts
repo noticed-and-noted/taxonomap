@@ -41,12 +41,10 @@ const PLACE_BINS: Bins = [2, 10, 100, 1_000, 10_000, 100_000];
 /** How solid each colour is where dots are shared: fainter for few records, so that busy land stands out from the sea. */
 const SHARED_OPACITIES = [0.2, 0.35, 0.6, 0.9, 1, 1, 1] as const;
 const PLACE_OPACITIES = [1, 1, 1, 1, 1, 1, 1] as const;
-/** The same for places drawn in one colour, where only this tells their records apart. */
-const PLAIN_PLACE_OPACITIES = [0.5, 0.65, 0.8, 0.9, 1, 1, 1] as const;
 
 /** What the dots are drawn in. */
 export interface DotInk {
-  /** One colour for them all; null for the ramp's, by their records. */
+  /** One colour for the shared dots; null for the ramp's, by their records, which places drawn one by one always have. */
   plain: string | null;
   /** How strongly, from 0 to 1. */
   strength: number;
@@ -108,9 +106,13 @@ export const dotLabels = (tileZoom: number, share: number): string[] =>
   [1, ...binsAt(tileZoom, share)].map(formatCount);
 
 /** How solid each colour is, as the legend shows it, for the tiles at a zoom. */
-export function dotOpacities(tileZoom: number, isPlain = false): readonly number[] {
-  if (!showsEveryPlace(tileZoom)) return SHARED_OPACITIES;
-  return isPlain ? PLAIN_PLACE_OPACITIES : PLACE_OPACITIES;
+export const dotOpacities = (tileZoom: number): readonly number[] =>
+  showsEveryPlace(tileZoom) ? PLACE_OPACITIES : SHARED_OPACITIES;
+
+/** The colours at a zoom: one for them all where solidity tells their records apart, as it doesn't for single places. */
+function coloursAt(tileZoom: number, plain: string | null): readonly string[] {
+  const colours = rampColors();
+  return plain === null || showsEveryPlace(tileZoom) ? colours : colours.map(() => plain);
 }
 
 /** How a dot drawn without MapLibre's expressions looks, by its records, among tiles of a zoom. */
@@ -119,12 +121,12 @@ export function dotStyle(
   share: number,
   { plain, strength }: DotInk = RAMP_INK,
 ): (records: number) => { colour: string; opacity: number } {
-  const colours = rampColors();
+  const colours = coloursAt(tileZoom, plain);
   const bins = binsAt(tileZoom, share);
-  const opacities = dotOpacities(tileZoom, plain !== null);
+  const opacities = dotOpacities(tileZoom);
   return (records) => {
     const step = bins.filter((threshold) => records >= threshold).length;
-    return { colour: plain ?? colours[step]!, opacity: opacities[step]! * strength };
+    return { colour: colours[step]!, opacity: opacities[step]! * strength };
   };
 }
 
@@ -140,14 +142,11 @@ function byDot(share: number, valuesAt: (tileZoom: number) => readonly (string |
 }
 
 /** The dots' colours, by their records unless they share one. */
-export function dotColour(share: number, { plain }: DotInk = RAMP_INK): ExpressionSpecification | string {
-  if (plain !== null) return plain;
-  const colours = rampColors();
-  return byDot(share, () => colours);
-}
+export const dotColour = (share: number, { plain }: DotInk = RAMP_INK): ExpressionSpecification =>
+  byDot(share, (tileZoom) => coloursAt(tileZoom, plain));
 
 /** How solid the dots are, by their records. */
-export function dotOpacity(share: number, { plain, strength }: DotInk = RAMP_INK): ExpressionSpecification {
-  const opacity = byDot(share, (tileZoom) => dotOpacities(tileZoom, plain !== null));
+export function dotOpacity(share: number, { strength }: DotInk = RAMP_INK): ExpressionSpecification {
+  const opacity = byDot(share, dotOpacities);
   return strength === 1 ? opacity : ['*', strength, opacity];
 }

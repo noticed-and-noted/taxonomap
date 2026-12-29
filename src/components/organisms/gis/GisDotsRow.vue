@@ -29,10 +29,10 @@ const strength = computed({
 });
 
 const labels = computed(() => dotLabels(tileZoom.value, state.value.totals?.share ?? 1));
-/** The light of the HDR mode takes the ramp's colours whatever is under it. */
-const isPlain = computed(() => ink.value.isPlain && !hdrDraws.value);
+/** Single places, and the light of the HDR mode, take the ramp's colours whatever is under them. */
+const isPlain = computed(() => ink.value.isPlain && !hdrDraws.value && !showsEveryPlace(tileZoom.value));
 const swatches = computed(() =>
-  dotOpacities(tileZoom.value, isPlain.value).map((opacity, index) => ({
+  dotOpacities(tileZoom.value).map((opacity, index) => ({
     background: isPlain.value ? 'var(--text)' : `var(--ramp-${index + 1})`,
     opacity,
   })),

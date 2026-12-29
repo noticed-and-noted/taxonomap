@@ -69,7 +69,7 @@ it('colours the dots again', () => {
   paintDots(map, { share: 1 });
   expect(calls.setPaintProperty).toHaveBeenCalledWith(DOT_LAYER, 'circle-color', expect.any(Array));
   paintDots(map, { share: 1, ink: { plain: '#fff', strength: 0.5 } });
-  expect(calls.setPaintProperty).toHaveBeenCalledWith(DOT_LAYER, 'circle-color', '#fff');
+  expect(calls.setPaintProperty).toHaveBeenCalledWith(DOT_LAYER, 'circle-color', expect.any(Array));
   expect(calls.setPaintProperty).toHaveBeenLastCalledWith(
     DOT_LAYER,
     'circle-opacity',
