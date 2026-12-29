@@ -1,22 +1,21 @@
 // @vitest-environment jsdom
-/** The HDR mode following its stores, the theme and the screen. */
+/** The dots' light following its stores, the theme and the screen. */
 import type { Map as MlMap } from 'maplibre-gl';
 import type { HdrView } from '~/lib/map/hdr/layer';
 import { HOVER_LAYER, SPREAD_LAYER } from '~/lib/map/style';
 import { setTheme } from '~/lib/theme';
-import { $dots, $dotsState } from '~/stores/dots';
-import { $canShowHdr, $hdr, $hdrDraws, $hdrStyle } from '~/stores/hdr';
-import { DEFAULT_HDR_LOOK, setHdrLook } from '~/stores/hdr-look';
-import { setRamp } from '~/stores/ramp';
-import { setReading } from '~/stores/reading';
+import { DEFAULT_DOT_LOOK, setDotLook } from '~/stores/dot-look';
+import { $dotsState, $dotTileZoom } from '~/stores/dots';
+import { $canShowHdr, $glowDraws } from '~/stores/hdr';
+import { $dotsMode } from '~/stores/mode';
 
 const mocks = vi.hoisted(() => ({ open: vi.fn(), create: vi.fn(), close: vi.fn() }));
 vi.mock('~/lib/map/hdr/screen', () => ({ openHdrScreen: mocks.open }));
 vi.mock('~/lib/map/hdr/layer', () => ({ createHdrLayer: mocks.create }));
 
-// In before the tests, so that drawHdr's own imports of them take no time.
+// In before the tests, so that drawGlow's own imports of them take no time.
 await Promise.all([import('~/lib/map/hdr/screen'), import('~/lib/map/hdr/layer')]);
-const { drawHdr } = await import('~/components/organisms/map/drawHdr');
+const { drawGlow } = await import('~/components/organisms/map/drawGlow');
 
 const HDR = 'dots-hdr';
 const NAME = 'place_city';
@@ -61,34 +60,34 @@ const viewNow = () => (mocks.create.mock.lastCall![2] as () => HdrView | null)()
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.open.mockResolvedValue({ close: mocks.close });
+  mocks.open.mockResolvedValue({ close: mocks.close, isPastWhite: true });
   mocks.create.mockReturnValue({ id: HDR });
   Object.defineProperty(navigator, 'gpu', { value: {}, configurable: true });
   setTheme('dark');
-  $dots.set(true);
-  $hdr.set(true);
-  setHdrLook(DEFAULT_HDR_LOOK);
+  $dotsMode.set(true);
+  setDotLook(DEFAULT_DOT_LOOK);
   $dotsState.set({ status: 'ready', name: 'all', totals: TOTALS });
 });
 
-it('draws the dots in the dark theme, on an HDR screen, with the dots on', async () => {
+it('draws the dots’ light in Dots, in the dark theme, on any screen', async () => {
   const { move, query } = stubScreen(true);
   const { map, layers } = fakeMap();
-  const stop = drawHdr(map);
+  const stop = drawGlow(map);
   await settle();
   expect(layers).toEqual(LIT);
-  expect($hdrStyle.get()).toEqual({ isNight: true, hasDimNames: true, hasNames: true });
+  expect($canShowHdr.get()).toBe(true);
+  move(false);
+  await settle();
+  expect($canShowHdr.get()).toBe(false);
+  expect(layers).toEqual(LIT);
   for (const [off, on] of [
     [() => setTheme('light'), () => setTheme('dark')],
-    [() => move(false), () => move(true)],
-    [() => $dots.set(false), () => $dots.set(true)],
-    [() => $hdr.set(false), () => $hdr.set(true)],
+    [() => $dotsMode.set(false), () => $dotsMode.set(true)],
   ] as const) {
     off();
     await settle();
     expect(layers).toEqual(PLAIN);
-    expect($hdrDraws.get()).toBe(false);
-    expect($hdrStyle.get()).toEqual({ isNight: false, hasDimNames: false, hasNames: true });
+    expect($glowDraws.get()).toBe(false);
     on();
     await settle();
     expect(layers).toEqual(LIT);
@@ -97,13 +96,13 @@ it('draws the dots in the dark theme, on an HDR screen, with the dots on', async
   await settle();
   expect(layers).toEqual(PLAIN);
   expect(query.removeEventListener).toHaveBeenCalledOnce();
-  expect(mocks.close).toHaveBeenCalledTimes(5);
+  expect(mocks.close).toHaveBeenCalledTimes(3);
 });
 
 it('waits for the style, and comes back with a new one', async () => {
   stubScreen(true);
   const { map, layers, listeners } = fakeMap([]);
-  const stop = drawHdr(map);
+  const stop = drawGlow(map);
   await settle();
   expect(layers).toEqual([]);
   layers.push(...PLAIN);
@@ -114,33 +113,9 @@ it('waits for the style, and comes back with a new one', async () => {
   stop();
 });
 
-it('goes over the names with those not kept clear', async () => {
-  stubScreen(true);
-  const { map, layers } = fakeMap();
-  const stop = drawHdr(map);
-  await settle();
-  setHdrLook({ hasClearNames: false });
-  await settle();
-  expect(layers).toEqual([SPREAD_LAYER, 'dots', NAME, HDR, HOVER_LAYER]);
-  setHdrLook({ hasClearNames: true });
-  await settle();
-  expect(layers).toEqual(LIT);
-  stop();
-});
-
-it('asks for no names only while it draws', async () => {
-  stubScreen(true);
-  setHdrLook({ hasNames: false });
-  const stop = drawHdr(fakeMap().map);
-  expect($hdrStyle.get().hasNames).toBe(true);
-  await settle();
-  expect($hdrStyle.get().hasNames).toBe(false);
-  stop();
-});
-
 it('draws the dots now on the map, once their files are known', async () => {
   stubScreen(true);
-  const stop = drawHdr(fakeMap().map);
+  const stop = drawGlow(fakeMap().map);
   await settle();
   expect(viewNow()).toMatchObject({ name: 'all', share: 0.5, space: [0, 0, 0] });
   $dotsState.set({ status: 'loading', name: 'birds', totals: TOTALS });
@@ -150,29 +125,27 @@ it('draws the dots now on the map, once their files are known', async () => {
   stop();
 });
 
-it('works the lights out again only for a new ramp or look', async () => {
+it('works the lights out again only for another set or zoom, not a new look', async () => {
   stubScreen(true);
-  const stop = drawHdr(fakeMap().map);
+  const stop = drawGlow(fakeMap().map);
   await settle();
-  setHdrLook({ hasHeat: false });
   const { lights } = viewNow()!;
+  setDotLook({ bloom: 0.5 });
+  expect(viewNow()).toMatchObject({ look: { bloom: 0.5 } });
   expect(viewNow()!.lights).toBe(lights);
-  setRamp('viridis');
+  $dotTileZoom.set($dotTileZoom.get() + 1);
   expect(viewNow()!.lights).not.toBe(lights);
-  setRamp('lichen-fern');
   stop();
 });
 
-it('keeps still for viewers who ask for less motion', async () => {
-  const { query } = stubScreen(true);
-  // The same stand-in answers the system's own setting, which is on.
-  const stop = drawHdr(fakeMap().map);
+it('offers no HDR where the canvas turns out to stop at white', async () => {
+  stubScreen(true);
+  mocks.open.mockResolvedValue({ close: mocks.close, isPastWhite: false });
+  const { map, layers } = fakeMap();
+  const stop = drawGlow(map);
   await settle();
-  setHdrLook({ hasTwinkle: true, hasTrails: true });
-  expect(viewNow()!.look).toMatchObject({ hasTwinkle: false, hasTrails: false });
-  query.matches = false;
-  setReading({});
-  expect(viewNow()!.look).toMatchObject({ hasTwinkle: true, hasTrails: true });
+  expect(layers).toEqual(LIT);
+  expect($canShowHdr.get()).toBe(false);
   stop();
 });
 
@@ -181,10 +154,10 @@ it('leaves the dots as they are where it can’t open, or fails to', async () =>
   for (const open of [async () => null, () => Promise.reject(new Error('no graphics card'))]) {
     mocks.open.mockImplementationOnce(open);
     const { map, layers } = fakeMap();
-    const stop = drawHdr(map);
+    const stop = drawGlow(map);
     await settle();
     expect(layers).toEqual(PLAIN);
-    expect($hdrDraws.get()).toBe(false);
+    expect($glowDraws.get()).toBe(false);
     stop();
   }
   await settle();
@@ -194,47 +167,47 @@ it('leaves the dots as they are where it can’t open, or fails to', async () =>
 it('comes back when the graphics card drops it, but not time after time', async () => {
   stubScreen(true);
   const { map, layers } = fakeMap();
-  const stop = drawHdr(map);
+  const stop = drawGlow(map);
   await settle();
   for (const left of [LIT, LIT, PLAIN]) {
     (mocks.open.mock.lastCall![0] as () => void)();
     await settle();
     expect(layers).toEqual(left);
   }
-  expect($hdrDraws.get()).toBe(false);
+  expect($glowDraws.get()).toBe(false);
   stop();
 });
 
 it('stays off when turned off while opening', async () => {
   stubScreen(true);
   const { map, layers } = fakeMap();
-  const stop = drawHdr(map);
-  $hdr.set(false);
-  $hdr.set(true);
-  $hdr.set(false);
+  const stop = drawGlow(map);
+  $dotsMode.set(false);
+  $dotsMode.set(true);
+  $dotsMode.set(false);
   await settle();
   expect(layers).toEqual(PLAIN);
-  expect($hdrDraws.get()).toBe(false);
+  expect($glowDraws.get()).toBe(false);
   stop();
 });
 
 it('goes on drawing when turned off and on again at once', async () => {
   stubScreen(true);
   const { map, layers } = fakeMap();
-  const stop = drawHdr(map);
+  const stop = drawGlow(map);
   await settle();
-  $hdr.set(false);
-  $hdr.set(true);
+  $dotsMode.set(false);
+  $dotsMode.set(true);
   await settle();
   expect(layers).toEqual(LIT);
-  expect($hdrDraws.get()).toBe(true);
+  expect($glowDraws.get()).toBe(true);
   stop();
 });
 
 it('is offered only by a browser with WebGPU', () => {
   Reflect.deleteProperty(navigator, 'gpu');
   stubScreen(true);
-  const stop = drawHdr(fakeMap().map);
+  const stop = drawGlow(fakeMap().map);
   expect($canShowHdr.get()).toBe(false);
   stop();
 });

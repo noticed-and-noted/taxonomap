@@ -1,23 +1,17 @@
-/** The HDR mode of the dots (`?hdr=1`, with the dots on): light brighter than white, on a screen that can show it. */
+/** What the screen can show of the dots' light, and whether it is being drawn. */
 import { atom, computed } from 'nanostores';
-import { $hdrLook } from './hdr-look';
-import { codecs, urlAtom } from './url-sync';
 
-/** Whether the viewer has asked for it. */
-export const $hdr = urlAtom(codecs.bool('hdr', { scope: 'map' }));
+/** Whether the window is on a screen with room above white. */
+const $isHdrScreen = atom(false);
 
-/** Whether the browser can draw it and the window is on a screen with room above white for it. */
-export const $canShowHdr = atom(false);
+/** Whether the browser's canvas can go past white: known once the glow opens one, and taken as so until then. */
+export const $isHdrCanvas = atom(true);
 
-/** Whether it draws the dots now, so the map leaves its own out. */
-export const $hdrDraws = atom(false);
+/** Whether dots can shine brighter than white here. */
+export const $canShowHdr = computed([$isHdrScreen, $isHdrCanvas], (isScreen, isCanvas) => isScreen && isCanvas);
 
-/** What the mode asks of the map's style: the plain map in black, and names dimmed to sit over the light, or none. */
-export const $hdrStyle = computed([$hdrDraws, $hdrLook], (isDrawn, { isNight, hasNames, hasClearNames }) => ({
-  isNight: isDrawn && isNight,
-  hasDimNames: isDrawn && hasClearNames,
-  hasNames: !isDrawn || hasNames,
-}));
+/** Whether the glow draws the dots now, so the map leaves its own out. */
+export const $glowDraws = atom(false);
 
 const HDR_QUERY = '(dynamic-range: high)';
 
@@ -27,7 +21,7 @@ const HDR_QUERY = '(dynamic-range: high)';
  */
 export function followHdrScreen(): () => void {
   const query = window.matchMedia(HDR_QUERY);
-  const sync = () => $canShowHdr.set('gpu' in navigator && query.matches);
+  const sync = () => $isHdrScreen.set('gpu' in navigator && query.matches);
   sync();
   query.addEventListener('change', sync);
   return () => query.removeEventListener('change', sync);

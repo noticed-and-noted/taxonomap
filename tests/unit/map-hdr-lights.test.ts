@@ -1,16 +1,15 @@
-/** The light of the HDR mode's dots by their records. */
-import { dotLights, LIGHT_NUMBERS, LIGHTS, legendColours, peakRecords, type LightOptions } from '~/lib/map/hdr/lights';
-import { DEFAULT_HDR_LOOK, type HdrLook } from '~/stores/hdr-look';
+/** The light of the dots by their records. */
+import {
+  dotLights,
+  LIGHT_NUMBERS,
+  LIGHTS,
+  legendColours,
+  peakRecords,
+  stepColours,
+  type LightOptions,
+} from '~/lib/map/hdr/lights';
 
-const RAMP = ['#053c49', '#12506b', '#2a6f6b', '#4a8f62', '#86b05a', '#c4cf78', '#f2edc4'];
-
-const optionsFor = (look: Partial<HdrLook> = {}, name = 'all'): LightOptions => ({
-  look: { ...DEFAULT_HDR_LOOK, ...look },
-  name,
-  tileZoom: 5,
-  share: 1,
-  ramp: RAMP,
-});
+const optionsFor = (name = 'all'): LightOptions => ({ name, tileZoom: 5, share: 1 });
 
 /** The lights as [red, green, blue]. */
 function lightsOf(options: LightOptions): number[][] {
@@ -36,33 +35,15 @@ it('lights a lone record more where each place is a dot apart', () => {
 });
 
 it('lights few records more at each zoom towards every place, with no sudden step', () => {
-  for (const isFullRange of [true, false]) {
-    const faintest = [7, 8, 9, 10, 11, 12].map((tileZoom) =>
-      brightnessOf(lightsOf({ ...optionsFor({ isFullRange }), tileZoom })[0]!),
-    );
-    expect(faintest[0]).toBe(faintest[1]);
-    faintest.slice(2).forEach((light, index) => {
-      expect(light).toBeGreaterThan(faintest[index + 1]!);
-      expect(light).toBeLessThan(2 * faintest[index + 1]!);
-    });
-  }
+  const faintest = [7, 8, 9, 10, 11, 12].map((tileZoom) => brightnessOf(lightsOf({ ...optionsFor(), tileZoom })[0]!));
+  expect(faintest[0]).toBe(faintest[1]);
+  faintest.slice(2).forEach((light, index) => {
+    expect(light).toBeGreaterThan(faintest[index + 1]!);
+    expect(light).toBeLessThan(2 * faintest[index + 1]!);
+  });
   expect([8, 9, 10, 11, 12].map((tileZoom) => peakRecords(tileZoom, 1))).toEqual([
     50_000, 79_000, 250_000, 790_000, 2_500_000,
   ]);
-});
-
-it('takes the ramp’s steps without the full range, with only the busiest past white', () => {
-  const brightness = lightsOf(optionsFor({ isFullRange: false })).map(brightnessOf);
-  // Seven colours, the last with three lights.
-  expect(new Set(brightness.map((light) => light.toFixed(3))).size).toBe(9);
-  expect(brightness.at(-1)).toBeCloseTo(6);
-  expect(brightness.filter((light) => light > 1).length).toBeLessThan(LIGHTS / 2);
-});
-
-it('is as strong as asked', () => {
-  const usual = lightsOf(optionsFor());
-  const strong = lightsOf(optionsFor({ strength: 2 }));
-  expect(brightnessOf(strong[100]!)).toBeCloseTo(2 * brightnessOf(usual[100]!), 4);
 });
 
 it('goes from green to white with heat', () => {
@@ -75,28 +56,21 @@ it('goes from green to white with heat', () => {
   expect(hotBlue).toBeCloseTo(hotRed!);
 });
 
-it('gives a group its own colour, or heat with that off', () => {
-  const [red, , blue] = lightsOf(optionsFor({}, 'birds'))[0]!;
+it('gives a group its own colour', () => {
+  const [red, , blue] = lightsOf(optionsFor('birds'))[0]!;
   expect(blue).toBeGreaterThan(red!);
-  const off = dotLights(optionsFor({ hasGroupColours: false }, 'birds'));
-  expect(off).toEqual(dotLights(optionsFor()));
-});
-
-it('takes the map’s colours without heat, blended or in steps', () => {
-  const blended = lightsOf(optionsFor({ hasHeat: false }));
-  const stepped = lightsOf(optionsFor({ hasHeat: false, isFullRange: false }));
-  for (const [red, , blue] of [blended[0]!, stepped[0]!]) expect(blue).toBeGreaterThan(red!);
 });
 
 it('is brightest at 25 times the last colour’s records', () => {
   expect(peakRecords(5, 1)).toBe(500_000);
 });
 
-it('gives the legend colours a style sheet takes, white for what is past it', () => {
+it('gives the key and the steps colours a style sheet takes, near white at the busiest', () => {
   const colours = legendColours(optionsFor(), 5);
   expect(colours).toHaveLength(5);
-  expect(colours.at(-1)).toBe('rgb(255 255 255)');
-  expect(colours[0]).toMatch(/^rgb\(\d+ \d+ \d+\)$/);
-  const [faintest] = legendColours(optionsFor({ strength: 0.25 }), 2);
-  expect(faintest).toMatch(/^rgb\(\d \d+ \d+\)$/);
+  const steps = stepColours(optionsFor());
+  expect(steps).toHaveLength(7);
+  for (const colour of [...colours, ...steps]) expect(colour).toMatch(/^#[0-9a-f]{6}$/);
+  const [red, green, blue] = [1, 3, 5].map((at) => parseInt(colours.at(-1)!.slice(at, at + 2), 16));
+  expect(Math.min(red!, green!, blue!)).toBeGreaterThan(230);
 });

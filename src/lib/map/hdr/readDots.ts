@@ -1,4 +1,4 @@
-/** Reads every dot of a baked tile for the HDR mode, which draws them itself. */
+/** Reads every dot of a baked tile for their light, which is drawn apart from the map. */
 import type { VectorTile } from '@mapbox/vector-tile';
 
 /** A tile's width in the numbers MapLibre's projection takes. */

@@ -4,10 +4,10 @@
  */
 import { computed } from 'nanostores';
 import { $analyseView } from '~/stores/analyse';
-import { type FilterGroupId, $groupCounts } from '~/stores/filters';
+import { type FilterGroupId, $groupCounts as $setCounts } from '~/stores/filters';
 import { $mode, ANALYSE_FILTER_GROUPS } from '~/stores/mode';
 
-export { $groupCounts, type FilterGroupId };
+export type { FilterGroupId };
 
 export interface FilterGroupMeta {
   id: FilterGroupId;
@@ -46,8 +46,17 @@ export const FILTER_GROUPS: readonly FilterGroupMeta[] = [
   },
 ];
 
-/** The groups the rail and the phone's Filters sheet offer in the current mode: Analyse keeps only some. */
+/** Dots' one filter: which group of life has its dots drawn. */
+const DOT_FILTER_GROUPS: readonly FilterGroupMeta[] = [{ ...FILTER_GROUPS[0]!, label: 'Group', title: 'Group' }];
+
+/** The filters set in each group. Dots has a choice of one group rather than filters to count or clear. */
+export const $groupCounts = computed([$setCounts, $mode], (counts, mode): Record<FilterGroupId, number> =>
+  mode === 'dots' ? { ...counts, what: 0 } : counts,
+);
+
+/** The groups the rail and the phone's Filters sheet offer in the current mode: Analyse keeps only some, and Dots has one of its own. */
 export const $visibleFilterGroups = computed([$mode, $analyseView], (mode, view) => {
+  if (mode === 'dots') return DOT_FILTER_GROUPS;
   if (mode !== 'analyse') return FILTER_GROUPS;
   // Spread takes every record of the species (see $analyseFilter), so no filter would change it.
   if (view === 'spread') return [];

@@ -1,4 +1,4 @@
-/** Draws the HDR mode's dots, and the flares of the busiest, into a picture of light. */
+/** Draws the dots into a picture of light. */
 import type { CustomRenderMethodInput } from 'maplibre-gl';
 import { DOT_SHADER } from './dotShader';
 import { LIGHT_NUMBERS, LIGHTS } from './lights';
@@ -12,9 +12,6 @@ const DRAW_BYTES = 256;
 const DRAW_NUMBERS = DRAW_BYTES / Float32Array.BYTES_PER_ELEMENT;
 /** Where each part of `Draw` starts, in numbers. */
 const AT = { matrix: 0, fallback: 16, mercator: 32, clipping: 36, origin: 40, rest: 44 } as const;
-/** The shader's `Frame` before its table of lights, in numbers. */
-const FRAME_HEAD_NUMBERS = 4;
-const FRAME_NUMBERS = FRAME_HEAD_NUMBERS + LIGHTS * LIGHT_NUMBERS;
 const CORNERS = 6;
 const FIRST_ROOM = 64;
 
@@ -25,8 +22,6 @@ export type Projection = ReturnType<CustomRenderMethodInput['getProjectionData']
 export interface TileDraw {
   dots: GPUBuffer;
   count: number;
-  /** How many of the last, the busiest, have a flare. */
-  flares: number;
   projection: Projection;
   dotRadius: number;
   /** The records, as a power of two, with the brightest light. */
@@ -40,11 +35,6 @@ export interface DotFrame {
   isGlobe: boolean;
   /** The light by records (lights.ts). */
   lights: Float32Array<ArrayBuffer>;
-  /** How long a flare's rays are. */
-  flareRadius: number;
-  /** The share of its light by which a dot shimmers. */
-  twinkle: number;
-  seconds: number;
 }
 
 /** One tile's `Draw`, in the shader's order. */
@@ -60,25 +50,17 @@ function numbersOf({ projection, dotRadius, logPeak }: TileDraw, frame: DotFrame
   return numbers;
 }
 
-/** The pipelines: of dots over each other the brightest shows, and flares add to what is there. */
-function createPipelines(device: GPUDevice, bindGroupLayouts: GPUBindGroupLayout[]) {
+/** The pipeline: of dots over each other the brightest shows. */
+function createPipeline(device: GPUDevice, bindGroupLayouts: GPUBindGroupLayout[]) {
   const module = device.createShaderModule({ code: DOT_SHADER });
-  const layout = device.createPipelineLayout({ bindGroupLayouts });
   const brightest: GPUBlendComponent = { operation: 'max', srcFactor: 'one', dstFactor: 'one' };
-  const added: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one' };
   const arrayStride = DOT_NUMBERS * Float32Array.BYTES_PER_ELEMENT;
   const attributes: GPUVertexAttribute[] = [{ shaderLocation: 0, offset: 0, format: 'float32x3' }];
-  const pipelineOf = (shape: 'dot' | 'flare', blend: GPUBlendComponent) =>
-    device.createRenderPipeline({
-      layout,
-      vertex: { module, entryPoint: `place_${shape}`, buffers: [{ arrayStride, stepMode: 'instance', attributes }] },
-      fragment: {
-        module,
-        entryPoint: `shade_${shape}`,
-        targets: [{ format: LIGHT_FORMAT, blend: { color: blend, alpha: blend } }],
-      },
-    });
-  return { dot: pipelineOf('dot', brightest), flare: pipelineOf('flare', added) };
+  return device.createRenderPipeline({
+    layout: device.createPipelineLayout({ bindGroupLayouts }),
+    vertex: { module, buffers: [{ arrayStride, stepMode: 'instance', attributes }] },
+    fragment: { module, targets: [{ format: LIGHT_FORMAT, blend: { color: brightest, alpha: brightest } }] },
+  });
 }
 
 /** The buffer each tile's `Draw` goes in, made larger when a view has more tiles than it holds. */
@@ -110,58 +92,46 @@ function createLayout(device: GPUDevice, buffer: GPUBufferBindingLayout): GPUBin
   return device.createBindGroupLayout({ entries: [{ binding: 0, visibility, buffer }] });
 }
 
-/** Draws the tiles of a picture, once `prepare` has sent their numbers, into passes someone else opened. */
+/** Draws the tiles of a picture, once `prepare` has sent their numbers, into a pass someone else opened. */
 export interface DotPass {
-  prepare: (draws: readonly TileDraw[], frame: DotFrame, flareLight: number) => void;
-  drawDots: (pass: GPURenderPassEncoder, draws: readonly TileDraw[]) => void;
-  drawFlares: (pass: GPURenderPassEncoder, draws: readonly TileDraw[]) => void;
+  prepare: (draws: readonly TileDraw[], frame: DotFrame) => void;
+  draw: (pass: GPURenderPassEncoder, draws: readonly TileDraw[]) => void;
 }
 
-/** Keeps the numbers every tile of a picture shares. */
-function createFrameStore(device: GPUDevice, layout: GPUBindGroupLayout) {
-  const numbers = new Float32Array(FRAME_NUMBERS);
+/** Keeps the lights every tile of a picture shares. */
+function createLightStore(device: GPUDevice, layout: GPUBindGroupLayout) {
   const buffer = device.createBuffer({
-    size: numbers.byteLength,
+    size: LIGHTS * LIGHT_NUMBERS * Float32Array.BYTES_PER_ELEMENT,
     usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
   });
   return {
     group: device.createBindGroup({ layout, entries: [{ binding: 0, resource: { buffer } }] }),
-    write({ seconds, twinkle, flareRadius, lights }: DotFrame, flareLight: number) {
-      numbers.set([seconds, twinkle, flareRadius, flareLight]);
-      numbers.set(lights, FRAME_HEAD_NUMBERS);
-      device.queue.writeBuffer(buffer, 0, numbers);
-    },
+    write: (lights: DotFrame['lights']) => device.queue.writeBuffer(buffer, 0, lights),
   };
 }
 
 /** Sets up the drawing of dots on a graphics card. */
 export function createDotPass(device: GPUDevice): DotPass {
   const drawLayout = createLayout(device, { hasDynamicOffset: true, minBindingSize: DRAW_BYTES });
-  const frameLayout = createLayout(device, {});
-  const pipelines = createPipelines(device, [drawLayout, frameLayout]);
+  const lightLayout = createLayout(device, {});
+  const pipeline = createPipeline(device, [drawLayout, lightLayout]);
   const storeDraws = createDrawStore(device, drawLayout);
-  const frames = createFrameStore(device, frameLayout);
+  const lightStore = createLightStore(device, lightLayout);
   let drawGroup: GPUBindGroup;
 
-  const drawWith = (pipeline: GPURenderPipeline, shownOf: (draw: TileDraw) => number): DotPass['drawDots'] => {
-    return (pass, draws) => {
-      pass.setPipeline(pipeline);
-      pass.setBindGroup(1, frames.group);
-      draws.forEach((draw, index) => {
-        const shown = shownOf(draw);
-        if (shown === 0) return;
-        pass.setBindGroup(0, drawGroup, [index * DRAW_BYTES]);
-        pass.setVertexBuffer(0, draw.dots);
-        pass.draw(CORNERS, shown, 0, draw.count - shown);
-      });
-    };
-  };
   return {
-    prepare(draws, frame, flareLight) {
+    prepare(draws, frame) {
       drawGroup = storeDraws(draws, frame);
-      frames.write(frame, flareLight);
+      lightStore.write(frame.lights);
     },
-    drawDots: drawWith(pipelines.dot, ({ count }) => count),
-    drawFlares: drawWith(pipelines.flare, ({ flares }) => flares),
+    draw(pass, draws) {
+      pass.setPipeline(pipeline);
+      pass.setBindGroup(1, lightStore.group);
+      draws.forEach(({ dots, count }, index) => {
+        pass.setBindGroup(0, drawGroup, [index * DRAW_BYTES]);
+        pass.setVertexBuffer(0, dots);
+        pass.draw(CORNERS, count);
+      });
+    },
   };
 }

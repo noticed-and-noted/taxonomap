@@ -9,8 +9,10 @@
  * The first result is highlighted until you arrow, so Enter picks it. The
  * highlighted species result is previewed beside the list, with a link to its
  * About page; Cmd/Ctrl-Enter opens that page, and Cmd/Ctrl-Shift-Enter
- * searches places (or, from places, goes back to species and groups). ARIA 1.2 combobox with a listbox popup.
+ * searches places (or, from places, goes back to species and groups). In Dots, groups, places and species are listed
+ * together, each under what picking it does. ARIA 1.2 combobox with a listbox popup.
  */
+import { useStore } from '@nanostores/vue';
 import { navigate } from 'astro:transitions/client';
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
 import UiIcon from '~/components/atoms/UiIcon.vue';
@@ -24,16 +26,17 @@ import { sortByRank, type NameHit } from '~/lib/gbif';
 import type { Place } from '~/lib/geocode';
 import { aboutPath } from '~/lib/species/links';
 import { $openAboutKey, openAbout as openAboutPanel } from '~/stores/about';
-import { viewParam } from '~/stores/explorer';
+import { $taxonKeys, clearHexSelection, viewParam } from '~/stores/explorer';
 import { $occurrenceFilter } from '~/stores/filters';
 import { $flyTo } from '~/stores/map-messages';
 import { flyToRecords, shouldFitTaxa } from '~/stores/fly-to-taxa';
+import { $mode, setMapMode } from '~/stores/mode';
 import { exitNearMode } from '~/stores/near';
-import { replaceTaxa, taxonFromHit } from '~/stores/taxon';
+import { replaceTaxa, taxonFromHit, type TaxonGroup } from '~/stores/taxon';
 import { $treeFocus } from '~/stores/tree';
 import { hrefWith } from '~/stores/url-sync';
 import OmniboxHintBar from './OmniboxHintBar.vue';
-import type { OmniboxOption as Option } from './omniboxOptions';
+import { DOT_HEADINGS, dotOptions, type OmniboxOption as Option } from './omniboxOptions';
 import OmniboxPlaceholderRow from './OmniboxPlaceholderRow.vue';
 import OmniboxResult from './OmniboxResult.vue';
 import TaxonPreview from './TaxonPreview.vue';
@@ -41,6 +44,10 @@ import TaxonPreview from './TaxonPreview.vue';
 /** What picking a species or group does: add it to the map, move the tree there, or open its About page. */
 export type SearchMode = 'map' | 'tree' | 'about';
 const props = defineProps<{ mode: SearchMode }>();
+
+const mapMode = useStore($mode);
+/** On the map in Dots, the box finds groups and places at once, and species open in Explore. */
+const isDots = computed(() => props.mode === 'map' && mapMode.value === 'dots');
 
 /** Species and group results shown at once. */
 const MAX_RESULTS = 20;
@@ -100,7 +107,7 @@ const hasNoSpecies = computed(
     !inPlaces.value &&
     !searching.value &&
     !liveFailed.value &&
-    !taxa.value.length &&
+    !options.value.some((option) => !isSwitchOption(option)) &&
     !!query.value.trim() &&
     answeredText.value === query.value,
 );
@@ -109,6 +116,7 @@ const hasNoSpecies = computed(
 const placeholderRows = computed(() => (searching.value ? Math.max(0, MIN_ROWS - listOptions.value.length) : 0));
 
 const options = computed<Option[]>(() => {
+  if (isDots.value) return dotOptions(query.value, places.value, taxa.value);
   const rows: Option[] = inPlaces.value
     ? places.value.map((place, index) => ({ kind: 'place', id: `omni-place-${index}`, place }))
     : taxa.value.map((hit) => ({ kind: 'taxon', id: `omni-taxon-${hit.key}`, hit }));
@@ -155,6 +163,7 @@ const enterLabel = computed(() => {
   const option = options.value[active.value];
   if (option?.kind === 'taxon') return selectLabel() ?? 'About';
   if (option?.kind === 'place') return 'Go to place';
+  if (option?.kind === 'group') return 'Show its dots';
   if (option?.kind === 'species-search') return 'Search species';
   return 'Search places';
 });
@@ -186,8 +195,8 @@ function openAbout(hit: NameHit) {
 function onInput() {
   open.value = true;
   active.value = 0;
-  if (inPlaces.value) searchPlaces(query.value);
-  else search(query.value);
+  if (inPlaces.value || isDots.value) searchPlaces(query.value);
+  if (!inPlaces.value) search(query.value);
 }
 
 /** Warms the data a search needs, and reopens the list over what's typed. */
@@ -235,10 +244,25 @@ const SELECT_ACTIONS: Partial<Record<SearchMode, { label: string; caption: strin
   tree: { label: 'Show in tree', caption: 'Tree', icon: 'tree' },
 };
 
+const selectAction = computed(() =>
+  isDots.value ? { label: 'Open in Explore', caption: 'Explore', icon: 'globe' as const } : SELECT_ACTIONS[props.mode],
+);
+
 /** Label for picking a result in place; undefined where a pick opens its About page. */
 function selectLabel(): string | undefined {
-  return SELECT_ACTIONS[props.mode]?.label;
+  return selectAction.value?.label;
 }
+
+/** Shows only a group's dots. */
+function pickGroup(group: TaxonGroup) {
+  finishPick();
+  clearHexSelection();
+  $taxonKeys.set(group.taxa.map(({ key }) => key));
+}
+
+/** Whether a row is the first of its kind in Dots, and so has the kind's heading over it. */
+const headingOver = (option: Option, index: number) =>
+  isDots.value && listOptions.value[index - 1]?.kind !== option.kind ? DOT_HEADINGS[option.kind] : undefined;
 
 /** Applies a species or group pick as the page's mode says (see SearchMode). */
 async function pickTaxon(hit: NameHit) {
@@ -257,6 +281,8 @@ async function pickTaxon(hit: NameHit) {
     openAboutPanel(hit.key);
     return;
   }
+  // The dots can't be of one species.
+  if (isDots.value) setMapMode('explore');
   replaceTaxa(taxonFromHit(hit));
   // Just the picked taxon's records, under the other filters.
   if (shouldFitTaxa()) void flyToRecords({ ...$occurrenceFilter.get(), taxonKeys: [hit.key] });
@@ -282,6 +308,7 @@ function pickPlace(place: Place) {
 function choose(option: Option | undefined) {
   if (!option) return;
   if (option.kind === 'taxon') void pickTaxon(option.hit);
+  else if (option.kind === 'group') pickGroup(option.group);
   else if (option.kind === 'place') pickPlace(option.place);
   else if (option.kind === 'place-search') showPlaces();
   else showSpecies();
@@ -300,7 +327,7 @@ function onRowClick(option: Option, index: number) {
 async function onEnter(event: KeyboardEvent) {
   event.preventDefault();
   const isModified = event.metaKey || event.ctrlKey;
-  if (isModified && event.shiftKey) {
+  if (isModified && event.shiftKey && !isDots.value) {
     if (inPlaces.value) showSpecies();
     else showPlaces();
     return;
@@ -313,7 +340,7 @@ async function onEnter(event: KeyboardEvent) {
   if (isModified && previewHit.value) openAbout(previewHit.value);
   else if (option) choose(option);
   // Nothing to pick yet (still loading, or no matches): look for a place now.
-  else if (inPlaces.value) flushPlaces();
+  else if (inPlaces.value || isDots.value) flushPlaces();
   else showPlaces();
 }
 
@@ -444,20 +471,28 @@ onMounted(() => {
         >
           <ul v-if="hasRows" role="presentation" class="max-h-[60vh] min-h-0 overflow-auto overscroll-contain py-1">
             <!-- Hover highlights for mice only: iOS treats a tap whose mousemove changes the page as a hover, and holds back the click. -->
-            <li
-              v-for="(option, index) in listOptions"
-              :id="option.id"
-              :key="option.id"
-              role="option"
-              :aria-selected="index === active"
-              class="flex min-h-9 cursor-pointer items-center gap-3 py-1.5 pl-5 pr-4 text-sm aria-selected:bg-surface-2"
-              @mousedown.prevent
-              @pointerdown="lastPointerType = $event.pointerType"
-              @click="onRowClick(option, index)"
-              @pointermove="$event.pointerType === 'mouse' && (active = index)"
-            >
-              <OmniboxResult :option="option" />
-            </li>
+            <template v-for="(option, index) in listOptions" :key="option.id">
+              <li
+                v-if="headingOver(option, index)"
+                role="presentation"
+                class="flex items-baseline justify-between gap-3 pb-1 pl-5 pr-4 pt-2.5 text-xs text-subtle"
+              >
+                <span class="font-medium">{{ headingOver(option, index)!.title }}</span>
+                <span>{{ headingOver(option, index)!.detail }}</span>
+              </li>
+              <li
+                :id="option.id"
+                role="option"
+                :aria-selected="index === active"
+                class="flex min-h-9 cursor-pointer items-center gap-3 py-1.5 pl-5 pr-4 text-sm aria-selected:bg-surface-2"
+                @mousedown.prevent
+                @pointerdown="lastPointerType = $event.pointerType"
+                @click="onRowClick(option, index)"
+                @pointermove="$event.pointerType === 'mouse' && (active = index)"
+              >
+                <OmniboxResult :option="option" />
+              </li>
+            </template>
             <!-- Placeholder rows where results will land, so nothing jumps when they arrive. -->
             <OmniboxPlaceholderRow v-for="row in placeholderRows" :key="`skel-${row}`" :row="row" />
           </ul>
@@ -489,7 +524,9 @@ onMounted(() => {
         >
           No places found.
         </p>
-        <p v-if="hasNoSpecies" class="px-5 py-2.5 text-sm text-muted">No species or groups found.</p>
+        <p v-if="hasNoSpecies" class="px-5 py-2.5 text-sm text-muted">
+          {{ isDots ? 'Nothing found.' : 'No species or groups found.' }}
+        </p>
         <p v-if="inPlaces && placeFailed" class="px-5 py-2.5 text-sm text-muted">
           Place search is unavailable right now.
         </p>
@@ -500,7 +537,7 @@ onMounted(() => {
           v-if="options.length"
           :enter-label="enterLabel"
           :can-open-about="!!previewHit && !!selectLabel()"
-          :switch-label="isSwitchHighlighted ? undefined : inPlaces ? 'Species' : 'Places'"
+          :switch-label="isSwitchHighlighted || isDots ? undefined : inPlaces ? 'Species' : 'Places'"
         />
       </div>
       <TaxonPreview
@@ -509,7 +546,7 @@ onMounted(() => {
         :hit="previewHit"
         :href="aboutHref(previewHit)"
         :about-label="'About'"
-        :select="SELECT_ACTIONS[mode]"
+        :select="selectAction"
         @select="pickTaxon(previewHit)"
         @about="close"
       />

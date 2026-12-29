@@ -1,6 +1,7 @@
 /** The dots on a map: a source of baked tiles (dotTiles.ts) and a layer of circles, put in under the place names. */
 import type { ExpressionSpecification, LayerSpecification, Map as MlMap, Source, VectorTileSource } from 'maplibre-gl';
-import { dotTileSize, dotColour, dotOpacity } from './dotScale';
+import { dotColour, dotOpacity, type DotSet } from './dotColours';
+import { dotTileSize } from './dotScale';
 import { isPolar, type DotPoint } from './dotSquare';
 import { dotTilesUrl, FINEST_DOT_ZOOM } from './dotTiles';
 import { GBIF_ATTRIBUTION, SPREAD_LAYER } from './style';
@@ -10,7 +11,7 @@ export const DOT_LAYER = 'dots';
 /** The ring around the dot picked for the panel. */
 export const PICKED_DOT = 'dots-picked';
 /** The layer inside the tiles, as `scripts/dots/bake.py` names it. */
-const DOT_TILE_LAYER = 'dots';
+export const DOT_TILE_LAYER = 'dots';
 
 /** The radius of the finest tiles' dots, each a place, in px by zoom: large enough close in to point at. */
 const PLACE_RADIUS_STOPS = [
@@ -45,12 +46,12 @@ export interface MapDot {
   isPlace: boolean;
 }
 
-/** The dots' radius, by the map's zoom and their tile's. */
-function dotRadius(): ExpressionSpecification {
+/** The dots' radius, by the map's zoom and their tile's, or some times it. */
+export function dotRadius(times = 1): ExpressionSpecification {
   const tileScale: ExpressionSpecification = ['^', 2, ['get', 'zoom']];
   const stops = PLACE_RADIUS_STOPS.flatMap(([zoom, placeRadius]) => [
     zoom,
-    ['case', IS_PLACE, placeRadius, ['/', SHARED_RADIUS_PX * 2 ** zoom, tileScale]],
+    ['case', IS_PLACE, placeRadius * times, ['/', SHARED_RADIUS_PX * times * 2 ** zoom, tileScale]],
   ]);
   return ['interpolate', ['exponential', 2], ['zoom'], ...stops] as unknown as ExpressionSpecification;
 }
@@ -66,15 +67,15 @@ export function dotRadiusAt(mapZoom: number, tileZoom: number): number {
   return fromRadius + (toRadius - fromRadius) * progress;
 }
 
-function dotLayer({ share, isHidden }: DrawnSet): LayerSpecification {
+function dotLayer({ isHidden, ...set }: DrawnSet): LayerSpecification {
   return {
     id: DOT_LAYER,
     type: 'circle',
     source: DOT_SOURCE,
     'source-layer': DOT_TILE_LAYER,
     paint: {
-      'circle-color': dotColour(share),
-      'circle-opacity': isHidden ? 0 : dotOpacity(share),
+      'circle-color': dotColour(set),
+      'circle-opacity': isHidden ? 0 : dotOpacity(set),
       'circle-radius': dotRadius(),
       // One size all over the globe, not smaller where it curves away.
       'circle-pitch-scale': 'viewport',
@@ -82,11 +83,9 @@ function dotLayer({ share, isHidden }: DrawnSet): LayerSpecification {
   };
 }
 
-/** A set of dots to draw: every record's or a group's, and its share of all the records. */
-export interface DrawnSet {
-  name: string;
-  share: number;
-  /** Whether the HDR mode draws them instead: here they are clear, but still found under the pointer. */
+/** A set of dots to draw: every record's or a group's. */
+export interface DrawnSet extends DotSet {
+  /** Whether their light is drawn instead (hdr/): here they are clear, but still found under the pointer. */
   isHidden?: boolean;
 }
 
@@ -155,16 +154,10 @@ export function removeDots(map: MlMap): void {
   map.removeSource(DOT_SOURCE);
 }
 
-/** Colours the dots again, for a new ramp. */
-export function paintDots(map: MlMap, share: number): void {
-  if (!map.getLayer(DOT_LAYER)) return;
-  map.setPaintProperty(DOT_LAYER, 'circle-color', dotColour(share));
-}
-
-/** Hides the dots for the HDR mode's, or shows them again. */
+/** Hides the dots for their light, or shows them again. */
 export function hideDots(map: MlMap, share: number, isHidden: boolean): void {
   if (!map.getLayer(DOT_LAYER)) return;
-  map.setPaintProperty(DOT_LAYER, 'circle-opacity', isHidden ? 0 : dotOpacity(share));
+  map.setPaintProperty(DOT_LAYER, 'circle-opacity', isHidden ? 0 : dotOpacity({ share }));
 }
 
 /** The point of a feature nearest a place: a tile's dots with as many records as each other are one feature. */
@@ -177,10 +170,12 @@ function nearestPoint(geometry: GeoJSON.Geometry, lng: number, lat: number): [nu
   return points.reduce((nearest, point) => (distance(point) < distance(nearest) ? point : nearest));
 }
 
-/** The dot at a point on the screen, the busiest of any there. */
-export function dotAt(map: MlMap, { x, y }: { x: number; y: number }, pointer: keyof typeof REACH_PX): MapDot | null {
+/**
+ * The dot at a point on the screen, the busiest of any there.
+ * @param reach How far from the point it may be, in px.
+ */
+export function dotAt(map: MlMap, { x, y }: { x: number; y: number }, reach: number): MapDot | null {
   if (!map.getLayer(DOT_LAYER)) return null;
-  const reach = REACH_PX[pointer];
   const found = map.queryRenderedFeatures(
     [
       [x - reach, y - reach],

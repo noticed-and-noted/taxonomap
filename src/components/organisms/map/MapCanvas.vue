@@ -27,6 +27,7 @@ import { spreadLevel } from '~/lib/analyse/spread';
 import { tameAttribution } from '~/lib/map/attribution';
 import { easeToPoint, flyMap, flyToBounds } from '~/lib/map/camera';
 import { createOccLayer, type OccLayer, type OccLayerOptions } from '~/lib/map/occLayer';
+import type { MapDot } from '~/lib/map/dotLayer';
 import { dotSquare } from '~/lib/map/dotSquare';
 import { answerDotTile, DOT_PROTOCOL } from '~/lib/map/dotTiles';
 import { readMapColors } from '~/lib/map/mapColors';
@@ -61,6 +62,7 @@ import {
   clearHexSelection,
   type HexPoint,
   $mapView,
+  type MapView,
   $panel,
   sameView,
   $selectedHex,
@@ -75,7 +77,8 @@ import {
   $mapPrevious,
   $mapUpcoming,
 } from '~/stores/map-filter';
-import { $dotsDrawMap } from '~/stores/dots';
+import { $dotMapLook, $dotsDrawMap } from '~/stores/dots';
+import { $dotsIntroOpen } from '~/stores/dots-intro';
 import { $migrationMinRecords, $migrationRecordScale } from '~/stores/migration';
 import {
   $spreadCells,
@@ -119,7 +122,6 @@ import { flyToLinkedTaxa } from '~/stores/fly-to-taxa';
 import { $locateFailure, flyToLocation } from '~/stores/fly-to-location';
 import { $nearAt, $nearRadius, setNearLocation } from '~/stores/near';
 import { $lightboxOpen } from '~/stores/lightbox';
-import { $hdrDraws, $hdrStyle } from '~/stores/hdr';
 import { $hexOpacity } from '~/stores/hex-opacity';
 import { $isMapOnly, followFullscreen, pressViewKey } from '~/stores/map-view-mode';
 import { $ramp } from '~/stores/ramp';
@@ -128,13 +130,17 @@ import UiIcon from '~/components/atoms/UiIcon.vue';
 import RecordChange from '~/components/molecules/RecordChange.vue';
 import AnalyseCellTip from './AnalyseCellTip.vue';
 import { drawDots, type DotsDrawing } from './drawDots';
-import { drawHdr } from './drawHdr';
+import { drawGlow } from './drawGlow';
+import DotsOpening from '~/components/organisms/dots/DotsOpening.vue';
 import ShowControlsButton from './ShowControlsButton.vue';
+import { turnGlobe } from './turnGlobe';
 import WebglNotice from './WebglNotice.vue';
 
 const container = ref<HTMLDivElement>();
 const unsupported = useStore($mapUnsupported);
 const isMapOnly = useStore($isMapOnly);
+/** Dots' title screen, with the controls away while it is up. */
+const isIntroOpen = useStore($dotsIntroOpen);
 /** Hidden, the canvas drops out of the page's drawing, so zooming a photo doesn't redraw it too. */
 const isLightboxOpen = useStore($lightboxOpen);
 /** A species is being analysed, so a click on a cell pins its details. */
@@ -216,6 +222,9 @@ const theme = (): 'dark' | 'light' => (document.documentElement.dataset['theme']
 /** The "near me" pin and circle, shown only while the map is in pin mode. */
 const nearData = () => nearGeoJson($mapMode.get() === 'pin' ? $nearAt.get() : null, $nearRadius.get());
 
+/** The picked cell's outline and the open record; a dot has its ring instead (drawDots.ts). */
+const selectedData = () => selectedGeoJson($dotsDrawMap.get() ? null : $hexGeometry.get(), $recordPlace.get());
+
 /** Replace a GeoJSON source's data, if the style has that source yet. */
 function setData(source: string, data: GeoJSON.FeatureCollection) {
   if (map) drawOverlay(map, source, data);
@@ -224,8 +233,8 @@ function setData(source: string, data: GeoJSON.FeatureCollection) {
 /** Turns the globe's rim glow off for the zooms where the rim is outside this size of canvas. */
 function trimAtmosphere() {
   if (!map?.getLayer(SPREAD_LAYER) || !map.getCanvas().clientHeight) return;
-  // The HDR mode draws its own, or none.
-  const blend = $hdrDraws.get() ? 0 : atmosphereBlend(globeFillsFromZoom(map));
+  // Dots leaves space black, for the light.
+  const blend = $dotsDrawMap.get() ? 0 : atmosphereBlend(globeFillsFromZoom(map));
   map.setSky({ ...map.getSky(), 'atmosphere-blend': blend });
 }
 
@@ -283,7 +292,7 @@ function fitColours(totals: number[], level: number, known: number | null) {
  */
 function syncOverlays() {
   paintHexes();
-  setData('selected', selectedGeoJson($hexGeometry.get(), $recordPlace.get()));
+  setData('selected', selectedData());
   setData('near', nearData());
   drawSpread();
   sizeRecordPlace();
@@ -291,15 +300,15 @@ function syncOverlays() {
 }
 
 /** The viewer's choices a style is built from, as one comparable value. */
-const currentStyleChoice = () => `${shownBasemap()} ${theme()} ${Object.values($hdrStyle.get()).join(' ')}`;
+const currentStyleChoice = () => `${shownBasemap()} ${theme()} ${Object.values($dotMapLook.get()).join(' ')}`;
 
-/** The basemap to draw: the HDR mode's black map is the plain one, whichever is picked. */
-const shownBasemap = () => ($hdrStyle.get().isNight ? 'plain' : $basemap.get());
+/** The basemap to draw: Dots has the plain one under its dots, whichever is picked. */
+const shownBasemap = () => ($dotsDrawMap.get() ? 'plain' : $basemap.get());
 
 function styleFor() {
-  return buildStyle(shownBasemap(), theme(), readMapColors(theme(), $hdrStyle.get()), {
+  return buildStyle(shownBasemap(), theme(), readMapColors(theme(), $dotMapLook.get()), {
     hexes: occurrenceLayer?.tiles() ?? null,
-    selected: selectedGeoJson($hexGeometry.get(), $recordPlace.get()),
+    selected: selectedData(),
     near: nearData(),
   });
 }
@@ -324,10 +333,6 @@ function hexAt(point: ScreenPoint): Hex | undefined {
 }
 
 function selectAt(point: ScreenPoint, lngLat: LngLatPoint) {
-  if ($dotsDrawMap.get()) {
-    selectDot(point);
-    return;
-  }
   const feature = hexAt(point);
   const geometry = feature && geometryOf(feature);
   if (!geometry) {
@@ -339,9 +344,10 @@ function selectAt(point: ScreenPoint, lngLat: LngLatPoint) {
   $panel.set('hex');
 }
 
-/** Lists the records of the dot at a point, or drops the picked one. */
-function selectDot(point: ScreenPoint) {
-  const dot = dots?.dotAt(point);
+/** Picks a dot, or drops the picked one when there is none. */
+function selectDot(dot: MapDot | null | undefined) {
+  // The tip would sit over what the dot opens.
+  clearHover();
   if (!dot) {
     clearHexSelection();
     return;
@@ -518,7 +524,7 @@ function onMapFilter(filter: OccurrenceFilter, previous: OccurrenceFilter | unde
 
 function onMove(event: { point: ScreenPoint }) {
   // The map on its own: no tips.
-  if ($isMapOnly.get()) return;
+  if ($isMapOnly.get() || $dotsIntroOpen.get()) return;
   // Pin mode: no cell hover, the cursor says a click drops the pin.
   // Dragging: the tooltip stays hidden until the drag ends (dragstart clears it).
   // Pinned: the tip stays on its cell until a click elsewhere.
@@ -594,11 +600,19 @@ function showSpreadTip(point: ScreenPoint) {
   spreadCellCounter.hover(id);
 }
 
+/** Whether a dot is the one picked. */
+function isPickedDot(dot: MapDot): boolean {
+  const [lng, lat] = dotSquare(dot.point).point;
+  const picked = $selectedHex.get();
+  return picked?.[0] === lng && picked[1] === lat;
+}
+
 /** The dots' tip: the records at the place under the pointer, or in a dot that several places share. */
 function showDotTip(point: ScreenPoint) {
   const dot = dots?.dotAt(point);
   map!.getCanvas().style.cursor = '';
-  if (!dot) {
+  // The picked dot's own panel or card says more.
+  if (!dot || isPickedDot(dot)) {
     clearHover();
     return;
   }
@@ -639,11 +653,15 @@ function onClick(event: MapMouseEvent) {
 }
 
 /** A click or Enter on the map: drops Near me's pin, or acts on the cell there as the mode does. */
-function pickAt(point: ScreenPoint, lngLat: LngLatPoint) {
+function pickAt(point: ScreenPoint, lngLat: LngLatPoint, isKeyboard = false) {
   // What a pick opens is out of sight.
-  if ($isMapOnly.get()) return;
+  if ($isMapOnly.get() || $dotsIntroOpen.get()) return;
   if ($mapMode.get() === 'pin') {
     setNearLocation(lngLat.lat, lngLat.lng);
+    return;
+  }
+  if ($dotsDrawMap.get()) {
+    pickDot(point, isKeyboard);
     return;
   }
   // Analyse has no cell panel: with a species, a click (a tap on phones) pins the cell's details; without, the tip.
@@ -661,6 +679,19 @@ function pickAt(point: ScreenPoint, lngLat: LngLatPoint) {
   selectAt(point, lngLat);
   // The hex sheet opens with the selection, so its height is only known after the render.
   if (isSheet && $selectedHex.get()) void nextTick(() => centreAboveSheet(lngLat.lng, lngLat.lat));
+}
+
+/** Past this share of the map's height, a phone's card would cover the dot it is about. */
+const CARD_COVERS_FROM = 0.55;
+
+/** Picks the dot at a point; on phones, moves it clear of the sheet or card that opens. */
+function pickDot(point: ScreenPoint, isKeyboard: boolean) {
+  const dot = isKeyboard ? dots?.dotNear(point) : dots?.dotAt(point);
+  selectDot(dot);
+  if (!dot || !map || !hasSheetLayout()) return;
+  const [lng, lat] = dot.point;
+  const isCovered = dot.isPlace || point.y > map.getCanvas().clientHeight * CARD_COVERS_FROM;
+  if (isCovered) void nextTick(() => centreAboveSheet(lng, lat));
 }
 
 /**
@@ -754,17 +785,17 @@ function onKey(event: KeyboardEvent) {
     event.preventDefault();
     const canvas = map.getCanvas();
     const point = { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 };
-    pickAt(point, map.unproject([point.x, point.y]));
+    pickAt(point, map.unproject([point.x, point.y]), true);
   } else if (event.key === 'Escape') {
     clearHover();
     clearHexSelection();
   }
 }
 
-/** Builds the style again when the HDR mode asks for another, but not for the rest of its look. */
+/** Builds the style again when Dots asks for another, but not for the rest of its look. */
 function listenToStyleChoice(): () => void {
   let known = currentStyleChoice();
-  return $hdrStyle.listen(() => {
+  return $dotMapLook.listen(() => {
     const choice = currentStyleChoice();
     if (choice !== known) void rebuildStyle();
     known = choice;
@@ -838,7 +869,7 @@ function publishBounds() {
 
 /** Once the map has settled and every hex tile is in: whether any cell is drawn in view, Spread's in its place. */
 function publishEmpty() {
-  // The dots' legend says itself when the UK is out of view.
+  // The dots are of the whole world, and their key says when they fail.
   if ($dotsDrawMap.get()) {
     $viewCheck.set({ isEmpty: false });
     return;
@@ -931,12 +962,13 @@ const HEX_PAINT_STORES = [
   $spreadLevel,
 ];
 
-/** Draws the dots trial while it is on, in place of the records' hexes. */
+/** Draws the dots in Dots mode, in place of the records' hexes. */
 function startDots(page: MlMap) {
   dots = drawDots(page);
   cleanups.push(
     () => dots?.stop(),
-    drawHdr(page),
+    drawGlow(page),
+    turnGlobe(page),
     $dotsDrawMap.listen(() => {
       clearHover();
       clearHexSelection();
@@ -951,6 +983,14 @@ function onMapOnly() {
   map?.getCanvas().focus({ preventScroll: true });
 }
 
+/** Moves the map to a view, unless it is there already. */
+function showView(view: MapView) {
+  if (!map) return;
+  const center = map.getCenter();
+  if (!sameView(view, { lng: center.lng, lat: center.lat, zoom: map.getZoom() }))
+    map.jumpTo({ center: [view.lng, view.lat], zoom: view.zoom });
+}
+
 /** Store → map: view, basemap, ramp, selection, mode, "near me" and fly requests. */
 function listenToStores() {
   // A flight planned before the first style loads is measured on the flat map and breaks when the globe switches on.
@@ -958,21 +998,13 @@ function listenToStores() {
   cleanups.push(
     $basemap.listen(() => void rebuildStyle()),
     listenToStyleChoice(),
-    $hdrDraws.listen(trimAtmosphere),
     $isMapOnly.listen(onMapOnly),
     followFullscreen(),
     $mapLoad.listen(onLoadChange),
     ...HEX_PAINT_STORES.map((store) => store.listen(() => paintHexes())),
     $spreadMap.listen((collection) => drawSpread(collection)),
-    $mapView.listen((view) => {
-      if (!map) return;
-      const center = map.getCenter();
-      if (!sameView(view, { lng: center.lng, lat: center.lat, zoom: map.getZoom() }))
-        map.jumpTo({ center: [view.lng, view.lat], zoom: view.zoom });
-    }),
-    ...[$hexGeometry, $recordPlace].map((store) =>
-      store.listen(() => setData('selected', selectedGeoJson($hexGeometry.get(), $recordPlace.get()))),
-    ),
+    $mapView.listen(showView),
+    ...[$hexGeometry, $recordPlace].map((store) => store.listen(() => setData('selected', selectedData()))),
     $selectedHex.listen((selected) => {
       if (!selected) $hexGeometry.set(null);
       else void restoreHex();
@@ -1130,7 +1162,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="map-canvas relative size-full" :class="{ 'map-only': isMapOnly }" data-testid="map">
+  <div class="map-canvas relative size-full" :class="{ 'map-only': isMapOnly || isIntroOpen }" data-testid="map">
     <div
       ref="container"
       class="size-full"
@@ -1174,6 +1206,7 @@ onBeforeUnmount(() => {
       </p>
     </div>
     <ShowControlsButton v-if="isMapOnly" />
+    <DotsOpening v-else-if="isIntroOpen && !unsupported" />
     <WebglNotice v-if="unsupported" />
   </div>
 </template>

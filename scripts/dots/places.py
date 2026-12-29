@@ -17,9 +17,7 @@ from pathlib import Path
 
 import duckdb
 
-sys.path.append(str(Path(__file__).resolve().parent.parent / 'richness'))
-
-from snapshot import REGION, latest, parts_of  # noqa: E402
+from snapshot import REGION, latest, parts_of
 
 PARTS_PER_BATCH = 250
 ATTEMPTS = 4

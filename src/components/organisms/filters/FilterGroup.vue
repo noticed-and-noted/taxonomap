@@ -34,6 +34,7 @@ import {
 } from '~/stores/explorer';
 import { $mode } from '~/stores/mode';
 import { TAXON_GROUPS, toggleTaxa, type TaxonGroup } from '~/stores/taxon';
+import DotGroups from '~/components/organisms/dots/DotGroups.vue';
 import HowSourcePicker from './HowSourcePicker.vue';
 import IucnScale from './IucnScale.vue';
 import TaxaPicker from './TaxaPicker.vue';
@@ -138,7 +139,8 @@ const accuracy = computed({
 
 <template>
   <div class="filter-group space-y-3 text-sm">
-    <template v-if="group === 'what'">
+    <DotGroups v-if="mode === 'dots'" />
+    <template v-else-if="group === 'what'">
       <TaxaPicker />
 
       <fieldset>

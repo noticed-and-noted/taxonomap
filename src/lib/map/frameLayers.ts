@@ -5,6 +5,8 @@
 import type { GeoJSONSource, Map as MlMap } from 'maplibre-gl';
 import { createOccLayer, type OccLayer, type OccLayerOptions, type TileSource } from './occLayer';
 import type { HexTile } from './hexTile';
+import { dotTileZoom } from './dotScale';
+import { showShareDots, type DotFrame } from './shareDots';
 import { SWITCH_ZOOM_PRECISION, zoomPastLevel } from './occGrid';
 import { paintHexLayer, setHexesVisible, showOverlay } from './style';
 
@@ -24,13 +26,16 @@ export interface SpreadFrame {
   cells: GeoJSON.FeatureCollection;
 }
 
-export type MapFrame = HexFrame | SpreadFrame;
+export type MapFrame = HexFrame | SpreadFrame | DotFrame;
 
 /** Shows frames on a map; `isLoading` is true until a month's hexes are in and drawn. */
 export interface FrameLayers {
   show: (frame: MapFrame) => void;
   isLoading: () => boolean;
-  /** The hexes' grid level at the map's view, which sets their colour bins; 0 for Spread's cells, whose bins are fixed. */
+  /**
+   * The hexes' grid level at the map's view, which sets their colour bins, or the zoom of the dots' tiles, which sets
+   * theirs; 0 for Spread's cells, whose bins are fixed.
+   */
   gridLevel: () => number;
   /** The hex drawn at a place, if any. */
   cellAt: OccLayer['cellAt'];
@@ -130,23 +135,29 @@ export function createFrameLayers(map: MlMap, { isStill = false } = {}): FrameLa
     onFilterChange: null,
   };
   let occurrenceLayer: OccLayer | null = null;
+  let isDots = false;
+
+  const showHexes = (frame: HexFrame) => {
+    state.hexFrame = frame;
+    state.isDrawn = false;
+    if (occurrenceLayer) state.onFilterChange!();
+    else occurrenceLayer = createOccLayer(map, occurrenceOptions(state, isStill));
+    paint(state);
+  };
+  const levelNow = () => occurrenceLayer?.levelAt(map.getZoom(), map.getCenter().lat) ?? 0;
+
   return {
     show: (frame) => {
       // The style is a copy of the page's, whose hexes may be showing (or hidden) from another view.
-      setHexesVisible(map, frame.kind !== 'spread');
+      setHexesVisible(map, frame.kind === 'hexes');
       showOverlay(map, 'spread', frame.kind === 'spread');
-      if (frame.kind === 'spread') {
-        sourceOf(map, 'spread')?.setData(frame.cells);
-        return;
-      }
-      state.hexFrame = frame;
-      state.isDrawn = false;
-      if (occurrenceLayer) state.onFilterChange!();
-      else occurrenceLayer = createOccLayer(map, occurrenceOptions(state, isStill));
-      paint(state);
+      isDots = frame.kind === 'dots';
+      if (frame.kind === 'spread') sourceOf(map, 'spread')?.setData(frame.cells);
+      else if (frame.kind === 'dots') showShareDots(map, frame);
+      else showHexes(frame);
     },
     isLoading: () => state.isLoading || !state.isDrawn,
-    gridLevel: () => state.heldLevel ?? occurrenceLayer?.levelAt(map.getZoom(), map.getCenter().lat) ?? 0,
+    gridLevel: () => (isDots ? dotTileZoom(map.getZoom()) : (state.heldLevel ?? levelNow())),
     cellAt: (point) => occurrenceLayer?.cellAt(point),
     hold: (level) => {
       state.heldLevel = level;

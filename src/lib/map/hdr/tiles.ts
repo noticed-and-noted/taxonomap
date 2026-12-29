@@ -1,4 +1,4 @@
-/** The dots of the HDR mode by tile, read from the same files as the map's own (dotTiles.ts). */
+/** The dots to light, by tile, read from the same files as the map's own (dotTiles.ts). */
 import { answerDotTile, dotTilesUrl } from '../dotTiles';
 import { decodeDotTile } from '../hexDecoder';
 import { DOT_NUMBERS } from './readDots';

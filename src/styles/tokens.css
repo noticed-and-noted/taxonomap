@@ -107,6 +107,15 @@
   --ramp-6: #c6d491;
   --ramp-7: #e8e2b0;
 
+  /* The dots on paper, few records to many: light to dark, as ink adds up. The dark theme's dots are light (lib/map/hdr). */
+  --paper-dot-0: #cfd9b0;
+  --paper-dot-1: #a9c48c;
+  --paper-dot-2: #7dab72;
+  --paper-dot-3: #4f8f68;
+  --paper-dot-4: #2b7462;
+  --paper-dot-5: #14574f;
+  --paper-dot-6: #083a38;
+
   /* Extinct reads as the text colour. */
   --iucn-vu-text: var(--iucn-nt-text);
   --iucn-en-text: var(--iucn-threat-text);

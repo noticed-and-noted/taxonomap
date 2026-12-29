@@ -8,7 +8,6 @@ import {
   hideDots,
   DOT_LAYER,
   DOT_SOURCE,
-  paintDots,
   PICKED_DOT,
   removeDots,
   ringDot,
@@ -65,13 +64,7 @@ it('waits for the style, and draws them once', () => {
   }
 });
 
-it('colours the dots again', () => {
-  const { map, calls } = fakeMap([DOT_LAYER]);
-  paintDots(map, 1);
-  expect(calls.setPaintProperty).toHaveBeenCalledWith(DOT_LAYER, 'circle-color', expect.any(Array));
-});
-
-it('hides the dots for the HDR mode’s, and shows them again', () => {
+it('hides the dots for their light, and shows them again', () => {
   const { map, calls } = fakeMap([DOT_LAYER]);
   hideDots(map, 1, true);
   expect(calls.setPaintProperty).toHaveBeenLastCalledWith(DOT_LAYER, 'circle-opacity', 0);
@@ -92,21 +85,20 @@ it('takes the dots off', () => {
 it('leaves a map with no dots alone', () => {
   const { map, calls } = fakeMap([]);
   removeDots(map);
-  paintDots(map, 1);
   hideDots(map, 1, true);
-  expect(dotAt(map, { x: 5, y: 5 }, 'fine')).toBeNull();
+  expect(dotAt(map, { x: 5, y: 5 }, 3)).toBeNull();
   expect(calls.removeLayer).not.toHaveBeenCalled();
   expect(calls.setPaintProperty).not.toHaveBeenCalled();
 });
 
 it('finds the busiest dot in reach, further for a finger', () => {
   const { map, calls } = fakeMap([DOT_LAYER]);
-  expect(dotAt(map, { x: 20, y: 20 }, 'fine')).toBeNull();
+  expect(dotAt(map, { x: 20, y: 20 }, 3)).toBeNull();
   calls.queryRenderedFeatures.mockReturnValue([
     { properties: { total: 1, zoom: 12 }, geometry: { type: 'Point', coordinates: [20, 20] } },
     { properties: { total: 40, zoom: 12 }, geometry: { type: 'Point', coordinates: [21, 22] } },
   ]);
-  expect(dotAt(map, { x: 20, y: 20 }, 'coarse')).toEqual({
+  expect(dotAt(map, { x: 20, y: 20 }, 10)).toEqual({
     records: 40,
     isPlace: true,
     point: [21, 22, 12],
@@ -135,7 +127,7 @@ it('finds the busiest dot in reach, further for a finger', () => {
       },
     },
   ]);
-  expect(dotAt(map, { x: 20, y: 20 }, 'fine')).toEqual({ records: 7, isPlace: false, point: [19, 20, 9] });
+  expect(dotAt(map, { x: 20, y: 20 }, 3)).toEqual({ records: 7, isPlace: false, point: [19, 20, 9] });
 });
 
 it('rings the picked dot, and moves or drops the ring', () => {
@@ -166,7 +158,7 @@ it('rings nothing while the dots are off', () => {
   expect(calls.addLayer).not.toHaveBeenCalled();
 });
 
-it('sizes the HDR mode’s dots as the map’s: shared ones with their tile, and places by the steps between zooms', () => {
+it('sizes their light dots as the map’s: shared ones with their tile, and places by the steps between zooms', () => {
   expect(dotRadiusAt(5, 5)).toBe(1.25);
   expect(dotRadiusAt(6, 5)).toBe(2.5);
   expect(dotRadiusAt(11, 12)).toBeCloseTo(1.2);

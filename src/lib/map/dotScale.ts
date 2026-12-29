@@ -1,9 +1,8 @@
 /**
- * How the dots are coloured: the records each colour starts from, which rise as the map zooms out and a dot stands for
- * more places, and how solid it is.
+ * The dots' zooms, and the records each of their colours starts from, which rise as the map zooms out and a dot stands
+ * for more places.
  */
-import type { ExpressionSpecification } from 'maplibre-gl';
-import { formatCount, rampColors } from '~/lib/ramp';
+import { formatCount } from '~/lib/ramp';
 import { FINEST_DOT_ZOOM } from './dotTiles';
 import { fillZoom, zoomDrop } from './occGrid';
 
@@ -44,10 +43,6 @@ const SHARED_BINS: Record<number, Bins> = {
 const FINEST_BINS = 9;
 /** Places drawn one by one. Most have one record, so it has a colour of its own. */
 const PLACE_BINS: Bins = [2, 10, 100, 1_000, 10_000, 100_000];
-
-/** How solid each colour is where dots are shared: fainter for few records, so that busy land stands out from the sea. */
-const SHARED_OPACITIES = [0.2, 0.35, 0.6, 0.9, 1, 1, 1] as const;
-const PLACE_OPACITIES = [1, 1, 1, 1, 1, 1, 1] as const;
 
 /**
  * The zoom of the dot tiles a map shows at its own zoom. Panning a globe north or south changes its zoom a little, so
@@ -102,38 +97,3 @@ export function binsAt(tileZoom: number, share: number): Bins {
  */
 export const dotLabels = (tileZoom: number, share: number): string[] =>
   [1, ...binsAt(tileZoom, share)].map(formatCount);
-
-/** How solid each colour is, as the legend shows it, for the tiles at a zoom. */
-export const dotOpacities = (tileZoom: number): readonly number[] =>
-  showsEveryPlace(tileZoom) ? PLACE_OPACITIES : SHARED_OPACITIES;
-
-/** How a dot drawn without MapLibre's expressions looks, by its records, among tiles of a zoom. */
-export function dotStyle(tileZoom: number, share: number): (records: number) => { colour: string; opacity: number } {
-  const colours = rampColors();
-  const bins = binsAt(tileZoom, share);
-  const opacities = dotOpacities(tileZoom);
-  return (records) => {
-    const step = bins.filter((threshold) => records >= threshold).length;
-    return { colour: colours[step]!, opacity: opacities[step]! };
-  };
-}
-
-/** A value for each dot: the one its colour has at its tile's zoom. */
-function byDot(share: number, valuesAt: (tileZoom: number) => readonly (string | number)[]): ExpressionSpecification {
-  const stepsAt = (tileZoom: number) => {
-    const [first, ...others] = valuesAt(tileZoom);
-    const steps = binsAt(tileZoom, share).flatMap((threshold, index) => [threshold, others[index]!]);
-    return ['step', ['get', 'total'], first!, ...steps];
-  };
-  const coarser = [...Array(FINEST_DOT_ZOOM).keys()].map((tileZoom) => [tileZoom, stepsAt(tileZoom)]);
-  return ['match', ['get', 'zoom'], ...coarser.flat(), stepsAt(FINEST_DOT_ZOOM)] as unknown as ExpressionSpecification;
-}
-
-/** The dots' colours, by their records. */
-export function dotColour(share: number): ExpressionSpecification {
-  const colours = rampColors();
-  return byDot(share, () => colours);
-}
-
-/** How solid the dots are, by their records. */
-export const dotOpacity = (share: number): ExpressionSpecification => byDot(share, dotOpacities);

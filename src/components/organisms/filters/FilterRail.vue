@@ -23,6 +23,7 @@ import { rangeLabel } from '~/lib/dates';
 import { monthsLabel } from '~/lib/format';
 import { $dateRange, $months } from '~/stores/explorer';
 import { $filterPills, clearFilterGroup, clearFilters } from '~/stores/filters';
+import { $dotsDrawMap } from '~/stores/dots';
 import { $railOpen } from '~/stores/map-messages';
 import { $tourOpen } from '~/stores/onboarding';
 import FilterGroup from './FilterGroup.vue';
@@ -37,6 +38,7 @@ defineProps<{
 
 const counts = useStore($groupCounts);
 const pills = useStore($filterPills);
+const isDots = useStore($dotsDrawMap);
 
 /** The group's key in the foot, besides Escape. */
 const GROUP_KEYS: Partial<Record<FilterGroupId, { keys: string; label: string }>> = {
@@ -176,7 +178,9 @@ function label(name: string, count: number) {
           <WindowHeader
             :title="current.title"
             :subtitle="current.id === 'settings' ? undefined : setSummary(current.id)"
-            :close-label="current.id === 'settings' ? 'Hide settings' : `Hide ${current.title} filters`"
+            :close-label="
+              current.id === 'settings' ? 'Hide settings' : isDots ? 'Hide groups' : `Hide ${current.title} filters`
+            "
             @close="close"
           >
             <template v-if="current.id !== 'settings' && counts[current.id]" #actions>
@@ -198,7 +202,7 @@ function label(name: string, count: number) {
             <template v-if="current.id === 'settings'"><BuildInfo /><span>Saved as you go</span></template>
             <span v-else-if="total != null" class="tabular-nums">{{ total.toLocaleString() }} records</span>
             <template #hints>
-              <span v-if="current.id !== 'settings' && GROUP_KEYS[current.id]" class="hint">
+              <span v-if="!isDots && current.id !== 'settings' && GROUP_KEYS[current.id]" class="hint">
                 <KeyHint :keys="GROUP_KEYS[current.id]!.keys" />{{ GROUP_KEYS[current.id]!.label }}
               </span>
               <span class="hint"><KeyHint keys="esc" />Close</span>

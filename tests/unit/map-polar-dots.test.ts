@@ -3,7 +3,7 @@
 import type { Map as MlMap } from 'maplibre-gl';
 import type { Circle, CircleLayer } from '~/lib/map/circleLayer';
 import { DOT_LAYER } from '~/lib/map/dotLayer';
-import { dotStyle } from '~/lib/map/dotScale';
+import { dotStyle } from '~/lib/map/dotColours';
 import type { PolarDot } from '~/lib/map/dotTiles';
 import { parseHexColour } from '~/lib/map/hexColour';
 import { drawPolarDots, POLAR_DOTS, polarDotAt, removePolarDots } from '~/lib/map/polarDots';
@@ -18,7 +18,7 @@ const DOTS: PolarDot[] = [
   [2, 86, 700],
   [0, -86, 9000],
 ];
-const LOOK = { tileZoom: 2, share: 1, picked: null };
+const LOOK = { name: 'all', tileZoom: 2, share: 1, picked: null };
 
 /** A map whose screen is in degrees. */
 function fakeMap(layers: string[]) {
@@ -43,14 +43,14 @@ it('draws them over the others, in the colours the legend gives', () => {
   drawPolarDots(map, DOTS, LOOK);
   expect(calls.addLayer).toHaveBeenCalledWith(expect.objectContaining({ id: POLAR_DOTS }), 'names');
   const [faint, solid] = setCircles.mock.lastCall![0];
-  const { colour, opacity } = dotStyle(2, 1)(700);
+  const { colour, opacity } = dotStyle({ name: 'all', share: 1 }, 2)(700);
   expect(solid).toMatchObject({ lng: 2, lat: 86, colour: parseHexColour(colour), opacity });
-  expect(faint!.opacity).toBeLessThan(opacity);
+  expect(faint!.colour).not.toEqual(solid!.colour);
   drawPolarDots(map, DOTS, LOOK);
   expect(calls.addLayer).toHaveBeenCalledOnce();
 });
 
-it('leaves them to the HDR mode, but for the ring', () => {
+it('leaves them to their light, but for the ring', () => {
   const { map } = fakeMap([DOT_LAYER, 'names']);
   drawPolarDots(map, DOTS, { ...LOOK, isHidden: true, picked: [2, 86] });
   expect(setCircles.mock.lastCall![0]).toEqual([expect.objectContaining({ lng: 2, lat: 86, hole: 9 })]);

@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-/** The HDR mode's layer: which tiles it draws and how, and what it leaves on the map. */
+/** The layer of the dots' light: which tiles it draws and how, and what it leaves on the map. */
 import type { CustomRenderMethodInput, Map as MlMap } from 'maplibre-gl';
 import type { TileDraw } from '~/lib/map/hdr/dotPass';
 import { createHdrLayer, type HdrView } from '~/lib/map/hdr/layer';
 import { zoomDrop } from '~/lib/map/occGrid';
 import type { HdrFrame, HdrScreen } from '~/lib/map/hdr/screen';
-import { DEFAULT_HDR_LOOK, type HdrLook } from '~/stores/hdr-look';
+import { DEFAULT_DOT_LOOK, type DotLook } from '~/stores/dot-look';
 
 /** The tiles in so far, by `z/x/y`, each with its dots' records as powers of two. */
 const loaded = vi.hoisted(() => ({
@@ -44,14 +44,14 @@ const VIEW: HdrView = {
   tileZoom: 5,
   poles: [],
   lights: new Float32Array(4),
-  look: DEFAULT_HDR_LOOK,
+  look: DEFAULT_DOT_LOOK,
   space: [0, 0, 0],
 };
-const withLook = (look: Partial<HdrLook>): HdrView => ({ ...VIEW, look: { ...DEFAULT_HDR_LOOK, ...look } });
+const withLook = (look: Partial<DotLook>): HdrView => ({ ...VIEW, look: { ...DEFAULT_DOT_LOOK, ...look } });
 
 const PLACED = { mainMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], clippingPlane: [0, 0, 1, 0] };
 
-function setUp(first: HdrView | null = VIEW) {
+function setUp(first: HdrView | null = VIEW, isPastWhite = true) {
   let view = first;
   const container = document.createElement('div');
   container.append(document.createElement('canvas'));
@@ -59,6 +59,7 @@ function setUp(first: HdrView | null = VIEW) {
   const buffer = { destroy: vi.fn() };
   const screen = {
     canvas: document.createElement('canvas'),
+    isPastWhite,
     draw,
     keep: () => buffer as unknown as GPUBuffer,
     copyMap: vi.fn(),
@@ -93,15 +94,12 @@ function setUp(first: HdrView | null = VIEW) {
 }
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
-  vi.setSystemTime(0);
   loaded.tiles.clear();
   loaded.asked.length = 0;
   loaded.made.length = 0;
   loaded.trimmed.length = 0;
   loaded.cleared = 0;
 });
-afterEach(() => vi.useRealTimers());
 
 it('puts its canvas under the map’s, and takes it off with all it kept', () => {
   const { buffer, change, container, render, screen } = setUp();
@@ -137,13 +135,11 @@ it('draws the tiles of the dots’ own zoom, at the screen’s own pixels', () =
   const [draws, frame] = render();
   expect(map.coveringTiles).toHaveBeenCalledWith({ tileSize: 1, maxzoom: 5 });
   expect(loaded.asked).toEqual(['5/15/10']);
-  expect(draws).toEqual([expect.objectContaining({ count: 3, flares: 0, dotRadius: 2.5 })]);
+  expect(draws).toEqual([expect.objectContaining({ count: 3, dotRadius: 2.5 })]);
   expect(draws[0]!.logPeak).toBeCloseTo(Math.log2(500_000));
-  expect(frame).toMatchObject({ width: 800, height: 600, isGlobe: true, spread: 0.5, twinkle: 0, trail: 0 });
-  expect(frame.rim).toMatchObject({ x: 400, y: 300 });
-  expect(frame.rim.light).toBeGreaterThan(0);
+  expect(frame).toMatchObject({ width: 800, height: 600, isGlobe: true, isHdr: true, bloom: 0.1, brightness: 1 });
   expect(loaded.trimmed).toEqual([1]);
-  expect(render('')[1]).toMatchObject({ isGlobe: false, rim: { light: 0 } });
+  expect(render('')[1]).toMatchObject({ isGlobe: false });
 });
 
 it('keeps the dots’ size as a globe seen whole turns to a pole, where the map’s own zoom falls', () => {
@@ -156,18 +152,6 @@ it('keeps the dots’ size as a globe seen whole turns to a pole, where the map�
   };
   expect(radiusAt(70)).toBeCloseTo(radiusAt(50));
   expect(radiusAt(85)).toBeCloseTo(radiusAt(50));
-});
-
-it('leaves out the effects turned off', () => {
-  const { render, show } = setUp();
-  show(withLook({ hasBloom: false, hasAtmosphere: false }));
-  expect(render()[1]).toMatchObject({ spread: null, rim: { light: 0 } });
-});
-
-it('flares only the very busiest', () => {
-  const { render } = setUp(withLook({ hasFlares: true }));
-  loaded.tiles.set('5/15/10', [18, 18, 5, 17, 18.5]);
-  expect(render()[0][0]!.flares).toBe(2);
 });
 
 it('draws the dots near the poles on the globe only', () => {
@@ -205,30 +189,8 @@ it('reads another set’s tiles when the set changes', () => {
   expect(loaded.cleared).toBe(1);
 });
 
-it('is still between the map’s frames unless something moves', () => {
-  const { change, draw, render, show } = setUp();
-  render();
-  vi.advanceTimersByTime(100);
-  expect(draw).toHaveBeenCalledOnce();
-  show(withLook({ hasTwinkle: true }));
-  render();
-  vi.advanceTimersByTime(100);
-  const drawn = draw.mock.calls.length;
-  expect(drawn).toBeGreaterThan(4);
-  expect(draw.mock.lastCall![1].twinkle).toBeGreaterThan(0);
-  change('onRemove');
-  vi.advanceTimersByTime(100);
-  expect(draw).toHaveBeenCalledTimes(drawn);
-});
-
-it('fades trails for a while after the map moves', () => {
-  const { draw, render } = setUp(withLook({ hasTrails: true }));
-  vi.advanceTimersByTime(50);
-  expect(render()[1].trail).toBe(0);
-  vi.advanceTimersByTime(48);
-  expect(draw.mock.lastCall![1].trail).toBeGreaterThan(0.8);
-  vi.advanceTimersByTime(3_000);
-  const drawn = draw.mock.calls.length;
-  vi.advanceTimersByTime(1_000);
-  expect(draw).toHaveBeenCalledTimes(drawn);
+it('stops at white when asked, or where the canvas can go no further', () => {
+  expect(setUp(withLook({ isHdr: false })).render()[1].isHdr).toBe(false);
+  expect(setUp(VIEW, false).render()[1].isHdr).toBe(false);
+  expect(setUp(withLook({ bloom: 0.4, brightness: 2 })).render()[1]).toMatchObject({ bloom: 0.4, brightness: 2 });
 });

@@ -1,11 +1,10 @@
-/** Draws the dots trial on the page's map while it is on, as its stores ask. */
+/** Draws the dots on the page's map in Dots mode, as its stores ask. */
 import type { Map as MlMap } from 'maplibre-gl';
 import {
   addDots,
   DOT_SOURCE,
   dotAt,
   hideDots,
-  paintDots,
   REACH_PX,
   removeDots,
   ringDot,
@@ -16,21 +15,29 @@ import { dotTileZoom } from '~/lib/map/dotScale';
 import { loadDotSet, type DotTotals } from '~/lib/map/dotTiles';
 import { dotZoomOf } from '~/lib/map/dotZoom';
 import { drawPolarDots, polarDotAt, removePolarDots } from '~/lib/map/polarDots';
-import { $dotsAttempt, $dotsDrawMap, $dotSet, $dotsState, $dotTileZoom, $missingDotSets } from '~/stores/dots';
+import { $dotsAttempt, $dotsDrawMap, $dotSet, $dotsState, $dotTileZoom } from '~/stores/dots';
 import { $selectedHex, clearHexSelection } from '~/stores/explorer';
-import { $hdrDraws } from '~/stores/hdr';
-import { $ramp } from '~/stores/ramp';
+import { $glowDraws } from '~/stores/hdr';
+import { followPickedDot } from './followPickedDot';
+
+/** A point on the map's canvas, in CSS px. */
+type ScreenPoint = { x: number; y: number };
 
 /** The dots on the page's map. */
 export interface DotsDrawing {
   /** The dot at a point on the screen; none while the dots are off. */
-  dotAt: (point: { x: number; y: number }) => MapDot | null;
+  dotAt: (point: ScreenPoint) => MapDot | null;
+  /** The dot nearest a point, from further off, for the keyboard, which can't point at one so exactly. */
+  dotNear: (point: ScreenPoint) => MapDot | null;
   stop: () => void;
 }
 
 const setStatus = (status: 'loading' | 'ready' | 'failed') => $dotsState.set({ ...$dotsState.get(), status });
 
-const pointer = () => (window.matchMedia('(pointer: coarse)').matches ? 'coarse' : 'fine');
+const pointerReach = () => REACH_PX[window.matchMedia('(pointer: coarse)').matches ? 'coarse' : 'fine'];
+
+/** How far around the crosshair the keyboard looks for a dot, in px, nearest first. */
+const KEYBOARD_REACHES_PX = [3, 10, 20, 40] as const;
 
 /** Keeps the dots' status as their tiles load, until stopped. */
 function followLoading(map: MlMap): () => void {
@@ -62,12 +69,14 @@ function followZoom(map: MlMap): () => void {
 
 /** Draws the dots past the end of the tiles in the others' colours, with the picked one ringed. */
 function drawPoles(map: MlMap): void {
-  const { poles = [], share = 1 } = $dotsState.get().totals ?? {};
+  const { name, totals } = $dotsState.get();
+  const { poles = [], share = 1 } = totals ?? {};
   drawPolarDots(map, poles, {
+    name,
     tileZoom: $dotTileZoom.get(),
     share,
     picked: $selectedHex.get(),
-    isHidden: $hdrDraws.get(),
+    isHidden: $glowDraws.get(),
   });
 }
 
@@ -78,24 +87,28 @@ function clear(map: MlMap): void {
 }
 
 /** The dot at a point on the screen, wherever on the globe. */
-function findDot(map: MlMap, point: { x: number; y: number }): MapDot | null {
-  const kind = pointer();
-  return dotAt(map, point, kind) ?? polarDotAt(map, $dotsState.get().totals?.poles ?? [], point, REACH_PX[kind]);
+function findDot(map: MlMap, point: ScreenPoint, reach: number): MapDot | null {
+  return dotAt(map, point, reach) ?? polarDotAt(map, $dotsState.get().totals?.poles ?? [], point, reach);
 }
 
-/** Follows the picked dot, the ramp and the zoom of the tiles, which change how the dots are drawn, until stopped. */
+/** The first dot found as the reach widens. */
+function findNearDot(map: MlMap, point: ScreenPoint): MapDot | null {
+  for (const reach of KEYBOARD_REACHES_PX) {
+    const dot = findDot(map, point, reach);
+    if (dot) return dot;
+  }
+  return null;
+}
+
+/** Follows the picked dot, the glow and the zoom of the tiles, which change how the dots are drawn, until stopped. */
 function followLook(map: MlMap): () => void {
   const stops = [
-    $ramp.listen(() => {
-      paintDots(map, $dotsState.get().totals?.share ?? 1);
-      drawPoles(map);
-    }),
     $selectedHex.listen((picked) => {
       ringDot(map, picked);
       drawPoles(map);
     }),
     $dotTileZoom.listen(() => drawPoles(map)),
-    $hdrDraws.listen((isHidden) => {
+    $glowDraws.listen((isHidden) => {
       hideDots(map, $dotsState.get().totals?.share ?? 1, isHidden);
       drawPoles(map);
     }),
@@ -107,17 +120,13 @@ function followLook(map: MlMap): () => void {
 function draw(map: MlMap): void {
   const { name, totals } = $dotsState.get();
   if (!totals || name !== $dotSet.get()) return;
-  addDots(map, { name, share: totals.share, isHidden: $hdrDraws.get() }, () => $dotTileZoom.get());
+  addDots(map, { name, share: totals.share, isHidden: $glowDraws.get() }, () => $dotTileZoom.get());
   ringDot(map, $selectedHex.get());
   drawPoles(map);
 }
 
-/** Swaps in a set's dots, or gives the map back to the hexagons if the bake has none. */
-function show(map: MlMap, name: string, totals: DotTotals | null): void {
-  if (!totals) {
-    $missingDotSets.set([...$missingDotSets.get(), name]);
-    return;
-  }
+/** Swaps in a set's dots. */
+function show(map: MlMap, name: string, totals: DotTotals): void {
   clear(map);
   $dotsState.set({ status: 'loading', name, totals });
   draw(map);
@@ -134,10 +143,13 @@ async function follow(map: MlMap, name: string | null): Promise<void> {
   const isWanted = () => $dotSet.get() === name;
   try {
     const totals = await loadDotSet(name);
+    if (!totals) throw new Error(`Dots: the bake has no set named ${name}`);
     if (isWanted()) show(map, name, totals);
   } catch {
-    // The legend says so, and offers to try again.
-    if (isWanted()) setStatus('failed');
+    // The key says so, and offers to try again. The last set's dots would pass for this one's.
+    if (!isWanted()) return;
+    clear(map);
+    $dotsState.set({ status: 'failed', name, totals: null });
   }
 }
 
@@ -153,11 +165,13 @@ export function drawDots(map: MlMap): DotsDrawing {
     $dotsDrawMap.listen(clearHexSelection),
     $dotsAttempt.listen(() => void follow(map, $dotSet.get())),
     followLook(map),
+    followPickedDot(map),
     () => map.off('style.load', redraw),
   ];
 
   return {
-    dotAt: (point) => findDot(map, point),
+    dotAt: (point) => findDot(map, point, pointerReach()),
+    dotNear: (point) => findNearDot(map, point),
     stop: () => stops.forEach((stop) => stop()),
   };
 }

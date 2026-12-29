@@ -1,40 +1,32 @@
 /**
- * The dots trial: every place with a record as a dot, in place of Explore's hexagons (`?dots=1`). The tiles are baked,
- * for every record and for each of the What filter's quick groups, so the dots can follow one group picked and no other
- * filter: with any other set, the hexagons come back.
+ * Dots mode's own state (`?dots=1`): which set of dots is drawn, what it holds and how it is loading. The tiles are
+ * baked, for every record and for each of the What filter's one-tap groups, so the only filter here is one group.
  */
 import { atom, computed } from 'nanostores';
-import type { OccurrenceFilter } from '~/lib/gbif';
+import type { MapLook } from '~/lib/map/mapColors';
+import { showsEveryPlace } from '~/lib/map/dotScale';
 import { EVERY_DOT, type DotTotals } from '~/lib/map/dotTiles';
-import { $occurrenceFilter } from './filters';
+import { $dotLook } from './dot-look';
+import { $selectedHex, $taxonKeys } from './explorer';
 import { $mode } from './mode';
-import { TAXON_GROUPS, type TaxonGroup } from './taxon';
-import { codecs, urlAtom } from './url-sync';
-
-/** Whether the viewer has asked for dots. */
-export const $dots = urlAtom(codecs.bool('dots', { scope: 'map' }));
-
-/** The set of dots for a filter: every record's for none, a quick group's for its taxa alone, else null. */
-function dotSetFor({ taxonKeys = [], ...others }: OccurrenceFilter): string | null {
-  if (Object.keys(others).length > 0) return null;
-  if (taxonKeys.length === 0) return EVERY_DOT;
-  const isPicked = ({ taxa }: TaxonGroup) =>
-    taxa.length === taxonKeys.length && taxa.every(({ key }) => taxonKeys.includes(key));
-  // The bake names the groups as the filter does (`KINDS` in scripts/dots/places.py).
-  return TAXON_GROUPS.find(isPicked)?.label.toLowerCase() ?? null;
-}
-
-/** The groups asked for that the bake turned out not to have. */
-export const $missingDotSets = atom<readonly string[]>([]);
-
-/** The set of dots that draws the map, or null while the hexagons do. */
-export const $dotSet = computed([$dots, $mode, $occurrenceFilter, $missingDotSets], (isOn, mode, filter, missing) => {
-  const dotSet = isOn && mode === 'explore' ? dotSetFor(filter) : null;
-  return dotSet !== null && missing.includes(dotSet) ? null : dotSet;
-});
+import { groupOf } from './taxon';
 
 /** Whether the dots draw the map, so the records' hexes are neither shown nor loaded. */
-export const $dotsDrawMap = computed($dotSet, (dotSet) => dotSet !== null);
+export const $dotsDrawMap = computed($mode, (mode) => mode === 'dots');
+
+/** The group whose dots alone are drawn; undefined for every record's. */
+export const $dotGroup = computed($taxonKeys, groupOf);
+
+/** The set of dots that draws the map; null outside Dots. The bake names the groups as the filter does (`KINDS` in scripts/dots/places.py). */
+export const $dotSet = computed([$dotsDrawMap, $dotGroup], (isOn, group) =>
+  isOn ? (group?.label.toLowerCase() ?? EVERY_DOT) : null,
+);
+
+/** What Dots changes in the map's own style. */
+export const $dotMapLook = computed([$dotsDrawMap, $dotLook], (isDots, { hasNames }): MapLook => ({
+  isDots,
+  hasNames: !isDots || hasNames,
+}));
 
 /** How the dots are getting on, and what they hold once known. */
 export interface DotsState {
@@ -53,3 +45,15 @@ export const $dotsAttempt = atom(0);
 
 /** Asks for the dots again after they failed. */
 export const retryDots = (): void => $dotsAttempt.set($dotsAttempt.get() + 1);
+
+/** Where the picked dot is on the map, in px from its top left; null with none picked, or with it behind the globe. */
+export const $pickedDotAt = atom<{ x: number; y: number } | null>(null);
+
+/** The town nearest the picked dot, as the basemap names it; null when none is near enough. */
+export const $pickedDotTown = atom<string | null>(null);
+
+/** The outline of the grid square the picked place's records are rounded to, which the map draws; null for none. */
+export const $roundedSquare = atom<[number, number][] | null>(null);
+
+/** Whether a dot of the tiles at a zoom is one place, whose records can be read. */
+export const $isPlacePicked = computed($selectedHex, (picked) => showsEveryPlace(picked?.[2] ?? 0));

@@ -184,6 +184,13 @@ export const TAXON_GROUPS: readonly TaxonGroup[] = [
   },
 ];
 
+/** The one-tap group whose taxa are exactly these, if any. */
+export function groupOf(taxonKeys: readonly number[]): TaxonGroup | undefined {
+  return TAXON_GROUPS.find(
+    ({ taxa }) => taxa.length === taxonKeys.length && taxa.every(({ key }) => taxonKeys.includes(key)),
+  );
+}
+
 /** Add all of `taxa` to the What filter, or remove them all when they are all there already (one history step). */
 export function toggleTaxa(taxa: readonly TaxonInfo[]): AddTaxonResult | 'removed' {
   const keys = $taxonKeys.get();

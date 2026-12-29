@@ -59,17 +59,14 @@ const FRAME: HdrFrame = {
   width: 40,
   height: 30,
   isGlobe: true,
+  isHdr: true,
   lights: new Float32Array(LIGHT_NUMBERS).fill(0.5),
-  flareRadius: 52,
-  twinkle: 0.3,
-  seconds: 7,
-  trail: 0,
-  spread: null,
-  rim: { x: 20, y: 15, radius: 10, light: 0.5 },
+  bloom: 0,
+  brightness: 1,
   space: [0, 0, 0],
 };
 
-function drawOf(count: number, flares = 0): TileDraw {
+function drawOf(count: number): TileDraw {
   const projection = {
     mainMatrix: IDENTITY,
     fallbackMatrix: IDENTITY,
@@ -79,7 +76,7 @@ function drawOf(count: number, flares = 0): TileDraw {
     tileOriginPosition: [5, 6],
     projectionTransition: 1,
   } as unknown as TileDraw['projection'];
-  return { dots: 'dots' as unknown as GPUBuffer, count, flares, projection, dotRadius: 2, logPeak: 19 };
+  return { dots: 'dots' as unknown as GPUBuffer, count, projection, dotRadius: 2, logPeak: 19 };
 }
 
 /** The numbers last sent to the graphics card in one go of a size. */
@@ -107,26 +104,28 @@ it('opens a canvas past white that lets clicks through', async () => {
 });
 
 it('opens none where the browser or the graphics card can’t', async () => {
-  for (const setting of [{ adapter: 'none' }, { context: 'none' }, { mode: 'standard' }] as const) {
+  for (const setting of [{ adapter: 'none' }, { context: 'none' }] as const) {
     expect(await setUp(setting).open()).toBeNull();
   }
 });
 
-it('draws each tile’s dots with a `Draw` of its own, and flares on the last of them', async () => {
+it('opens one that stops at white where the browser’s canvas does', async () => {
+  expect((await setUp({ mode: 'standard' }).open())!.isPastWhite).toBe(false);
+  expect((await setUp().open())!.isPastWhite).toBe(true);
+});
+
+it('draws each tile’s dots with a `Draw` of its own', async () => {
   const { calls, open } = setUp();
   const screen = (await open())!;
-  screen.draw([drawOf(3), drawOf(4, 2)], FRAME);
+  screen.draw([drawOf(3), drawOf(4)], FRAME);
   expect([screen.canvas.width, screen.canvas.height]).toEqual([40, 30]);
   expect(dotDraws(calls)).toEqual([
-    [6, 3, 0, 0],
-    [6, 4, 0, 0],
-    [6, 2, 0, 2],
+    [6, 3],
+    [6, 4],
   ]);
   const numbers = sentOf(calls, 2 * DRAW_NUMBERS);
   expect([...numbers.slice(44, 52)]).toEqual([5, 6, 1, 1, 40, 30, 2, 19]);
-  const shared = sentOf(calls, 4 + LIGHT_NUMBERS);
-  expect(shared[0]).toBe(7);
-  expect(shared[4]).toBe(0.5);
+  expect(sentOf(calls, LIGHT_NUMBERS)[0]).toBe(0.5);
   screen.draw([drawOf(1)], { ...FRAME, isGlobe: false });
   expect(sentOf(calls, DRAW_NUMBERS)[47]).toBe(0);
 });
@@ -142,7 +141,7 @@ it('makes more room for a view with more tiles', async () => {
   expect(calls['destroy']).toHaveLength(1);
 });
 
-it('draws the bloom and the trails only when asked', async () => {
+it('draws the bloom only when asked', async () => {
   const { calls, open } = setUp();
   const screen = (await open())!;
   const passesOf = (frame: Partial<HdrFrame>) => {
@@ -151,10 +150,9 @@ it('draws the bloom and the trails only when asked', async () => {
     screen.draw([], { ...FRAME, ...frame });
     return { passes: calls['beginRenderPass'].length, covers: calls['draw'].length };
   };
-  // Dots, flares and the whole.
-  expect(passesOf({})).toEqual({ passes: 3, covers: 1 });
-  expect(passesOf({ trail: 0.5 })).toEqual({ passes: 3, covers: 2 });
-  expect(passesOf({ spread: 0.5 })).toEqual({ passes: 3 + BLOOM_PASSES, covers: 1 + BLOOM_PASSES });
+  // Dots and the whole.
+  expect(passesOf({})).toEqual({ passes: 2, covers: 1 });
+  expect(passesOf({ bloom: 0.5 })).toEqual({ passes: 2 + BLOOM_PASSES, covers: 1 + BLOOM_PASSES });
 });
 
 it('copies the map, into pictures made again only for another size', async () => {

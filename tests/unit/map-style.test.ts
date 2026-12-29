@@ -96,7 +96,7 @@ describe('buildStyle', () => {
     expect(layer(light, 'water')['paint']).toBeUndefined();
   });
 
-  it('draws the HDR mode’s black map: land of one colour, a line for the coast, and dimmer names', async () => {
+  it('draws the black map for Dots: land of one colour, a line for the coast, and dimmer names', async () => {
     const withPark = {
       ...vectorBase,
       layers: [

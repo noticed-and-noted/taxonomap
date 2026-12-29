@@ -17,6 +17,8 @@ import { useShareImage } from '~/composables/useShareImage';
 import { useTimedNotice } from '~/composables/useTimedNotice';
 import { BASEMAPS, BASEMAP_IDS, type Theme } from '~/lib/basemaps';
 import { capitalise } from '~/lib/format';
+import { dotColours } from '~/lib/map/dotColours';
+import { dotLabels } from '~/lib/map/dotScale';
 import { PLAYBACK_SPEED_NAMES, PLAYBACK_SPEEDS, type PlaybackSpeed } from '~/lib/analyse/timeline';
 import { rampColors } from '~/lib/ramp';
 import {
@@ -48,7 +50,7 @@ import { debounce } from '~/lib/util/debounce';
 import { $analyseView } from '~/stores/analyse';
 import { $basemap } from '~/stores/explorer';
 import { legendScaleAt } from '~/stores/legend';
-import { $dotsDrawMap } from '~/stores/dots';
+import { $dotsDrawMap, $dotsState } from '~/stores/dots';
 import { $gridLevel, $hexGeometry, type HexGeometry } from '~/stores/map-messages';
 import { $mode } from '~/stores/mode';
 import { prefersReducedMotion } from '~/stores/reading';
@@ -135,7 +137,13 @@ const themeName = useRememberedChoice(shareThemeChoice, currentTheme());
 /** Its colours and fonts, once the fonts are in. */
 const theme = ref<ShareTheme | null>(null);
 /** The image's basemap: the one last picked, or the page's, which stays as it is. */
-const basemap = useRememberedChoice(shareBasemapChoice, $basemap.get());
+const basemapChoice = useRememberedChoice(shareBasemapChoice, $basemap.get());
+const isDots = $dotsDrawMap.get();
+/** Dots has one map of its own. */
+const basemap = computed({
+  get: () => (isDots ? 'plain' : basemapChoice.value),
+  set: (picked) => (basemapChoice.value = picked),
+});
 const placeNamesChoice = useRememberedChoice(sharePlaceNamesChoice, 'on');
 /** Whether the image's map shows place names, as a checkbox can bind to. */
 const showsPlaceNames = computed({
@@ -188,21 +196,28 @@ const openRecord = $shareRecord.get();
  * Whether the image has the species panel: never a GIF, whose map is one species already; a record's details always
  * to start with; the top species as last picked.
  */
-const showsSpecies = ref(!isGif.value && (openRecord !== null || shareTopSpeciesChoice.$choice.get() !== 'off'));
+const showsSpecies = ref(
+  !isGif.value && !isDots && (openRecord !== null || shareTopSpeciesChoice.$choice.get() !== 'off'),
+);
 /** The filter picks one species, so the panel holds it alone. */
 const isLoneSpecies = openRecord === null && filtersOneSpecies();
 /** Whether a hex can be picked for the panel: Near me's counts its radius, and a record is the record. */
 const picksHex = computed(() => showsSpecies.value && mode.value !== 'near' && openRecord === null);
 const hexHint = ref<HTMLElement>();
 /** The hex whose species the panel lists, starting with the one open on the page; null for the whole view's. */
-/** The page's selected hex, which only Explore carries over: Near me and Analyse share their whole view. The image has no dots. */
-const pageHex = () => (mode.value === 'explore' && !$dotsDrawMap.get() ? $hexGeometry.get() : null);
+/** The page's selected hex, which only Explore carries over: the other modes share their whole view. */
+const pageHex = () => (mode.value === 'explore' ? $hexGeometry.get() : null);
 const hex = shallowRef<HexGeometry | null>(pageHex());
 /** The panel's species for the hex or the area framed, or the open record, once loaded. */
 const panel = shallowRef<SharePanel>();
 
-/** The legend for hexes of a grid level, as the map's shows it: Spread's first records, or the density ramp. */
+/** The legend for hexes of a grid level, or dots from tiles of a zoom, as the map's shows it: Spread's first records, or the density ramp. */
 function shareLegend(level: number): ShareLegend {
+  if (isDots) {
+    const { name, totals } = $dotsState.get();
+    const set = { name, share: totals?.share ?? 1, theme: themeName.value };
+    return { title: 'Records per dot', colours: dotColours(set, level), labels: dotLabels(level, set.share) };
+  }
   if ($spreadMap.get() && !$spreadHeatShowing.get()) {
     const colours = readThemeStyle(themeName.value, (style) =>
       ['--ramp-2', '--spread-new'].map((token) => style.getPropertyValue(token).trim()),
@@ -610,7 +625,7 @@ onBeforeUnmount(() => {
             <span class="setting-label">Format</span>
             <SegmentedControl v-model="format" legend="Format" :options="FORMAT_OPTIONS" class="setting-toggle" />
           </div>
-          <div class="setting-row">
+          <div v-if="!isDots" class="setting-row">
             <span class="setting-label">Basemap</span>
             <SegmentedControl v-model="basemap" legend="Basemap" :options="BASEMAP_OPTIONS" class="setting-toggle" />
           </div>
@@ -630,7 +645,7 @@ onBeforeUnmount(() => {
             <span class="setting-label">Speed</span>
             <SegmentedControl v-model="speed" legend="Speed" :options="SPEED_OPTIONS" class="setting-toggle" />
           </div>
-          <label v-if="!isGif" class="setting-row min-h-11 cursor-pointer">
+          <label v-if="!isGif && !isDots" class="setting-row min-h-11 cursor-pointer">
             <span class="setting-label">{{ openRecord === null ? 'Top 5 species' : 'Record details' }}</span>
             <input v-model="showsSpecies" type="checkbox" class="size-4 accent-accent" />
           </label>

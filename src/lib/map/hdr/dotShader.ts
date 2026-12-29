@@ -1,5 +1,5 @@
 /**
- * The WebGPU shader of the HDR mode's dots and star flares. MapLibre hands our layers its projection as WebGL code, so the
+ * The WebGPU shader of the dots' light. MapLibre hands our layers its projection as WebGL code, so the
  * part that places a point of a tile is written again here, with the same names as in MapLibre's
  * `_projection_globe.vertex.glsl`, to land each dot exactly where MapLibre would. Like MapLibre's, it measures from a point
  * of the tile when close in, where distances from the middle of the Earth are too coarse for 32-bit numbers.
@@ -22,11 +22,6 @@ struct Draw {
 @group(0) @binding(0) var<uniform> draw: Draw;
 
 struct Frame {
-  seconds: f32,
-  twinkle: f32,
-  flare_radius: f32,
-  // The light of flares, against how much of their picture is added in the end.
-  flare_light: f32,
   // The light of a dot by its records, from one to the most.
   lights: array<vec4f, 256>,
 }
@@ -121,10 +116,7 @@ const CORNERS = array(
 );
 
 fn light_of(a_dot: vec3f) -> vec3f {
-  let light = frame.lights[u32(clamp(a_dot.z / draw.log_peak, 0.0, 1.0) * 255.0)].rgb;
-  // Each dot shimmers in its own time.
-  let seed = fract(sin(dot(a_dot.xy, vec2f(12.9898, 78.233))) * 43758.5453);
-  return light * (1.0 + frame.twinkle * sin(frame.seconds * (0.8 + seed * 1.6) + seed * PI * 2.0));
+  return frame.lights[u32(clamp(a_dot.z / draw.log_peak, 0.0, 1.0) * 255.0)].rgb;
 }
 
 fn corner_at(index: u32, a_dot: vec3f, radius: f32) -> Corner {
@@ -147,21 +139,5 @@ fn place_dot(@builtin(vertex_index) index: u32, @location(0) a_dot: vec3f) -> Co
 @fragment
 fn shade_dot(corner: Corner) -> @location(0) vec4f {
   return vec4f(corner.light * clamp(draw.dot_radius + 0.5 - length(corner.offset), 0.0, 1.0), 1.0);
-}
-
-@vertex
-fn place_flare(@builtin(vertex_index) index: u32, @location(0) a_dot: vec3f) -> Corner {
-  return corner_at(index, a_dot, frame.flare_radius);
-}
-
-@fragment
-fn shade_flare(corner: Corner) -> @location(0) vec4f {
-  // Four thin rays, along and across, each fading outwards.
-  let far = abs(corner.offset) / frame.flare_radius;
-  let ray_width = 0.02 * frame.flare_radius;
-  let near = abs(corner.offset) / ray_width;
-  let along = exp(-near.y * near.y) * (1.0 - far.x) * (1.0 - far.x);
-  let across = exp(-near.x * near.x) * (1.0 - far.y) * (1.0 - far.y);
-  return vec4f(corner.light * frame.flare_light * max(along, across), 1.0);
 }
 `;

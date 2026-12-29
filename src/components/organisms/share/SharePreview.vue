@@ -47,6 +47,7 @@ import {
 } from '~/stores/map-messages';
 import { currentTheme } from '~/lib/theme';
 import { $analyseView } from '~/stores/analyse';
+import { $dotMapLook, $dotsDrawMap } from '~/stores/dots';
 import { $basemap, $selectedHex } from '~/stores/explorer';
 import { $nearAt, $nearRadius } from '~/stores/near';
 import { prefersReducedMotion } from '~/stores/reading';
@@ -191,6 +192,9 @@ function nudgePhoto(event: KeyboardEvent) {
 /** Ends editing the title. */
 const finishTitle = (event: Event) => (event.target as HTMLInputElement).blur();
 
+/** Dots has the plain map under it, whichever basemap is picked. */
+const pageBasemap = () => ($dotsDrawMap.get() ? 'plain' : $basemap.get());
+
 let preview: MlMap | null = null;
 let frameLayers: FrameLayers | null = null;
 let isLoaded = false;
@@ -209,7 +213,7 @@ function stepShowing() {
 function showStep() {
   const showing = stepShowing();
   if (!showing) {
-    frameLayers?.show(currentShareFrame());
+    frameLayers?.show(currentShareFrame(props.themeName));
     return;
   }
   frameLayers?.show(showing.timeline.frameAt(showing.step));
@@ -433,10 +437,12 @@ function outlineHex() {
 async function restyle(map: MlMap) {
   const { basemap, themeName } = props;
   const noData = { hexes: null, selected: EMPTY, near: EMPTY };
-  const style = await buildStyle(basemap, themeName, readMapColors(themeName), noData);
+  const style = await buildStyle(basemap, themeName, readMapColors(themeName, $dotMapLook.get()), noData);
   // Another was picked, or the card closed, while the style loaded.
   if (isUnmounted || basemap !== props.basemap || themeName !== props.themeName) return;
   map.setStyle(withPlaceNames(withOverlayOf(map.getStyle(), style, themeName), props.showsPlaceNames));
+  // The dots aren't among the data a new style keeps, and they have colours of their own in each theme.
+  if ($dotsDrawMap.get()) showStep();
   emit('restyled');
 }
 
@@ -473,7 +479,7 @@ function startPreview({ MapClass, page }: ShareSource, box: HTMLElement) {
     hold(map, box, layers, 0);
     emitFramed();
     // Picked while the page's own was loading.
-    if (props.basemap !== $basemap.get() || props.themeName !== currentTheme()) void restyle(map);
+    if (props.basemap !== pageBasemap() || props.themeName !== currentTheme()) void restyle(map);
   });
   // A new shape resizes the map, which ends as a move too.
   map.on('moveend', emitFramed);

@@ -193,7 +193,7 @@ async function makeImage(request: ImageRequest, hooks: RunHooks) {
   try {
     const job = { renderer, words, legendAt, theme, size: imageSize(shape, resolution, timeline !== null) };
     if (!timeline) {
-      const { canvas } = await drawFrame(job, currentShareFrame());
+      const { canvas } = await drawFrame(job, currentShareFrame(themeName));
       const fileName = shareFileName(mapWords.title, SHARE_FORMATS[format].extension);
       return { blob: await encodeCanvas(canvas, format), fileName, title: words.title };
     }

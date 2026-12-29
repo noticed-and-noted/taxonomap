@@ -2,7 +2,7 @@
 /** A full-width on/off row: a name, an optional line under it, and a sliding switch. */
 import { useId } from 'vue';
 
-defineProps<{ label: string; detail?: string }>();
+defineProps<{ label: string; detail?: string; disabled?: boolean }>();
 const checked = defineModel<boolean>({ required: true });
 
 const uniqueId = useId();
@@ -14,6 +14,7 @@ const uniqueId = useId();
     role="switch"
     class="toggle-switch"
     :aria-checked="checked"
+    :disabled="disabled"
     :aria-labelledby="`${uniqueId}-label`"
     :aria-describedby="detail ? `${uniqueId}-detail` : undefined"
     @click="checked = !checked"
@@ -37,6 +38,12 @@ const uniqueId = useId();
   font-size: 0.8125rem;
   text-align: left;
   cursor: pointer;
+}
+.toggle-switch:disabled {
+  cursor: default;
+}
+.toggle-switch:disabled .track {
+  opacity: 0.5;
 }
 .detail {
   display: block;

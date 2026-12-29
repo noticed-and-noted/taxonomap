@@ -1,12 +1,9 @@
 /**
- * A canvas under the map that can show colours brighter than white, on a screen with room for them (HDR). MapLibre's own
+ * A canvas under the map for the dots' light. On a screen with room above white (HDR) it goes there, as MapLibre's own
  * canvas can't, so this one is drawn with WebGPU, in the same frame as the map.
  */
 import { createDotPass, LIGHT_FORMAT, type DotFrame, type TileDraw } from './dotPass';
-import { bloomShare, coverPass, createEffects, createTargets, type EffectFrame, type Targets } from './effects';
-
-/** A flare's light at its middle, as a share of its dot's. */
-const FLARE_LIGHT = 0.5;
+import { coverPass, createEffects, createTargets, type EffectFrame, type Targets } from './effects';
 
 /** Everything a frame needs but the dots. */
 export type HdrFrame = DotFrame & EffectFrame;
@@ -14,6 +11,8 @@ export type HdrFrame = DotFrame & EffectFrame;
 /** The canvas, and what draws on it. */
 export interface HdrScreen {
   canvas: HTMLCanvasElement;
+  /** Whether the browser lets the canvas go past white. */
+  isPastWhite: boolean;
   /** Sends a tile's dots to the graphics card. */
   keep: (dots: Float32Array<ArrayBuffer>) => GPUBuffer;
   /** Takes a copy of the map as it is, to draw over. */
@@ -27,7 +26,6 @@ function createPainter(device: GPUDevice, context: GPUCanvasContext) {
   const dotPass = createDotPass(device);
   const effects = createEffects(device);
   let targets: Targets | undefined;
-  let turn: 0 | 1 = 0;
 
   const targetsFor = (width: number, height: number): Targets => {
     if (targets && targets.width === width && targets.height === height) return targets;
@@ -44,20 +42,11 @@ function createPainter(device: GPUDevice, context: GPUCanvasContext) {
     },
     paint(draws: readonly TileDraw[], frame: HdrFrame) {
       const current = targetsFor(frame.width, frame.height);
-      const last = current.dots[turn];
-      turn = turn === 0 ? 1 : 0;
-      const dots = current.dots[turn];
       const encoder = device.createCommandEncoder();
-      dotPass.prepare(draws, frame, FLARE_LIGHT / bloomShare(frame.spread));
-      coverPass(encoder, dots, 'clear', (pass) => {
-        if (frame.trail > 0) effects.drawTrail(pass, last, frame);
-        dotPass.drawDots(pass, draws);
-      });
-      if (frame.spread !== null) effects.drawBloom(encoder, dots, current, frame.spread);
-      // With the bloom, not the dots, whose trails would smear their rays into sheets.
-      const flaresOver = frame.spread === null ? 'clear' : 'load';
-      coverPass(encoder, current.bloom[0]!, flaresOver, (pass) => dotPass.drawFlares(pass, draws));
-      effects.compose(encoder, context.getCurrentTexture().createView(), { dots, targets: current, frame });
+      dotPass.prepare(draws, frame);
+      coverPass(encoder, current.dots, 'clear', (pass) => dotPass.draw(pass, draws));
+      if (frame.bloom > 0) effects.drawBloom(encoder, current, frame.bloom);
+      effects.compose(encoder, context.getCurrentTexture().createView(), current, frame);
       device.queue.submit([encoder.finish()]);
     },
   };
@@ -76,14 +65,14 @@ function createCanvas(): HTMLCanvasElement {
   return canvas;
 }
 
-/** Sets a canvas up for colours past white, if the browser can: one that can't leaves the setting out. */
+/** Sets a canvas up for light past white, and says whether the browser can: one that can't leaves the setting out. */
 function setExtended(context: GPUCanvasContext, device: GPUDevice): boolean {
   context.configure({ device, format: LIGHT_FORMAT, alphaMode: 'opaque', toneMapping: { mode: 'extended' } });
   return context.getConfiguration?.()?.toneMapping?.mode === 'extended';
 }
 
 /**
- * Opens a screen for the HDR mode.
+ * Opens a canvas for the dots' light.
  * @param onLost Called if the graphics card drops it, as a sleeping computer may.
  * @returns Null where the browser or its graphics card can't.
  */
@@ -92,10 +81,11 @@ export async function openHdrScreen(onLost: () => void): Promise<HdrScreen | nul
   const device = await adapter?.requestDevice();
   const canvas = createCanvas();
   const context = canvas.getContext('webgpu') as GPUCanvasContext | null;
-  if (!device || !context || !setExtended(context, device)) {
+  if (!device || !context) {
     device?.destroy();
     return null;
   }
+  const isPastWhite = setExtended(context, device);
   let isClosed = false;
   // Its own reason doesn't tell: a graphics process that stopped also says the device was destroyed.
   void device.lost.then(() => {
@@ -105,6 +95,7 @@ export async function openHdrScreen(onLost: () => void): Promise<HdrScreen | nul
 
   return {
     canvas,
+    isPastWhite,
     copyMap,
     keep(dots) {
       const buffer = device.createBuffer({

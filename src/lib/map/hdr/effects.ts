@@ -1,37 +1,30 @@
-/** The HDR mode's effects, each drawn from one picture into another: trails, bloom, and putting the frame together. */
+/** The dots' glow, drawn from one picture into another: the bloom, and putting the frame together. */
 import { LIGHT_FORMAT } from './dotPass';
-import { COMPOSE_SHADER, GROW_SHADER, SHRINK_SHADER, TRAIL_SHADER } from './effectShaders';
+import { COMPOSE_SHADER, GROW_SHADER, SHRINK_SHADER } from './effectShaders';
 
 /** How many times the bloom's picture is halved: each time, its light spreads twice as far. */
 const BLOOM_HALVINGS = [1, 2, 3, 4, 5, 6, 7] as const;
 const COVER_CORNERS = 3;
 const UNDER_FORMAT = 'rgba8unorm';
-/** The shader's `Rim`, in numbers. */
-const RIM_NUMBERS = 8;
 /** A shader takes no fewer numbers than these at once, used or not. */
 const AMOUNT_NUMBERS = 4;
-/** The bloom's light when it is on, and how much a step adds to the finer one: least and most spread. */
+/** The bloom's light, whole once it spreads this far; below that it fades to none. */
 const BLOOM_LIGHT = 1.6;
+const WHOLE_FROM = 0.1;
 /** Light this bright, where 1 is white, gives half of itself to the bloom; dimmer light gives less. */
 const BLOOM_FROM = 0.5;
+/** How much each step of the bloom adds to the finer one, at the least and most spread. */
 const LEAST_SPREAD = 0.45;
 const MOST_SPREAD = 1.25;
 
-/** The globe's rim on the canvas, in its pixels, and how bright the air on it is. */
-export interface Rim {
-  x: number;
-  y: number;
-  radius: number;
-  light: number;
-}
-
 /** How a frame is put together. */
 export interface EffectFrame {
-  /** The share of the last frame's light that stays; 0 for none. */
-  trail: number;
-  /** How far the bloom spreads, from 0 to 1; null for no bloom. */
-  spread: number | null;
-  rim: Rim;
+  /** How far the bloom spreads, from 0 (no bloom) to 1. */
+  bloom: number;
+  /** Times the dots' usual light. */
+  brightness: number;
+  /** Whether the screen shows light past white. */
+  isHdr: boolean;
   /** What shows round the globe, where 1 is white. */
   space: readonly [number, number, number];
 }
@@ -42,8 +35,7 @@ export interface Targets {
   height: number;
   /** The map under the dots. */
   under: GPUTexture;
-  /** The dots of this frame and the last, by turns. */
-  dots: readonly [GPUTextureView, GPUTextureView];
+  dots: GPUTextureView;
   /** The bloom, each half the size of the one before. */
   bloom: readonly GPUTextureView[];
   destroy: () => void;
@@ -64,7 +56,7 @@ export function createTargets(device: GPUDevice, width: number, height: number):
     width,
     height,
     under: create(0, UNDER_FORMAT, GPUTextureUsage.COPY_DST),
-    dots: [lightView(0), lightView(0)],
+    dots: lightView(0),
     bloom: BLOOM_HALVINGS.map(lightView),
     destroy: () => textures.forEach((texture) => texture.destroy()),
   };
@@ -72,19 +64,10 @@ export function createTargets(device: GPUDevice, width: number, height: number):
 
 /** Draws the effects. */
 export interface Effects {
-  /** The last frame's dots, dimmed, into an open pass. */
-  drawTrail: (pass: GPURenderPassEncoder, last: GPUTextureView, frame: EffectFrame) => void;
   /** The dots' light spread wide, into the targets' bloom. */
-  drawBloom: (encoder: GPUCommandEncoder, dots: GPUTextureView, targets: Targets, spread: number) => void;
-  /** The map, the dots and the rest, onto the canvas. */
-  compose: (encoder: GPUCommandEncoder, screen: GPUTextureView, parts: ComposeParts) => void;
-}
-
-/** What a finished frame is made from. */
-export interface ComposeParts {
-  dots: GPUTextureView;
-  targets: Targets;
-  frame: EffectFrame;
+  drawBloom: (encoder: GPUCommandEncoder, targets: Targets, bloom: number) => void;
+  /** The map, the dots and their bloom, onto the canvas. */
+  compose: (encoder: GPUCommandEncoder, screen: GPUTextureView, targets: Targets, frame: EffectFrame) => void;
 }
 
 function createLayouts(device: GPUDevice) {
@@ -120,7 +103,6 @@ function createPipelines(device: GPUDevice, layouts: ReturnType<typeof createLay
     });
   };
   return {
-    trail: pipelineOf(TRAIL_SHADER, layouts.simple),
     shrink: pipelineOf(SHRINK_SHADER, layouts.simple),
     grow: pipelineOf(GROW_SHADER, layouts.simple, ADDED),
     compose: pipelineOf(COMPOSE_SHADER, layouts.compose),
@@ -142,11 +124,10 @@ function createNumbers(device: GPUDevice, count: number) {
 /** How much of each step of the bloom adds to the one before. */
 const growthOf = (spread: number) => LEAST_SPREAD + (MOST_SPREAD - LEAST_SPREAD) * spread;
 
-/** How much of the bloom's picture to add to the frame: the same light in all however far it spreads; all of it with no bloom. */
-export function bloomShare(spread: number | null): number {
-  if (spread === null) return 1;
-  const total = BLOOM_HALVINGS.reduce((sum, halvings) => sum + growthOf(spread) ** (halvings - 1), 0);
-  return BLOOM_LIGHT / total;
+/** How much of the bloom's picture to add to the frame: the same light in all however far it spreads, but for the least. */
+export function bloomShare(bloom: number): number {
+  const total = BLOOM_HALVINGS.reduce((sum, halvings) => sum + growthOf(bloom) ** (halvings - 1), 0);
+  return (BLOOM_LIGHT / total) * Math.min(1, bloom / WHOLE_FROM);
 }
 
 /** Opens a pass over a whole picture and draws in it. */
@@ -174,12 +155,12 @@ function createKit(device: GPUDevice) {
     pipelines: createPipelines(device, layouts),
     simpleGroup: (picture: GPUTextureView, amounts: GPUBufferBinding) =>
       device.createBindGroup({ layout: layouts.simple, entries: entriesOf(picture, amounts) }),
-    composeGroup(picture: GPUTextureView, amounts: GPUBufferBinding, targets: Targets, rim: GPUBufferBinding) {
+    composeGroup(targets: Targets, amounts: GPUBufferBinding, space: GPUBufferBinding) {
       const entries = [
-        ...entriesOf(picture, amounts),
+        ...entriesOf(targets.dots, amounts),
         { binding: 3, resource: targets.bloom[0]! },
         { binding: 4, resource: targets.under.createView() },
-        { binding: 5, resource: rim },
+        { binding: 5, resource: space },
       ];
       return device.createBindGroup({ layout: layouts.compose, entries });
     },
@@ -195,37 +176,31 @@ function createKit(device: GPUDevice) {
 /** Sets up the effects on a graphics card. */
 export function createEffects(device: GPUDevice): Effects {
   const { pipelines, simpleGroup, composeGroup, cover } = createKit(device);
-  const trail = createNumbers(device, AMOUNT_NUMBERS);
   const growth = createNumbers(device, AMOUNT_NUMBERS);
   const bloomFrom = createNumbers(device, AMOUNT_NUMBERS);
   // Never written, so nought: all light goes on from one step to the next.
   const allLight = createNumbers(device, AMOUNT_NUMBERS);
-  const bloomed = createNumbers(device, AMOUNT_NUMBERS);
-  const rimNumbers = createNumbers(device, RIM_NUMBERS);
+  const amounts = createNumbers(device, AMOUNT_NUMBERS);
+  const space = createNumbers(device, AMOUNT_NUMBERS);
 
   return {
-    drawTrail(pass, last, frame) {
-      trail.write([frame.trail]);
-      cover(pass, pipelines.trail, simpleGroup(last, trail.resource));
-    },
-    drawBloom(encoder, dots, { bloom }, spread) {
-      growth.write([growthOf(spread)]);
+    drawBloom(encoder, targets, bloom) {
+      growth.write([growthOf(bloom)]);
       bloomFrom.write([BLOOM_FROM]);
-      const pictures = [dots, ...bloom];
-      bloom.forEach((view, step) => {
+      const pictures = [targets.dots, ...targets.bloom];
+      targets.bloom.forEach((view, step) => {
         const group = simpleGroup(pictures[step]!, (step === 0 ? bloomFrom : allLight).resource);
         coverPass(encoder, view, 'clear', (pass) => cover(pass, pipelines.shrink, group));
       });
-      for (let step = bloom.length - 1; step > 0; step--) {
-        const group = simpleGroup(bloom[step]!, growth.resource);
-        coverPass(encoder, bloom[step - 1]!, 'load', (pass) => cover(pass, pipelines.grow, group));
+      for (let step = targets.bloom.length - 1; step > 0; step--) {
+        const group = simpleGroup(targets.bloom[step]!, growth.resource);
+        coverPass(encoder, targets.bloom[step - 1]!, 'load', (pass) => cover(pass, pipelines.grow, group));
       }
     },
-    compose(encoder, screen, { dots, targets, frame }) {
-      const { rim, space, spread } = frame;
-      bloomed.write([bloomShare(spread)]);
-      rimNumbers.write([rim.x, rim.y, rim.radius, rim.light, ...space]);
-      const group = composeGroup(dots, bloomed.resource, targets, rimNumbers.resource);
+    compose(encoder, screen, targets, frame) {
+      amounts.write([bloomShare(frame.bloom), frame.brightness, frame.isHdr ? 1 : 0]);
+      space.write([...frame.space]);
+      const group = composeGroup(targets, amounts.resource, space.resource);
       coverPass(encoder, screen, 'clear', (pass) => cover(pass, pipelines.compose, group));
     },
   };

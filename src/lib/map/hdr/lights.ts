@@ -1,8 +1,7 @@
-/** The light of each dot in the HDR mode, by its records: how bright, and which colour. */
+/** The light of each dot in the dark theme, by its records: how bright, and which colour. */
 import { binsAt } from '../dotScale';
 import { FINEST_DOT_ZOOM } from '../dotTiles';
 import { parseHexColour, type Rgb } from '../hexColour';
-import type { HdrLook } from '~/stores/hdr-look';
 
 /** How many lights the shader's table holds, from one record to the most. */
 export const LIGHTS = 256;
@@ -11,12 +10,6 @@ export const LIGHT_NUMBERS = 4;
 
 /** The busiest place's light, where 1 is the screen's white. */
 const BRIGHTEST = 8;
-/** With the full range off, the busiest dots still shine: from so many times the last colour's records, so bright. */
-const SHINING = [
-  { times: 25, light: 6 },
-  { times: 5, light: 3 },
-  { times: 1, light: 1.3 },
-] as const;
 /** The most records lit differently, as times the last colour's least. */
 const PEAK_TIMES = 25;
 /** The legend names the peak, so it is a round number. */
@@ -25,10 +18,9 @@ const PEAK_DIGITS = 2;
  * How the dots brighten with their records. Zoomed out they cover busy land, so most are kept dark for the busiest to
  * stand out. Close in each place is a dot apart, where most have one record, which should still be seen.
  * Between the two they blend, or dots with few records would go out as the map zooms past the step.
- * `steps` are the ramp's colours without the full range.
  */
-const SHARED_CURVE = { faintest: 0.006, steepness: 1.5, steps: [0.01, 0.03, 0.08, 0.2, 0.45, 0.8] } as const;
-const PLACE_CURVE = { faintest: 0.06, steepness: 1, steps: [0.06, 0.1, 0.2, 0.35, 0.55, 0.8] } as const;
+const SHARED_CURVE = { faintest: 0.006, steepness: 1.5 } as const;
+const PLACE_CURVE = { faintest: 0.06, steepness: 1 } as const;
 /** The finest tiles lit wholly by the shared curve; past it each zoom is nearer the places' one. */
 const LAST_SHARED_ZOOM = 8;
 
@@ -52,19 +44,13 @@ const GROUP_COLOURS: Record<string, string> = {
 /** How far a group's colour turns white in its busiest places, so that they look hotter as well as brighter. */
 const GROUP_WHITENING = 0.55;
 
-/** The parts of the look that set the lights. */
-export type LightLook = Pick<HdrLook, 'isFullRange' | 'hasHeat' | 'hasGroupColours' | 'strength'>;
-
-/** What the dots stand for, and how they should look. */
+/** What the dots stand for. */
 export interface LightOptions {
-  look: LightLook;
   /** The set of dots, by the name its files have. */
   name: string;
   tileZoom: number;
   /** The set's share of all the records. */
   share: number;
-  /** The map's colours, few records first. */
-  ramp: readonly string[];
 }
 
 /** How far tiles of a zoom are from the shared curve (0) to the places' one (1). */
@@ -109,58 +95,58 @@ function hueAlong(colours: readonly string[], along: number): Rgb {
   return mix(hueOf(colours[from]!), hueOf(colours[from + 1]!), at - from);
 }
 
-/** The step of the ramp a number of records is in. */
-const stepOf = (records: number, { tileZoom, share }: LightOptions) =>
-  binsAt(tileZoom, share).filter((least) => records >= least).length;
-
-function hueAt(along: number, records: number, options: LightOptions): Rgb {
-  const { look, name, ramp } = options;
-  const group = look.hasGroupColours ? GROUP_COLOURS[name] : undefined;
-  if (group) return mix(hueOf(group), [1, 1, 1], GROUP_WHITENING * along ** 3);
-  if (look.hasHeat) return hueAlong(HEAT, along);
-  return look.isFullRange ? hueAlong(ramp, along) : hueOf(ramp[stepOf(records, options)]!);
-}
-
-function brightnessAt(along: number, records: number, options: LightOptions): number {
-  const closeness = closenessOf(options.tileZoom);
-  if (options.look.isFullRange) {
-    const faintest = blend(SHARED_CURVE.faintest, PLACE_CURVE.faintest, closeness);
-    const steepness = blend(SHARED_CURVE.steepness, PLACE_CURVE.steepness, closeness);
-    return faintest * (BRIGHTEST / faintest) ** (along ** steepness);
-  }
-  const lastLeast = binsAt(options.tileZoom, options.share).at(-1)!;
-  const shining = SHINING.find(({ times }) => records >= lastLeast * times);
-  if (shining) return shining.light;
-  const step = stepOf(records, options);
-  return blend(SHARED_CURVE.steps[step]!, PLACE_CURVE.steps[step]!, closeness);
+/** The light a share of the way from one record to the most. */
+function lightAt(along: number, { name, tileZoom }: LightOptions): Rgb {
+  const group = GROUP_COLOURS[name];
+  const [red, green, blue] = group ? mix(hueOf(group), [1, 1, 1], GROUP_WHITENING * along ** 3) : hueAlong(HEAT, along);
+  const closeness = closenessOf(tileZoom);
+  const faintest = blend(SHARED_CURVE.faintest, PLACE_CURVE.faintest, closeness);
+  const steepness = blend(SHARED_CURVE.steepness, PLACE_CURVE.steepness, closeness);
+  const brightness = faintest * (BRIGHTEST / faintest) ** (along ** steepness);
+  return [red * brightness, green * brightness, blue * brightness];
 }
 
 /** The light of dots from one record to `peakRecords`, evenly by the size of the number. */
 export function dotLights(options: LightOptions): Float32Array<ArrayBuffer> {
-  const peak = peakRecords(options.tileZoom, options.share);
   const lights = new Float32Array(LIGHTS * LIGHT_NUMBERS);
-  for (let index = 0; index < LIGHTS; index++) {
-    const along = index / (LIGHTS - 1);
-    // Rounding would leave the last just under the peak.
-    const records = index === LIGHTS - 1 ? peak : peak ** along;
-    const brightness = brightnessAt(along, records, options) * options.look.strength;
-    const light = hueAt(along, records, options).map((part) => part * brightness);
-    lights.set(light, index * LIGHT_NUMBERS);
-  }
+  for (let index = 0; index < LIGHTS; index++)
+    lights.set(lightAt(index / (LIGHTS - 1), options), index * LIGHT_NUMBERS);
   return lights;
 }
 
-/** A light as a style sheet's colour, for the legend: what is brighter than white shows as white. */
-function cssOf(light: Float32Array): string {
-  const parts = [...light.subarray(0, 3)].map((part) => Math.round(255 * fromLight(Math.min(1, part))));
-  return `rgb(${parts.join(' ')})`;
+/** Light up to here shows as it is on a screen that stops at white; brighter light eases towards white. */
+const SOFT_FROM = 0.7;
+const SOFTNESS = 1.6;
+const WHITENING = { power: 0.6, most: 0.85 } as const;
+
+/** A light as a style sheet's colour, as a screen that stops at white shows it: the shader's `up_to_white`, in script. */
+function cssOf(light: Rgb): string {
+  const strongest = Math.max(...light);
+  const eased =
+    strongest > SOFT_FROM
+      ? SOFT_FROM + (1 - SOFT_FROM) * (1 - Math.exp(-(strongest - SOFT_FROM) / SOFTNESS))
+      : strongest;
+  const past = Math.min(1, Math.max(0, (strongest - 1) / (BRIGHTEST - 1)));
+  const whiteness = past ** WHITENING.power * WHITENING.most;
+  const shown = light.map((part) => (part / strongest) * eased * (1 - whiteness) + eased * whiteness);
+  const pairs = shown.map((part) =>
+    Math.round(255 * fromLight(part))
+      .toString(16)
+      .padStart(2, '0'),
+  );
+  return `#${pairs.join('')}`;
 }
 
 /** Colours along the lights, for the legend's gradient. */
-export function legendColours(options: LightOptions, count: number): string[] {
-  const lights = dotLights(options);
-  return [...Array(count).keys()].map((index) => {
-    const light = Math.round((index / (count - 1)) * (LIGHTS - 1));
-    return cssOf(lights.subarray(light * LIGHT_NUMBERS, (light + 1) * LIGHT_NUMBERS));
+export const legendColours = (options: LightOptions, count: number): string[] =>
+  [...Array(count).keys()].map((index) => cssOf(lightAt(index / (count - 1), options)));
+
+/** The colours of the dots in steps, for a browser that can't draw their light: each as the middle of its step has it. */
+export function stepColours(options: LightOptions): string[] {
+  const peak = peakRecords(options.tileZoom, options.share);
+  const least = [1, ...binsAt(options.tileZoom, options.share), peak];
+  return least.slice(0, -1).map((from, step) => {
+    const middle = Math.log(Math.sqrt(from * least[step + 1]!));
+    return cssOf(lightAt(Math.min(1, middle / Math.log(peak)), options));
   });
 }

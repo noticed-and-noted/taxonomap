@@ -36,13 +36,13 @@ describe('theme', () => {
     document.documentElement.style.removeProperty('--accent');
   });
 
-  it('gives the HDR mode a black map with a coast, and dimmer names', () => {
-    const colors = readMapColors('dark', { isNight: true, hasDimNames: true, hasNames: true });
+  it('gives Dots a black map with a coast and dimmer names in the dark theme only', () => {
+    const colors = readMapColors('dark', { isDots: true, hasNames: true });
     expect(colors).toMatchObject({ bg: '#000000', land: '#080d0a', coast: '#2b3c33', nameOpacity: 0.75 });
-    const usual = readMapColors('dark', { isNight: false, hasDimNames: false, hasNames: true });
+    expect(readMapColors('light', { isDots: true, hasNames: true })).toEqual(readMapColors('light'));
+    const usual = readMapColors('dark', { isDots: false, hasNames: true });
     expect(usual).toEqual(readMapColors('dark'));
-    const nameless = readMapColors('dark', { isNight: false, hasDimNames: false, hasNames: false });
-    expect(nameless).toEqual({ ...usual, hasNames: false });
+    expect(readMapColors('dark', { isDots: false, hasNames: false })).toEqual({ ...usual, hasNames: false });
   });
 
   it('applies, saves and announces a new theme', () => {
