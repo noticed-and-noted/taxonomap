@@ -36,6 +36,11 @@ const title = computed(() => {
   if (town.value) return `Near ${town.value}`;
   return picked.value ? coordinates(picked.value[0], picked.value[1]) : '';
 });
+/** "Mostly" would be wrong of a source with half of the records or fewer. */
+const sourceLabel = computed(() => {
+  if (!source.value) return 'Source';
+  return source.value.hasMost ? 'Mostly from' : 'Sources include';
+});
 /** A dot from a link comes without its count. */
 const count = computed(() => geometry.value?.tileTotal ?? 0);
 
@@ -91,7 +96,7 @@ function zoomIn() {
     <div class="grid gap-3 px-4 pb-3.5 text-sm">
       <p v-if="count" class="font-medium tabular-nums">{{ full(count) }} {{ pluralise(count, 'record') }}</p>
       <div v-if="source || isLoading" class="border-t border-border pt-2.5" aria-live="polite">
-        <p class="text-muted">Mostly from</p>
+        <p class="text-muted">{{ sourceLabel }}</p>
         <a v-if="source" :href="`https://www.gbif.org/dataset/${source.key}`" target="_blank" rel="noopener">{{
           source.title
         }}</a>

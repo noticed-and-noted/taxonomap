@@ -1,4 +1,4 @@
-/** Which dataset most of a shared dot's records come from, if one holds a clear majority: it often explains a lone bright dot. */
+/** The dataset with the most of a shared dot's records: it often explains a lone bright dot. */
 import { useStore } from '@nanostores/vue';
 import { shallowRef, watch } from 'vue';
 import { namedOccurrenceFacets } from '~/lib/gbif';
@@ -6,13 +6,15 @@ import { $resultsFilter } from '~/stores/filters';
 import { $hexGeometry } from '~/stores/map-messages';
 import { useLatestLoad } from './useLatestLoad';
 
-/** The least share of the records worth naming one dataset for. */
-const CLEAR_MAJORITY = 0.6;
+/** A dataset has most of the records with more than this share of them. */
+const HALF = 0.5;
 
 /** A dataset, by its GBIF key. */
 export interface DotSource {
   key: string;
   title: string;
+  /** Whether most of the records are its; if not, others may have as many. */
+  hasMost: boolean;
 }
 
 /** Follows the picked dot. */
@@ -29,8 +31,8 @@ export function useDotSource() {
     await run(async (signal) => {
       const { count, facets } = await namedOccurrenceFacets(area, ['datasetKey'], { facetLimit: 1, signal });
       const [most] = facets.datasetKey;
-      if (signal.aborted || !most?.label || most.count < count * CLEAR_MAJORITY) return;
-      source.value = { key: most.name, title: most.label };
+      if (signal.aborted || !most?.label) return;
+      source.value = { key: most.name, title: most.label, hasMost: most.count > count * HALF };
     });
   }
 

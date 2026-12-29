@@ -105,16 +105,24 @@ describe("a shared dot's source", () => {
   const answerWith = (count: number, label?: string) =>
     gbif.namedOccurrenceFacets.mockResolvedValue({ count: 100, facets: { datasetKey: [{ name: 'a', count, label }] } });
 
-  it('is named only with a clear majority', async () => {
-    answerWith(80, 'Bird survey');
-    const clear = run(useDotSource);
-    await vi.waitFor(() => expect(clear.source.value).toEqual({ key: 'a', title: 'Bird survey' }));
-    clear.stop();
-    answerWith(40, 'Bird survey');
-    const mixed = run(useDotSource);
-    await vi.waitFor(() => expect(mixed.isLoading.value).toBe(false));
-    expect(mixed.source.value).toBeNull();
-    mixed.stop();
+  it('is the one with the most records, and says whether they are most of them', async () => {
+    for (const [count, hasMost] of [
+      [80, true],
+      [50, false],
+    ] as const) {
+      answerWith(count, 'Bird survey');
+      const { source, stop } = run(useDotSource);
+      await vi.waitFor(() => expect(source.value).toEqual({ key: 'a', title: 'Bird survey', hasMost }));
+      stop();
+    }
+  });
+
+  it('is left out when GBIF has no title for it', async () => {
+    answerWith(80);
+    const { source, isLoading, stop } = run(useDotSource);
+    await vi.waitFor(() => expect(isLoading.value).toBe(false));
+    expect(source.value).toBeNull();
+    stop();
   });
 
   it('is not asked for before the dot has its square', () => {
