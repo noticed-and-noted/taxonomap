@@ -70,6 +70,12 @@ function layerAbove(map: MlMap): string | undefined {
   return order.slice(last + 1).find((id) => id !== HDR_LAYER);
 }
 
+/** Whether the light is already right under a layer, or on top when there is none. */
+function isUnder(map: MlMap, above: string | undefined): boolean {
+  const order = map.getLayersOrder();
+  return order[order.indexOf(HDR_LAYER) + 1] === above;
+}
+
 /** Opens the glow, puts it on the map and takes it off, as it is wanted. */
 function createSwitch(map: MlMap, viewNow: () => HdrView | null) {
   let opening: Promise<OpenGlow | null> | undefined;
@@ -91,8 +97,9 @@ function createSwitch(map: MlMap, viewNow: () => HdrView | null) {
   const place = ({ layer }: OpenGlow) => {
     if (!map.getLayer(SPREAD_LAYER)) return;
     const above = layerAbove(map);
-    if (map.getLayer(HDR_LAYER)) map.moveLayer(HDR_LAYER, above);
-    else map.addLayer(layer, above);
+    if (!map.getLayer(HDR_LAYER)) map.addLayer(layer, above);
+    // Moving a layer has the map work its style out again, even to where it was.
+    else if (!isUnder(map, above)) map.moveLayer(HDR_LAYER, above);
   };
   const sync = async () => {
     if (!isWanted() || losses > MOST_LOSSES) {

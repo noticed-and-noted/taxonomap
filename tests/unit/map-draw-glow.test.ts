@@ -36,10 +36,10 @@ function fakeMap(layers = [...PLAIN]) {
     getLayersOrder: () => [...layers],
     addLayer,
     removeLayer,
-    moveLayer(id: string, above?: string) {
+    moveLayer: vi.fn((id: string, above?: string) => {
       removeLayer(id);
       addLayer({ id }, above);
-    },
+    }),
     triggerRepaint: vi.fn(),
   };
   return { map: map as unknown as MlMap, layers, listeners };
@@ -110,6 +110,22 @@ it('waits for the style, and comes back with a new one', async () => {
   await settle();
   expect(layers).toEqual(LIT);
   expect(mocks.open).toHaveBeenCalledOnce();
+  stop();
+});
+
+it('is moved only when another layer has come between it and the names', async () => {
+  stubScreen(true);
+  const { map, layers } = fakeMap();
+  const stop = drawGlow(map);
+  await settle();
+  $dotsState.set({ status: 'loading', name: 'all', totals: TOTALS });
+  await settle();
+  expect(map.moveLayer).not.toHaveBeenCalled();
+  layers.splice(0, layers.length, SPREAD_LAYER, HDR, 'dots', NAME, HOVER_LAYER);
+  $dotsState.set({ status: 'ready', name: 'all', totals: TOTALS });
+  await settle();
+  expect(map.moveLayer).toHaveBeenCalledOnce();
+  expect(layers).toEqual(LIT);
   stop();
 });
 

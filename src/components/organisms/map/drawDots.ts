@@ -32,7 +32,11 @@ export interface DotsDrawing {
   stop: () => void;
 }
 
-const setStatus = (status: 'loading' | 'ready' | 'failed') => $dotsState.set({ ...$dotsState.get(), status });
+/** Tells of a change only: the glow follows it and has the map draw again, which would tell of `ready` again, for ever. */
+function setStatus(status: 'loading' | 'ready' | 'failed'): void {
+  const state = $dotsState.get();
+  if (state.status !== status) $dotsState.set({ ...state, status });
+}
 
 const pointerReach = () => REACH_PX[window.matchMedia('(pointer: coarse)').matches ? 'coarse' : 'fine'];
 

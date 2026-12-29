@@ -77,6 +77,12 @@ it('puts the dots on and takes them off, and says when their tiles are in', asyn
   getSource.mockReturnValue({});
   listeners['idle']!({});
   expect($dotsState.get()).toEqual({ status: 'ready', name: 'all', totals: TOTALS });
+  // The map draws again on a change, and goes idle again after that.
+  const onChange = vi.fn();
+  const stopListening = $dotsState.listen(onChange);
+  listeners['idle']!({});
+  expect(onChange).not.toHaveBeenCalled();
+  stopListening();
   listeners['sourcedataloading']!({ sourceId: 'near' });
   expect($dotsState.get().status).toBe('ready');
   listeners['sourcedataloading']!({ sourceId: 'dots' });
