@@ -5,6 +5,7 @@ import sitemap from '@astrojs/sitemap';
 import tailwindcss from '@tailwindcss/vite';
 import { loadEnv } from 'vite';
 import modulePreloads from './integrations/module-preloads.ts';
+import bakedMaps from './integrations/baked-maps.ts';
 import serviceWorker from './integrations/service-worker.ts';
 import packageJson from './package.json' with { type: 'json' };
 
@@ -35,6 +36,8 @@ export default defineConfig({
     sitemap({
       filter: (page) => !/\/(offline|near|404)/.test(page),
     }),
+    // Gigabytes, so only where asked for: the site finds them at PUBLIC_DOTS_BASE.
+    ...(process.env['DOTS_DIR'] ? [bakedMaps('dots', process.env['DOTS_DIR'])] : []),
     // Before the service worker, which records each page's final contents.
     modulePreloads(),
     serviceWorker(),

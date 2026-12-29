@@ -4,7 +4,7 @@
  */
 import { HexTile } from './hexTile';
 import type { EncodedTile, EncodeOrder } from './hexTileEncoder';
-import type { DecodeRequest, EncodeRequest, WorkerResponse, WorldRequest } from './hexWorker';
+import type { DecodeRequest, DotsRequest, EncodeRequest, WorkerResponse, WorldRequest } from './hexWorker';
 import { decodeHexes, type DecodeOptions, type Hex, type TileId } from './occGrid';
 import type { RecordedCells } from './worldCells';
 
@@ -21,7 +21,7 @@ const pending = new Map<number, Pending>();
 function onAnswer({ data }: MessageEvent<WorkerResponse>) {
   const waiting = pending.get(data.id);
   pending.delete(data.id);
-  if (data.hexes || data.packed || data.encoded || data.recorded) waiting?.resolve(data);
+  if (data.hexes || data.packed || data.encoded || data.recorded || data.dots) waiting?.resolve(data);
   else waiting?.reject(new Error('Tile did not decode'));
 }
 
@@ -50,7 +50,7 @@ export function warmHexDecoder(): void {
 /** Sends a request to the worker and resolves its answer. */
 function ask(
   target: Worker,
-  request: Omit<DecodeRequest, 'id'> | Omit<EncodeRequest, 'id'> | Omit<WorldRequest, 'id'>,
+  request: Omit<DecodeRequest, 'id'> | Omit<EncodeRequest, 'id'> | Omit<WorldRequest, 'id'> | Omit<DotsRequest, 'id'>,
   transfer: Transferable[] = [],
 ): Promise<WorkerResponse> {
   const id = nextId++;
@@ -109,6 +109,22 @@ export async function decodeWorldTile(world: ArrayBuffer): Promise<RecordedCells
     import('./worldCells'),
   ]);
   return recordedCells(new VectorTile(new PbfReader(world)));
+}
+
+/**
+ * Reads the dots of a baked tile for the HDR mode, off the main thread when it can.
+ * @param dotTile The tile's bytes; handed to the worker, so unusable afterwards.
+ * @throws When the bytes do not decode as a tile.
+ */
+export async function decodeDotTile(dotTile: ArrayBuffer): Promise<Float32Array<ArrayBuffer>> {
+  const target = decoder();
+  if (target) return (await ask(target, { dotTile }, [dotTile])).dots!;
+  const [{ VectorTile }, { PbfReader }, { readDots }] = await Promise.all([
+    import('@mapbox/vector-tile'),
+    import('pbf'),
+    import('./hdr/readDots'),
+  ]);
+  return readDots(new VectorTile(new PbfReader(dotTile)));
 }
 
 /**

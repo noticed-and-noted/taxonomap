@@ -21,6 +21,7 @@ import FilterSheetSettings from '~/components/organisms/filters/FilterSheetSetti
 import FilterSheetTabs from '~/components/organisms/filters/FilterSheetTabs.vue';
 import MapLegend from '~/components/organisms/map/MapLegend.vue';
 import SpreadLegend from '~/components/organisms/map/SpreadLegend.vue';
+import DotsLegend from '~/components/organisms/map/DotsLegend.vue';
 import MapProgress from '~/components/organisms/map/MapProgress.vue';
 import ModeSwitcher from '~/components/organisms/site/ModeSwitcher.vue';
 import { useLatestLoad } from '~/composables/useLatestLoad';
@@ -45,6 +46,7 @@ import {
 } from '~/stores/about';
 import { clearHexSelection, $panel, $selectedHex, $taxonKey, type Panel } from '~/stores/explorer';
 import { $occurrenceFilter, clearFilters } from '~/stores/filters';
+import { $dotsDrawMap } from '~/stores/dots';
 import { $spreadHeatShowing, $spreadMap } from '~/stores/spread';
 import { $hexGeometry, $mapUnsupported, $railOpen, $viewCheck } from '~/stores/map-messages';
 import { $analysePanelOpen, $mode, ANALYSE_FILTER_GROUPS, settleModeLink } from '~/stores/mode';
@@ -106,6 +108,7 @@ watch(
 const mode = useStore($mode);
 const isExplore = computed(() => mode.value === 'explore');
 const isAnalyse = computed(() => mode.value === 'analyse');
+const isDots = useStore($dotsDrawMap);
 
 const allResultsOpen = computed(() => panel.value === 'results');
 const resultsOpen = computed(
@@ -128,15 +131,21 @@ const aboutName = computed(() => aboutTaxon.value?.commonName ?? aboutTaxon.valu
 const panelTitle = computed(() => {
   // A sheet has no room for the name under its title, so the name is the title.
   if (aboutKey.value !== null) return hasSheets.value ? aboutName.value : 'About';
-  return hex.value ? 'Hex' : 'All records';
+  if (!hex.value) return 'All records';
+  return isDots.value ? 'Dot' : 'Hex';
 });
 const hexGeometry = useStore($hexGeometry);
+
+/** The least area worth saying: 100 square metres. */
+const LEAST_AREA_KM2 = 0.0001;
 
 /** Where the hex was picked and roughly how big it is: "52.50° N, 1.50° W", "1,200 km²". */
 const hexSubtitle = computed(() => {
   if (!hex.value || !hexGeometry.value) return undefined;
   const [lng, lat] = hex.value;
-  return [coordinates(lng, lat), roundedArea(ringAreaKm2(hexGeometry.value.ring))];
+  const area = ringAreaKm2(hexGeometry.value.ring);
+  // A dot close in is one place, a fraction of a square metre.
+  return area < LEAST_AREA_KM2 ? [coordinates(lng, lat)] : [coordinates(lng, lat), roundedArea(area)];
 });
 
 /** Beside About, the taxon's class and family, each a way into the tree; a sheet has its scientific name and family. */
@@ -453,6 +462,7 @@ onBeforeUnmount(() => {
           <path :d="dockHidden ? 'm9 6 6 6-6 6' : 'm15 6-6 6 6 6'" />
         </svg>
       </button>
+      <DotsLegend v-if="isDots" class="w-full max-w-60" data-tour="legend" />
       <!-- Spread by first record colours cells new or existing, not by density. -->
       <MapLegend v-if="!spreadMap || isSpreadHeat" class="w-full max-w-60" data-tour="legend" />
       <SpreadLegend v-else class="w-full max-w-60" />

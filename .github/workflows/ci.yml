@@ -122,6 +122,8 @@ jobs:
     env:
       PUBLIC_GBIF_API_BASE: ${{ vars.PUBLIC_GBIF_API_BASE || 'https://api.gbif.org' }}
       PUBLIC_GBIF_TILE_BASE: ${{ vars.PUBLIC_GBIF_TILE_BASE || 'https://api.gbif.org' }}
+      # The dots trial's files, in storage of their own ("The dots trial" in docs/architecture.md).
+      PUBLIC_DOTS_BASE: ${{ vars.PUBLIC_DOTS_BASE || 'https://dots.taxonomap.com' }}
       PUBLIC_SITE_URL: ${{ vars.PUBLIC_SITE_URL || 'https://app.taxonomap.com' }}
       GBIF_CONTACT_EMAIL: ${{ vars.GBIF_CONTACT_EMAIL }}
       # Species pre-rendering is off for now to keep deploys quick (species

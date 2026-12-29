@@ -27,6 +27,8 @@ import { spreadLevel } from '~/lib/analyse/spread';
 import { tameAttribution } from '~/lib/map/attribution';
 import { easeToPoint, flyMap, flyToBounds } from '~/lib/map/camera';
 import { createOccLayer, type OccLayer, type OccLayerOptions } from '~/lib/map/occLayer';
+import { dotSquare } from '~/lib/map/dotSquare';
+import { answerDotTile, DOT_PROTOCOL } from '~/lib/map/dotTiles';
 import { readMapColors } from '~/lib/map/mapColors';
 import { PIN_CURSOR } from '~/lib/map/pinCursors';
 import { answerHexTile, HEX_MAP_OPTIONS, HEX_PROTOCOL } from '~/lib/map/hexSource';
@@ -73,6 +75,7 @@ import {
   $mapPrevious,
   $mapUpcoming,
 } from '~/stores/map-filter';
+import { $dotsDrawMap } from '~/stores/dots';
 import { $migrationMinRecords, $migrationRecordScale } from '~/stores/migration';
 import {
   $spreadCells,
@@ -116,16 +119,22 @@ import { flyToLinkedTaxa } from '~/stores/fly-to-taxa';
 import { $locateFailure, flyToLocation } from '~/stores/fly-to-location';
 import { $nearAt, $nearRadius, setNearLocation } from '~/stores/near';
 import { $lightboxOpen } from '~/stores/lightbox';
+import { $hdrDraws, $hdrStyle } from '~/stores/hdr';
 import { $hexOpacity } from '~/stores/hex-opacity';
+import { $isMapOnly, followFullscreen, pressViewKey } from '~/stores/map-view-mode';
 import { $ramp } from '~/stores/ramp';
 import { $reading, mapPixelRatio, prefersReducedMotion } from '~/stores/reading';
 import UiIcon from '~/components/atoms/UiIcon.vue';
 import RecordChange from '~/components/molecules/RecordChange.vue';
 import AnalyseCellTip from './AnalyseCellTip.vue';
+import { drawDots, type DotsDrawing } from './drawDots';
+import { drawHdr } from './drawHdr';
+import ShowControlsButton from './ShowControlsButton.vue';
 import WebglNotice from './WebglNotice.vue';
 
 const container = ref<HTMLDivElement>();
 const unsupported = useStore($mapUnsupported);
+const isMapOnly = useStore($isMapOnly);
 /** Hidden, the canvas drops out of the page's drawing, so zooming a photo doesn't redraw it too. */
 const isLightboxOpen = useStore($lightboxOpen);
 /** A species is being analysed, so a click on a cell pins its details. */
@@ -149,6 +158,8 @@ interface CellTip {
   text: string;
   /** The cell's WKT; a Spread cell's id. */
   wkt: string;
+  /** A line under it, for a dot. */
+  detail?: string;
   /** Analyse: how the cell's records changed since the step before; null where there is no step before. */
   change?: CellChange | null;
   /** Analyse: set once a click pins the tip, which then offers the cell in Explore. */
@@ -193,6 +204,7 @@ const pinnedTipClass = computed(() => {
 
 let map: MlMap | undefined;
 let occurrenceLayer: OccLayer | undefined;
+let dots: DotsDrawing | undefined;
 const cleanups: (() => void)[] = [];
 
 // MapLibre 6 renders with WebGL2 only; without it the constructor throws.
@@ -212,7 +224,9 @@ function setData(source: string, data: GeoJSON.FeatureCollection) {
 /** Turns the globe's rim glow off for the zooms where the rim is outside this size of canvas. */
 function trimAtmosphere() {
   if (!map?.getLayer(SPREAD_LAYER) || !map.getCanvas().clientHeight) return;
-  map.setSky({ ...map.getSky(), 'atmosphere-blend': atmosphereBlend(globeFillsFromZoom(map)) });
+  // The HDR mode draws its own, or none.
+  const blend = $hdrDraws.get() ? 0 : atmosphereBlend(globeFillsFromZoom(map));
+  map.setSky({ ...map.getSky(), 'atmosphere-blend': blend });
 }
 
 /** Below this the grid drops to level 0, whose single tile wraps onto itself and GBIF's cells overlap at the antimeridian. */
@@ -236,11 +250,11 @@ function paintHexes() {
   map.setPaintProperty(SPREAD_LAYER, 'fill-opacity', opacity);
 }
 
-/** Spread's cells in place of the occurrence hexes while Analyse's Spread view has them; the hexes otherwise. */
+/** Spread's cells in place of the occurrence hexes while Analyse's Spread view has them; the hexes otherwise, but in Dots. */
 function drawSpread(collection = $spreadMap.get()) {
   const source = map?.getSource('spread') as GeoJSONSource | undefined;
   if (source) drawSpreadCells(source, collection ?? EMPTY);
-  if (map) setHexesVisible(map, !collection);
+  if (map) setHexesVisible(map, !collection && !$dotsDrawMap.get());
   if (map) showOverlay(map, 'spread', Boolean(collection));
   // A new year or setting keeps a pinned Spread tip open, brought up to date.
   if (collection && tooltip.value?.pinned) refreshPinnedTip(tooltip.value);
@@ -277,10 +291,13 @@ function syncOverlays() {
 }
 
 /** The viewer's choices a style is built from, as one comparable value. */
-const currentStyleChoice = () => `${$basemap.get()} ${theme()}`;
+const currentStyleChoice = () => `${shownBasemap()} ${theme()} ${Object.values($hdrStyle.get()).join(' ')}`;
+
+/** The basemap to draw: the HDR mode's black map is the plain one, whichever is picked. */
+const shownBasemap = () => ($hdrStyle.get().isNight ? 'plain' : $basemap.get());
 
 function styleFor() {
-  return buildStyle($basemap.get(), theme(), readMapColors(), {
+  return buildStyle(shownBasemap(), theme(), readMapColors(theme(), $hdrStyle.get()), {
     hexes: occurrenceLayer?.tiles() ?? null,
     selected: selectedGeoJson($hexGeometry.get(), $recordPlace.get()),
     near: nearData(),
@@ -307,6 +324,10 @@ function hexAt(point: ScreenPoint): Hex | undefined {
 }
 
 function selectAt(point: ScreenPoint, lngLat: LngLatPoint) {
+  if ($dotsDrawMap.get()) {
+    selectDot(point);
+    return;
+  }
   const feature = hexAt(point);
   const geometry = feature && geometryOf(feature);
   if (!geometry) {
@@ -315,6 +336,19 @@ function selectAt(point: ScreenPoint, lngLat: LngLatPoint) {
   }
   $hexGeometry.set(geometry);
   $selectedHex.set(hexPoint(lngLat.lng, lngLat.lat, feature.properties.level));
+  $panel.set('hex');
+}
+
+/** Lists the records of the dot at a point, or drops the picked one. */
+function selectDot(point: ScreenPoint) {
+  const dot = dots?.dotAt(point);
+  if (!dot) {
+    clearHexSelection();
+    return;
+  }
+  const square = dotSquare(dot.point, dot.records);
+  $hexGeometry.set(square.geometry);
+  $selectedHex.set(square.point);
   $panel.set('hex');
 }
 
@@ -328,6 +362,10 @@ async function restoreHex() {
   const selected = $selectedHex.get();
   if (!occurrenceLayer || !selected || $hexGeometry.get()) return;
   const [lng, lat, level = $gridLevel.get()] = selected;
+  if ($dotsDrawMap.get()) {
+    $hexGeometry.set(dotSquare([lng, lat, level]).geometry);
+    return;
+  }
   const feature = await occurrenceLayer.findCell([lng, lat], level);
   // Another hex was picked meanwhile.
   if ($selectedHex.get() !== selected) return;
@@ -479,12 +517,18 @@ function onMapFilter(filter: OccurrenceFilter, previous: OccurrenceFilter | unde
 }
 
 function onMove(event: { point: ScreenPoint }) {
+  // The map on its own: no tips.
+  if ($isMapOnly.get()) return;
   // Pin mode: no cell hover, the cursor says a click drops the pin.
   // Dragging: the tooltip stays hidden until the drag ends (dragstart clears it).
   // Pinned: the tip stays on its cell until a click elsewhere.
   if ($mapMode.get() === 'pin' || map!.dragPan.isActive() || tooltip.value?.pinned) return;
   if ($spreadMap.get()) {
     showSpreadTip(event.point);
+    return;
+  }
+  if ($dotsDrawMap.get()) {
+    showDotTip(event.point);
     return;
   }
   const feature = hexAt(event.point);
@@ -550,6 +594,19 @@ function showSpreadTip(point: ScreenPoint) {
   spreadCellCounter.hover(id);
 }
 
+/** The dots' tip: the records at the place under the pointer, or in a dot that several places share. */
+function showDotTip(point: ScreenPoint) {
+  const dot = dots?.dotAt(point);
+  map!.getCanvas().style.cursor = '';
+  if (!dot) {
+    clearHover();
+    return;
+  }
+  const text = records(dot.records, dot.records.toLocaleString('en-GB'));
+  const detail = dot.isPlace ? 'At this exact place' : 'Zoom in to split this dot into places';
+  tooltip.value = { x: point.x, y: point.y, wkt: '', text, detail };
+}
+
 /**
  * What a spread cell's tip says, from its properties; null for a cell without them.
  * @param approximate Put before the number while it's an estimate.
@@ -583,6 +640,8 @@ function onClick(event: MapMouseEvent) {
 
 /** A click or Enter on the map: drops Near me's pin, or acts on the cell there as the mode does. */
 function pickAt(point: ScreenPoint, lngLat: LngLatPoint) {
+  // What a pick opens is out of sight.
+  if ($isMapOnly.get()) return;
   if ($mapMode.get() === 'pin') {
     setNearLocation(lngLat.lat, lngLat.lng);
     return;
@@ -689,7 +748,9 @@ function onMouseOut() {
 
 function onKey(event: KeyboardEvent) {
   if (!map) return;
-  if (event.key === 'Enter' || event.key === ' ') {
+  if (pressViewKey(event)) {
+    event.preventDefault();
+  } else if (event.key === 'Enter' || event.key === ' ') {
     event.preventDefault();
     const canvas = map.getCanvas();
     const point = { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 };
@@ -698,6 +759,16 @@ function onKey(event: KeyboardEvent) {
     clearHover();
     clearHexSelection();
   }
+}
+
+/** Builds the style again when the HDR mode asks for another, but not for the rest of its look. */
+function listenToStyleChoice(): () => void {
+  let known = currentStyleChoice();
+  return $hdrStyle.listen(() => {
+    const choice = currentStyleChoice();
+    if (choice !== known) void rebuildStyle();
+    known = choice;
+  });
 }
 
 let styleSeq = 0;
@@ -721,6 +792,7 @@ async function loadMapLibre(): Promise<MapLibre> {
   const maplibre = await import('maplibre-gl');
   maplibre.setWorkerUrl(mapWorkerUrl);
   maplibre.addProtocol(HEX_PROTOCOL, answerHexTile);
+  maplibre.addProtocol(DOT_PROTOCOL, answerDotTile);
   return maplibre;
 }
 
@@ -737,10 +809,11 @@ function occLayerOptions(): OccLayerOptions {
         $mapBaseline.listen(onChange),
         $analysePlaying.listen(onChange),
         $spreadDrawsMap.listen(onChange),
+        $dotsDrawMap.listen(onChange),
       ];
       return () => stops.forEach((stop) => stop());
     },
-    isIdle: () => $spreadDrawsMap.get(),
+    isIdle: () => $spreadDrawsMap.get() || $dotsDrawMap.get(),
     emptyCheck: () => (hasKnownEmpty($mapFilter.get()) ? knownEmpty : null),
     onCells: (totals, level) => fitColours(totals, level, null),
     onMoreCells: (totals, level) => fitColours(totals, level, $densityPeak.get()),
@@ -765,6 +838,11 @@ function publishBounds() {
 
 /** Once the map has settled and every hex tile is in: whether any cell is drawn in view, Spread's in its place. */
 function publishEmpty() {
+  // The dots' legend says itself when the UK is out of view.
+  if ($dotsDrawMap.get()) {
+    $viewCheck.set({ isEmpty: false });
+    return;
+  }
   if (!map || $mapLoad.get().loading) return;
   const layer = $spreadMap.get() ? SPREAD_LAYER : shownHexSlot(map)?.layer;
   const hasLayer = Boolean(layer && map.getLayer(layer));
@@ -781,7 +859,7 @@ function onMoveEnd() {
 }
 
 const MAP_ARIA_LABEL =
-  'Map of occurrence records. Use arrow keys to pan, plus and minus to zoom, Enter to select the cell under the crosshair, Escape to clear.';
+  'Map of occurrence records. Use arrow keys to pan, plus and minus to zoom, Enter to select the cell under the crosshair, Escape to clear, H to hide the controls, F for full screen.';
 
 /** Publishes the map for the share card once its style is in, as there is nothing to copy before that. */
 function publishShareSource(MapClass: MapLibre['Map'], page: MlMap) {
@@ -831,6 +909,7 @@ function listenToMap() {
   );
   map.on('click', onClick);
   map.on('style.load', syncOverlays);
+  startDots(map);
   map.getCanvas().addEventListener('keydown', onKey);
   cleanups.push(() => map?.getCanvas().removeEventListener('keydown', onKey));
 }
@@ -852,12 +931,36 @@ const HEX_PAINT_STORES = [
   $spreadLevel,
 ];
 
+/** Draws the dots trial while it is on, in place of the records' hexes. */
+function startDots(page: MlMap) {
+  dots = drawDots(page);
+  cleanups.push(
+    () => dots?.stop(),
+    drawHdr(page),
+    $dotsDrawMap.listen(() => {
+      clearHover();
+      clearHexSelection();
+      drawSpread();
+    }),
+  );
+}
+
+/** The switch or button that changed it is gone from the page, so the map takes the focus, and its keys work. */
+function onMapOnly() {
+  clearHover();
+  map?.getCanvas().focus({ preventScroll: true });
+}
+
 /** Store → map: view, basemap, ramp, selection, mode, "near me" and fly requests. */
 function listenToStores() {
   // A flight planned before the first style loads is measured on the flat map and breaks when the globe switches on.
   const globeReady = new Promise<void>((resolve) => map?.once('style.load', () => resolve()));
   cleanups.push(
     $basemap.listen(() => void rebuildStyle()),
+    listenToStyleChoice(),
+    $hdrDraws.listen(trimAtmosphere),
+    $isMapOnly.listen(onMapOnly),
+    followFullscreen(),
     $mapLoad.listen(onLoadChange),
     ...HEX_PAINT_STORES.map((store) => store.listen(() => paintHexes())),
     $spreadMap.listen((collection) => drawSpread(collection)),
@@ -937,7 +1040,7 @@ function sizeRecordPlace() {
 /** The zoom where the grid at the map's latitude turns finer than the selected cell; Infinity if never or unknown. */
 function gridFinerZoom(): number {
   const selectedLevel = $selectedHex.get()?.[2];
-  if (!map || !occurrenceLayer || selectedLevel === undefined) return Infinity;
+  if (!map || !occurrenceLayer || selectedLevel === undefined || $dotsDrawMap.get()) return Infinity;
   const layer = occurrenceLayer;
   const centreLat = map.getCenter().lat;
   return zoomPastLevel((zoom) => layer.levelAt(zoom, centreLat), selectedLevel, map.getMaxZoom());
@@ -1027,7 +1130,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="map-canvas relative size-full" data-testid="map">
+  <div class="map-canvas relative size-full" :class="{ 'map-only': isMapOnly }" data-testid="map">
     <div
       ref="container"
       class="size-full"
@@ -1064,11 +1167,13 @@ onBeforeUnmount(() => {
         <span class="font-medium tabular-nums">{{ tooltip.text }}</span>
         <RecordChange v-if="tooltip.change" v-bind="tooltip.change" />
       </p>
+      <p v-if="tooltip.detail" class="mt-1.5 whitespace-nowrap text-subtle">{{ tooltip.detail }}</p>
       <p v-if="analyseFilter" class="mt-1.5 flex items-center gap-1 text-subtle">
         <UiIcon name="mouse" aria-hidden="true" />
         More info
       </p>
     </div>
+    <ShowControlsButton v-if="isMapOnly" />
     <WebglNotice v-if="unsupported" />
   </div>
 </template>
@@ -1330,6 +1435,18 @@ onBeforeUnmount(() => {
   .map-canvas .maplibregl-ctrl-attrib.maplibregl-compact-show {
     padding-right: calc(var(--control-size) + 0.25rem);
   }
+}
+
+/* The map on its own: all that floats over it goes but the credits, which the basemap's and GBIF's terms ask for. */
+.app-shell[data-map='full']:has(.map-only) :is(.floating-layer, .floating-layer *),
+.map-only .maplibregl-ctrl-group {
+  /* Pieces inside set their own visibility. */
+  visibility: hidden !important;
+}
+/* With no panel or bottom bar to stand clear of, the credits go in the corner. */
+.map-canvas.map-only .maplibregl-ctrl-bottom-right {
+  bottom: 0.25rem !important;
+  transform: none !important;
 }
 
 /* Pin the "i" button to the bottom so it stays put when the text wraps upwards. */
