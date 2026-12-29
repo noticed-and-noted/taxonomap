@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
-/** Areas in and out as files: GeoJSON both ways, the CSV of figures, and saving. */
+/** What is drawn, in and out as files: GeoJSON both ways, rows as CSV, and saving. */
 import { AreaImportError, fromGeoJson, toGeoJson } from '~/lib/areas/geojson';
-import { areasCsv } from '~/lib/areas/csv';
-import type { AreaSummary } from '~/lib/areas/data';
-import { cornersOf, type MapArea } from '~/lib/areas/model';
+import { csvText } from '~/lib/areas/csv';
+import { cornersOf, type MapArea, type MapItem } from '~/lib/areas/model';
 import { simplify } from '~/lib/areas/simplify';
 import type { LngLat } from '~/lib/gbif/params';
 import { saveFile } from '~/lib/util/saveFile';
@@ -19,7 +18,7 @@ const feature = (geometry: unknown, properties: unknown = {}) => ({ type: 'Featu
 const polygon = (...rings: unknown[]) => ({ type: 'Polygon', coordinates: rings });
 const collection = (...features: unknown[]) => JSON.stringify({ type: 'FeatureCollection', features });
 const AREA: MapArea = {
-  name: 'Area A',
+  name: 'Area 1',
   shape: {
     kind: 'polygon',
     corners: [
@@ -39,10 +38,23 @@ describe('fromGeoJson', () => {
     expect(notes).toEqual([]);
   });
 
+  it('saves a line as one, which isn’t read back as an area', () => {
+    const path: [number, number][] = [
+      [0, 0],
+      [1, 1],
+    ];
+    const walk: MapItem = { name: 'Walk', shape: { kind: 'line', corners: path } };
+    const saved = toGeoJson([walk, AREA]);
+    expect(saved.features[0]!.geometry).toEqual({ type: 'LineString', coordinates: path });
+    const { areas, notes } = fromGeoJson(JSON.stringify(saved), []);
+    expect(areas).toEqual([AREA]);
+    expect(notes).toEqual(['1 of the file’s shapes could not be used.']);
+  });
+
   it('names the unnamed, taking a bare geometry and a lone feature too', () => {
-    expect(fromGeoJson(JSON.stringify(polygon(square(1))), [AREA]).areas[0]!.name).toBe('Area B');
+    expect(fromGeoJson(JSON.stringify(polygon(square(1))), [AREA]).areas[0]!.name).toBe('Area 2');
     expect(fromGeoJson(JSON.stringify(feature(polygon(square(1)), { Name: 'Wood' })), []).areas[0]!.name).toBe('Wood');
-    expect(fromGeoJson(JSON.stringify(feature(polygon(square(1)), null)), []).areas[0]!.name).toBe('Area A');
+    expect(fromGeoJson(JSON.stringify(feature(polygon(square(1)), null)), []).areas[0]!.name).toBe('Area 1');
   });
 
   it('keeps the largest part of several and fills holes, saying so', () => {
@@ -109,43 +121,13 @@ it('drops the corners that matter least, thinning a huge outline first', () => {
   expect(simplify(huge, 1000)).toHaveLength(834);
 });
 
-describe('areasCsv', () => {
-  const summary: AreaSummary = {
-    records: 1000,
-    species: 40,
-    threatened: 2,
-    years: [],
-    months: [],
-    groups: [],
-    datasets: [],
-  };
-  const size = { km2: 12.34567, perimeterKm: 15 };
-
-  it('writes a row for each area, empty where a figure is missing', () => {
-    const csv = areasCsv(
-      [
-        { name: 'Exe', size, summary },
-        { name: 'Dart', size, summary: null },
-      ],
-      null,
-    );
-    expect(csv.split('\r\n')).toEqual([
-      'Area,Size km2,Perimeter km,Records,Species,Threatened species,Records per km2',
-      'Exe,12.346,15,1000,40,2,81',
-      'Dart,12.346,15,,,,',
-    ]);
-  });
-
-  it('adds the equal draw, quotes names and disarms formulas', () => {
-    const areas = [
-      { name: 'Wood, "north"', size, summary },
-      { name: '=SUM(A1)', size, summary },
-    ];
-    const lines = areasCsv(areas, { draw: 500, species: [31.25] }).split('\r\n');
-    expect(lines[0]).toMatch(/,Species in 500 records$/);
-    expect(lines[1]).toBe('"Wood, ""north""",12.346,15,1000,40,2,81,31.25');
-    expect(lines[2]).toMatch(/^'=SUM\(A1\),.*,$/);
-  });
+it('writes rows as CSV, rounding figures, quoting names and disarming formulas', () => {
+  const rows = [
+    ['Name', 'Size km2'],
+    ['Wood, "north"', 12.34567],
+    ['=SUM(A1)', 3],
+  ];
+  expect(csvText(rows).split('\r\n')).toEqual(['Name,Size km2', '"Wood, ""north""",12.346', "'=SUM(A1),3"]);
 });
 
 it('saves text through a link, letting go of it afterwards', () => {

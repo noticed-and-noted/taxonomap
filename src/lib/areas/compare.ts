@@ -1,30 +1,12 @@
-/** Areas side by side: which species they share, and how many each would have if recorded equally. */
-import type { FacetCount } from '~/lib/gbif';
+/** Areas side by side: how many species they share, and how many each would have if recorded equally. */
 import type { AreaSpecies } from './data';
 import { rarefy } from './rarefy';
 
-/** Two areas' species parted into those in both and those in only one, most recorded first. */
-export interface SpeciesOverlap {
-  onlyFirst: FacetCount[];
-  /** Each with its records in the two areas together. */
-  both: FacetCount[];
-  onlySecond: FacetCount[];
-  /** The share of all their species found in both (the Jaccard index), 0 to 1. */
-  similarity: number;
-}
-
-/** Parts two areas' species into shared and not. */
-export function speciesOverlap(first: readonly FacetCount[], second: readonly FacetCount[]): SpeciesOverlap {
-  const inFirst = new Set(first.map((species) => species.name));
-  const inSecond = new Map(second.map((species) => [species.name, species.count]));
-  const both = first
-    .filter((species) => inSecond.has(species.name))
-    .map(({ name, count }) => ({ name, count: count + inSecond.get(name)! }))
-    .sort((left, right) => right.count - left.count);
-  const onlyFirst = first.filter((species) => !inSecond.has(species.name));
-  const onlySecond = second.filter((species) => !inFirst.has(species.name));
-  const total = both.length + onlyFirst.length + onlySecond.length;
-  return { onlyFirst, both, onlySecond, similarity: total ? both.length / total : 0 };
+/** How many species are recorded in every one of the areas. */
+export function countShared(areas: readonly AreaSpecies[]): number {
+  const [first, ...others] = areas.map((area) => new Set(area.counts.map((species) => species.name)));
+  if (!first) return 0;
+  return [...first].filter((name) => others.every((names) => names.has(name))).length;
 }
 
 /** Each area's species in a random draw of the same number of its records. */

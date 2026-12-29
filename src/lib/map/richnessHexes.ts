@@ -80,18 +80,24 @@ export function richnessHexAt(lng: number, lat: number, level: HexLevel): GridHe
   return gridHexAt([lng, lat], level) ?? null;
 }
 
-function levelOf(map: MlMap, size: RichnessSize): HexLevel {
+/** The size of the hexagons to draw: the one picked, or the one that suits the zoom. */
+export function levelOf(map: MlMap, size: RichnessSize): HexLevel {
   const { clientWidth: width, clientHeight: height } = map.getCanvas();
   // The flat map's hexagons are one size on screen at every latitude, the equator's.
   const lat = isMapFlat() ? 0 : map.getCenter().lat;
   return hexLevelAt({ lat, zoom: map.getZoom(), width, height }, size);
 }
 
-function viewOf(map: MlMap, group: number, size: RichnessSize): GroupView {
-  const level = levelOf(map, size);
+/** What to load of a group to fill the map with hexagons of a level. */
+export function groupViewOf(map: MlMap, group: number, level: HexLevel): GroupView {
   const bounds = map.getBounds();
   const box = { west: bounds.getWest(), south: bounds.getSouth(), east: bounds.getEast(), north: bounds.getNorth() };
   return { group, level, tiles: tilesIn(box, level) };
+}
+
+/** Starts a worker that loads a group's hexagons, for `openGroups`. */
+export function startGroupWorker(): Worker {
+  return new Worker(new URL('../richness/groupHexes.worker.ts', import.meta.url), { type: 'module' });
 }
 
 /** The layer of outlines, in the colours and widths the style gives Explore's. */
@@ -200,8 +206,7 @@ export function createRichnessHexes(map: MlMap, options: RichnessHexesOptions): 
   const report = createReporter(map, options);
 
   function open({ index, table }: GroupCatalogue): GroupClient {
-    const worker = new Worker(new URL('../richness/groupHexes.worker.ts', import.meta.url), { type: 'module' });
-    return openGroups(worker, index, {
+    return openGroups(startGroupWorker(), index, {
       onHexes(hexes, view) {
         show(hexes, view, table.peaks[view.group]!);
         report(hexes.places.length ? 'ready' : 'empty');
@@ -221,7 +226,7 @@ export function createRichnessHexes(map: MlMap, options: RichnessHexesOptions): 
     }
     if (isStopped) return;
     client ??= open(catalogue);
-    if (client.ask(viewOf(map, groupOf(catalogue.table, options.group()), options.size()))) {
+    if (client.ask(groupViewOf(map, groupOf(catalogue.table, options.group()), levelOf(map, options.size())))) {
       report('loading');
       return;
     }

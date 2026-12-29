@@ -94,8 +94,8 @@ export function coloursFor<Colour>(
   colour: RichnessColour,
   ramp: readonly Colour[],
   bins: number[],
-): { colours: Colour[]; bins: number[]; isByStep: HexLook['isByStep'] } {
-  if (colour === 'species') return { colours: [...ramp], bins, isByStep: false };
+): { colours: Colour[]; bins: number[]; measure: HexLook['measure'] } {
+  if (colour === 'species') return { colours: [...ramp], bins, measure: 'species' };
   const steps = stepColours(ramp);
-  return { colours: ramp.map((_stop, index) => steps[index] ?? steps.at(-1)!), bins: STEP_BINS, isByStep: true };
+  return { colours: ramp.map((_stop, index) => steps[index] ?? steps.at(-1)!), bins: STEP_BINS, measure: 'step' };
 }

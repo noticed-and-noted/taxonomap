@@ -1,45 +1,17 @@
-/**
- * What Areas mode asks GBIF about an area. A summary is one facet request, and one more for threatened species; the
- * species list compared between areas is one request too, however many species there are.
- */
-import {
-  facetsBySearches,
-  MAX_FACET_SPECIES,
-  monthCounts,
-  MONTHS_IN_YEAR,
-  namedOccurrenceFacets,
-  type FacetCount,
-  type IucnCategory,
-  type OccurrenceFilter,
-} from '~/lib/gbif';
+/** What GIS mode asks GBIF about a drawn area, and about each of several to compare them. */
+import { facetsBySearches, MAX_FACET_SPECIES, type FacetCount, type OccurrenceFilter } from '~/lib/gbif';
 import { areaCounts } from '~/lib/areaCounts';
-import type { PlotBar } from '~/lib/species/charts';
-import { namedClasses } from '~/lib/species/groups';
+import { threatenedSpecies } from '~/lib/stats/speciesLists';
 import { areaWkt, type AreaShape } from './model';
 
-/** The Red List categories of a threatened species. */
-const THREATENED: readonly IucnCategory[] = ['CR', 'EN', 'VU'];
-
-/** More than every year GBIF holds a record in (1500 to now). */
-const YEAR_LIMIT = 600;
-const GROUP_LIMIT = 12;
-const DATASET_LIMIT = 6;
-
-/** What an area holds, under the map's filters. */
-export interface AreaSummary {
+/** An area's figures for the comparison table. */
+export interface AreaFigures {
   records: number;
   /** Distinct species: GBIF's estimate, close but not exact for large counts. */
   species: number;
-  /** Species the Red List calls critically endangered, endangered or vulnerable, as GBIF marks its records. */
+  /** As the Species tab lists them. */
   threatened: number;
-  /** [year, records], oldest first. */
-  years: [number, number][];
-  /** Records in each month, January first. */
-  months: number[];
-  /** The most recorded classes. */
-  groups: PlotBar[];
-  /** The datasets with the most records. */
-  datasets: PlotBar[];
+  list: AreaSpecies;
 }
 
 /** An area's species with their records, most recorded first. */
@@ -54,44 +26,6 @@ export function areaFilter(shape: AreaShape, filter: OccurrenceFilter): Occurren
   return { ...filter, geometry: areaWkt(shape) };
 }
 
-/** How many threatened species a filter matches; its own Red List categories still apply. */
-async function threatenedSpecies(filter: OccurrenceFilter, signal?: AbortSignal): Promise<number> {
-  const asked = filter.iucn;
-  const categories = asked?.length ? THREATENED.filter((category) => asked.includes(category)) : THREATENED;
-  if (!categories.length) return 0;
-  return (await areaCounts({ ...filter, iucn: categories }, signal)).species;
-}
-
-/**
- * Everything the overview of an area shows.
- * @throws GbifRequestError or GbifUnavailableError when GBIF cannot answer.
- */
-export async function loadAreaSummary(filter: OccurrenceFilter, signal?: AbortSignal): Promise<AreaSummary> {
-  const [answer, threatened] = await Promise.all([
-    namedOccurrenceFacets(filter, ['year', 'month', 'classKey', 'datasetKey'], {
-      limits: { year: YEAR_LIMIT, month: MONTHS_IN_YEAR, classKey: GROUP_LIMIT, datasetKey: DATASET_LIMIT },
-      distinct: ['speciesKey'],
-      ...(signal && { signal }),
-    }),
-    threatenedSpecies(filter, signal),
-  ]);
-  const groups = await namedClasses(answer.facets.classKey);
-  const years = answer.facets.year.map(({ name, count }): [number, number] => [Number(name), count]);
-  return {
-    records: answer.count,
-    species: answer.distinct!.speciesKey,
-    threatened,
-    years: years.sort(([left], [right]) => left - right),
-    months: monthCounts(answer.facets.month),
-    groups: groups.map((group) => ({ label: group.common ?? group.name, value: group.records })),
-    datasets: answer.facets.datasetKey.map(({ name, label, count }) => ({
-      label: label ?? name,
-      value: count,
-      href: `https://www.gbif.org/dataset/${name}`,
-    })),
-  };
-}
-
 /**
  * All of an area's species with their records, in one request.
  * @throws GbifRequestError or GbifUnavailableError when GBIF cannot answer.
@@ -99,4 +33,17 @@ export async function loadAreaSummary(filter: OccurrenceFilter, signal?: AbortSi
 export async function loadAreaSpecies(filter: OccurrenceFilter, signal?: AbortSignal): Promise<AreaSpecies> {
   const [counts] = await facetsBySearches([{ filter, field: 'speciesKey', size: MAX_FACET_SPECIES }], signal);
   return { counts: counts!, isWhole: counts!.length < MAX_FACET_SPECIES };
+}
+
+/**
+ * Everything the comparison of areas shows of one.
+ * @throws GbifRequestError or GbifUnavailableError when GBIF cannot answer.
+ */
+export async function loadAreaFigures(filter: OccurrenceFilter, signal: AbortSignal): Promise<AreaFigures> {
+  const [{ records, species }, threatened, list] = await Promise.all([
+    areaCounts(filter, signal),
+    threatenedSpecies(filter, signal),
+    loadAreaSpecies(filter, signal),
+  ]);
+  return { records, species, threatened: threatened.species.length, list };
 }

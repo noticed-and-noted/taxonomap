@@ -49,7 +49,14 @@ const PATHS = {
   // The link struck through, for a link that is undone.
   'link-off':
     'M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1M4 4l16 16',
-  // Areas mode's drawing tools, and what can be done to an area.
+  // GIS mode's tools, and what can be done to an area.
+  pointer: 'M6 4l12 8-5.5 1.2L9.5 19z',
+  ruler: 'M4 17L17 4l3 3L7 20zM8 13l2 2M11 10l2 2M14 7l2 2',
+  undo: 'M9 7L4 12l5 5M4 12h10a5 5 0 0 1 0 10',
+  layers: 'M12 4l9 5-9 5-9-5zM3 14l9 5 9-5',
+  table: 'M4 5h16v14H4zM4 10h16M4 14.5h16M10 10v9',
+  file: 'M6 3h8l4 4v14H6zM14 3v4h4',
+  'chevron-up': 'm6 15 6-6 6 6',
   polygon: 'M6 6l12-2 2 10-8 6-8-5z',
   rectangle: 'M4 6h16v12H4z',
   circle: 'M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0',

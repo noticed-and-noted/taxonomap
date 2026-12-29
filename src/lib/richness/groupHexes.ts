@@ -4,7 +4,7 @@ import { shapesOf, type HexShapes } from './hexShapes';
 import { fileOf, readHexes, type GroupIndex, type HexLevel, type TileHexes } from './groupMaps';
 import { recordingStep } from './steps';
 
-/** Likely species, step on the recording scale, records and one unused: the numbers hexValueLayer.ts draws from. */
+/** Likely species, step on the recording scale, records and whether to draw it faintly: the numbers hexValueLayer.ts draws from. */
 export const VALUES_PER_HEX = 4;
 
 /** A group at one hex size in some tiles. */

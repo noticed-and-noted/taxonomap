@@ -1,6 +1,6 @@
 /**
- * The areas Areas mode analyses: shapes drawn on the map, imported or taken from the view, how big they are and the
- * outline GBIF is asked about.
+ * What GIS mode draws: areas drawn on the map, imported or taken from the view, and measured lines; how big they are and
+ * the outline GBIF is asked about.
  */
 import { polygonToWkt, round, type LngLat } from '~/lib/gbif/params';
 import { ringAreaKm2 } from '~/lib/map/ringArea';
@@ -9,15 +9,33 @@ import { ringAreaKm2 } from '~/lib/map/ringArea';
 export type AreaShape =
   { kind: 'polygon'; corners: readonly LngLat[] } | { kind: 'circle'; centre: LngLat; radiusKm: number };
 
-export interface MapArea {
-  name: string;
-  shape: AreaShape;
+/** A measured line, by the places it goes through. */
+export interface LineShape {
+  kind: 'line';
+  corners: readonly LngLat[];
 }
+
+/** Anything that can be drawn. */
+export type DrawnShape = AreaShape | LineShape;
+
+/** Something drawn on the map, with its name. */
+export interface MapItem<Shape extends DrawnShape = DrawnShape> {
+  name: string;
+  shape: Shape;
+}
+
+export type MapArea = MapItem<AreaShape>;
+
+/** Whether something drawn is an area rather than a line. */
+export const isArea = (item: MapItem): item is MapArea => item.shape.kind !== 'line';
 
 /** The most areas at once: each costs GBIF requests, and more columns than this can't be compared side by side. */
 export const MAX_AREAS = 5;
 
-/** The most corners an area keeps, so its outline fits in the page's address and in GBIF's. */
+/** The most lines at once, so the page's address stays short. */
+export const MAX_LINES = 5;
+
+/** The most corners an area or a line keeps, so its outline fits in the page's address and in GBIF's. */
 export const MAX_CORNERS = 60;
 
 /** The longest name kept: it is part of the page's address. */
@@ -30,6 +48,7 @@ export const CORNER_DECIMALS = 4;
 export const RADIUS_DECIMALS = 2;
 
 const MIN_CORNERS = 3;
+const MIN_LINE_PLACES = 2;
 const MIN_RADIUS_KM = 0.05;
 const MAX_RADIUS_KM = 1000;
 /** GBIF reads an outline wider than half the globe as the other half. */
@@ -72,8 +91,8 @@ function circleCorners(centre: LngLat, radiusKm: number): LngLat[] {
 }
 
 /** A shape's corners, a circle's worked out from its centre and radius. */
-export function cornersOf(shape: AreaShape): readonly LngLat[] {
-  return shape.kind === 'polygon' ? shape.corners : circleCorners(shape.centre, shape.radiusKm);
+export function cornersOf(shape: DrawnShape): readonly LngLat[] {
+  return shape.kind === 'circle' ? circleCorners(shape.centre, shape.radiusKm) : shape.corners;
 }
 
 /** A shape's outline as a closed ring, as GeoJSON draws it. */
@@ -87,17 +106,8 @@ export function areaWkt(shape: AreaShape): string {
   return polygonToWkt(cornersOf(shape), CORNER_DECIMALS);
 }
 
-/** How big a shape is: the ground it covers and the length of its edge. */
-export interface AreaSize {
-  km2: number;
-  perimeterKm: number;
-}
-
-/** Measures a shape on the globe. */
-export function measureShape(shape: AreaShape): AreaSize {
-  const ring = ringOf(shape);
-  return { km2: ringAreaKm2(ring), perimeterKm: pathLengthKm(ring) };
-}
+/** The ground a shape covers on the globe, in km². */
+export const areaKm2 = (shape: AreaShape): number => ringAreaKm2(ringOf(shape));
 
 /** The length of a line through some places, in km. */
 export function pathLengthKm(path: readonly LngLat[]): number {
@@ -105,10 +115,12 @@ export function pathLengthKm(path: readonly LngLat[]): number {
 }
 
 /** Why a shape can't be analysed, in words for the viewer. */
-export type ShapeProblem = 'too-few-corners' | 'crosses-itself' | 'too-wide' | 'too-small' | 'near-pole' | 'too-large';
+export type ShapeProblem =
+  'too-few-corners' | 'too-few-places' | 'crosses-itself' | 'too-wide' | 'too-small' | 'near-pole' | 'too-large';
 
 export const PROBLEM_TEXT: Readonly<Record<ShapeProblem, string>> = {
   'too-few-corners': 'An area needs at least three corners.',
+  'too-few-places': 'A line needs at least two places.',
   'crosses-itself': 'The outline crosses itself. Undo the last corner and go round the edge in order.',
   'too-wide': 'That is too wide to analyse. Keep it under half the globe across.',
   'too-small': 'That is too small to analyse. Zoom in and draw it larger.',
@@ -117,7 +129,8 @@ export const PROBLEM_TEXT: Readonly<Record<ShapeProblem, string>> = {
 };
 
 /** What stops a shape being analysed, or null when nothing does. */
-export function shapeProblem(shape: AreaShape): ShapeProblem | null {
+export function shapeProblem(shape: DrawnShape): ShapeProblem | null {
+  if (shape.kind === 'line') return shape.corners.length < MIN_LINE_PLACES ? 'too-few-places' : null;
   if (shape.kind === 'circle' && shape.radiusKm > MAX_RADIUS_KM) return 'too-large';
   if (shape.kind === 'circle' && shape.radiusKm < MIN_RADIUS_KM) return 'too-small';
   if (shape.kind === 'circle' && reachesPole(shape.centre, shape.radiusKm)) return 'near-pole';
@@ -155,29 +168,32 @@ export function crossesItself(corners: readonly LngLat[]): boolean {
 }
 
 /** A shape rounded as the page's address keeps it, with corners that round to the same place dropped. */
-export function tidyShape(shape: AreaShape): AreaShape {
+export function tidyShape<Shape extends DrawnShape>(shape: Shape): Shape;
+/** The same, for any shape. */
+export function tidyShape(shape: DrawnShape): DrawnShape {
   const tidyPlace = ([lng, lat]: LngLat): LngLat => [round(lng, CORNER_DECIMALS), round(lat, CORNER_DECIMALS)];
   if (shape.kind === 'circle') {
     return { kind: 'circle', centre: tidyPlace(shape.centre), radiusKm: round(shape.radiusKm, RADIUS_DECIMALS) };
   }
   const corners = shape.corners.map(tidyPlace);
   return {
-    kind: 'polygon',
+    kind: shape.kind,
     corners: corners.filter((corner, index) => {
       const after = corners[(index + 1) % corners.length]!;
-      return corner[0] !== after[0] || corner[1] !== after[1];
+      // A line's ends may meet; an outline's last corner may not repeat its first.
+      const isLineEnd = shape.kind === 'line' && index === corners.length - 1;
+      return isLineEnd || corner[0] !== after[0] || corner[1] !== after[1];
     }),
   };
 }
 
-const FIRST_LETTER_CODE = 65;
-const LETTERS = Array.from({ length: 26 }, (_unused, index) => String.fromCharCode(FIRST_LETTER_CODE + index));
-
-/** The next free default name: "Area A", "Area B" and so on. */
-export function nextAreaName(areas: readonly MapArea[]): string {
-  const taken = new Set(areas.map((area) => area.name));
-  // There are more letters than areas, so one is always free.
-  return LETTERS.map((letter) => `Area ${letter}`).find((name) => !taken.has(name))!;
+/** The next free default name: "Area 1", "Area 2" and so on, or "Line 1" for a line. */
+export function nextItemName(items: readonly MapItem[], kind: DrawnShape['kind'] = 'polygon'): string {
+  const word = kind === 'line' ? 'Line' : 'Area';
+  const taken = new Set(items.map((item) => item.name));
+  let number = 1;
+  while (taken.has(`${word} ${number}`)) number++;
+  return `${word} ${number}`;
 }
 
 /** Whether a place is inside an outline (the even-odd rule), whichever turn of the globe its longitude is on. */

@@ -24,7 +24,7 @@ describe('map mode', () => {
     expect((await loadModeStores('')).$mode.get()).toBe('explore');
     expect((await loadModeStores('?near=1')).$mode.get()).toBe('near');
     expect((await loadModeStores('?analyse=1')).$mode.get()).toBe('analyse');
-    expect((await loadModeStores('?areas=1')).$mode.get()).toBe('areas');
+    expect((await loadModeStores('?gis=1')).$mode.get()).toBe('gis');
     expect((await loadModeStores('?near=1&analyse=1')).$mode.get()).toBe('near');
   });
 

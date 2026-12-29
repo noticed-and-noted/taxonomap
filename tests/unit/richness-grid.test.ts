@@ -3,11 +3,14 @@ import { HEX_LEVELS, type HexLevel } from '~/lib/richness/groupMaps';
 import {
   hexAt,
   hexesAround,
+  hexesIn,
+  hexesOfLevel,
   hexWidthKm,
   outlineOf,
   ringNear,
   tileOf,
   tileSize,
+  tilesOfLevel,
   tilesIn,
   type GridHex,
   type MercatorPoint,
@@ -153,4 +156,16 @@ describe('shapesOf', () => {
     expect([...triangles.slice(15, 21)]).toEqual([0, 6, 1, 7, 8, 9]);
     expect(corners.slice(0, 2)).toEqual(corners.slice(2, 4));
   });
+});
+
+it('lists every hexagon of a level once, all within its tiles', () => {
+  const places = hexesOfLevel(2).map(({ place }) => place);
+  expect(new Set(places).size).toBe(places.length);
+  expect(Math.max(...places)).toBeLessThan(tilesOfLevel(2) * tileSize(2));
+});
+
+it('finds the hexagons in a rectangle, over the antimeridian too', () => {
+  const across = hexesIn({ west: 170, south: 50, east: -170, north: 60 }, 3);
+  expect(across).toContainEqual(hexAt([179.9, 55], 3));
+  expect(across).toHaveLength(hexesIn({ west: 170, south: 50, east: 190, north: 60 }, 3).length);
 });
