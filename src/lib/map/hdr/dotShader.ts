@@ -20,6 +20,8 @@ struct Draw {
   log_peak: f32,
   // The part of the tile to draw: its left, top, right and bottom.
   area: vec4f,
+  // Times the light its records give.
+  light: f32,
 }
 @group(0) @binding(0) var<uniform> draw: Draw;
 
@@ -118,7 +120,7 @@ const CORNERS = array(
 );
 
 fn light_of(a_dot: vec3f) -> vec3f {
-  return frame.lights[u32(clamp(a_dot.z / draw.log_peak, 0.0, 1.0) * 255.0)].rgb;
+  return frame.lights[u32(clamp(a_dot.z / draw.log_peak, 0.0, 1.0) * 255.0)].rgb * draw.light;
 }
 
 fn is_in_area(place: vec2f) -> bool {

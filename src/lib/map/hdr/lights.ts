@@ -12,6 +12,8 @@ export const LIGHT_NUMBERS = 4;
 const BRIGHTEST = 8;
 /** The most records lit differently, as times the last colour's least. */
 const PEAK_TIMES = 25;
+/** The same for places drawn one by one, whose steps go up faster. Many more, and few places in a view would shine. */
+const PLACE_PEAK_TIMES = 4;
 /** The legend names the peak, so it is a round number. */
 const PEAK_DIGITS = 2;
 /**
@@ -62,8 +64,29 @@ const blend = (from: number, to: number, share: number): number => from ** (1 - 
 
 /** The records that have the brightest light, among tiles of a zoom. */
 export function peakRecords(tileZoom: number, share: number): number {
-  const [shared, places] = [tileZoom, FINEST_DOT_ZOOM].map((zoom) => binsAt(zoom, share).at(-1)! * PEAK_TIMES);
-  return Number(blend(shared!, places!, closenessOf(tileZoom)).toPrecision(PEAK_DIGITS));
+  const places = binsAt(FINEST_DOT_ZOOM, share).at(-1)! * PLACE_PEAK_TIMES;
+  if (tileZoom >= FINEST_DOT_ZOOM) return places;
+  const shared = binsAt(tileZoom, share).at(-1)! * PEAK_TIMES;
+  return Number(blend(shared, places, closenessOf(tileZoom)).toPrecision(PEAK_DIGITS));
+}
+
+/** How much brighter a view gets as its dots grow through one zoom, as a power of two: measured on the world's dots. */
+const GROWTH = 0.9;
+/** How far past either end of their own zoom tiles stay on the map. */
+const PAST_ENDS = 0.25;
+/** What is left to even out between zooms close in, where the light's curve changes: measured too. */
+const LEVEL_LIGHT: Record<number, number> = { 9: 1.15, 11: 1.3 };
+
+/**
+ * How much to dim or brighten a tile's dots, to keep a view as bright as the map zooms. The dots grow with their tile, then
+ * finer ones, half as large, take their place: without this a view brightens through each zoom, then halves at the step.
+ */
+export function steadyLight(dotZoom: number, tileZoom: number): number {
+  // Places drawn one by one have a size of their own, which doesn't start again.
+  if (tileZoom >= FINEST_DOT_ZOOM) return 1;
+  // A map draws tiles one zoom finer than its own.
+  const along = Math.min(1 + PAST_ENDS, Math.max(-PAST_ENDS, dotZoom + 1 - tileZoom));
+  return (LEVEL_LIGHT[tileZoom] ?? 1) * 2 ** (GROWTH * (0.5 - along));
 }
 
 /** Without the straight part near black, which none of our colours reach. */

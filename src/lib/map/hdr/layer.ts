@@ -10,7 +10,7 @@ import type { PolarDot } from '../dotTiles';
 import { dotZoomOf } from '../dotZoom';
 import type { TileDraw } from './dotPass';
 import { HDR_LAYER } from './layerId';
-import { peakRecords } from './lights';
+import { peakRecords, steadyLight } from './lights';
 import { DOT_NUMBERS, worldDots } from './readDots';
 import type { HdrScreen } from './screen';
 import { createHdrTiles, type HdrTiles } from './tiles';
@@ -95,9 +95,9 @@ function createDraws(map: MlMap, store: ReturnType<typeof createDotStore>) {
       const projection = input.getProjectionData({ tileID: { wrap, canonical }, applyGlobeMatrix: true });
       const logPeak = Math.log2(peakRecords(tileZoom, view.share));
       const sizeZoom = sizeZoomOf(tileZoom, view.tileZoom, lastFullZoom);
-      return [
-        { dots: buffer, count, projection, area, dotRadius: dotRadiusAt(dotZoom, sizeZoom) * pixelRatio, logPeak },
-      ];
+      const dotRadius = dotRadiusAt(dotZoom, sizeZoom) * pixelRatio;
+      const light = steadyLight(dotZoom, sizeZoom);
+      return [{ dots: buffer, count, projection, area, dotRadius, logPeak, light }];
     };
     const draws = drawn.flatMap((part) => drawOf(tiles.get(part.tile)!, part, part.tile.z));
     tiles.trim(used);

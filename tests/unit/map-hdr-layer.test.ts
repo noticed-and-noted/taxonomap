@@ -181,12 +181,16 @@ it('keeps the dots’ size through a step to finer tiles, until they are in', ()
   const { render, show, map } = setUp({ ...VIEW, tileZoom: 4 });
   map.coveringTiles.mockReturnValue([{ canonical: { z: 4, x: 7, y: 5 }, wrap: 0 }]);
   loaded.tiles.set('4/7/5', [1]);
-  const before = render()[0][0]!.dotRadius;
+  const before = render()[0][0]!;
   show(VIEW);
   map.coveringTiles.mockReturnValue([{ canonical: { z: 5, x: 15, y: 10 }, wrap: 0 }]);
-  expect(render()[0]).toEqual([expect.objectContaining({ dotRadius: before, area: [4096, 0, 8192, 4096] })]);
+  expect(render()[0]).toEqual([
+    expect.objectContaining({ dotRadius: before.dotRadius, light: before.light, area: [4096, 0, 8192, 4096] }),
+  ]);
   loaded.tiles.set('5/15/10', [1]);
-  expect(render()[0][0]!.dotRadius).toBeLessThan(before);
+  const [finer] = render()[0];
+  expect(finer!.dotRadius).toBeLessThan(before.dotRadius);
+  expect(finer!.light).toBeGreaterThan(before.light);
 });
 
 it('stands in finer tiles when there is no coarser one, and skips a tile with no dots', () => {

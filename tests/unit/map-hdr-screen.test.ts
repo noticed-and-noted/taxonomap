@@ -76,7 +76,7 @@ function drawOf(count: number): TileDraw {
     tileOriginPosition: [5, 6],
     projectionTransition: 1,
   } as unknown as TileDraw['projection'];
-  return { dots: 'dots' as unknown as GPUBuffer, count, projection, dotRadius: 2, logPeak: 19 };
+  return { dots: 'dots' as unknown as GPUBuffer, count, projection, dotRadius: 2, logPeak: 19, light: 1 };
 }
 
 /** The numbers last sent to the graphics card in one go of a size. */

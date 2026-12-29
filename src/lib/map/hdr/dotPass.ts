@@ -12,7 +12,7 @@ export const LIGHT_FORMAT = 'rgba16float';
 const DRAW_BYTES = 256;
 const DRAW_NUMBERS = DRAW_BYTES / Float32Array.BYTES_PER_ELEMENT;
 /** Where each part of `Draw` starts, in numbers. */
-const AT = { matrix: 0, fallback: 16, mercator: 32, clipping: 36, origin: 40, rest: 44, area: 52 } as const;
+const AT = { matrix: 0, fallback: 16, mercator: 32, clipping: 36, origin: 40, rest: 44, area: 52, light: 56 } as const;
 /** Past every dot, those near the poles included, which lie outside their tile. */
 const FAR = 1e30;
 const EVERYWHERE: TileArea = [-FAR, -FAR, FAR, FAR];
@@ -32,6 +32,8 @@ export interface TileDraw {
   dotRadius: number;
   /** The records, as a power of two, with the brightest light. */
   logPeak: number;
+  /** Times the light its records give. */
+  light: number;
 }
 
 /** What every tile of a picture shares. */
@@ -44,7 +46,10 @@ export interface DotFrame {
 }
 
 /** One tile's `Draw`, in the shader's order. */
-function numbersOf({ projection, area = EVERYWHERE, dotRadius, logPeak }: TileDraw, frame: DotFrame): Float32Array {
+function numbersOf(
+  { projection, area = EVERYWHERE, dotRadius, logPeak, light }: TileDraw,
+  frame: DotFrame,
+): Float32Array {
   const numbers = new Float32Array(DRAW_NUMBERS);
   numbers.set(projection.mainMatrix, AT.matrix);
   numbers.set(projection.fallbackMatrix, AT.fallback);
@@ -54,6 +59,7 @@ function numbersOf({ projection, area = EVERYWHERE, dotRadius, logPeak }: TileDr
   const shape = [projection.projectionTransition, frame.isGlobe ? 1 : 0];
   numbers.set([...projection.tileOriginPosition, ...shape, frame.width, frame.height, dotRadius, logPeak], AT.rest);
   numbers.set(area, AT.area);
+  numbers[AT.light] = light;
   return numbers;
 }
 

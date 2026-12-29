@@ -5,6 +5,7 @@ import {
   LIGHTS,
   legendColours,
   peakRecords,
+  steadyLight,
   stepColours,
   type LightOptions,
 } from '~/lib/map/hdr/lights';
@@ -42,7 +43,7 @@ it('lights few records more at each zoom towards every place, with no sudden ste
     expect(light).toBeLessThan(2 * faintest[index + 1]!);
   });
   expect([8, 9, 10, 11, 12].map((tileZoom) => peakRecords(tileZoom, 1))).toEqual([
-    50_000, 79_000, 250_000, 790_000, 2_500_000,
+    50_000, 50_000, 100_000, 200_000, 400_000,
   ]);
 });
 
@@ -73,4 +74,15 @@ it('gives the key and the steps colours a style sheet takes, near white at the b
   for (const colour of [...colours, ...steps]) expect(colour).toMatch(/^#[0-9a-f]{6}$/);
   const [red, green, blue] = [1, 3, 5].map((at) => parseInt(colours.at(-1)!.slice(at, at + 2), 16));
   expect(Math.min(red!, green!, blue!)).toBeGreaterThan(230);
+});
+
+it('evens out the dots’ growth through a zoom, whenever the step to finer tiles comes', () => {
+  const stepAt = (dotZoom: number, tileZoom: number) =>
+    steadyLight(dotZoom, tileZoom + 1) / steadyLight(dotZoom, tileZoom);
+  expect(steadyLight(4.5, 5)).toBe(1);
+  expect(steadyLight(4.9, 5)).toBeLessThan(1);
+  expect(stepAt(5, 5)).toBeCloseTo(2 ** 0.9);
+  expect(stepAt(5.25, 5)).toBeCloseTo(2 ** 0.9);
+  expect(steadyLight(-3, 0)).toBe(steadyLight(-1.25, 0));
+  expect(steadyLight(14, 12)).toBe(1);
 });
