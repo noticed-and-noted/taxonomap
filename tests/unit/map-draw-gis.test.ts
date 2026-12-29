@@ -16,6 +16,7 @@ import {
   $layers,
   $shownLevel,
   $towns,
+  changeDots,
   retryGisMaps,
   showGroup,
 } from '~/stores/gis';
@@ -166,6 +167,11 @@ describe('while the mode is on', () => {
       true,
     ]);
     expect(options.colours().bare).toBe('#93a79b');
+    expect(options.isUnderDots()).toBe(false);
+    changeDots({ isOn: true });
+    expect(options.isUnderDots()).toBe(true);
+    expect(layers.recolour).toHaveBeenCalled();
+    changeDots({ isOn: false });
     options.onStatus('ready');
     expect($gisMapStatus.get()).toBe('ready');
     pickHex(HEX, false);
