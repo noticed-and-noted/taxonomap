@@ -48,26 +48,28 @@ const mostInDecade = computed(() => Math.max(1, ...props.busy.decades.map(({ cou
       </p>
     </div>
     <PanelTabs v-model="tab" :tabs="TABS" label="This place" id-prefix="dot-place" />
-    <ul
+    <div
       v-if="tab === 'species'"
       id="dot-place-panel-species"
       role="tabpanel"
       aria-labelledby="dot-place-tab-species"
       class="min-h-0 flex-1 overflow-y-auto overscroll-contain"
     >
-      <li v-for="species in busy.species" :key="species.key">
-        <button type="button" class="species" @click="openAbout(species.key)">
-          <span class="min-w-0 flex-1">
-            <span v-if="species.commonName" class="block truncate">{{ species.commonName }}</span>
-            <span class="sci-name block truncate" :class="{ 'text-muted': species.commonName }">{{
-              species.scientificName
-            }}</span>
-          </span>
-          <DotBar class="w-10 shrink-0" :count="species.records" :most="mostSpecies" />
-          <span class="w-11 shrink-0 text-right text-muted tabular-nums">{{ compact(species.records) }}</span>
-        </button>
-      </li>
-    </ul>
+      <ul>
+        <li v-for="species in busy.species" :key="species.key">
+          <button type="button" class="species" @click="openAbout(species.key)">
+            <span class="min-w-0 flex-1">
+              <span v-if="species.commonName" class="block truncate">{{ species.commonName }}</span>
+              <span class="sci-name block truncate" :class="{ 'text-muted': species.commonName }">{{
+                species.scientificName
+              }}</span>
+            </span>
+            <DotBar class="w-10 shrink-0" :count="species.records" :most="mostSpecies" />
+            <span class="w-11 shrink-0 text-right text-muted tabular-nums">{{ compact(species.records) }}</span>
+          </button>
+        </li>
+      </ul>
+    </div>
     <div
       v-else
       id="dot-place-panel-sources"

@@ -139,6 +139,7 @@ import WebglNotice from './WebglNotice.vue';
 const container = ref<HTMLDivElement>();
 const unsupported = useStore($mapUnsupported);
 const isMapOnly = useStore($isMapOnly);
+const isDots = useStore($dotsDrawMap);
 /** Dots' title screen, with the controls away while it is up. */
 const isIntroOpen = useStore($dotsIntroOpen);
 /** Hidden, the canvas drops out of the page's drawing, so zooming a photo doesn't redraw it too. */
@@ -1162,7 +1163,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="map-canvas relative size-full" :class="{ 'map-only': isMapOnly || isIntroOpen }" data-testid="map">
+  <div
+    class="map-canvas relative size-full"
+    :class="{ 'map-only': isMapOnly || isIntroOpen, 'is-dots': isDots }"
+    data-testid="map"
+  >
     <div
       ref="container"
       class="size-full"
@@ -1234,6 +1239,14 @@ onBeforeUnmount(() => {
 
 <style>
 /* MapLibre's own DOM (controls, attribution), so unscoped. */
+/* What shows round the globe: black in the dark theme's Dots, as under its lights, and else the page's colour. */
+.map-canvas.is-dots {
+  background: var(--night);
+}
+[data-theme='light'] .map-canvas.is-dots {
+  background: none;
+}
+
 /* Zoom and info match the app's floating buttons: 40px squares, --radius corners, the house stroke icons drawn in
    the theme's text colours through a mask, 0.75rem in from the edge and 0.5rem apart. */
 .map-canvas {

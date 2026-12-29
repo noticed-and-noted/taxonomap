@@ -360,7 +360,8 @@ function search(query: string, predicate: PredicatePart) {
       return { ...bucket, occurrences: { documents: { results: occurrenceSearch(recordSearch).results } } };
     });
   }
-  return { documents: { total: occurrenceSearch(search).count, ...datedRecords(query, search) }, facet };
+  const documents = { total: occurrenceSearch(search).count, ...datedRecords(query, search) };
+  return { documents, facet, cardinality: { speciesKey: speciesFor(search).length } };
 }
 
 /** One bucket's nested facet: the search narrowed to the bucket's value, faceted by the nested field. */

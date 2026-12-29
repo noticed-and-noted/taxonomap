@@ -33,6 +33,29 @@ test('Near me with an area has no axe violations', async ({ page }) => {
   await expectNoViolations(page);
 });
 
+test('Dots’ title screen, card, panel, groups and Settings have no axe violations', async ({ page }) => {
+  test.slow();
+  await page.goto('/?dots=1');
+  await expect(page.getByRole('button', { name: 'Look around' })).toBeVisible();
+  await expectNoViolations(page);
+
+  await page.goto(`/?dots=1&${BRITAIN_VIEW}`);
+  const { centre } = await mapWithCells(page);
+  await page.mouse.click(centre.x, centre.y);
+  await expect(page.getByTestId('dot-card').getByRole('link')).toBeVisible();
+  await expectNoViolations(page);
+
+  await page.goto('/?dots=1&view=-1.50,52.50,13.0');
+  await mapWithCells(page);
+  await page.mouse.click(centre.x, centre.y);
+  await expect(page.getByRole('tab', { name: 'Sources' })).toBeVisible();
+  await expectNoViolations(page);
+  for (const name of ['Group', 'Settings']) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await expectNoViolations(page);
+  }
+});
+
 test('the share dialog has no axe violations', async ({ page }) => {
   test.setTimeout(2 * DRAWING_MS);
   await page.goto('/?near=1&at=51.507,-0.128&r=2');

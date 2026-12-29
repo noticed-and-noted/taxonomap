@@ -112,7 +112,7 @@ export async function decodeWorldTile(world: ArrayBuffer): Promise<RecordedCells
 }
 
 /**
- * Reads the dots of a baked tile for the HDR mode, off the main thread when it can.
+ * Reads the dots of a baked tile for the dots' glow, off the main thread when it can.
  * @param dotTile The tile's bytes; handed to the worker, so unusable afterwards.
  * @throws When the bytes do not decode as a tile.
  */

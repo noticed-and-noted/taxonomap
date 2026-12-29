@@ -1,4 +1,4 @@
-/** Every dot read out of baked tiles for the HDR mode, and how many are kept. */
+/** Every dot read out of baked tiles for the glow, and how many are kept. */
 import { VectorTile } from '@mapbox/vector-tile';
 import { fromVectorTileJs, GeoJSONWrapper } from '@maplibre/vt-pbf';
 import { PbfReader } from 'pbf';

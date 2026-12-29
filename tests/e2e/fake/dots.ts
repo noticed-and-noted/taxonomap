@@ -1,4 +1,4 @@
-/** Baked tiles for the dots trial's journey: one place, at the middle of Britain's view, at every zoom, and its birds. */
+/** Baked tiles for the journeys through Dots: one place, at the middle of Britain's view, at every zoom, and its birds. */
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { gzipSync } from 'node:zlib';

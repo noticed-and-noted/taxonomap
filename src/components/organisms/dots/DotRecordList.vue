@@ -13,6 +13,12 @@ const emit = defineEmits<{ open: [occurrence: Occurrence] }>();
 const newestFirst = computed(() =>
   [...props.records].sort((left, right) => (recordDate(right) ?? '').localeCompare(recordDate(left) ?? '')),
 );
+
+/** Without one, the scientific name stands alone rather than twice. */
+const hasCommonName = (occurrence: Occurrence) => {
+  const scientificName = recordScientificName(occurrence);
+  return !!scientificName && props.names.recordName(occurrence) !== scientificName;
+};
 </script>
 
 <template>
@@ -21,8 +27,15 @@ const newestFirst = computed(() =>
       <button type="button" class="row" @click="emit('open', occurrence)">
         <span class="min-w-0 flex-1">
           <NameSkeleton v-if="names.isNamePending(occurrence)" />
-          <span v-else class="block truncate text-sm">{{ names.recordName(occurrence) }}</span>
-          <span class="sci-name block truncate text-sm text-muted">{{ recordScientificName(occurrence) }}</span>
+          <span v-else-if="hasCommonName(occurrence)" class="block truncate text-sm">
+            {{ names.recordName(occurrence) }}
+          </span>
+          <span
+            class="sci-name block truncate text-sm"
+            :class="{ 'text-muted': names.isNamePending(occurrence) || hasCommonName(occurrence) }"
+          >
+            {{ recordScientificName(occurrence) ?? names.recordName(occurrence) }}
+          </span>
         </span>
         <span class="shrink-0 text-xs text-subtle">{{ recordDateInWords(occurrence) }}</span>
         <UiIcon name="chevron-right" class="shrink-0 text-subtle" />

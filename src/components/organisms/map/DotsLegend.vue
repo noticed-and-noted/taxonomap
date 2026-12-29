@@ -9,6 +9,8 @@ import { dotLabels, showsEveryPlace } from '~/lib/map/dotScale';
 import { legendColours, peakRecords } from '~/lib/map/hdr/lights';
 import { formatCount, nice } from '~/lib/ramp';
 import { currentTheme } from '~/lib/theme';
+import { $mapUnsupported } from '~/stores/map-messages';
+import { toggleMapShare } from '~/stores/share';
 import { $dotGroup, $dotsState, $dotTileZoom, retryDots } from '~/stores/dots';
 
 /** Enough colours for the light's bar to look continuous. */
@@ -17,6 +19,7 @@ const LIGHT_COLOURS = 32;
 const state = useStore($dotsState);
 const tileZoom = useStore($dotTileZoom);
 const group = useStore($dotGroup);
+const mapUnsupported = useStore($mapUnsupported);
 const theme = ref(currentTheme());
 const readTheme = () => (theme.value = currentTheme());
 onMounted(() => document.addEventListener('themechange', readTheme));
@@ -78,5 +81,8 @@ const steps = computed(() => {
       <p v-if="hasFailed" class="text-sm">The dots could not be loaded</p>
     </div>
     <LegendAction v-if="hasFailed" @click="retryDots">Try again</LegendAction>
+    <LegendAction v-else-if="!mapUnsupported" aria-haspopup="dialog" @click="toggleMapShare">
+      Share this view
+    </LegendAction>
   </div>
 </template>

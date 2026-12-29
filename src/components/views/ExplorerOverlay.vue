@@ -557,7 +557,11 @@ onBeforeUnmount(() => {
         <template v-if="filtersOpen" #top>
           <FilterSheetTabs v-model="filterTab" />
         </template>
-        <template v-if="filtersOpen && activeFilters" #actions>
+        <!-- A dot's own panel can share too, but with none picked this is a phone's only way to it. -->
+        <template v-if="filtersOpen && isDots && !mapUnsupported" #actions>
+          <ShareButton />
+        </template>
+        <template v-else-if="filtersOpen && activeFilters" #actions>
           <button type="button" class="clear-all" aria-label="Clear all filters" @click="clearFilters">
             Clear all
           </button>

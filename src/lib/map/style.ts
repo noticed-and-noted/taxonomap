@@ -83,7 +83,7 @@ export interface MapColors {
   /** The plain basemap's land fill. */
   land: string;
   text: string;
-  /** The HDR mode's black map: the line of its coast, and of what else it draws on land. */
+  /** Dots' black map: the line of its coast, and of what else it draws on land. */
   coast?: string;
   /** How solid place names are, if not as usual. */
   nameOpacity?: number;
