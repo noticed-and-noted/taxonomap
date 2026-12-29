@@ -286,7 +286,7 @@ Spread is the same frame by year, its bars matching the map's settings.
 - **Rail and phone bar**: only Group and Settings. A control that can't work on dots isn't shown.
 - **Title screen** (`DotsOpening.vue`): the serif title, the count of records and places, then Look around and Start near me, beside a slowly turning globe (above it on phones). It shows once. The globe is still with Reduce motion on.
 - **Legend** (`DotsLegend.vue`): "Records per dot" for the current zoom as one gradient labelled at its ends and middle (steps on paper), then how many records and places there are, what a dot stands for, and Share this view.
-- **Picked dot**: ringed in `--accent` (2 px, 9 px out). While places share dots, a click opens a 19.75rem card beside it (over the bottom bar on phones): the nearest town, the records, how wide a square the dot stands for, the main source, Zoom in and Species here.
+- **Picked dot**: ringed in `--accent` (2 px, 9 px out). While places share dots, a click opens a 19.75rem card beside it (over the bottom bar on phones): the nearest town, the records, the main source, Zoom in and Species here.
 - **A place** opens the side panel or sheet: a lone record as itself; up to 20 as a list; more as the stats strip with Species and Sources. Where most records are rounded to a grid square, a `--surface-2` band says so and the square is dashed on the map.
 - **Primary row action** (`.row-action-primary`): a row action filled in `--text`, for the one to do first among outlined others.
 - **A switch that can't be used here** (`ToggleSwitch`'s `disabled`) dims and stays in place, with the reason as its detail.

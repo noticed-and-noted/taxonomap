@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * A dot picked zoomed out, where several places share one: a small card beside it (over the phone's bottom bar) that
- * says what it stands for, and leads closer in or to its species. Escape or its close button puts it away.
+ * says how many records it stands for, and leads closer in or to its species. Escape or its close button puts it away.
  */
 import { useStore } from '@nanostores/vue';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
@@ -9,8 +9,7 @@ import UiIcon from '~/components/atoms/UiIcon.vue';
 import SkeletonBlock from '~/components/atoms/SkeletonBlock.vue';
 import WindowHeader from '~/components/molecules/WindowHeader.vue';
 import { useDotSource } from '~/composables/useDotSource';
-import { coordinates, distance, full, pluralise } from '~/lib/format';
-import { ringAreaKm2 } from '~/lib/map/ringArea';
+import { coordinates, full, pluralise } from '~/lib/format';
 import { exploreDot } from '~/stores/dot-explore';
 import { $pickedDotAt, $pickedDotTown } from '~/stores/dots';
 import { clearHexSelection, $selectedHex } from '~/stores/explorer';
@@ -26,8 +25,6 @@ const TOP_PX = 68;
 /** Zooming in this far past the dot's tile spreads its square over the middle of the map. */
 const ZOOMS_CLOSER = 7.6;
 const CLOSEST_ZOOM = 14;
-const METRES_PER_KM = 1_000;
-const TWO_DIGITS = 2;
 
 const at = useStore($pickedDotAt);
 const town = useStore($pickedDotTown);
@@ -38,12 +35,6 @@ const { source, isLoading } = useDotSource();
 const title = computed(() => {
   if (town.value) return `Near ${town.value}`;
   return picked.value ? coordinates(picked.value[0], picked.value[1]) : '';
-});
-/** How wide the dot's square is on the ground, in words. */
-const across = computed(() => {
-  if (!geometry.value) return '';
-  const metres = Math.sqrt(ringAreaKm2(geometry.value.ring)) * METRES_PER_KM;
-  return distance(Number(metres.toPrecision(TWO_DIGITS)));
 });
 /** A dot from a link comes without its count. */
 const count = computed(() => geometry.value?.tileTotal ?? 0);
@@ -98,10 +89,7 @@ function zoomIn() {
   >
     <WindowHeader class="border-b-0!" :title="title" close-label="Close" @close="clearHexSelection" />
     <div class="grid gap-3 px-4 pb-3.5 text-sm">
-      <div>
-        <p v-if="count" class="font-medium tabular-nums">{{ full(count) }} {{ pluralise(count, 'record') }}</p>
-        <p class="text-muted">Every place in a square about {{ across }} across shares this dot</p>
-      </div>
+      <p v-if="count" class="font-medium tabular-nums">{{ full(count) }} {{ pluralise(count, 'record') }}</p>
       <div v-if="source || isLoading" class="border-t border-border pt-2.5" aria-live="polite">
         <p class="text-muted">Mostly from</p>
         <a v-if="source" :href="`https://www.gbif.org/dataset/${source.key}`" target="_blank" rel="noopener">{{

@@ -75,7 +75,7 @@ const GROWTH = 0.9;
 /** How far past either end of their own zoom tiles stay on the map. */
 const PAST_ENDS = 0.25;
 /** What is left to even out between zooms close in, where the light's curve changes: measured too. */
-const LEVEL_LIGHT: Record<number, number> = { 9: 1.15, 11: 1.3 };
+const LEVEL_LIGHT: Record<number, number> = { 9: 1.15, 10: 1.5, 11: 1.7 };
 
 /**
  * How much to dim or brighten a tile's dots, to keep a view as bright as the map zooms. The dots grow with their tile, then

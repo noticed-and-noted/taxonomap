@@ -47,12 +47,11 @@ test('offers only the controls that work on dots', async ({ page }) => {
   }
 });
 
-test('says what a dot stands for from far, and zooms in to the place', async ({ page }) => {
+test('counts a dot’s records from far, and zooms in to the place', async ({ page }) => {
   await page.goto(FAR);
   await expect(legendOf(page)).toContainText('Some records are rounded to 1 km or more');
   await pickDot(page);
   await expect(cardOf(page)).toContainText('1,200 records');
-  await expect(cardOf(page)).toContainText('shares this dot');
   await cardOf(page).getByRole('button', { name: 'Zoom in' }).click();
   await expect(cardOf(page)).toBeHidden();
   await expect(page).not.toHaveURL(/hex=/);

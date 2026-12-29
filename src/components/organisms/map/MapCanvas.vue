@@ -165,8 +165,6 @@ interface CellTip {
   text: string;
   /** The cell's WKT; a Spread cell's id. */
   wkt: string;
-  /** A line under it, for a dot. */
-  detail?: string;
   /** Analyse: how the cell's records changed since the step before; null where there is no step before. */
   change?: CellChange | null;
   /** Analyse: set once a click pins the tip, which then offers the cell in Explore. */
@@ -618,8 +616,7 @@ function showDotTip(point: ScreenPoint) {
     return;
   }
   const text = records(dot.records, dot.records.toLocaleString('en-GB'));
-  const detail = dot.isPlace ? 'At this exact place' : 'Zoom in to split this dot into places';
-  tooltip.value = { x: point.x, y: point.y, wkt: '', text, detail };
+  tooltip.value = { x: point.x, y: point.y, wkt: '', text };
 }
 
 /**
@@ -1204,7 +1201,6 @@ onBeforeUnmount(() => {
         <span class="font-medium tabular-nums">{{ tooltip.text }}</span>
         <RecordChange v-if="tooltip.change" v-bind="tooltip.change" />
       </p>
-      <p v-if="tooltip.detail" class="mt-1.5 whitespace-nowrap text-subtle">{{ tooltip.detail }}</p>
       <p v-if="analyseFilter" class="mt-1.5 flex items-center gap-1 text-subtle">
         <UiIcon name="mouse" aria-hidden="true" />
         More info
