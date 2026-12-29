@@ -205,6 +205,8 @@ async function draw() {
   try {
     const Plot = await import('~/lib/plot');
     const figure = props.kind === 'years' ? yearsChart(Plot, width) : barsChart(Plot, width);
+    // The chart has a name of its own; Plot also names the groups inside it, which ARIA doesn't allow without a role.
+    figure.querySelectorAll('g[aria-label]').forEach((group) => group.removeAttribute('aria-label'));
     // Plot's pointer marks report the hovered datum as the figure's value.
     figure.addEventListener('input', () => {
       hovered.value = (figure as PlotFigure).value as Hovered;

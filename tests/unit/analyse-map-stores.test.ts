@@ -84,7 +84,7 @@ describe('an Analyse cell’s records', () => {
 });
 
 describe('opening an Analyse cell in Explore', () => {
-  const geometry = { ring: [] as [number, number][], wkt: CELL, tileTotal: 3 };
+  const geometry = { ring: [] as [number, number][], wkt: CELL, level: 5, tileTotal: 3 };
 
   it('shows Spread’s records up to its year', async () => {
     const stores = await loadStores('?analyse=1&ak=5&av=spread&ayr=2010-2015&ay=2012');

@@ -97,16 +97,26 @@ export async function topSpecies(
   const counts = known ?? (await namedOccurrenceFacets(filter, ['speciesKey'], facetOptions)).facets.speciesKey;
   if (!counts.length) return [];
 
+  const rows = await namedRows(counts.map(({ name, count, label }) => ({ key: Number(name), records: count, label })));
+  signal?.throwIfAborted();
+  return rows;
+}
+
+/**
+ * Species with their names from the baked index, then the label given with them. Rows neither names are marked
+ * `unnamed`, for `resolveNames`.
+ */
+export async function namedRows(
+  species: readonly { key: number; records: number; label?: string | undefined }[],
+): Promise<SpeciesRow[]> {
   // Wait for the whole index: its names match the species pages', and it has common names.
   const nameIndex = await loadNameIndex();
-  signal?.throwIfAborted();
-  return counts.map((facet): SpeciesRow => {
-    const key = Number(facet.name);
+  return species.map(({ key, records, label }): SpeciesRow => {
     const indexed = nameIndex?.get(key);
-    const name = indexed?.scientificName ?? facet.label;
+    const name = indexed?.scientificName ?? label;
     return {
       key,
-      records: facet.count,
+      records,
       scientificName: name ?? `Species ${key}`,
       ...(indexed?.commonName && { commonName: indexed.commonName }),
       ...(!name && { unnamed: true as const }),

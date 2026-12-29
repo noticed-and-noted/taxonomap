@@ -10,6 +10,7 @@ import {
   $analyseGroup,
   $analyseMonth,
   $analysePlaying,
+  $analyseTab,
   $analyseTaxon,
   $analyseView,
   $analyseYears,
@@ -33,6 +34,15 @@ export const $analyseFilter = computed(
     return { ...kept, taxonKey, year: yearsIncluded(years) };
   },
 );
+
+/** Whether the richness maps draw the map (Analyse's Richness tab), so the records' hexes are neither shown nor loaded. */
+export const $richnessDrawsMap = computed(
+  [$mode, $analyseTab],
+  (mode, tab) => mode === 'analyse' && tab === 'richness',
+);
+
+/** Whether baked maps draw the map (Richness or GIS mode), so the records' hexes are neither shown nor loaded. */
+export const $bakedMapsDrawn = computed([$richnessDrawsMap, $mode], (isRichness, mode) => isRichness || mode === 'gis');
 
 /** The records the map draws and counts. */
 export const $mapFilter = computed(

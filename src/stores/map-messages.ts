@@ -14,12 +14,17 @@ export interface HexGeometry {
   ring: [number, number][];
   /** CCW WKT for GBIF geometry filters. */
   wkt: string;
+  /** Its grid level (lib/map/occGrid.ts). */
+  level: number;
   /** Count shown on the tile (before live refinement). */
   tileTotal: number;
 }
 
 /** Geometry of the selected hex, published by MapCanvas. */
 export const $hexGeometry = atom<HexGeometry | null>(null);
+
+/** The larger hexagon the Stats tab's "how well recorded" is for, lng/lat, dashed on the map while it shows; null when it is the picked one. */
+export const $ratedRing = atom<[number, number][] | null>(null);
 
 /** Where the record expanded in the records list sits (lib/map/recordPlace.ts), published by HexRecords for the map. */
 export const $recordPlace = atom<RecordPlace | null>(null);

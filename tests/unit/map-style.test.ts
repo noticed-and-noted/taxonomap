@@ -60,15 +60,29 @@ describe('buildStyle', () => {
       'place_city',
       'place_country',
       'hover-line',
+      'rated-line',
       'selected-line',
       'near-area',
       'near-edge',
       'near-pin',
+      'drawn-inside',
+      'drawn-halo',
+      'drawn-edge',
+      'drawn-draft',
       'record-area',
       'record-edge',
       'selected-record',
     ]);
-    expect(Object.keys(style.sources)).toEqual(['omt', 'occ', 'occ-next', 'spread', 'hover', 'selected', 'near']);
+    expect(Object.keys(style.sources)).toEqual([
+      'omt',
+      'occ',
+      'occ-next',
+      'spread',
+      'hover',
+      'selected',
+      'near',
+      'drawn',
+    ]);
     expect(style.projection).toEqual({ type: 'globe' });
   });
 
@@ -94,6 +108,48 @@ describe('buildStyle', () => {
     const light = await buildStyle('plain', 'light', COLORS, DATA, async () => vectorBase);
     expect(layer(dark, 'water')['paint']).toEqual({ 'fill-color': '#b' });
     expect(layer(light, 'water')['paint']).toBeUndefined();
+  });
+
+  it('draws the HDR mode’s black map: land of one colour, a line for the coast, and dimmer names', async () => {
+    const withPark = {
+      ...vectorBase,
+      layers: [
+        ...vectorBase.layers,
+        {
+          id: 'park',
+          type: 'fill',
+          source: 'omt',
+          'source-layer': 'park',
+          paint: { 'fill-color': '#0f0', 'fill-pattern': 'trees' },
+        },
+        { id: 'wood', type: 'fill', source: 'omt', 'source-layer': 'landcover' },
+      ],
+    } as StyleSpecification;
+    const night = { ...COLORS, coast: '#c', nameOpacity: 0.6 };
+    const style = await buildStyle('plain', 'dark', night, DATA, async () => withPark);
+    expect(ids(style).slice(0, 5)).toEqual(['background', 'road_major', 'water', 'coast', 'park']);
+    expect(layer(style, 'water')['paint']).toEqual({ 'fill-color': '#b' });
+    for (const land of ['park', 'wood']) expect(layer(style, land)['paint']).toEqual({ 'fill-color': '#l' });
+    expect(layer(style, 'road_major')['paint']).toEqual({ 'line-color': '#c', 'line-opacity': 0.5 });
+    expect(layer(style, 'coast')).toMatchObject({ 'source-layer': 'water', paint: { 'line-color': '#c' } });
+    expect(layer(style, 'place_city')['paint']).toMatchObject({ 'text-opacity': 0.6 });
+  });
+
+  it('hides the place names when asked, on any basemap', async () => {
+    for (const basemap of ['plain', 'satellite'] as const) {
+      const shown = await buildStyle(basemap, 'dark', COLORS, DATA, async () => vectorBase);
+      const hidden = await buildStyle(basemap, 'dark', { ...COLORS, hasNames: false }, DATA, async () => vectorBase);
+      expect(ids(hidden)).toEqual(ids(shown));
+      expect(layer(shown, 'place_city')['layout']).not.toMatchObject({ visibility: 'none' });
+      expect(layer(hidden, 'place_city')['layout']).toMatchObject({ visibility: 'none' });
+    }
+  });
+
+  it('draws the coast of water with a filter, or in a source of its own', async () => {
+    const water = { id: 'water', type: 'fill', source: 'sea', filter: ['==', 'class', 'ocean'] };
+    const base = { ...vectorBase, layers: [water] } as unknown as StyleSpecification;
+    const style = await buildStyle('plain', 'dark', { ...COLORS, coast: '#c' }, DATA, async () => base);
+    expect(layer(style, 'coast')).toMatchObject({ source: 'sea', filter: water.filter });
   });
 
   it('lifts the dark style’s near-black land fills to the land colour, leaving other fills', async () => {
@@ -183,8 +239,6 @@ describe('buildStyle', () => {
         [1, 1],
         [0, 0],
       ],
-      wkt: '',
-      tileTotal: 1,
     });
     const style = await buildStyle('plain', 'dark', COLORS, { ...DATA, selected }, async () => null);
     // Tiles twice as wide as the grid's own, so more is drawn past the view's edges.
@@ -231,6 +285,13 @@ describe('map GeoJSON', () => {
 
   it('outlines the selected cell', () => {
     expect(selectedGeoJson(null)).toBe(EMPTY);
+    const ratedRing: [number, number][] = [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 0],
+    ];
+    expect(selectedGeoJson(null, null, ratedRing).features[0]!.properties).toEqual({ part: 'rated' });
   });
 
   it('marks the expanded record, with or without a selected cell', () => {

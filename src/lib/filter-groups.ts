@@ -3,7 +3,7 @@
  * sheet (phones). Counts are per group, so the rail can badge each icon.
  */
 import { computed } from 'nanostores';
-import { $analyseView } from '~/stores/analyse';
+import { $analyseTab, $analyseView } from '~/stores/analyse';
 import { type FilterGroupId, $groupCounts } from '~/stores/filters';
 import { $mode, ANALYSE_FILTER_GROUPS } from '~/stores/mode';
 
@@ -47,10 +47,11 @@ export const FILTER_GROUPS: readonly FilterGroupMeta[] = [
 ];
 
 /** The groups the rail and the phone's Filters sheet offer in the current mode: Analyse keeps only some. */
-export const $visibleFilterGroups = computed([$mode, $analyseView], (mode, view) => {
+export const $visibleFilterGroups = computed([$mode, $analyseTab, $analyseView], (mode, tab, view) => {
   if (mode !== 'analyse') return FILTER_GROUPS;
-  // Spread takes every record of the species (see $analyseFilter), so no filter would change it.
-  if (view === 'spread') return [];
+  // The richness maps are worked out beforehand, and Spread takes every record of the species (see $analyseFilter),
+  // so no filter would change either.
+  if (tab === 'richness' || view === 'spread') return [];
   return FILTER_GROUPS.filter((group) => ANALYSE_FILTER_GROUPS.includes(group.id));
 });
 

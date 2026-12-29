@@ -1,5 +1,5 @@
 import { GBIF_TILE_BASE } from './config';
-import { hasRefinements, refinementParams, taxonParams, type Refinements } from './occurrence';
+import { hasRefinements, PRESENT_ONLY, refinementParams, taxonParams, type Refinements } from './occurrence';
 import { toQueryString, yearRangeParam, type Params } from './params';
 import type { BasisOfRecord } from './types';
 
@@ -61,9 +61,12 @@ export function tileParams(filter: TileFilter, style: TileStyle = {}, format: Ti
 /** XYZ template for MapLibre. Uses adhoc only when a filter requires it. */
 export function occurrenceTileTemplate(filter: TileFilter, style: TileStyle = {}, format: TileFormat = 'png'): string {
   const kind = needsAdhoc(filter) ? 'adhoc' : 'density';
-  // Density tiles leave out records with geospatial issues; adhoc ones must be told to, or their cells
+  // Density tiles leave out absences and records with geospatial issues; adhoc ones must be told to, or their cells
   // disagree with the area queries (a cell of only flagged records shows, then counts as empty).
-  const params = { ...tileParams(filter, style, format), hasGeospatialIssue: kind === 'adhoc' ? false : undefined };
+  const params = {
+    ...tileParams(filter, style, format),
+    ...(kind === 'adhoc' && { hasGeospatialIssue: false, ...PRESENT_ONLY }),
+  };
   return `${GBIF_TILE_BASE}/v2/map/occurrence/${kind}/{z}/{x}/{y}${suffix(format)}?${toQueryString(params)}`;
 }
 

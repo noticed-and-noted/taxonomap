@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * A window's 44 px title bar: the serif title, then its context after a hairline, or under it when stacked (the first
- * part muted, the rest fainter), then quiet buttons at the right. The `leading` slot holds a back chevron before the title, `actions`
- * the buttons before the close button, which shows when `closeLabel` is given.
+ * part muted, the rest fainter), then quiet buttons at the right. The `leading` slot holds a back chevron before the title, `title`
+ * something in place of the title and its context, and `actions` the buttons before the close button, which shows when `closeLabel` is given.
  */
 import PanelSubtitle, { type SubtitlePart } from '~/components/atoms/PanelSubtitle.vue';
 import QuietIconButton from './QuietIconButton.vue';
@@ -24,7 +24,8 @@ const emit = defineEmits<{ close: [] }>();
 <template>
   <header class="window-header">
     <slot name="leading" />
-    <component :is="headingTag ?? 'h2'" class="title" :class="{ stacked: isStacked }">
+    <component :is="headingTag ?? 'h2'" v-if="$slots.title" class="title-slot"><slot name="title" /></component>
+    <component :is="headingTag ?? 'h2'" v-else class="title" :class="{ stacked: isStacked }">
       <!-- The subtitle gives way first: the title only truncates when it alone overflows. -->
       <span class="max-w-full shrink-0 truncate">{{ title }}</span>{{ ' ' }}
       <PanelSubtitle v-if="subtitle?.length" :parts="subtitle" :is-stacked="isStacked" />
@@ -47,8 +48,13 @@ const emit = defineEmits<{ close: [] }>();
 }
 
 /* A back chevron takes the title's indent. */
-.window-header:has(> :first-child:not(.title)) {
+.window-header:has(> :first-child:not(.title, .title-slot)) {
   padding-left: 0.375rem;
+}
+
+.title-slot {
+  flex: 1;
+  min-width: 0;
 }
 
 .title {

@@ -4,7 +4,7 @@ import type { Map as MlMap } from 'maplibre-gl';
 import { busiestInView, coveredEdges, ringBox } from '~/lib/map/chrome';
 import type { Hex, LngLat } from '~/lib/map/occGrid';
 import { PIN_CURSOR } from '~/lib/map/pinCursors';
-import { hasCellInView, isOnScreen, placeAt, viewBounds } from '~/lib/map/screen';
+import { hasCellInView, isOnScreen, placeAt, pointOf, viewBounds } from '~/lib/map/screen';
 
 const WIDTH = 1000;
 const HEIGHT = 800;
@@ -80,6 +80,11 @@ describe('coveredEdges', () => {
     expect(coveredEdges(flatMap()).bottom).toBe(HEIGHT * 0.75);
   });
 
+  it('measures the layers panel on the left', () => {
+    addElement('layers-panel', new DOMRect(12, 72, 288, 500));
+    expect(coveredEdges(flatMap()).left).toBe(300);
+  });
+
   it('ignores a collapsed side panel', () => {
     addElement('side-panel collapsed', new DOMRect(600, 0, 400, HEIGHT));
     expect(coveredEdges(flatMap()).right).toBe(0);
@@ -125,6 +130,16 @@ describe('ringBox', () => {
     ];
     expect(ringBox(flatMap(), ring)).toEqual({ left: 500, top: 390, width: 20, height: 10 });
   });
+
+  it('keeps a ring on the far side of the flat map whole, and has none for an empty one', () => {
+    const ring: LngLat[] = [
+      [179, 0],
+      [181, 0],
+      [181, 1],
+    ];
+    expect(ringBox(flatMap(), ring).width).toBe(20);
+    expect(ringBox(flatMap(), []).width).toBe(-Infinity);
+  });
 });
 
 describe('screen', () => {
@@ -132,6 +147,12 @@ describe('screen', () => {
     expect(placeAt(flatMap(), 510, 400)).toEqual([1, 0]);
     const offGlobe = Object.assign({}, flatMap(), { unproject: () => ({ lng: 90, lat: 0 }) }) as MlMap;
     expect(placeAt(offGlobe, 0, 0)).toBeNull();
+  });
+
+  it('finds a place across the antimeridian from the flat map’s centre by its nearest copy', () => {
+    const nearDateLine = Object.assign({}, flatMap(), { getCenter: () => ({ lng: 175, lat: 0 }) }) as MlMap;
+    expect(pointOf(nearDateLine, [-170, 0]).x).toBe(WIDTH / 2 + 1900);
+    expect(pointOf(nearDateLine, [160, 0]).x).toBe(WIDTH / 2 + 1600);
   });
 
   it('says whether a place is on the canvas and on the near side', () => {
@@ -154,6 +175,11 @@ describe('screen', () => {
       unproject: ([pixelX, pixelY]: [number, number]) => ({ lng: pixelX / 10, lat: 100 - pixelY / 2 }),
     }) as MlMap;
     expect(viewBounds(at(4, tall))).toEqual([0, -85, 100, 85]);
+  });
+
+  it('leaves out the edges that panels cover', () => {
+    const map = Object.assign({}, flatMap(), { getZoom: () => 4 }) as MlMap;
+    expect(viewBounds(map, { top: 100, right: 200, bottom: 0, left: 300 })).toEqual([-20, -40, 30, 30]);
   });
 
   it('takes the whole world at low zoom or before the canvas has a size', () => {

@@ -14,7 +14,7 @@ const YEARS = {
     [2001, 2],
   ],
 };
-const CELL = { ring: [] as [number, number][], wkt: 'POLYGON((0 0,1 0,1 1,0 0))', tileTotal: 9 };
+const CELL = { ring: [] as [number, number][], wkt: 'POLYGON((0 0,1 0,1 1,0 0))', level: 5, tileTotal: 9 };
 const CELL_POINT = [0.5, 0.5, 0] as const;
 
 async function load() {

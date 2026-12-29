@@ -95,7 +95,7 @@ const STEPS: TourStep[] = [
   },
   {
     title: 'Three ways to look',
-    body: 'Explore is the map you are on. Near me shows what has been found around you or a place you pick. Analyse follows one species through the months of the year or across the decades.',
+    body: 'Explore is the map you are on. Near me shows what has been found around you or a place you pick. Analyse follows one species through the months of the year or across the decades. Areas compares places you draw.',
     targets: () => [boxOf('[data-tour="modes"]')],
   },
   {

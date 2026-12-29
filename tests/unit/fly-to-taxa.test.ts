@@ -104,6 +104,14 @@ describe('flyToNearest', () => {
     expect(($flyTo.get() as { zoom: number }).zoom).toBeLessThan(zoomedIn);
   });
 
+  it('goes to them at the same zoom wherever they are on the flat map', async () => {
+    const { flyToNearest, $flyTo, DEFAULT_VIEW } = await stores('?view=0,0,5');
+    const { setMapShape } = await import('~/stores/map-shape');
+    setMapShape('flat');
+    flyToNearest({ extent: [10, 60, 30, 70], distanceKm: 7000, direction: 'north' });
+    expect($flyTo.get()).toEqual({ kind: 'point', lng: 20, lat: 65, zoom: DEFAULT_VIEW.zoom });
+  });
+
   it('zooms in on the only records, never out', async () => {
     const { flyToNearest, $flyTo, $mapView } = await stores('?view=0,0,1.5');
     const only = {

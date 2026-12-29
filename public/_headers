@@ -8,6 +8,13 @@
 /data/*
   Cache-Control: public, max-age=3600, stale-while-revalidate=86400
 
+# Each bake has a folder of its own, so its files never change; the index says which folder is current.
+/richness/:version/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/richness/index.json
+  Cache-Control: no-cache
+
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin

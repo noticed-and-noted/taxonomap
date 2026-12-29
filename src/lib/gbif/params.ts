@@ -125,7 +125,7 @@ function clipAtLng(ring: readonly LngLat[], edge: number, keepWest: boolean): Ln
  * antimeridian: GBIF rejects longitudes past ±180, so map cells drawn across
  * that line or on a wrapped world copy need this.
  */
-function wrapRing(ring: readonly LngLat[]): LngLat[][] {
+export function wrapRing(ring: readonly LngLat[]): LngLat[][] {
   if (ring.length === 0) return [[]];
   const lngs = ring.map(([pointLng]) => pointLng);
   const shift = -Math.round((Math.min(...lngs) + Math.max(...lngs)) / 2 / FULL_TURN) * FULL_TURN;

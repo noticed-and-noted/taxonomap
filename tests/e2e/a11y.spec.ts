@@ -10,6 +10,8 @@ for (const path of [
   '/?analyse=1',
   '/?analyse=1&ak=2490719',
   '/?analyse=1&ak=2490719&av=spread',
+  '/?analyse=1&atab=richness',
+  '/?analyse=1&atab=richness&rc=species&rh=-0.1200,51.5000,4',
 ]) {
   test(`${path} has no axe violations in either theme`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });

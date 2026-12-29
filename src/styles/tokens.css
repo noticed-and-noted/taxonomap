@@ -34,6 +34,10 @@
   --photo-placeholder: #1c2922;
   /* The plain basemap's land, lifted off --bg so the map under the hexes reads. */
   --map-land: #2b3c33;
+  /* The HDR mode's black map: space and sea, land, and the line of the coast. */
+  --night: #000000;
+  --night-land: #080d0a;
+  --night-coast: #2b3c33;
   /* Spread's newly recorded cells: the ramp's lightest stop on forest, a mid stop on paper, where the lightest fades
      into the page. Keep in step with NEW_CELL_STOP in src/lib/map/style.ts. */
   --spread-new: var(--ramp-7);

@@ -39,13 +39,17 @@ describe('explorer URL state', () => {
   it('writes compact values back to the URL', async () => {
     const loaded = await stores();
     loaded.$dateRange.set({ unit: 'm', from: '1990-03-01', to: '2000-06-30' });
-    loaded.$selectedHex.set([1.23456, -2]);
+    loaded.$selectedHex.set([1.2346, -2]);
     await flush();
     expect(new URLSearchParams(location.search).get('when')).toBe('m:1990-03..2000-06');
     expect(new URLSearchParams(location.search).get('hex')).toBe('1.2346,-2.0000');
     loaded.$selectedHex.set([1, 2, 9]);
     await flush();
     expect(new URLSearchParams(location.search).get('hex')).toBe('1.0000,2.0000,9');
+    // A dot's square is finer than 4 decimals can place.
+    loaded.$selectedHex.set([-0.17234, 51.5065405, 12]);
+    await flush();
+    expect(new URLSearchParams(location.search).get('hex')).toBe('-0.1723400,51.5065405,12');
   });
 
   it('writes the map view rounded, as viewParam does', async () => {
@@ -60,7 +64,7 @@ describe('explorer URL state', () => {
 
   it('clears the cell and its panel together', async () => {
     const loaded = await stores('?hex=1,2&panel=hex');
-    loaded.$hexGeometry.set({ ring: [], wkt: '', tileTotal: 1 });
+    loaded.$hexGeometry.set({ ring: [], wkt: '', level: 5, tileTotal: 1 });
     loaded.clearHexSelection();
     expect([loaded.$selectedHex.get(), loaded.$hexGeometry.get()]).toEqual([null, null]);
     expect(loaded.$panel.get()).toBe('none');

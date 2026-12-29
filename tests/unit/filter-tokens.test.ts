@@ -14,6 +14,7 @@ vi.mock('~/stores/filters', async (original) => ({
   ]),
 }));
 vi.mock('~/stores/taxon', () => ({
+  TAXON_GROUPS: [],
   $taxa: atom([
     { key: 212, scientificName: 'Aves', commonName: 'Birds', rank: 'CLASS' },
     { key: 5, scientificName: 'Fungi', rank: 'KINGDOM', loading: true },

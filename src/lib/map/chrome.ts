@@ -1,5 +1,5 @@
 /**
- * The floating chrome over the map (header, side panel, bottom sheet and the phone's bottom bar), how much of the map it covers,
+ * The floating chrome over the map (header, side panels, bottom sheet and the phone's bottom bar), how much of the map it covers,
  * and where the tour and hints may point: the busiest cell near the middle and clear of it, facing the viewer on the globe.
  */
 import type { Map as MlMap } from 'maplibre-gl';
@@ -7,6 +7,7 @@ import { SIDE_PANEL_QUERY } from '~/lib/breakpoints';
 import type { ScreenBox } from '~/lib/tour';
 import { hexCentre, type Hex, type LngLat } from './occGrid';
 import type { CoveredEdges } from './recordFit';
+import { nearestLng, pointOf } from './screen';
 
 /** Room kept between the tour's hex and the map's covered edges, so its tip and the legend never hide it. */
 const BUSIEST_MARGIN = 120;
@@ -24,15 +25,17 @@ const MAX_SHEET_SHARE = 0.75;
 const PANEL_INSET = 12;
 const DEFAULT_PANEL_WIDTH = '400px';
 
-/** How much of the map the floating header, bottom sheet and side panel cover, in px per edge. */
+/** How much of the map the floating header, bottom sheet and side panels cover, in px per edge. */
 export function coveredEdges(map: MlMap): CoveredEdges {
   const box = map.getContainer().getBoundingClientRect();
   const header = document.querySelector('.app-header')?.getBoundingClientRect();
   const panel = document.querySelector('.side-panel:not(.collapsed)')?.getBoundingClientRect();
+  // GIS mode's layers, the only panel on the left.
+  const leftPanel = document.querySelector('.layers-panel')?.getBoundingClientRect();
   return {
     top: header ? Math.max(0, header.bottom - box.top) : 0,
     bottom: Math.min(sheetCover(), box.height * MAX_SHEET_SHARE),
-    left: 0,
+    left: leftPanel ? Math.max(0, leftPanel.right - box.left) : 0,
     right: panel ? Math.max(0, box.right - panel.left) : 0,
   };
 }
@@ -79,7 +82,7 @@ export function busiestInView(map: MlMap, hexes: readonly Hex[]): Hex | undefine
   const clear: { hex: Hex; fromCentre: number }[] = [];
   for (const hex of hexes) {
     const centre = hexCentre(hex);
-    const point = map.project(centre);
+    const point = pointOf(map, centre);
     const isClear =
       point.x > covered.left + covered.margin &&
       point.x < box.width - covered.right - covered.margin &&
@@ -103,7 +106,10 @@ function busiest(hexes: readonly Hex[]): Hex | undefined {
 /** A cell outline's box on screen, in viewport px. */
 export function ringBox(map: MlMap, ring: readonly LngLat[]): ScreenBox {
   const box = map.getContainer().getBoundingClientRect();
-  const points = ring.map((position) => map.project(position));
+  // The whole ring moves with its first point, so one across the far side of the flat map isn't torn in two.
+  const firstLng = ring[0]?.[0] ?? 0;
+  const shift = nearestLng(map, firstLng) - firstLng;
+  const points = ring.map(([lng, lat]) => map.project([lng + shift, lat]));
   const xs = points.map((point) => point.x);
   const ys = points.map((point) => point.y);
   const left = Math.min(...xs);

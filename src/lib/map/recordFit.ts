@@ -10,7 +10,7 @@ import type { Map as MlMap } from 'maplibre-gl';
 import { type MapView, sameView, $selectedHex } from '~/stores/explorer';
 import { prefersReducedMotion } from '~/stores/reading';
 import type { RecordArea, RecordPlace } from './recordPlace';
-import { isOnNearSide } from './screen';
+import { isOnNearSide, pointOf } from './screen';
 import { RECORD_AREA_LAYERS } from './style';
 
 /** How much of the map the floating panels cover, in px per edge. */
@@ -196,7 +196,7 @@ function isInView(map: MlMap, ring: GeoJSON.Position[], covered: CoveredEdges): 
   return ring.every((position) => {
     const lngLat = position as [number, number];
     if (!isOnNearSide(map, lngLat)) return false;
-    const point = map.project(lngLat);
+    const point = pointOf(map, lngLat);
     const isInWidth = point.x >= covered.left && point.x <= width - covered.right;
     return isInWidth && point.y >= covered.top && point.y <= height - covered.bottom;
   });

@@ -252,6 +252,9 @@ async function pickTaxon(hit: NameHit) {
     $treeFocus.set(hit.key);
     return;
   }
+  // The map page has this loaded already.
+  const { pickInGis } = await import('~/stores/gis-actions');
+  if (await pickInGis(hit)) return;
   // With About open, the pick is the next thing to read about.
   if ($openAboutKey.get() !== null) {
     openAboutPanel(hit.key);

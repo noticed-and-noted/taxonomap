@@ -39,6 +39,8 @@ export const RECORD_DOT_DIAMETER_PX = RECORD_DOT_RADIUS_PX * 2;
 const RECORD_DOT_STROKE_PX = 3;
 /** Marks the record's feature in the `selected` source, so its area isn't drawn as the cell outline. */
 const RECORD_PART = 'record';
+/** Marks the outline of the hexagon the Stats tab rates. */
+const RATED_PART = 'rated';
 const IS_RECORD_AREA: ExpressionSpecification = [
   'all',
   ['in', ['geometry-type'], ['literal', ['Polygon', 'MultiPolygon']]],
@@ -83,7 +85,16 @@ export interface MapColors {
   /** The plain basemap's land fill. */
   land: string;
   text: string;
+  /** The HDR mode's black map: the line of its coast, and of what else it draws on land. */
+  coast?: string;
+  /** How solid place names are, if not as usual. */
+  nameOpacity?: number;
+  /** False hides the basemap's place names, which stay in the style for the share card to show. */
+  hasNames?: boolean;
 }
+
+/** The first of the layers GIS mode's areas and lines are drawn with; its picked hexagons go just under it. */
+export const DRAWN_LAYER = 'drawn-inside';
 
 /** The layers drawing each source that is often empty, which are hidden while it is (`drawOverlay`). */
 const LAYERS_OF_SOURCE: Readonly<Record<string, readonly string[]>> = {
@@ -91,6 +102,7 @@ const LAYERS_OF_SOURCE: Readonly<Record<string, readonly string[]>> = {
   hover: ['hover-line'],
   selected: ['selected-line', 'record-area', 'record-edge', 'selected-record'],
   near: ['near-area', 'near-edge', 'near-pin'],
+  drawn: [DRAWN_LAYER, 'drawn-halo', 'drawn-edge', 'drawn-draft'],
 };
 
 /**
@@ -313,10 +325,10 @@ export function spreadFillColor(theme: Theme = 'dark', level = SPREAD_GRID_LEVEL
 }
 
 /** The sources our layers draw, whatever the basemap. */
-export const OVERLAY_SOURCES: readonly string[] = ['occ', 'occ-next', 'spread', 'hover', 'selected', 'near'];
+export const OVERLAY_SOURCES: readonly string[] = ['occ', 'occ-next', 'spread', 'hover', 'selected', 'near', 'drawn'];
 
 /** GBIF's credit, on each source that draws its records: MapLibre credits only the sources whose layers show. */
-const GBIF_ATTRIBUTION = 'Occurrence data © <a href="https://www.gbif.org">GBIF.org</a> and data publishers';
+export const GBIF_ATTRIBUTION = 'Occurrence data © <a href="https://www.gbif.org">GBIF.org</a> and data publishers';
 
 /**
  * How far past its edge, in px, each map tile takes in cells: enough for their outlines' antialiasing. MapLibre's own
@@ -342,6 +354,8 @@ function overlaySources(data: OverlayData): StyleSpecification['sources'] {
     hover: { type: 'geojson', data: EMPTY },
     selected: { type: 'geojson', data: data.selected },
     near: { type: 'geojson', data: data.near },
+    // Filled in once the style loads, by their own drawing (see drawnMap.ts).
+    drawn: { type: 'geojson', data: EMPTY },
   };
 }
 
@@ -399,18 +413,70 @@ function recordLayers(accent: string, bg: string): LayerSpecification[] {
   ];
 }
 
+/** What a feature of the `drawn` source draws: an area's or line's edge, or the edge and inside of the one being drawn. */
+export type DrawnPart = 'edge' | 'draft' | 'inside';
+
+const bySelected = <Value>(selected: Value, other: Value): ExpressionSpecification =>
+  ['case', ['get', 'isSelected'], selected, other] as unknown as ExpressionSpecification;
+
+/** GIS mode's areas and lines (the selected one in accent, with a heavier edge), and the one being drawn, dashed. */
+function drawnLayers({ accent, bg, text }: Pick<MapColors, 'accent' | 'bg' | 'text'>): LayerSpecification[] {
+  const partOf = (part: DrawnPart) => ({
+    source: 'drawn',
+    filter: ['==', ['get', 'part'], part] as ExpressionSpecification,
+  });
+  const round = { 'line-join': 'round', 'line-cap': 'round' } as const;
+  return [
+    { ...partOf('inside'), id: DRAWN_LAYER, type: 'fill', paint: { 'fill-color': accent, 'fill-opacity': 0.18 } },
+    {
+      ...partOf('edge'),
+      id: 'drawn-halo',
+      type: 'line',
+      layout: round,
+      paint: { 'line-color': bg, 'line-width': 5, 'line-opacity': 0.8 },
+    },
+    {
+      ...partOf('edge'),
+      id: 'drawn-edge',
+      type: 'line',
+      layout: round,
+      paint: { 'line-color': bySelected(accent, text), 'line-width': bySelected(2.5, 1.75) },
+    },
+    {
+      ...partOf('draft'),
+      id: 'drawn-draft',
+      type: 'line',
+      paint: { 'line-color': accent, 'line-width': 2, 'line-dasharray': [3, 2] },
+    },
+  ];
+}
+
+/** The outline of the hexagon the Stats tab rates: dashed, as the picked cell inside it has the solid line. */
+function ratedLayer(text: string): LayerSpecification {
+  return {
+    id: 'rated-line',
+    type: 'line',
+    source: 'selected',
+    filter: ['==', ['get', 'part'], RATED_PART],
+    paint: { 'line-color': text, 'line-width': 2, 'line-dasharray': [2, 1.5] },
+  };
+}
+
 /** The outline of the hex under the pointer. */
 export const HOVER_LAYER = 'hover-line';
+/** The outline of the picked hex. */
+export const SELECTED_LAYER = 'selected-line';
 
 /** Hover, selection and "near me" layers, drawn above everything. */
 function topLayers({ accent, bg, text }: MapColors): LayerSpecification[] {
   return [
     { id: HOVER_LAYER, type: 'line', source: 'hover', paint: { 'line-color': text, 'line-width': 1.5 } },
+    ratedLayer(text),
     {
-      id: 'selected-line',
+      id: SELECTED_LAYER,
       type: 'line',
       source: 'selected',
-      filter: ['all', ['==', ['geometry-type'], 'Polygon'], ['!=', ['get', 'part'], RECORD_PART]],
+      filter: ['all', ['==', ['geometry-type'], 'Polygon'], ['!', ['has', 'part']]],
       paint: { 'line-color': accent, 'line-width': 3 },
     },
     {
@@ -434,6 +500,7 @@ function topLayers({ accent, bg, text }: MapColors): LayerSpecification[] {
       filter: ['==', ['geometry-type'], 'Point'],
       paint: { 'circle-color': accent, 'circle-radius': 7, 'circle-stroke-color': bg, 'circle-stroke-width': 3 },
     },
+    ...drawnLayers({ accent, bg, text }),
     ...recordLayers(accent, bg),
   ];
 }
@@ -480,6 +547,7 @@ const DETAIL_LINE_LAYER = /waterway|highway|road|railway|aeroway/;
 const DETAIL_LINE_MIN_ZOOM = 8;
 /** Below this zoom only country and continent names are shown, to keep the data readable. */
 const LABEL_MIN_ZOOM = 5;
+const NAME_OPACITY = 0.9;
 const MAJOR_LABEL_LAYER = /country|continent/;
 
 /** Dark-style fills drawn near-black to match its background, which would show as holes on lifted land. */
@@ -492,9 +560,40 @@ function themeDarkFill(layer: FillLayerSpecification, { bg, land }: MapColors): 
   return layer;
 }
 
+const COAST_WIDTH_PX = 0.7;
+const NIGHT_LINE_OPACITY = 0.5;
+
+/** The edge of the water, as a line. */
+function coastLayer(water: FillLayerSpecification, coast: string): LayerSpecification {
+  const { source, 'source-layer': sourceLayer, filter } = water;
+  return {
+    id: 'coast',
+    type: 'line',
+    source,
+    ...(sourceLayer && { 'source-layer': sourceLayer }),
+    ...(filter && { filter }),
+    paint: { 'line-color': coast, 'line-width': COAST_WIDTH_PX },
+  };
+}
+
+/** The black map's own look: land all of one colour, with roads and borders fainter than the coast. */
+function nightLayers(layers: LayerSpecification[], { bg, land, coast }: MapColors): LayerSpecification[] {
+  if (!coast) return layers;
+  return layers.flatMap((layer): LayerSpecification[] => {
+    if (layer.type === 'line')
+      return [{ ...layer, paint: { ...layer.paint, 'line-color': coast, 'line-opacity': NIGHT_LINE_OPACITY } }];
+    if (layer.type !== 'fill') return [layer];
+    const isWater = layer.id === 'water';
+    // `fill-pattern` would draw over the colour.
+    const { 'fill-pattern': _pattern, ...paint } = layer.paint ?? {};
+    const filled = { ...layer, paint: { ...paint, 'fill-color': isWater ? bg : land } };
+    return isWater ? [filled, coastLayer(layer, coast)] : [filled];
+  });
+}
+
 /** Restyles one basemap layer for the app's theme: flat land, quieter details, haloed labels. */
 function themeBasemapLayer(layer: LayerSpecification, colors: MapColors, theme: Theme): LayerSpecification {
-  const { bg, land, text } = colors;
+  const { bg, land, text, nameOpacity = NAME_OPACITY, hasNames = true } = colors;
   if (layer.type === 'background') return { ...layer, paint: { ...layer.paint, 'background-color': land } };
   if (theme === 'dark' && layer.type === 'fill') return themeDarkFill(layer, colors);
   if (layer.type === 'line' && DETAIL_LINE_LAYER.test(layer.id)) {
@@ -505,8 +604,15 @@ function themeBasemapLayer(layer: LayerSpecification, colors: MapColors, theme: 
     return {
       ...layer,
       ...(!isMajor && { minzoom: Math.max(layer.minzoom ?? 0, LABEL_MIN_ZOOM) }),
+      ...(!hasNames && { layout: { ...layer.layout, visibility: 'none' } }),
       // Labels sit on top of the data, so give them theme colours and a halo.
-      paint: { ...layer.paint, 'text-color': text, 'text-halo-color': bg, 'text-halo-width': 1.4, 'text-opacity': 0.9 },
+      paint: {
+        ...layer.paint,
+        'text-color': text,
+        'text-halo-color': bg,
+        'text-halo-width': 1.4,
+        'text-opacity': nameOpacity,
+      },
     };
   }
   return layer;
@@ -566,7 +672,10 @@ function spliceOverlay(
   const ours = overlay(colors, data);
   const layers = base.layers.map((layer) => themeBasemapLayer(layer, colors, theme));
   // Not a cut at the first label: OpenFreeMap's dark style puts water names before its roads and buildings.
-  const shapes = layers.filter((layer) => layer.type !== 'symbol');
+  const shapes = nightLayers(
+    layers.filter((layer) => layer.type !== 'symbol'),
+    colors,
+  );
   const labels = layers.filter((layer) => layer.type === 'symbol');
   return {
     ...base,
@@ -658,13 +767,23 @@ export function nearGeoJson(at: { lat: number; lng: number } | null, radiusKm: n
   };
 }
 
-/** Outline of the selected cell, and the place of the record expanded in its list (lib/map/recordPlace.ts). */
+/**
+ * Outline of the selected cell, the place of the record expanded in its list (lib/map/recordPlace.ts), and the hexagon
+ * its Stats tab rates.
+ */
 export function selectedGeoJson(
-  geometry: HexGeometry | null,
+  geometry: Pick<HexGeometry, 'ring'> | null,
   record: RecordPlace | null = null,
+  ratedRing: [number, number][] | null = null,
 ): GeoJSON.FeatureCollection {
-  if (!geometry && !record) return EMPTY;
+  if (!geometry && !record && !ratedRing) return EMPTY;
   const features: GeoJSON.Feature[] = [];
+  if (ratedRing)
+    features.push({
+      type: 'Feature',
+      properties: { part: RATED_PART },
+      geometry: { type: 'Polygon', coordinates: [ratedRing] },
+    });
   if (geometry)
     features.push({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [geometry.ring] } });
   // The area goes first so the dot draws over its edge.
@@ -694,5 +813,6 @@ function buildGeometry(feature: HexFeature): HexGeometry | null {
         : undefined;
   if (!ring || ring.length < 4) return null;
   const points = ring.map((position) => [position[0] as number, position[1] as number] as [number, number]);
-  return { ring: points, wkt: polygonToWkt(points), tileTotal: Number(feature.properties['total'] ?? 0) };
+  const { total = 0, level = 0 } = feature.properties;
+  return { ring: points, wkt: polygonToWkt(points), level: Number(level), tileTotal: Number(total) };
 }

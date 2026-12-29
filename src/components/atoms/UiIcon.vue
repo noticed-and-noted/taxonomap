@@ -49,6 +49,22 @@ const PATHS = {
   // The link struck through, for a link that is undone.
   'link-off':
     'M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1M4 4l16 16',
+  // GIS mode's tools, and what can be done to an area.
+  pointer: 'M6 4l12 8-5.5 1.2L9.5 19z',
+  ruler: 'M4 17L17 4l3 3L7 20zM8 13l2 2M11 10l2 2M14 7l2 2',
+  undo: 'M9 7L4 12l5 5M4 12h10a5 5 0 0 1 0 10',
+  layers: 'M12 4l9 5-9 5-9-5zM3 14l9 5 9-5',
+  table: 'M4 5h16v14H4zM4 10h16M4 14.5h16M10 10v9',
+  file: 'M6 3h8l4 4v14H6zM14 3v4h4',
+  'chevron-up': 'm6 15 6-6 6 6',
+  polygon: 'M6 6l12-2 2 10-8 6-8-5z',
+  rectangle: 'M4 6h16v12H4z',
+  circle: 'M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0',
+  viewport: 'M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4',
+  upload: 'M12 15V4M8 8l4-4 4 4M5 20h14',
+  plus: 'M12 5v14M5 12h14',
+  pencil: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3',
+  trash: 'M5 7h14M10 4h4M7 7l1 13h8l1-13M10 11v5M14 11v5',
   play: 'M8 5v14l11-7z',
   pause: 'M8 5v14M16 5v14',
   // Split into buttons; FILLS highlights the left one, for click hints.

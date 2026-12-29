@@ -29,4 +29,10 @@ export const MODE_OPTIONS: readonly ModeOption[] = [
     description: 'Statistics and time series analysis',
     icon: 'M4 4v16h16M8 15l3.5-4 3 2.5L20 7',
   },
+  {
+    value: 'gis',
+    label: 'GIS',
+    description: 'Layers, areas and measurements',
+    icon: 'M4 7l5-3 6 3 5-3v13l-5 3-6-3-5 3zM9 4v13M15 7v13',
+  },
 ];

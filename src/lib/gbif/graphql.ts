@@ -9,7 +9,7 @@ import { normalise } from '~/lib/data/name-index';
 import { HOUR } from '~/lib/util/time';
 import { GBIF_GRAPHQL_BASE } from './config';
 import { http } from './http';
-import { filterToParams, type FacetField, type OccurrenceFilter } from './occurrence';
+import { filterToParams, monthCounts, MONTHS_IN_YEAR, type FacetField, type OccurrenceFilter } from './occurrence';
 import type { Params } from './params';
 import type { FacetCount, Occurrence, OrganizationSuggestion, Rank, VernacularName } from './types';
 
@@ -223,48 +223,187 @@ const COUNTRY_FACET_SIZE = 300;
 /** More than every year GBIF holds a record in (1500 to now). */
 const YEAR_FACET_SIZE = 600;
 
-/** One country's records by year, as GraphQL nests them. */
-interface CountryYearsBucket {
+/** One facet value's records by year, as GraphQL nests them. */
+interface YearsBucket {
   key: string;
   count: number;
   occurrences: { facet: { year: FacetBucket[] | null } };
 }
 
-/** A country's records matching a filter: how many, and how many in each year (records without a year aren't). */
-export interface CountryYears {
+/** The records of one facet value (a country, a species): how many, and how many in each year (records without a year aren't). */
+export interface YearCounts {
   count: number;
   years: Map<number, number>;
 }
 
 /**
- * Each country's records (ISO codes) matching a filter, by year, from one request: the year facet nested in
- * each country's bucket, where the REST API needs a search per year.
+ * The records matching a filter by year, for each value of a facet, from one request: the year facet nested in
+ * each value's bucket, where the REST API needs a search per value or per year.
+ * @param size The most values to answer for.
  */
-export async function countryYearCounts(
+async function yearCountsBy(
+  field: FacetField,
+  size: number,
   filter: OccurrenceFilter,
-  options: { signal?: AbortSignal } = {},
-): Promise<Map<string, CountryYears>> {
+  signal: AbortSignal | undefined,
+): Promise<Map<string, YearCounts>> {
+  const facet = graphqlField(field);
   const query = `
-    query CountryYears($predicate: Predicate) {
+    query YearCounts($predicate: Predicate) {
       occurrenceSearch(predicate: $predicate) {
-        facet { countryCode(size: ${COUNTRY_FACET_SIZE}) { key count occurrences { facet { year(size: ${YEAR_FACET_SIZE}) { key count } } } } }
+        facet { ${facet}(size: ${size}) { key count occurrences { facet { year(size: ${YEAR_FACET_SIZE}) { key count } } } } }
       }
     }`;
-  const data = await runQuery<{ occurrenceSearch: { facet: { countryCode: CountryYearsBucket[] | null } } }>(
+  const data = await runQuery<{ occurrenceSearch: { facet: Record<string, YearsBucket[] | null> } }>(
     query,
     { predicate: toPredicate(filterToParams(filter)) },
-    { signal: options.signal },
+    { signal },
   );
-  const countries = data.occurrenceSearch.facet.countryCode ?? [];
+  const buckets = data.occurrenceSearch.facet[facet] ?? [];
   return new Map(
-    countries.map((country) => [
-      country.key,
+    buckets.map(({ key, count, occurrences }) => [
+      key,
+      { count, years: new Map((occurrences.facet.year ?? []).map((year) => [Number(year.key), year.count])) },
+    ]),
+  );
+}
+
+/** Each country's records (ISO codes) matching a filter, by year, from one request. */
+export function countryYearCounts(
+  filter: OccurrenceFilter,
+  options: { signal?: AbortSignal } = {},
+): Promise<Map<string, YearCounts>> {
+  return yearCountsBy('country', COUNTRY_FACET_SIZE, filter, options.signal);
+}
+
+/** Each of these species' records matching a filter, by year, from one request. Species with none are left out. */
+export async function speciesYearCounts(
+  keys: readonly number[],
+  filter: OccurrenceFilter,
+  signal?: AbortSignal,
+): Promise<Map<number, YearCounts>> {
+  const counts = await yearCountsBy('speciesKey', keys.length, { ...filter, speciesKeys: keys }, signal);
+  return new Map([...counts].map(([key, yearCounts]) => [Number(key), yearCounts]));
+}
+
+/** The most species to ask one facet for: more than all of Brazil's, and several megabytes to load. */
+export const MAX_FACET_SPECIES = 200_000;
+
+/** What was recorded in one year. */
+export interface YearFigures {
+  records: number;
+  /** Distinct species: GBIF's estimate, close but not exact for large counts. */
+  species: number;
+  /** Records in each month, January first; ones without a month aren't among them. */
+  months: number[];
+}
+
+/** One year's bucket, with whatever was asked of its own records. */
+interface YearBucket<Inner> {
+  key: number;
+  count: number;
+  occurrences: Inner;
+}
+
+/** Asks something of each year's records in one request, by nesting it in the year facet, so an outline is only sent once. */
+async function byYear<Inner>(
+  filter: OccurrenceFilter,
+  [first, last]: readonly [number, number],
+  selection: string,
+  signal: AbortSignal | undefined,
+): Promise<YearBucket<Inner>[]> {
+  const query = `
+    query Years($predicate: Predicate) {
+      occurrenceSearch(predicate: $predicate) {
+        facet { year(size: ${last - first + 1}) { key count occurrences { ${selection} } } }
+      }
+    }`;
+  const { eventDate: _eventDate, ...undated } = filter;
+  const data = await runQuery<{ occurrenceSearch: { facet: { year: YearBucket<Inner>[] | null } } }>(
+    query,
+    { predicate: toPredicate(filterToParams({ ...undated, year: [first, last] })) },
+    { signal },
+  );
+  return data.occurrenceSearch.facet.year ?? [];
+}
+
+/** Records, species and months for each of some years, from one request. A year with no records is left out. */
+export async function yearFigures(
+  filter: OccurrenceFilter,
+  years: readonly [first: number, last: number],
+  signal?: AbortSignal,
+): Promise<Map<number, YearFigures>> {
+  type Inner = { cardinality: { speciesKey: number | null }; facet: { month: FacetBucket[] | null } };
+  const selection = `cardinality { speciesKey } facet { month(size: ${MONTHS_IN_YEAR}) { key count } }`;
+  const buckets = await byYear<Inner>(filter, years, selection, signal);
+  return new Map(
+    buckets.map(({ key, count, occurrences }) => [
+      Number(key),
       {
-        count: country.count,
-        years: new Map((country.occurrences.facet.year ?? []).map((bucket) => [Number(bucket.key), bucket.count])),
+        records: count,
+        species: occurrences.cardinality.speciesKey ?? 0,
+        months: monthCounts((occurrences.facet.month ?? []).map(toNamedCount)),
       },
     ]),
   );
+}
+
+/** The species recorded in each of some years, by key, from one request. A year with no records is left out. */
+export async function speciesByYear(
+  filter: OccurrenceFilter,
+  years: readonly [first: number, last: number],
+  signal?: AbortSignal,
+): Promise<Map<number, number[]>> {
+  type Inner = { facet: { speciesKey: FacetBucket[] | null } };
+  const buckets = await byYear<Inner>(
+    filter,
+    years,
+    `facet { speciesKey(size: ${MAX_FACET_SPECIES}) { key count } }`,
+    signal,
+  );
+  return new Map(
+    buckets.map(({ key, occurrences }) => [
+      Number(key),
+      (occurrences.facet.speciesKey ?? []).map((species) => Number(species.key)),
+    ]),
+  );
+}
+
+/** One of facetsBySearches' searches: the filter its records match, and the field to count them by. */
+export interface FacetSearch {
+  filter: OccurrenceFilter;
+  field: FacetField;
+  /** The most values to answer with, most recorded first. GraphQL has none of REST's 1,000 a page. */
+  size: number;
+}
+
+/**
+ * Counts by one field under each of several filters, from one request: each filter is a search of its own in the query.
+ * @returns Each search's counts, in the order given.
+ */
+export async function facetsBySearches(
+  searches: readonly FacetSearch[],
+  signal?: AbortSignal,
+): Promise<FacetCount[][]> {
+  const selections = searches.map(({ field, size }, index) => {
+    const buckets = `${graphqlField(field)}(size: ${size}) { key count }`;
+    return `search_${index}: occurrenceSearch(predicate: $predicate_${index}) { facet { ${buckets} } }`;
+  });
+  const data = await runQuery<Record<string, { facet: Record<string, FacetBucket[] | null> }>>(
+    `query Facets(${predicateDeclarations(searches)}) { ${selections.join(' ')} }`,
+    Object.fromEntries(
+      searches.map(({ filter }, index) => [`predicate_${index}`, toPredicate(filterToParams(filter))]),
+    ),
+    { signal },
+  );
+  return searches.map(({ field }, index) =>
+    (data[`search_${index}`]!.facet[graphqlField(field)] ?? []).map(toNamedCount),
+  );
+}
+
+/** Declares the variables of a query of several searches, one predicate each. */
+function predicateDeclarations(searches: readonly unknown[]): string {
+  return searches.map((_search, index) => `$predicate_${index}: Predicate`).join(', ');
 }
 
 /** Whether firstRecordsByTaxon can batch taxa of this rank. */
@@ -341,9 +480,8 @@ export async function firstRecordsBySearches(
     const buckets = `${facet}(size: ${keys.length}) { key count taxon { scientificName } ${recordsSelection(perTaxon)} }`;
     return `search_${index}: occurrenceSearch(predicate: $predicate_${index}) { facet { ${buckets} } }`;
   });
-  const declarations = searches.map((_search, index) => `$predicate_${index}: Predicate`).join(', ');
   const data = await runQuery<Record<string, { facet: Record<string, RecordsBucket[]> }>>(
-    `query FirstRecords(${declarations}) { ${selections.join(' ')} }`,
+    `query FirstRecords(${predicateDeclarations(searches)}) { ${selections.join(' ')} }`,
     Object.fromEntries(searches.map(({ filter }, index) => [`predicate_${index}`, taxaPredicate(keys, filter)])),
     options,
   );

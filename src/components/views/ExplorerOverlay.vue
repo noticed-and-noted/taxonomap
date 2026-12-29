@@ -3,8 +3,8 @@
  * Map-page controls (client:only): filter rail, basemap switcher, legend, and
  * the results, About and filters panels (side panel / bottom sheet). On small screens
  * the filters move into the sheet behind a Filters button, with a count on it.
- * The mode switch picks Explore (these controls), Near me (`?near=1`, the NearExplorer panel)
- * or Analyse (`?analyse=1`, the AnalysePanel).
+ * The mode switch picks Explore (these controls), Near me (`?near=1`, the NearExplorer panel),
+ * Analyse (`?analyse=1`, the AnalysePanel) or GIS (`?gis=1`, the GisExplorer, which has the page to itself).
  */
 import { useStore } from '@nanostores/vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
@@ -21,12 +21,14 @@ import FilterSheetSettings from '~/components/organisms/filters/FilterSheetSetti
 import FilterSheetTabs from '~/components/organisms/filters/FilterSheetTabs.vue';
 import MapLegend from '~/components/organisms/map/MapLegend.vue';
 import SpreadLegend from '~/components/organisms/map/SpreadLegend.vue';
+import DotsLegend from '~/components/organisms/map/DotsLegend.vue';
+import RichnessLegend from '~/components/organisms/richness/RichnessLegend.vue';
 import MapProgress from '~/components/organisms/map/MapProgress.vue';
 import ModeSwitcher from '~/components/organisms/site/ModeSwitcher.vue';
 import { useLatestLoad } from '~/composables/useLatestLoad';
 import { useLazyPanels } from '~/composables/useLazyPanels';
 import { LANDSCAPE_PHONE_QUERY, NO_RAIL_QUERY, SHEET_QUERY } from '~/lib/breakpoints';
-import { $activeFilterCount, type FilterGroupId } from '~/lib/filter-groups';
+import { $activeFilterCount, $visibleFilterGroups, type FilterGroupId } from '~/lib/filter-groups';
 import { roundedArea, compact, coordinates } from '~/lib/format';
 import { occurrenceCount } from '~/lib/gbif';
 import { MODE_OPTIONS } from '~/lib/map-modes';
@@ -45,9 +47,11 @@ import {
 } from '~/stores/about';
 import { clearHexSelection, $panel, $selectedHex, $taxonKey, type Panel } from '~/stores/explorer';
 import { $occurrenceFilter, clearFilters } from '~/stores/filters';
+import { $dotsDrawMap } from '~/stores/dots';
+import { $richnessDrawsMap } from '~/stores/map-filter';
 import { $spreadHeatShowing, $spreadMap } from '~/stores/spread';
 import { $hexGeometry, $mapUnsupported, $railOpen, $viewCheck } from '~/stores/map-messages';
-import { $analysePanelOpen, $mode, ANALYSE_FILTER_GROUPS, settleModeLink } from '~/stores/mode';
+import { $analysePanelOpen, $mode, settleModeLink } from '~/stores/mode';
 import { $nearAt, $nearCountFailed, $nearMode, $nearPanelOpen, $nearTotal } from '~/stores/near';
 import { $analyseTourSeen, $tourSeen } from '~/stores/onboarding';
 import { $locateFailure, flyToLocation } from '~/stores/fly-to-location';
@@ -55,15 +59,17 @@ import { $shareOpen } from '~/stores/share';
 import { $taxa } from '~/stores/taxon';
 
 /** What only shows once asked for: left out of the first download, then fetched as soon as the map has drawn. */
-const { AboutPanel, AnalysePanel, AnalyseTour, HexPanel, NearExplorer, OnboardingTour, ShareCard } = useLazyPanels({
-  AboutPanel: () => import('~/components/organisms/about/AboutPanel.vue'),
-  AnalysePanel: () => import('~/components/organisms/analyse/AnalysePanel.vue'),
-  AnalyseTour: () => import('~/components/organisms/onboarding/AnalyseTour.vue'),
-  HexPanel: () => import('~/components/organisms/cell/HexPanel.vue'),
-  NearExplorer: () => import('~/components/organisms/near/NearExplorer.vue'),
-  OnboardingTour: () => import('~/components/organisms/onboarding/OnboardingTour.vue'),
-  ShareCard: () => import('~/components/organisms/share/ShareCard.vue'),
-});
+const { AboutPanel, AnalysePanel, AnalyseTour, GisExplorer, HexPanel, NearExplorer, OnboardingTour, ShareCard } =
+  useLazyPanels({
+    AboutPanel: () => import('~/components/organisms/about/AboutPanel.vue'),
+    AnalysePanel: () => import('~/components/organisms/analyse/AnalysePanel.vue'),
+    AnalyseTour: () => import('~/components/organisms/onboarding/AnalyseTour.vue'),
+    GisExplorer: () => import('~/components/organisms/gis/GisExplorer.vue'),
+    HexPanel: () => import('~/components/organisms/cell/HexPanel.vue'),
+    NearExplorer: () => import('~/components/organisms/near/NearExplorer.vue'),
+    OnboardingTour: () => import('~/components/organisms/onboarding/OnboardingTour.vue'),
+    ShareCard: () => import('~/components/organisms/share/ShareCard.vue'),
+  });
 
 const panel = useStore($panel);
 const tourSeen = useStore($tourSeen);
@@ -106,6 +112,9 @@ watch(
 const mode = useStore($mode);
 const isExplore = computed(() => mode.value === 'explore');
 const isAnalyse = computed(() => mode.value === 'analyse');
+const isGis = computed(() => mode.value === 'gis');
+const isRichness = useStore($richnessDrawsMap);
+const isDots = useStore($dotsDrawMap);
 
 const allResultsOpen = computed(() => panel.value === 'results');
 const resultsOpen = computed(
@@ -128,15 +137,21 @@ const aboutName = computed(() => aboutTaxon.value?.commonName ?? aboutTaxon.valu
 const panelTitle = computed(() => {
   // A sheet has no room for the name under its title, so the name is the title.
   if (aboutKey.value !== null) return hasSheets.value ? aboutName.value : 'About';
-  return hex.value ? 'Hex' : 'All records';
+  if (!hex.value) return 'All records';
+  return isDots.value ? 'Dot' : 'Hex';
 });
 const hexGeometry = useStore($hexGeometry);
+
+/** The least area worth saying: 100 square metres. */
+const LEAST_AREA_KM2 = 0.0001;
 
 /** Where the hex was picked and roughly how big it is: "52.50° N, 1.50° W", "1,200 km²". */
 const hexSubtitle = computed(() => {
   if (!hex.value || !hexGeometry.value) return undefined;
   const [lng, lat] = hex.value;
-  return [coordinates(lng, lat), roundedArea(ringAreaKm2(hexGeometry.value.ring))];
+  const area = ringAreaKm2(hexGeometry.value.ring);
+  // A dot close in is one place, a fraction of a square metre.
+  return area < LEAST_AREA_KM2 ? [coordinates(lng, lat)] : [coordinates(lng, lat), roundedArea(area)];
 });
 
 /** Beside About, the taxon's class and family, each a way into the tree; a sheet has its scientific name and family. */
@@ -209,14 +224,14 @@ watch(
   { immediate: true },
 );
 
-/** Explore and Near me show their record count on the phone's mode button and under the search; Analyse has none yet. */
+/** Explore and Near me show their record count on the phone's mode button and under the search. */
 const modeTotal = computed(() => {
   if (isExplore.value) return exploreTotal.value;
   return near.value ? nearTotal.value : null;
 });
 const nearAt = useStore($nearAt);
 const hasNearCountFailed = useStore($nearCountFailed);
-/** Whether the mode has a record count to show or on its way: Explore, and Near me once an area is picked. */
+/** Whether the mode has a record count to show or on its way: Explore, and Near me once it has a spot. */
 const hasRecordCount = computed(() => {
   if (isExplore.value) return exploreError.value === null;
   return near.value && nearAt.value !== null && !hasNearCountFailed.value;
@@ -238,7 +253,7 @@ function locate() {
   });
 }
 
-/** The phone's mode button: toggles Explore's all results, or Near me's or Analyse's panel. */
+/** The phone's mode button: toggles Explore's all results, or the other modes' own panel. */
 function toggleModeList() {
   if (isExplore.value) return toggleAllResults();
   if (near.value) return $nearPanelOpen.set(!nearPanelOpen.value);
@@ -275,10 +290,10 @@ function showFilters() {
 /** The phone Filters button: opens the sheet, or closes it back to what it opened over. */
 function openFilters() {
   if (filtersOpen.value) return closeFilters();
-  // Analyse offers only some groups; open on one it has.
-  const isTabOffered =
-    filterTab.value === 'settings' || !isAnalyse.value || ANALYSE_FILTER_GROUPS.includes(filterTab.value);
-  if (!isTabOffered) filterTab.value = 'where';
+  // Analyse offers only some groups, or none; open on one it has, or the map settings.
+  const groups = $visibleFilterGroups.get().map(({ id }) => id);
+  const isTabOffered = filterTab.value === 'settings' || groups.includes(filterTab.value);
+  if (!isTabOffered) filterTab.value = groups.includes('where') ? 'where' : 'settings';
   showFilters();
 }
 
@@ -330,29 +345,30 @@ onBeforeUnmount(() => {
 <template>
   <div
     class="explorer-overlay pointer-events-none absolute inset-0 z-10"
-    :class="{ 'panel-open': panelOpen && isExplore, near, analyse: isAnalyse }"
+    :class="{ 'panel-open': panelOpen && isExplore, near, analyse: isAnalyse, gis: isGis }"
   >
     <NearExplorer v-if="near" />
     <AnalysePanel v-if="isAnalyse" />
+    <GisExplorer v-if="isGis" />
     <OnboardingTour v-if="!tourSeen && isExplore && !mapUnsupported" />
-    <AnalyseTour v-if="!analyseTourSeen && isAnalyse && !mapUnsupported" />
+    <AnalyseTour v-if="!analyseTourSeen && isAnalyse && !isRichness && !mapUnsupported" />
     <ShareCard v-if="shareOpen && !mapUnsupported" />
     <div
       class="top-bar pointer-events-none absolute left-3 right-3 top-3 flex items-start justify-between gap-2 *:pointer-events-auto"
     >
       <!-- Below the row, centred on the page. -->
-      <MapProgress v-if="!near" class="bar-status absolute left-1/2 -translate-x-1/2" />
+      <MapProgress v-if="!near && !isGis" class="bar-status absolute left-1/2 -translate-x-1/2" />
       <!-- The header's right end, level with the search: the basemap from 640px (phones have it in the sheet),
            and the modes at every width. -->
       <Teleport defer to="#header-map">
-        <div class="hidden h-full sm:block"><BasemapMenu /></div>
+        <div v-if="!isGis" class="hidden h-full sm:block"><BasemapMenu /></div>
       </Teleport>
       <Teleport defer to="#header-mode">
         <div class="h-full"><ModeSwitcher /></div>
       </Teleport>
       <!-- The records and filters, under the search; phones show only the filters, as the bottom bar has the count. -->
       <Teleport defer to="#header-below-search">
-        <template v-if="!isAnalyse">
+        <template v-if="!isAnalyse && !isGis">
           <div class="hidden md:block">
             <FilterSummary :total="modeTotal" :has-count="hasRecordCount" />
           </div>
@@ -362,9 +378,9 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- Phones: a slim bar along the bottom, within a thumb's reach. Its left side opens the mode's own list
-         (Explore's results, Near me's list or Analyse's panel) under its record count; its right side opens Filters,
+         (Explore's results, Near me's list, or Analyse's panel) under its record count; its right side opens Filters,
          marked by a dot while any are on. -->
-    <div class="phone-bottom-row pointer-events-auto absolute flex rail:hidden">
+    <div v-if="!isGis" class="phone-bottom-row pointer-events-auto absolute flex rail:hidden">
       <button type="button" class="list-btn" :aria-expanded="modeListOpen" @click="toggleModeList">
         <svg
           viewBox="0 0 24 24"
@@ -437,6 +453,7 @@ onBeforeUnmount(() => {
 
     <!-- Stays in Near me too, on wider screens; on phones an open sheet slides it away (sheetCoversDock). -->
     <div
+      v-show="!isGis"
       ref="dock"
       class="bottom-dock pointer-events-auto absolute bottom-3 left-(--edge-left) rounded-lg p-3"
       :class="{ stashed: dockHidden, covered: sheetCoversDock }"
@@ -453,12 +470,15 @@ onBeforeUnmount(() => {
           <path :d="dockHidden ? 'm9 6 6 6-6 6' : 'm15 6-6 6 6 6'" />
         </svg>
       </button>
+      <RichnessLegend v-if="isRichness" class="w-full max-w-60" />
+      <DotsLegend v-else-if="isDots" class="w-full max-w-60" data-tour="legend" />
       <!-- Spread by first record colours cells new or existing, not by density. -->
-      <MapLegend v-if="!spreadMap || isSpreadHeat" class="w-full max-w-60" data-tour="legend" />
+      <MapLegend v-else-if="!spreadMap || isSpreadHeat" class="w-full max-w-60" data-tour="legend" />
       <SpreadLegend v-else class="w-full max-w-60" />
     </div>
 
     <div
+      v-if="!isGis"
       class="rail-region pointer-events-none absolute bottom-3 left-(--edge-left) top-3 hidden *:pointer-events-auto rail:block"
       :style="{ '--dock-clear': dockClear }"
     >
