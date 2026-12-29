@@ -1432,6 +1432,10 @@ onBeforeUnmount(() => {
   .app-shell:has(.player-region.floating) .map-canvas .maplibregl-ctrl-attrib.maplibregl-compact-show {
     margin-bottom: 5.25rem;
   }
+  /* GIS mode's scale is at the bottom too, and too near them on a laptop's screen. */
+  .app-shell:has(.gis-scale) .map-canvas .maplibregl-ctrl-attrib.maplibregl-compact-show {
+    margin-bottom: 3.25rem;
+  }
 }
 .map-canvas .maplibregl-ctrl-bottom-right .maplibregl-ctrl {
   margin: 0 0.75rem 0.5rem 0;

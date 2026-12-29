@@ -65,7 +65,7 @@ const cells = computed((): StatCell[] => {
   return [
     { label: 'Records', value: text(amountText, totals.value?.records), loadingLabel: 'Counting records' },
     { label: 'Species found', value: text(full, totals.value?.species), loadingLabel: 'Counting species' },
-    { label: 'Size', value: sizeWords.value ?? null, loadingLabel: 'Measuring' },
+    { label: 'Size', value: sizeWords.value ?? null, loadingLabel: 'Measuring', loadingWidth: '5.5rem' },
   ];
 });
 
@@ -149,8 +149,8 @@ const countText = computed(() => {
 </template>
 
 <style scoped>
-/* A size is the longest of the three figures. */
+/* A size is the longest of the three figures, so it takes the room it needs. */
 .gis-stats:not(.is-folded) {
-  grid-template-columns: 1fr 1.15fr 1.1fr;
+  grid-template-columns: 1fr 1.15fr max-content;
 }
 </style>
